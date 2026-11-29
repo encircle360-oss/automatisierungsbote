@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 88d3bfcc3444f1dfe03459018c6a22de297db27db55afce1e52c778cb9650925 -->
+<!-- translated from docs/en/accounting.md sha256 e582ca3b77d3beaea9e7fc91643a949e4c2156d5b62045cf526f0fccdb9ffaea -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -161,6 +161,17 @@ Ein unbekanntes Merkmal, Datum oder eine unbekannte Einstellung schlägt fehl.
 | `row_not_allocated` | Von der Zeile ist nichts zugeordnet. |
 | `row_already_allocated` | Die Zeile ist schon zugeordnet. |
 | `currency_of_account` | Die Währung der Zeile ist die Währung ihres Kontos. |
+| `transaction_submitted` | Die Banktransaktion ist gebucht. |
+| `transaction_not_submitted` | Die Banktransaktion ist nicht gebucht. |
+| `company_of_rule` | Die Zeile, ihr Bankkonto und die Einstellungen gehören zum Unternehmen der Regel. |
+| `company_mismatch` | Die Zeile, ihr Bankkonto oder die Einstellungen gehören zu einem anderen Unternehmen als die Regel. |
+| `not_reconciled_elsewhere` | Mit der Zeile ist kein Beleg verknüpft, und keiner ist für sie vorgemerkt. |
+| `reconciled_elsewhere` | Mit der Zeile ist schon ein Beleg verknüpft, oder einer ist für sie vorgemerkt. |
+| `automatic_allowed` | Der Beleg darf automatisch gebucht werden. |
+| `voucher_balances` | Der Beleg ist ausgeglichen und hat den Betrag der Zeile. |
+| `voucher_unbalanced` | Der Beleg ist nicht ausgeglichen, oder sein Betrag ist nicht der der Zeile. |
+| `no_tax_line` | Der Beleg hat keine Zeile auf einem Steuerkonto. |
+| `tax_line` | Der Beleg hat eine Zeile auf einem Steuerkonto. |
 
 ## Beispiel: Rollen im SKR03
 

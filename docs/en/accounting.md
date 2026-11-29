@@ -160,6 +160,17 @@ An unknown flag, date or setting fails.
 | `row_not_allocated` | Nothing of the row is allocated. |
 | `row_already_allocated` | The row is already allocated. |
 | `currency_of_account` | The row's currency is the currency of its account. |
+| `transaction_submitted` | The Bank Transaction is submitted. |
+| `transaction_not_submitted` | The Bank Transaction is not submitted. |
+| `company_of_rule` | The row, its Bank Account and the settings belong to the company of the rule. |
+| `company_mismatch` | The row, its Bank Account or the settings belong to another company than the rule. |
+| `not_reconciled_elsewhere` | No voucher is linked to the row and none is reserved for it. |
+| `reconciled_elsewhere` | A voucher is already linked to the row or reserved for it. |
+| `automatic_allowed` | The voucher may be posted automatically. |
+| `voucher_balances` | The voucher balances and has the row's amount. |
+| `voucher_unbalanced` | The voucher does not balance, or its amount is not the row's. |
+| `no_tax_line` | The voucher has no line on a tax account. |
+| `tax_line` | The voucher has a line on a tax account. |
 
 ## Example: roles in SKR03
 

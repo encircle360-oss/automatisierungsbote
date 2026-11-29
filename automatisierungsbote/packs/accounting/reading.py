@@ -170,9 +170,10 @@ def facts(
 	*,
 	service_account: str | None,
 	own_ibans: Iterable[str],
-	stopped_ibans: Iterable[str],
+	stopped_ibans: Iterable[str] | None,
 ) -> dict[str, object]:
-	"""The facts of a Bank Transaction. A fact whose field is empty or cannot be read is left out, so it is unknown."""
+	"""The facts of a Bank Transaction. A fact whose field is empty or cannot be read is left out, so it is unknown;
+	without a stop list (`None`, for a company without settings) whether the counterparty is stopped is unknown."""
 	row = bank_row(values, service_account=service_account)
 	found: dict[str, object] = {
 		"bank_transaction": row.key,
@@ -205,7 +206,8 @@ def facts(
 	if iban is not None:
 		found["counterparty_iban"] = iban
 		found["counterparty_is_own_account"] = iban in {normalise_iban(item) for item in own_ibans}
-		found["counterparty_stopped"] = iban in {normalise_iban(item) for item in stopped_ibans}
+		if stopped_ibans is not None:
+			found["counterparty_stopped"] = iban in {normalise_iban(item) for item in stopped_ibans}
 	return {key: value for key, value in found.items() if value is not None and value != ""}
 
 
