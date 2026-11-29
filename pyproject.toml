@@ -69,6 +69,7 @@ testpaths = [
     "automatisierungsbote/tests/test_accounting_liabilities.py",
     "automatisierungsbote/tests/test_accounting_guards.py",
     "automatisierungsbote/tests/test_accounting_properties.py",
+    "automatisierungsbote/tests/test_accounting_docs.py",
     "automatisierungsbote/tests/test_layout.py",
     "automatisierungsbote/tests/test_about_files.py",
     "automatisierungsbote/tests/test_app_files.py",
