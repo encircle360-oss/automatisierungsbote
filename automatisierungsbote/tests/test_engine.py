@@ -684,7 +684,17 @@ class SweepTest(EngineTestCase):
 			name = transaction(company=self.company, day="2026-02-07")
 		with as_user(user("manager")):
 			health = engine.health(self.company)
-			self.assertEqual((health["unevaluated"], health["failed"]), (1, 0))
+			self.assertEqual(
+				(health["unevaluated"], health["failed"]),
+				(1, 0),
+				(
+					name,
+					frappe.db.get_value("Bank Transaction", name, ["company", "date", "docstatus"]),
+					frappe.db.get_value(SETTINGS, self.company, ["evaluate_from", "evaluation_enabled"]),
+					frappe.get_all("Error Log", filters={"reference_name": name}, pluck="method"),
+					frappe.get_all(DECISION, filters={"subject": name}, pluck="name"),
+				),
+			)
 			self.assertEqual(set(health), {"unevaluated", "failed", "errors"})
 			with self.scheduled() as scheduled:
 				result = engine.run_sweep(self.company)
