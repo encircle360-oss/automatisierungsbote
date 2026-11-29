@@ -717,13 +717,17 @@ class GateScenarioTest(ScenarioTestCase):
 		frappe.db.rollback(save_point="gate")
 		self.assertEqual(frappe.db.get_value(RULE, rule, "mode"), "Shadow")
 
-		decided = frappe.db.count(DECISION)
+		# Only the rows of this scenario are counted: a sweep also takes up rows that other tests left on the site.
+		about_the_rows = {"subject_type": "Bank Transaction", "subject": ["in", names]}
+		decided = frappe.db.count(DECISION, about_the_rows)
 		stored = self.comparisons(names)
 		engine.sweep()
 		self.drain()
 		for name in names:
 			engine._enqueue("Bank Transaction", name, 1)
-		self.assertEqual((frappe.db.count(DECISION), self.comparisons(names)), (decided, stored))
+		self.assertEqual(
+			(frappe.db.count(DECISION, about_the_rows), self.comparisons(names)), (decided, stored)
+		)
 
 		other = self.row(GIRO, DAY, withdrawal=4.99, description="Kontoführungsentgelt")
 		self.by_hand(other, account("Wages"))
