@@ -45,4 +45,15 @@ The core describes a rule and its evaluation as values, without storing anything
 
 ## Frappe side
 
-The parts that need Frappe are outside the core: `hooks.py`, the module with its workspace and sidebar, the entry on the rail (`dock/`), the block "About Automatisierungsbote" (`about.py` without Frappe, `about_block.py` for the desk, `fixtures/`), the translations (`translations/de.csv`) and the clean-up when the app is removed (`install.py`). Nothing on the Frappe side uses the rule model yet: there is no DocType for rules or decisions and no engine that evaluates documents.
+The parts that need Frappe are outside the core: `hooks.py`, the module with its workspace and sidebar, the entry on the rail (`dock/`), the block "About Automatisierungsbote" (`about.py` without Frappe, `about_block.py` for the desk, `fixtures/`), the translations (`translations/de.csv`), and the roles and the clean-up when the app is removed (`install.py`).
+
+The DocTypes of the core are in `automatisierungsbote/automatisierungsbote/doctype/`; [Data model](data-model.md) describes them. Their controllers leave every rule of behaviour to the core:
+
+- **`records/`** holds, without Frappe, how the DocTypes store the values of the core and read them back: the condition table as conditions, the fields of a rule document as a rule version, a decision as the fields of the decision log, the acting user of a company. Its tests run without a bench and cover it completely.
+- **`rules.py`** checks a rule when it is saved and when it is released, and holds the actions of a rule: the changes of state and mode through the transition tables of the core, the new version of a key, and the hit-rate gate.
+- **`decisions.py`** is the one place that writes the decision log, with its queries for the review queue and the gate, and the actions of a person on a decision: confirm, change, reject and undo, which call the action a pack registered.
+- **`guard.py`** is the guard of what only the app writes: decisions, and the state and mode of a rule.
+- **`site_registry.py`** builds the registry of the site from the packs once; the tests replace it with a pack of their own.
+- **`messages.py`** holds the messages of the server as English source texts.
+
+No engine evaluates documents yet: nothing reacts to document events, and there are no background jobs.

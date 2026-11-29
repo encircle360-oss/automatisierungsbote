@@ -49,8 +49,9 @@ class HooksTest(TestCase):
 		self.assertEqual(hooks.required_apps, ["frappe/erpnext"])
 		self.assertEqual((APP / "modules.txt").read_text(encoding="utf-8"), "Automatisierungsbote\n")
 
-	def test_the_app_changes_nothing_a_user_sees_beyond_its_own_menu(self):
-		"""No document events, no scheduler, no scripts on stock forms, no overrides, no permission hooks."""
+	def test_the_app_changes_nothing_a_user_sees_beyond_its_own_menu_and_doctypes(self):
+		"""No document events, no scheduler, no scripts on stock forms, no overrides, no permission hooks; installing
+		and migrating set up the roles of the app, removing it takes away what it made."""
 		names = {name for name in vars(hooks) if not name.startswith("_")}
 		self.assertEqual(
 			sorted(
@@ -65,6 +66,8 @@ class HooksTest(TestCase):
 					"required_apps",
 					"app_include_icons",
 					"fixtures",
+					"after_install",
+					"after_migrate",
 					"after_uninstall",
 				}
 			),
@@ -74,14 +77,31 @@ class HooksTest(TestCase):
 			hooks.fixtures,
 			[{"dt": "Custom HTML Block", "filters": [["name", "=", "Über Automatisierungsbote"]]}],
 		)
+		self.assertEqual(hooks.after_install, ["automatisierungsbote.install.after_install"])
+		self.assertEqual(hooks.after_migrate, ["automatisierungsbote.install.after_migrate"])
+		self.assertEqual(hooks.after_uninstall, ["automatisierungsbote.install.after_uninstall"])
 
-	def test_the_app_brings_no_doctype_and_no_custom_field(self):
-		"""New DocTypes and custom fields need the maintainer's approval first (AGENTS.md)."""
-		self.assertFalse((MODULE / "doctype").exists())
+	def test_the_app_brings_its_doctypes_and_no_custom_field_property_setter_or_role_file(self):
+		"""The DocTypes of the core are approved by the maintainer (AGENTS.md); custom fields and property setters on
+		stock DocTypes need that approval too, and the roles are made by install.py, not shipped as records."""
+		self.assertEqual(
+			sorted(
+				path.name
+				for path in (MODULE / "doctype").iterdir()
+				if path.is_dir() and path.name != "__pycache__"
+			),
+			[
+				"automation_company_settings",
+				"automation_decision",
+				"automation_decision_check",
+				"automation_rule",
+				"automation_rule_condition",
+			],
+		)
 		for path in APP.rglob("*.json"):
 			with self.subTest(file=str(path.relative_to(APP))):
 				content = json.loads(path.read_text(encoding="utf-8"))
 				for document in content if isinstance(content, list) else [content]:
-					self.assertNotIn(
-						document.get("doctype"), {"DocType", "Custom Field", "Property Setter", "Role"}
-					)
+					self.assertNotIn(document.get("doctype"), {"Custom Field", "Property Setter", "Role"})
+					if document.get("doctype") == "DocType":
+						self.assertEqual(path.parent.parent, MODULE / "doctype")

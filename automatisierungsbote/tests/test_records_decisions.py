@@ -1,0 +1,257 @@
+"""The decision record of the core as the fields of the decision log, the records the hit-rate gate reads back from
+it, the reference an action returns, and what a person may still do with a decision."""
+
+import json
+from datetime import UTC, datetime
+from decimal import Decimal
+from unittest import TestCase
+from zoneinfo import ZoneInfo
+
+from automatisierungsbote.core.conditions import Truth
+from automatisierungsbote.core.decision import Decision, ModelCall, Subject
+from automatisierungsbote.core.gate import GateSubject, ShadowRecord
+from automatisierungsbote.core.lifecycle import Mode, RuleState
+from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
+from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.rules import RuleRef
+from automatisierungsbote.records.decisions import (
+	check_rows,
+	confirm_problem,
+	decision_fields,
+	document_reference,
+	reject_problem,
+	shadow_record,
+	undo_problem,
+)
+from automatisierungsbote.records.values import restore
+
+FEES = RuleRef("note.fees", 2, "a" * 64)
+OTHER = RuleRef("note.other", 1, "b" * 64)
+SUBJECT = Subject("Note", "Invented note")
+CHECKS = (
+	CheckResult("amount_limit", True, Reason("amount_within_limit", "12.50 <= 50")),
+	CheckResult("not_stopped", False, Reason("counterparty_stopped", "Erika Mustermann")),
+)
+
+
+def decision(*refs: RuleRef, mode=Mode.PROPOSAL, model_call=None, preview=None) -> Decision:
+	verdict = derive_outcome(
+		[RuleEvaluation(ref, RuleState.RELEASED, mode, Truth.TRUE, checks=CHECKS) for ref in refs or (FEES,)],
+		automatic_allowed=True,
+	)
+	return Decision.from_verdict(
+		SUBJECT,
+		3,
+		verdict,
+		facts={"amount": Decimal("12.50"), "description": "Gebühr"},
+		checks=CHECKS,
+		preview=preview,
+		model_call=model_call,
+	)
+
+
+class DecisionFieldsTest(TestCase):
+	def test_holds_the_subject_outcome_rule_and_what_it_rests_on(self):
+		fields = decision_fields(decision(preview={"account": "4970", "amount": Decimal("12.50")}))
+		self.assertEqual(
+			{
+				key: fields[key]
+				for key in ("subject_type", "subject", "generation", "outcome", "mode", "executed")
+			},
+			{
+				"subject_type": "Note",
+				"subject": "Invented note",
+				"generation": 3,
+				"outcome": "Proposal",
+				"mode": "Proposal",
+				"executed": 0,
+			},
+		)
+		self.assertEqual(
+			(fields["rule_key"], fields["rule_version"], fields["rule_hash"]), ("note.fees", 2, "a" * 64)
+		)
+		self.assertEqual(
+			restore(json.loads(fields["facts"])), {"amount": Decimal("12.50"), "description": "Gebühr"}
+		)
+		self.assertEqual(
+			restore(json.loads(fields["preview"])), {"account": "4970", "amount": Decimal("12.50")}
+		)
+		self.assertEqual(json.loads(fields["reasons"]), [{"code": "check_failed", "detail": "not_stopped"}])
+		self.assertEqual(
+			{key: fields[key] for key in ("prompt_template", "template_version", "model", "raw_answer")},
+			dict.fromkeys(("prompt_template", "template_version", "model", "raw_answer")),
+		)
+
+	def test_a_decision_on_several_rules_names_no_single_rule(self):
+		fields = decision(FEES, OTHER)
+		self.assertEqual(len(fields.rules), 2)
+		stored = decision_fields(fields)
+		self.assertEqual(
+			(stored["rule_key"], stored["rule_version"], stored["rule_hash"]), (None, None, None)
+		)
+		self.assertEqual(json.loads(stored["reasons"])[0]["code"], "several_rules_match")
+		self.assertIsNone(stored["preview"])
+
+	def test_an_executed_decision_and_its_model_call(self):
+		call = ModelCall(
+			template="account_choice",
+			template_version=2,
+			model="local-model",
+			facts_sent={"description": "Gebühr"},
+			raw_answer='{"account": "4970"}',
+			answer="valid",
+			duration_ms=850,
+		)
+		verdict = derive_outcome(
+			[
+				RuleEvaluation(
+					FEES,
+					RuleState.RELEASED,
+					Mode.AUTOMATIC,
+					Truth.TRUE,
+					model_step=True,
+					model_answer="valid",
+				)
+			],
+			automatic_allowed=True,
+		)
+		fields = decision_fields(
+			Decision.from_verdict(SUBJECT, 1, verdict, facts={}, preview={"a": 1}, model_call=call)
+		)
+		self.assertEqual((fields["outcome"], fields["mode"], fields["executed"]), ("Certain", "Automatic", 1))
+		self.assertEqual(
+			{
+				key: fields[key]
+				for key in ("prompt_template", "template_version", "model", "model_answer", "duration_ms")
+			},
+			{
+				"prompt_template": "account_choice",
+				"template_version": 2,
+				"model": "local-model",
+				"model_answer": "Valid",
+				"duration_ms": 850,
+			},
+		)
+		self.assertEqual(json.loads(fields["facts_sent"]), {"description": "Gebühr"})
+		self.assertEqual(fields["raw_answer"], '{"account": "4970"}')
+
+	def test_each_check_is_one_row(self):
+		self.assertEqual(
+			check_rows(decision()),
+			[
+				{
+					"check_name": "amount_limit",
+					"passed": 1,
+					"reason_code": "amount_within_limit",
+					"detail": "12.50 <= 50",
+				},
+				{
+					"check_name": "not_stopped",
+					"passed": 0,
+					"reason_code": "counterparty_stopped",
+					"detail": "Erika Mustermann",
+				},
+			],
+		)
+
+
+class ReferenceTest(TestCase):
+	def test_an_action_returns_the_type_and_name_of_what_it_made(self):
+		self.assertEqual(document_reference({"doctype": "ToDo", "name": "abc"}), ("ToDo", "abc"))
+		self.assertEqual(document_reference(("ToDo", "abc")), ("ToDo", "abc"))
+
+	def test_anything_else_is_refused(self):
+		for value in (
+			None,
+			"ToDo",
+			("ToDo",),
+			{"doctype": "ToDo"},
+			{"doctype": "", "name": "x"},
+			("ToDo", 1),
+		):
+			with self.subTest(value=value), self.assertRaises(ValueError):
+				document_reference(value)
+
+
+class ShadowRecordTest(TestCase):
+	def test_reads_the_subject_of_the_gate_and_the_time_in_the_timezone_of_the_site(self):
+		row = {
+			"rule_hash": "a" * 64,
+			"prompt_template": None,
+			"template_version": 0,
+			"model": None,
+			"creation": datetime(2026, 11, 29, 9, 0),
+		}
+		record = shadow_record(row, checks_passed=True, timezone="Europe/Berlin")
+		self.assertEqual(
+			record,
+			ShadowRecord(
+				GateSubject("a" * 64),
+				datetime(2026, 11, 29, 9, 0, tzinfo=ZoneInfo("Europe/Berlin")),
+				checks_passed=True,
+				agreed=None,
+			),
+		)
+		self.assertEqual(record.decided_at.astimezone(UTC).hour, 8)
+
+	def test_a_model_step_is_part_of_the_subject(self):
+		row = {
+			"rule_hash": "a" * 64,
+			"prompt_template": "account_choice",
+			"template_version": 2,
+			"model": "local-model",
+			"creation": datetime(2026, 11, 29, 9, 0),
+		}
+		record = shadow_record(row, checks_passed=False, timezone="UTC", agreed=False)
+		self.assertEqual(record.subject, GateSubject("a" * 64, "account_choice", 2, "local-model"))
+		self.assertEqual((record.checks_passed, record.agreed), (False, False))
+
+
+def stored(**changes) -> dict:
+	return {
+		"outcome": "Proposal",
+		"mode": "Proposal",
+		"executed": 0,
+		"review": "",
+		"preview": '{"a":1}',
+		"rule": "note.fees-v2",
+		"result_document": None,
+		"undone_at": None,
+	} | changes
+
+
+class PersonActionsTest(TestCase):
+	def test_an_open_proposal_can_be_confirmed_or_rejected(self):
+		self.assertIsNone(confirm_problem(stored()))
+		self.assertIsNone(reject_problem(stored()))
+
+	def test_only_an_open_proposal_with_a_preview_and_one_rule_is_confirmed(self):
+		for changes, code in (
+			({"outcome": "Certain"}, "not_a_proposal"),
+			({"mode": "Shadow"}, "not_a_proposal"),
+			({"outcome": "Candidate"}, "not_a_proposal"),
+			({"review": "Rejected"}, "already_reviewed"),
+			({"executed": 1}, "already_executed"),
+			({"preview": None}, "no_preview"),
+			({"rule": None}, "no_single_rule"),
+		):
+			with self.subTest(changes=changes):
+				self.assertEqual(confirm_problem(stored(**changes)), code)
+
+	def test_a_candidate_can_be_rejected_but_nothing_handled(self):
+		self.assertIsNone(reject_problem(stored(outcome="Candidate", preview=None, rule=None)))
+		for changes, code in (
+			({"outcome": "None"}, "not_a_proposal"),
+			({"mode": "Automatic", "outcome": "Certain"}, "not_a_proposal"),
+			({"review": "Confirmed"}, "already_reviewed"),
+			({"executed": 1}, "already_executed"),
+		):
+			with self.subTest(changes=changes):
+				self.assertEqual(reject_problem(stored(**changes)), code)
+
+	def test_only_an_executed_decision_that_is_not_undone_is_undone(self):
+		executed = stored(executed=1, result_document="abc")
+		self.assertIsNone(undo_problem(executed))
+		self.assertEqual(undo_problem(stored()), "not_executed")
+		self.assertEqual(undo_problem(executed | {"result_document": None}), "no_result")
+		self.assertEqual(undo_problem(executed | {"undone_at": datetime(2026, 11, 29)}), "already_undone")

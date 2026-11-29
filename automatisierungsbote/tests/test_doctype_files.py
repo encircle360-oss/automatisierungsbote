@@ -1,0 +1,278 @@
+"""The DocTypes of the core as their definitions fix them, read without a bench: which exist, their fields, who may
+do what with them, and what the definitions alone already hold, such as fields that only the app writes."""
+
+import json
+from pathlib import Path
+from unittest import TestCase
+
+DOCTYPES = Path(__file__).resolve().parents[1] / "automatisierungsbote" / "doctype"
+MANAGER = "Automatisierungsbote Manager"
+ENGINE = "Automatisierungsbote"
+LAYOUT = {"Section Break", "Column Break"}
+RIGHTS = (
+	"read",
+	"write",
+	"create",
+	"delete",
+	"submit",
+	"cancel",
+	"amend",
+	"report",
+	"export",
+	"import",
+	"share",
+	"print",
+	"email",
+)
+READER = {"read", "report", "export", "print"}
+
+FIELDS = {
+	"Automation Rule": {
+		"rule_key": ("Data", None),
+		"title": ("Data", None),
+		"company": ("Link", "Company"),
+		"version": ("Int", None),
+		"state": ("Select", "Draft\nReleased\nSuspended\nRetired"),
+		"mode": ("Select", "Off\nShadow\nProposal\nAutomatic"),
+		"content_hash": ("Data", None),
+		"rule_trigger": ("Autocomplete", None),
+		"conditions": ("Table", "Automation Rule Condition"),
+		"action": ("Autocomplete", None),
+		"parameters": ("Code", "JSON"),
+		"checks": ("Small Text", None),
+		"prompt_template": ("Autocomplete", None),
+		"template_version": ("Int", None),
+		"answer_as": ("Data", None),
+		"amended_from": ("Link", "Automation Rule"),
+	},
+	"Automation Rule Condition": {
+		"condition_group": ("Int", None),
+		"fact": ("Autocomplete", None),
+		"operator": (
+			"Select",
+			"equals\nis one of\nstarts with\nends with\ncontains\nmatches pattern\nbetween\ngreater than\n"
+			"less than\nis set\nis not set",
+		),
+		"value": ("Small Text", None),
+		"second_value": ("Data", None),
+	},
+	"Automation Decision": {
+		"subject_type": ("Link", "DocType"),
+		"subject": ("Dynamic Link", "subject_type"),
+		"company": ("Link", "Company"),
+		"generation": ("Int", None),
+		"outcome": ("Select", "Certain\nProposal\nCandidate\nNone"),
+		"mode": ("Select", "Off\nShadow\nProposal\nAutomatic"),
+		"executed": ("Check", None),
+		"rule": ("Link", "Automation Rule"),
+		"rule_key": ("Data", None),
+		"rule_version": ("Int", None),
+		"rule_hash": ("Data", None),
+		"result_type": ("Link", "DocType"),
+		"result_document": ("Dynamic Link", "result_type"),
+		"facts": ("Code", "JSON"),
+		"checks": ("Table", "Automation Decision Check"),
+		"preview": ("Code", "JSON"),
+		"reasons": ("Code", "JSON"),
+		"prompt_template": ("Data", None),
+		"template_version": ("Int", None),
+		"model": ("Data", None),
+		"model_answer": ("Select", "\nValid\nNo Answer"),
+		"duration_ms": ("Int", None),
+		"facts_sent": ("Code", "JSON"),
+		"raw_answer": ("Long Text", None),
+		"review": ("Select", "\nConfirmed\nChanged\nRejected"),
+		"reviewed_by": ("Link", "User"),
+		"reviewed_at": ("Datetime", None),
+		"review_values": ("Code", "JSON"),
+		"review_reason": ("Small Text", None),
+		"undone_by": ("Link", "User"),
+		"undone_at": ("Datetime", None),
+		"undo_reason": ("Small Text", None),
+	},
+	"Automation Decision Check": {
+		"check_name": ("Data", None),
+		"passed": ("Check", None),
+		"reason_code": ("Data", None),
+		"detail": ("Small Text", None),
+	},
+	"Automation Company Settings": {
+		"company": ("Link", "Company"),
+		"evaluation_enabled": ("Check", None),
+		"evaluate_from": ("Date", None),
+		"automatic_allowed": ("Check", None),
+		"acting_user": ("Link", "User"),
+		"model_steps_allowed": ("Check", None),
+		"model": ("Autocomplete", None),
+	},
+}
+
+PERMISSIONS = {
+	"Automation Rule": {
+		MANAGER: {"read", "write", "create", "delete", "submit", "report", "export", "print"},
+		ENGINE: {"read"},
+		"Accounts Manager": READER,
+		"Accounts User": {"read", "print"},
+		"Auditor": READER,
+		"System Manager": READER,
+	},
+	"Automation Decision": {
+		MANAGER: READER,
+		ENGINE: {"read"},
+		"Accounts Manager": READER,
+		"Accounts User": {"read", "print"},
+		"Auditor": READER,
+		"System Manager": READER,
+	},
+	"Automation Company Settings": {
+		MANAGER: {"read", "write", "create", "report", "print"},
+		ENGINE: {"read"},
+		"System Manager": {"read", "report", "print"},
+	},
+	"Automation Rule Condition": {},
+	"Automation Decision Check": {},
+}
+
+
+def definition(name: str) -> dict:
+	folder = DOCTYPES / name.lower().replace(" ", "_")
+	return json.loads((folder / f"{folder.name}.json").read_text(encoding="utf-8"))
+
+
+def data_fields(name: str) -> dict[str, dict]:
+	return {
+		field["fieldname"]: field for field in definition(name)["fields"] if field["fieldtype"] not in LAYOUT
+	}
+
+
+class DefinitionsTest(TestCase):
+	def test_the_module_has_the_five_doctypes_of_the_core(self):
+		found = sorted(
+			json.loads(path.read_text(encoding="utf-8"))["name"] for path in DOCTYPES.glob("*/*.json")
+		)
+		self.assertEqual(found, sorted(FIELDS))
+		for name in FIELDS:
+			with self.subTest(doctype=name):
+				document = definition(name)
+				self.assertEqual(
+					(document["module"], document["doctype"]), ("Automatisierungsbote", "DocType")
+				)
+				self.assertEqual(
+					document["field_order"], [field["fieldname"] for field in document["fields"]]
+				)
+				self.assertTrue(document["description"])
+
+	def test_each_doctype_has_exactly_its_fields(self):
+		for name, expected in FIELDS.items():
+			with self.subTest(doctype=name):
+				self.assertEqual(
+					{
+						fieldname: (field["fieldtype"], field.get("options"))
+						for fieldname, field in data_fields(name).items()
+					},
+					expected,
+				)
+
+	def test_the_kinds_of_document(self):
+		kinds = {
+			name: {
+				key: definition(name).get(key, 0)
+				for key in ("is_submittable", "istable", "issingle", "track_changes")
+			}
+			for name in FIELDS
+		}
+		self.assertEqual(
+			kinds,
+			{
+				"Automation Rule": {"is_submittable": 1, "istable": 0, "issingle": 0, "track_changes": 1},
+				"Automation Rule Condition": {
+					"is_submittable": 0,
+					"istable": 1,
+					"issingle": 0,
+					"track_changes": 0,
+				},
+				"Automation Decision": {"is_submittable": 0, "istable": 0, "issingle": 0, "track_changes": 1},
+				"Automation Decision Check": {
+					"is_submittable": 0,
+					"istable": 1,
+					"issingle": 0,
+					"track_changes": 0,
+				},
+				"Automation Company Settings": {
+					"is_submittable": 0,
+					"istable": 0,
+					"issingle": 0,
+					"track_changes": 1,
+				},
+			},
+		)
+
+
+class PermissionsTest(TestCase):
+	def test_the_matrix_of_roles_and_rights(self):
+		for name, expected in PERMISSIONS.items():
+			with self.subTest(doctype=name):
+				found = {}
+				for row in definition(name)["permissions"]:
+					self.assertEqual(row.get("permlevel", 0), 0)
+					self.assertFalse(row.get("if_owner"))
+					self.assertNotIn(row["role"], found, "one rule per role")
+					found[row["role"]] = {right for right in RIGHTS if row.get(right)}
+				self.assertEqual(found, expected)
+
+	def test_nobody_may_create_write_or_delete_a_decision_or_cancel_or_amend_a_rule(self):
+		for row in definition("Automation Decision")["permissions"]:
+			self.assertFalse(
+				{"write", "create", "delete", "import", "submit"} & {r for r in RIGHTS if row.get(r)}
+			)
+		for row in definition("Automation Rule")["permissions"]:
+			self.assertFalse({"cancel", "amend", "import"} & {r for r in RIGHTS if row.get(r)})
+
+
+class RuleDefinitionTest(TestCase):
+	def test_only_state_and_mode_may_change_after_release_and_the_app_changes_them(self):
+		fields = data_fields("Automation Rule")
+		self.assertEqual(
+			sorted(name for name, field in fields.items() if field.get("allow_on_submit")), ["mode", "state"]
+		)
+		self.assertEqual(
+			sorted(name for name, field in fields.items() if field.get("read_only")),
+			["amended_from", "content_hash", "state", "version"],
+		)
+
+	def test_the_key_and_the_company_are_set_once(self):
+		fields = data_fields("Automation Rule")
+		self.assertEqual(
+			sorted(name for name, field in fields.items() if field.get("set_only_once")),
+			["company", "rule_key"],
+		)
+
+	def test_a_draft_starts_in_shadow(self):
+		fields = data_fields("Automation Rule")
+		self.assertEqual((fields["state"]["default"], fields["mode"]["default"]), ("Draft", "Shadow"))
+
+
+class DecisionDefinitionTest(TestCase):
+	def test_every_field_is_read_only_and_nobody_makes_one_in_the_desk(self):
+		for name in ("Automation Decision", "Automation Decision Check"):
+			with self.subTest(doctype=name):
+				self.assertEqual(
+					[f for f, field in data_fields(name).items() if not field.get("read_only")], []
+				)
+		self.assertEqual(definition("Automation Decision")["in_create"], 1)
+
+
+class SettingsDefinitionTest(TestCase):
+	def test_one_document_per_company_named_by_it(self):
+		document = definition("Automation Company Settings")
+		company = data_fields("Automation Company Settings")["company"]
+		self.assertEqual(document["autoname"], "field:company")
+		self.assertEqual(
+			(company.get("reqd"), company.get("unique"), company.get("set_only_once")), (1, 1, 1)
+		)
+
+	def test_the_model_is_no_link_so_that_a_site_without_the_flow_module_installs_the_app(self):
+		for name in FIELDS:
+			for fieldname, field in data_fields(name).items():
+				with self.subTest(doctype=name, field=fieldname):
+					self.assertFalse(str(field.get("options") or "").startswith("Flow "))

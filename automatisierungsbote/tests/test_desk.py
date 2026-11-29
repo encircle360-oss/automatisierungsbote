@@ -48,7 +48,13 @@ class WorkspaceTest(IntegrationTestCase):
 		self.assertEqual((workspace.module, workspace.public), (MODULE, 1))
 		self.assertEqual(
 			sorted(row.role for row in workspace.roles),
-			["Accounts Manager", "Accounts User", "System Manager"],
+			[
+				"Accounts Manager",
+				"Accounts User",
+				"Auditor",
+				"Automatisierungsbote Manager",
+				"System Manager",
+			],
 		)
 		page = get_desktop_page(json.dumps({"name": MODULE, "title": MODULE, "public": 1}))
 		self.assertIn(about.BLOCK, [block.label for block in page["custom_blocks"]["items"]])
@@ -60,18 +66,51 @@ class WorkspaceTest(IntegrationTestCase):
 		self.assertFalse(resolved.computed)
 		self.assertEqual(resolved.header_icon, "automatisierungsbote-soft")
 		self.assertEqual(
-			[(item["link_type"], item["link_to"], item["label"]) for item in resolved.items],
-			[("Workspace", MODULE, _(MODULE))],
+			[(item["link_type"], item["link_to"]) for item in resolved.items],
+			[
+				("Workspace", MODULE),
+				("DocType", "Automation Decision"),
+				("DocType", "Automation Rule"),
+				("DocType", "Automation Company Settings"),
+			],
 		)
 
 	def test_the_rail_of_erpnext_leads_to_the_sidebar(self):
 		rail = resolve_app_dock("erpnext")
 		self.assertIn(("Sidebar", MODULE), [(item.get("link_type"), item.get("link_to")) for item in rail])
 
-	def test_the_app_brings_no_doctype_and_no_role(self):
-		self.assertEqual(frappe.get_all("DocType", filters={"module": MODULE}, pluck="name"), [])
+	def test_the_app_brings_the_doctypes_and_roles_of_the_core_and_no_custom_field(self):
+		self.assertEqual(
+			sorted(frappe.get_all("DocType", filters={"module": MODULE}, pluck="name")),
+			[
+				"Automation Company Settings",
+				"Automation Decision",
+				"Automation Decision Check",
+				"Automation Rule",
+				"Automation Rule Condition",
+			],
+		)
 		self.assertEqual(frappe.get_all("Custom Field", filters={"module": MODULE}, pluck="name"), [])
-		self.assertFalse(frappe.db.exists("Role", {"name": ["like", "Automatisierungsbote%"]}))
+		self.assertEqual(
+			sorted(frappe.get_all("Role", filters={"name": ["like", "Automatisierungsbote%"]}, pluck="name")),
+			["Automatisierungsbote", "Automatisierungsbote Manager"],
+		)
+
+	def test_the_decisions_have_a_unique_index_per_document_and_evaluation(self):
+		indexes = frappe.db.sql(
+			"show index from `tabAutomation Decision` where Key_name = 'unique_subject_generation'",
+			as_dict=True,
+		)
+		self.assertEqual(
+			[(row.Column_name, row.Non_unique) for row in sorted(indexes, key=lambda row: row.Seq_in_index)],
+			[("subject_type", 0), ("subject", 0), ("generation", 0)],
+		)
+
+	def test_every_list_of_the_module_reads_in_german(self):
+		with in_german():
+			for doctype in ("Automation Rule", "Automation Decision", "Automation Company Settings"):
+				with self.subTest(doctype=doctype):
+					self.assertNotEqual(_(doctype), doctype)
 
 
 class AboutBlockTest(IntegrationTestCase):

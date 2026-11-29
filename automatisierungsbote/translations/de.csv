@@ -6,3 +6,225 @@ Source Code,Quelltext
 Documentation,Dokumentation
 Report a Problem,Fehler melden
 Disclaimer,Haftungsausschluss
+"A JSON object for the action, such as {""account"": ""4970""}; numbers are read exactly.","Ein JSON-Objekt für die Aktion, etwa {""account"": ""4970""}; Zahlen werden exakt gelesen."
+A decision is kept while its document or the document it created exists.,"Eine Entscheidung bleibt erhalten, solange ihr Dokument oder das von ihr erzeugte Dokument existiert."
+"A draft is changed, not amended.","Ein Entwurf wird geändert, nicht in eine neue Version überführt."
+"A model step needs its prompt template, the version of the template and the name of its answer.","Ein Modellschritt braucht seine Prompt-Vorlage, deren Version und den Namen seiner Antwort."
+A new rule never starts in the mode Automatic.,Eine neue Regel beginnt nie im Modus Automatisch.
+A person has handled this decision already.,Diese Entscheidung wurde bereits von einer Person bearbeitet.
+A plain name such as bank.fees: lower case words joined by _ and by dots. Every version of the rule keeps it.,"Ein einfacher Name wie bank.fees: Wörter in Kleinbuchstaben, verbunden durch _ und Punkte. Jede Version der Regel behält ihn."
+A reason is needed.,Eine Begründung ist erforderlich.
+"A released rule is not cancelled; retire it, or amend it to make a new version.",Eine freigegebene Regel wird nicht storniert; setzen Sie sie außer Kraft oder legen Sie eine neue Version an.
+A rule becomes automatic only from Shadow and only once its shadow decisions pass the hit-rate gate.,"Eine Regel wird nur aus dem Schattenbetrieb automatisch, und erst wenn ihre Schattenentscheidungen die Trefferquoten-Schwelle passieren."
+A rule with the key {0} exists already; amend its latest version to change it.,"Eine Regel mit dem Schlüssel {0} gibt es bereits; legen Sie zu ihrer neuesten Version eine neue Version an, um sie zu ändern."
+Acting User,Handelnder Benutzer
+Action,Aktion
+Actions,Aktionen
+Additional Checks,Zusätzliche Prüfungen
+"Additional Checks: {1} is not a plain name, or it is named twice.",Zusätzliche Prüfungen: {1} ist kein einfacher Name oder ist doppelt genannt.
+Allow Automatic Execution,Automatische Ausführung erlauben
+Allow Model Steps,Modellschritte erlauben
+Allowing model steps needs a model.,"Um Modellschritte zu erlauben, braucht es ein Modell."
+Amended From,Abgeändert von
+Answer As,Antwort als
+Automatic,Automatisch
+Automation Decision,Entscheidung
+Automation Decision Check,Prüfung
+Automation Rule,Regel
+Automation Rule Condition,Bedingung
+Automation Company Settings,Automatisierungs-Einstellungen
+Candidate,Kandidat
+Certain,Sicher
+Change,Ändern
+Change Mode,Modus ändern
+Changed,Geändert
+Check Results,Prüfergebnisse
+Company,Unternehmen
+Comparison,Vergleich
+Condition Group,Bedingungsgruppe
+Condition row {0}: between needs the highest value as its second value.,Bedingung in Zeile {0}: zwischen braucht den höchsten Wert als zweiten Wert.
+Condition row {0}: between takes the lowest value first.,Bedingung in Zeile {0}: zwischen nimmt zuerst den niedrigsten Wert.
+Condition row {0}: is set and is not set take no value.,Bedingung in Zeile {0}: ist gesetzt und ist nicht gesetzt nehmen keinen Wert.
+Condition row {0}: only between takes a second value.,Bedingung in Zeile {0}: nur zwischen nimmt einen zweiten Wert.
+Condition row {0}: the comparison needs a value.,Bedingung in Zeile {0}: der Vergleich braucht einen Wert.
+Condition row {0}: the comparison {1} does not fit the type of the fact.,Bedingung in Zeile {0}: der Vergleich {1} passt nicht zum Typ des Fakts.
+Condition row {0}: the group is a whole number from 1 up.,Bedingung in Zeile {0}: die Gruppe ist eine ganze Zahl ab 1.
+Condition row {0}: the pattern cannot be used ({1}).,Bedingung in Zeile {0}: das Muster ist nicht verwendbar ({1}).
+Condition row {0}: the trigger declares no fact {1}.,Bedingung in Zeile {0}: der Auslöser kennt keinen Fakt {1}.
+Condition row {0}: {1} does not fit the type of the fact.,Bedingung in Zeile {0}: {1} passt nicht zum Typ des Fakts.
+Condition row {0}: {1} is not a comparison.,Bedingung in Zeile {0}: {1} ist kein Vergleich.
+Conditions,Bedingungen
+Confirm,Bestätigen
+Confirmed,Bestätigt
+Content Hash,Inhalts-Hash
+Decisions,Entscheidungen
+Decisions are written only by Automatisierungsbote itself; nobody can make or change one.,Entscheidungen schreibt nur Automatisierungsbote selbst; niemand kann eine anlegen oder ändern.
+Detail,Detail
+Discard,Verwerfen
+Discard this draft? It is kept as a retired version.,Diesen Entwurf verwerfen? Er bleibt als außer Kraft gesetzte Version erhalten.
+Document,Dokument
+Document Type,Dokumententyp
+Documents dated before this day are not evaluated.,Dokumente mit einem Datum vor diesem Tag werden nicht ausgewertet.
+Draft,Entwurf
+Duration in Milliseconds,Dauer in Millisekunden
+Effective Mode,Wirksamer Modus
+Evaluate Documents,Dokumente auswerten
+Evaluate From,Auswerten ab
+Evaluating documents needs an acting user and the day from which documents are evaluated.,"Um Dokumente auszuwerten, braucht es einen handelnden Benutzer und den Tag, ab dem ausgewertet wird."
+Evaluation,Auswertung
+Execute,Ausführen
+Execute the proposed action?,Die vorgeschlagene Aktion ausführen?
+Executed,Ausgeführt
+Fact,Fakt
+Facts Sent,Gesendete Fakten
+Facts Used,Verwendete Fakten
+Facts and Checks,Fakten und Prüfungen
+Facts and Proposed Action,Fakten und vorgeschlagene Aktion
+For between: the highest value.,Für zwischen: der höchste Wert.
+"For is one of: one value per line. For between: the lowest value. A number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.","Für ist einer von: ein Wert je Zeile. Für zwischen: der niedrigste Wert. Eine Zahl mit Punkt oder Komma, ein Datum als JJJJ-MM-TT, ein Wahrheitswert als ja oder nein."
+Hit-Rate Gate,Trefferquoten-Schwelle
+"How far the rule may go. After the rule is saved, the mode changes only by the button Change Mode, with a reason.","Wie weit die Regel gehen darf. Nach dem Speichern ändert sich der Modus nur über die Schaltfläche Modus ändern, mit Begründung."
+Model,Modell
+Model Answer,Antwort des Modells
+Model Step,Modellschritt
+Model Steps,Modellschritte
+Model steps need Frappe's Flow module with a Flow Model.,Modellschritte brauchen das Flow-Modul von Frappe mit einem Flow Model.
+Name of the Check,Name der Prüfung
+New Mode,Neuer Modus
+New Version,Neue Version
+No Answer,Keine Antwort
+No pack declares the action {0}.,Kein Paket kennt die Aktion {0}.
+No pack declares the check {0}.,Kein Paket kennt die Prüfung {0}.
+No pack declares the trigger {0}.,Kein Paket kennt den Auslöser {0}.
+None,Keine
+Off,aus
+One check per line. They must pass in addition to the checks that apply to the action.,Eine Prüfung je Zeile. Sie müssen zusätzlich zu den Prüfungen der Aktion bestehen.
+One of the latest shadow decisions disagrees with what the person did.,"Eine der jüngsten Schattenentscheidungen weicht davon ab, was die Person getan hat."
+"One row of the conditions of a rule: a fact, how it is compared and with what.","Eine Zeile der Bedingungen einer Regel: ein Fakt, wie er verglichen wird und womit."
+"One version of a rule: what starts it, the conditions it tests, what it does and how far it may go. Released by submitting; a change of a released rule is a new version.","Eine Version einer Regel: was sie auslöst, welche Bedingungen sie prüft, was sie tut und wie weit sie gehen darf. Freigegeben durch Buchen; eine Änderung einer freigegebenen Regel ist eine neue Version."
+Only a draft rule can be changed; amend a released rule to make a new version.,Nur ein Entwurf kann geändert werden; zu einer freigegebenen Regel legen Sie eine neue Version an.
+Only a draft rule can be deleted.,Nur ein Entwurf kann gelöscht werden.
+Only an executed decision can be undone.,Nur eine ausgeführte Entscheidung kann rückgängig gemacht werden.
+Only an open proposal can be handled this way.,Nur ein offener Vorschlag kann so bearbeitet werden.
+Open Proposal,Offener Vorschlag
+Open Proposals,Offene Vorschläge
+Outcome,Ergebnisklasse
+Own Values,Eigene Werte
+Parameters,Parameter
+Passed,Bestanden
+Preview,Vorschau
+Prompt Template,Prompt-Vorlage
+Proposal,Vorschlag
+Proposed Action,Vorgeschlagene Aktion
+Raw Answer,Rohantwort
+Reason,Grund
+Reason Code,Begründungscode
+Reason for the Review,Begründung der Prüfung
+Reason for the Undo,Begründung der Rücknahme
+Reasons,Begründungen
+Reject,Ablehnen
+Rejected,Abgelehnt
+Released,Freigegeben
+Replaced by version {0},Ersetzt durch Version {0}
+Result,Ergebnis
+Result Document,Erzeugtes Dokument
+Result Type,Typ des erzeugten Dokuments
+Resume,Fortsetzen
+Retire,Außer Kraft setzen
+Retired,Außer Kraft
+Review,Bearbeitung
+Reviewed At,Bearbeitet am
+Reviewed By,Bearbeitet von
+Rule,Regel
+Rule Key,Regelschlüssel
+Rule Mode,Regelmodus
+Rule State,Regelzustand
+Rule mode changed from {0} to {1}: {2},Regelmodus geändert von {0} zu {1}: {2}
+Rule state changed from {0} to {1}: {2},Regelzustand geändert von {0} zu {1}: {2}
+Rules,Regeln
+Second Value,Zweiter Wert
+Settings,Einstellungen
+Shadow,Schatten
+Suspend,Aussetzen
+Suspended,Suspendiert
+Template Version,Version der Vorlage
+The Administrator and the Guest cannot be the acting user.,Der Administrator und der Gast können nicht handelnder Benutzer sein.
+The Flow Model the model steps of the company use.,"Das Flow Model, das die Modellschritte des Unternehmens verwenden."
+"The SHA-256 of the canonical content: the trigger, the conditions, the action with its parameters, the checks and the model step.","Der SHA-256 des kanonischen Inhalts: Auslöser, Bedingungen, Aktion mit Parametern, Prüfungen und Modellschritt."
+The acting user {0} does not exist.,Der handelnde Benutzer {0} existiert nicht.
+The acting user {0} is disabled.,Der handelnde Benutzer {0} ist deaktiviert.
+The acting user {0} is not a system user.,Der handelnde Benutzer {0} ist kein Systembenutzer.
+The acting user {0} lacks the role Automatisierungsbote.,Dem handelnden Benutzer {0} fehlt die Rolle Automatisierungsbote.
+The action built no preview with exact values.,Die Aktion hat keine Vorschau mit exakten Werten erstellt.
+The action did not name the document it created.,Die Aktion hat das erzeugte Dokument nicht genannt.
+The checks do not pass now: {0},Die Prüfungen bestehen jetzt nicht: {0}
+The company {0} does not exist.,Das Unternehmen {0} existiert nicht.
+The company {0} has no settings for Automatisierungsbote.,Das Unternehmen {0} hat keine Einstellungen für Automatisierungsbote.
+The content of a released rule cannot change; amend it to make a new version.,Der Inhalt einer freigegebenen Regel kann sich nicht ändern; legen Sie eine neue Version an.
+The count of the evaluation of the document; one decision per document and evaluation.,Die laufende Nummer der Auswertung des Dokuments; eine Entscheidung je Dokument und Auswertung.
+The decision names no document it created.,"Die Entscheidung nennt kein Dokument, das sie erzeugt hat."
+The decision rests on version {1} of the rule {0} with another content than the released one.,Die Entscheidung beruht auf Version {1} der Regel {0} mit einem anderen Inhalt als dem freigegebenen.
+The document {0} {1} of the decision does not exist.,Das Dokument {0} {1} der Entscheidung existiert nicht.
+"The log of one evaluation of one document: what the rules decided, on which facts and checks, and what a person did with it. Written only by the app and kept unchanged.","Das Protokoll einer Auswertung eines Dokuments: was die Regeln entschieden haben, auf welchen Fakten und Prüfungen, und was eine Person damit getan hat. Nur von der App geschrieben und unverändert aufbewahrt."
+"The master switch: while it is off, every rule of the company goes at most as far as a proposal.","Der Hauptschalter: solange er aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag."
+The mode of a retired rule cannot change.,Der Modus einer außer Kraft gesetzten Regel kann sich nicht ändern.
+"The name of this rule version is its key and version, {0}.","Der Name dieser Regelversion ist ihr Schlüssel mit Version, {0}."
+"The name the valid answer takes, as a fact or as a parameter of the action.","Der Name, den die gültige Antwort erhält, als Fakt oder als Parameter der Aktion."
+The own values are not a JSON object whose numbers are exact.,Die eigenen Werte sind kein JSON-Objekt mit exakten Zahlen.
+The parameters are not a JSON object whose numbers are exact.,Die Parameter sind kein JSON-Objekt mit exakten Zahlen.
+"The parameters of the action that replace those of the rule, as a JSON object.","Die Parameter der Aktion, die die der Regel ersetzen, als JSON-Objekt."
+The result of one check of a decision.,Das Ergebnis einer Prüfung einer Entscheidung.
+The rows of a group must all hold; one of the groups must hold.,Alle Zeilen einer Gruppe müssen zutreffen; eine der Gruppen muss zutreffen.
+The rule cannot be released: {0},Die Regel kann nicht freigegeben werden: {0}
+The rule cannot change from its present mode to this one.,Die Regel kann von ihrem jetzigen Modus nicht in diesen wechseln.
+The rule cannot make this change from its present state.,Die Regel kann diese Änderung aus ihrem jetzigen Zustand nicht vornehmen.
+"The rule {0} is not released, so its proposals are not executed.","Die Regel {0} ist nicht freigegeben, daher werden ihre Vorschläge nicht ausgeführt."
+The settings of the company {0} do not allow model steps.,Die Einstellungen des Unternehmens {0} erlauben keine Modellschritte.
+The settings of the company {0} name no acting user.,Die Einstellungen des Unternehmens {0} nennen keinen handelnden Benutzer.
+The shadow decisions do not yet span the required calendar months.,Die Schattenentscheidungen umfassen noch nicht die geforderten Kalendermonate.
+The shadow decisions pass the hit-rate gate.,Die Schattenentscheidungen passieren die Trefferquoten-Schwelle.
+"The state and the mode of a rule change only through the actions of the rule, with a reason.","Zustand und Modus einer Regel ändern sich nur über die Aktionen der Regel, mit Begründung."
+The trigger a pack declares: which document type and event start an evaluation.,Der Auslöser eines Pakets: welcher Dokumententyp und welches Ereignis eine Auswertung starten.
+"The user under whose name the app creates documents: an enabled system user with the role Automatisierungsbote, not the Administrator.","Der Benutzer, in dessen Namen die App Dokumente erzeugt: ein aktiver Systembenutzer mit der Rolle Automatisierungsbote, nicht der Administrator."
+The values the person chose in place of the proposed ones.,"Die Werte, die die Person anstelle der vorgeschlagenen gewählt hat."
+The version of a rule is a whole number from 1 up.,Die Version einer Regel ist eine ganze Zahl ab 1.
+This change of a rule needs a reason.,Diese Änderung einer Regel braucht eine Begründung.
+This decision has no proposed action to execute.,"Diese Entscheidung hat keine vorgeschlagene Aktion, die ausgeführt werden könnte."
+This decision is executed already.,Diese Entscheidung ist bereits ausgeführt.
+This decision is undone already.,Diese Entscheidung ist bereits rückgängig gemacht.
+This decision rests on more than one rule; handle its document by hand.,Diese Entscheidung beruht auf mehr als einer Regel; bearbeiten Sie ihr Dokument von Hand.
+This document already has a decision for this evaluation.,Dieses Dokument hat für diese Auswertung bereits eine Entscheidung.
+"This site has no Flow module, so model steps cannot be allowed and no model can be chosen.","Diese Site hat kein Flow-Modul, daher können keine Modellschritte erlaubt und kein Modell gewählt werden."
+"This site has no Flow module, so model steps cannot be allowed.","Diese Site hat kein Flow-Modul, daher können keine Modellschritte erlaubt werden."
+Title,Titel
+Too few shadow decisions agree with what the person did.,"Zu wenige Schattenentscheidungen stimmen mit dem überein, was die Person getan hat."
+Too few shadow decisions have been handled by a person.,Zu wenige Schattenentscheidungen wurden von einer Person bearbeitet.
+Trigger,Auslöser
+Undo,Rückgängig machen
+Undone,Rückgängig gemacht
+Undone At,Rückgängig gemacht am
+Undone By,Rückgängig gemacht von
+Valid,Gültig
+Value,Wert
+Version,Version
+Version {0} of this rule is a draft already; change that draft.,Version {0} dieser Regel ist bereits ein Entwurf; ändern Sie diesen Entwurf.
+What It Does,Was sie tut
+What Starts It,Was sie auslöst
+"Whether and how the app evaluates the documents of one company, and under whose name it acts.",Ob und wie die App die Dokumente eines Unternehmens auswertet und in wessen Namen sie handelt.
+Whether the documents of the company are evaluated at all.,Ob die Dokumente des Unternehmens überhaupt ausgewertet werden.
+Your roles do not allow this change of a rule.,Ihre Rollen erlauben diese Änderung einer Regel nicht.
+between,zwischen
+contains,enthält
+ends with,endet mit
+equals,ist gleich
+greater than,größer als
+is not set,ist nicht gesetzt
+is one of,ist einer von
+is set,ist gesetzt
+less than,kleiner als
+matches pattern,passt auf Muster
+starts with,beginnt mit
+{0} is not an action of a rule.,{0} ist keine Aktion einer Regel.
+{0} is not an enabled Flow Model of this site.,{0} ist kein aktives Flow Model dieser Site.
+"{0} shadow decisions counted, {1} of them agree with what the person did.","{0} Schattenentscheidungen gezählt, {1} davon stimmen mit dem überein, was die Person getan hat."
+{0}: {1} is not a plain name of lower case words joined by _ and by dots.,"{0}: {1} ist kein einfacher Name aus Wörtern in Kleinbuchstaben, verbunden durch _ und Punkte."

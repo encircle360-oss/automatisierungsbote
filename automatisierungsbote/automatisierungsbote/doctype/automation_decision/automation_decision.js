@@ -1,0 +1,93 @@
+// The form of a decision: nothing in it can be edited. It shows the facts and the proposed action as a table, and
+// the manager handles an open proposal or undoes an executed decision with the buttons.
+const DECISIONS = "automatisierungsbote.decisions";
+
+function as_rows(text) {
+	let value = {};
+	try {
+		value = JSON.parse(text || "{}") || {};
+	} catch (error) {
+		return "";
+	}
+	const show = (item) => {
+		if (item && typeof item === "object") {
+			const tag = Object.keys(item)[0];
+			if (tag && tag.startsWith("$")) {
+				return item[tag];
+			}
+			return JSON.stringify(item);
+		}
+		return item === null || item === undefined ? "" : String(item);
+	};
+	return Object.entries(value)
+		.map(
+			([key, item]) =>
+				`<tr><td>${frappe.utils.escape_html(key)}</td><td>${frappe.utils.escape_html(show(item))}</td></tr>`
+		)
+		.join("");
+}
+
+function call(frm, method, args) {
+	return frappe.call({ method: `${DECISIONS}.${method}`, args: { decision: frm.doc.name, ...args } }).then(() => frm.reload_doc());
+}
+
+function ask(frm, method, title) {
+	frappe.prompt(
+		[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 }],
+		({ reason }) => call(frm, method, { reason }),
+		title,
+		__("Confirm")
+	);
+}
+
+frappe.ui.form.on("Automation Decision", {
+	refresh(frm) {
+		frm.disable_save();
+		const tables = [
+			[__("Facts Used"), frm.doc.facts],
+			[__("Preview"), frm.doc.preview],
+		]
+			.map(([title, text]) => [title, as_rows(text)])
+			.filter(([, rows]) => rows)
+			.map(
+				([title, rows]) =>
+					`<h6>${title}</h6><table class="table table-bordered table-sm"><tbody>${rows}</tbody></table>`
+			)
+			.join("");
+		if (tables) {
+			frm.dashboard.add_section(tables, __("Facts and Proposed Action"));
+		}
+		if (!frappe.user.has_role("Automatisierungsbote Manager")) {
+			return;
+		}
+		const open = frm.doc.mode === "Proposal" && !frm.doc.review && !frm.doc.executed;
+		if (open && frm.doc.outcome === "Proposal" && frm.doc.preview && frm.doc.rule) {
+			frm.add_custom_button(__("Confirm"), () =>
+				frappe.confirm(__("Execute the proposed action?"), () => call(frm, "confirm", {}))
+			);
+			frm.add_custom_button(__("Change"), () =>
+				frappe.prompt(
+					[
+						{
+							fieldname: "values",
+							fieldtype: "Code",
+							options: "JSON",
+							label: __("Own Values"),
+							description: __("The parameters of the action that replace those of the rule, as a JSON object."),
+							reqd: 1,
+						},
+					],
+					({ values }) => call(frm, "change", { values }),
+					__("Change"),
+					__("Execute")
+				)
+			);
+		}
+		if (open && ["Proposal", "Candidate"].includes(frm.doc.outcome)) {
+			frm.add_custom_button(__("Reject"), () => ask(frm, "reject", __("Reject")));
+		}
+		if (frm.doc.executed && frm.doc.result_document && !frm.doc.undone_at) {
+			frm.add_custom_button(__("Undo"), () => ask(frm, "undo", __("Undo")));
+		}
+	},
+});

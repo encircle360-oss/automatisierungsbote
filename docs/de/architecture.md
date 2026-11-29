@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 cc6fbdf892d25ef5c2650e9c3bda893481668e0f5761bf353644e8ecc11d2a95 -->
+<!-- translated from docs/en/architecture.md sha256 eefdb4fcfd24fde89c7d7c4de486cf893edf9797ca29a29f1c5fab41c9a7acd2 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -46,4 +46,15 @@ Der Kern beschreibt eine Regel und ihre Auswertung als Werte, ohne etwas zu spei
 
 ## Die Seite von Frappe
 
-Die Teile, die Frappe brauchen, liegen außerhalb des Kerns: `hooks.py`, das Modul mit Arbeitsbereich und Seitenleiste, der Eintrag in der Leiste (`dock/`), der Kasten „Über Automatisierungsbote“ (`about.py` ohne Frappe, `about_block.py` für den Desk, `fixtures/`), die Übersetzungen (`translations/de.csv`) und das Aufräumen, wenn die App entfernt wird (`install.py`). Noch nutzt nichts auf der Seite von Frappe das Regelmodell: Es gibt keinen DocType für Regeln oder Entscheidungen und keine Engine, die Dokumente auswertet.
+Die Teile, die Frappe brauchen, liegen außerhalb des Kerns: `hooks.py`, das Modul mit Arbeitsbereich und Seitenleiste, der Eintrag in der Leiste (`dock/`), der Kasten „Über Automatisierungsbote“ (`about.py` ohne Frappe, `about_block.py` für den Desk, `fixtures/`), die Übersetzungen (`translations/de.csv`) sowie die Rollen und das Aufräumen, wenn die App entfernt wird (`install.py`).
+
+Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doctype/`; [Datenmodell](data-model.md) beschreibt sie. Ihre Controller überlassen jede Verhaltensregel dem Kern:
+
+- **`records/`** hält ohne Frappe, wie die DocTypes die Werte des Kerns speichern und zurücklesen: die Tabelle der Bedingungen als Bedingungen, die Felder eines Regeldokuments als Regelversion, eine Entscheidung als Felder des Entscheidungsprotokolls, den handelnden Benutzer eines Unternehmens. Seine Tests laufen ohne Bench und decken es vollständig ab.
+- **`rules.py`** prüft eine Regel beim Speichern und bei der Freigabe und enthält die Aktionen einer Regel: die Änderungen von Zustand und Modus über die Übergangstabellen des Kerns, die neue Version eines Schlüssels und die Trefferquoten-Schwelle.
+- **`decisions.py`** ist die eine Stelle, die das Entscheidungsprotokoll schreibt, mit seinen Abfragen für die Prüfliste und die Schwelle, und den Aktionen einer Person an einer Entscheidung: bestätigen, ändern, ablehnen und rückgängig machen, die die Aktion aufrufen, die ein Paket eingetragen hat.
+- **`guard.py`** ist die Sperre für das, was nur die App schreibt: Entscheidungen sowie Zustand und Modus einer Regel.
+- **`site_registry.py`** baut das Register der Site einmal aus den Paketen; die Tests ersetzen es durch ein eigenes Paket.
+- **`messages.py`** hält die Meldungen des Servers als englische Quelltexte.
+
+Noch wertet keine Engine Dokumente aus: Nichts reagiert auf Ereignisse von Dokumenten, und es gibt keine Hintergrundaufträge.

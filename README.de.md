@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 a66443826e6644da6bfadb4653098f2ea606df7fc9659fcba593ce49b5a05462 -->
+<!-- translated from README.md sha256 677f2232d7fe09b1ef60177cc8ad888f9d87773444496b75d8e0b3f4b866f019 -->
 # Automatisierungsbote
 
 [English](README.md)
@@ -11,8 +11,9 @@ Automatisierungsbote automatisiert Geschäftsvorfälle in ERPNext nach Regeln. J
 
 - Eine Frappe-App für Frappe 16 und ERPNext 16 mit ihrem Modul, einem Arbeitsbereich, einem Eintrag in der Seitenleiste und in der Leiste des Desks und dem Kasten „Über Automatisierungsbote“ mit der installierten Version.
 - Das Register des Kerns, in das Pakete Auslöser, Faktenquellen mit typisierten Fakten, Aktionen, Prüfungen und Prompt-Vorlagen erklären.
-- Das Regelmodell des Kerns als reines Python, ohne Speicherung und ohne Engine: Bedingungen mit drei Werten, Regelversionen mit Hash, Zustände und Modi, Ergebnisklassen, der Entscheidungsdatensatz und die Trefferquoten-Schwelle vom Schatten- in den automatischen Modus.
-- Das Paket Buchhaltung als leeres Paket, das nichts einträgt.
+- Das Regelmodell des Kerns als reines Python: Bedingungen mit drei Werten, Regelversionen mit Hash, Zustände und Modi, Ergebnisklassen, der Entscheidungsdatensatz und die Trefferquoten-Schwelle vom Schatten- in den automatischen Modus.
+- Die DocTypes des Kerns: Regelversionen, die ein Manager schreibt, freigibt, aussetzt, außer Kraft setzt und fortschreibt und die ihren Inhalt nach der Freigabe behalten; das Entscheidungsprotokoll, das nur die App schreibt und niemand ändern kann, mit Bestätigen, Ändern, Ablehnen und Rückgängigmachen einer Entscheidung; und die Einstellungen jedes Unternehmens mit seinem handelnden Benutzer. Noch gibt es keine Engine, die Dokumente auswertet.
+- Das Paket Buchhaltung mit seinen Entscheidungen über Bankdaten als reine Funktionen; es trägt noch nichts ein.
 
 Was die App werden soll, beschreibt [Architektur](docs/de/architecture.md) in allgemeinen Worten.
 

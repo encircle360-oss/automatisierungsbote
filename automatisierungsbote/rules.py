@@ -1,0 +1,324 @@
+"""What a person does with a rule (Automation Rule), and what its controller asks of the core.
+
+- A draft is checked against the facts of its trigger whenever it is saved (`core_rule`) and against everything the
+  packs declare when it is released (`release`), which is the submit of the document.
+- The state and the mode change only through `change_state` and `change_mode`, which ask the core's transition
+  tables with the role the person acts in and a reason, and record the reason in the timeline of the rule.
+- A change of content is a new version: `amend` makes the next version of the key as a draft, and its release
+  retires the version before it in the same transaction.
+- `gate` shows the verdict of the hit-rate gate for the switch from shadow to automatic; `change_mode` asks the same
+  gate and refuses the switch when it does not pass."""
+
+import frappe
+from frappe import _
+from frappe.utils import escape_html
+
+from automatisierungsbote import messages, site_registry
+from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
+	model_of,
+	model_steps_allowed,
+)
+from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
+from automatisierungsbote.core.gate import GateSubject, GateVerdict, hit_rate_gate
+from automatisierungsbote.core.lifecycle import (
+	MANAGER,
+	Mode,
+	RuleState,
+	TransitionRefused,
+	mode_transition,
+	state_transition,
+)
+from automatisierungsbote.core.registry import FactType, Kind, RegistryError
+from automatisierungsbote.core.rules import InvalidRule, Rule, next_version, rule_hash, validate_rule
+from automatisierungsbote.decisions import shadow_records
+from automatisierungsbote.guard import writing
+from automatisierungsbote.records.conditions import OPERATORS, ConditionRow, InvalidRows, to_conditions
+from automatisierungsbote.records.rules import (
+	InvalidFields,
+	acting_role,
+	amended_mode,
+	rule_from_fields,
+	rule_name,
+	state_target,
+)
+from automatisierungsbote.records.values import MODES, STATES, StoredValueError, from_stored
+
+RULE = "Automation Rule"
+CONTENT_FIELDS = (
+	"rule_key",
+	"version",
+	"company",
+	"rule_trigger",
+	"action",
+	"parameters",
+	"checks",
+	"prompt_template",
+	"template_version",
+	"answer_as",
+	"title",
+)
+# The fields of the core's rule that the document names otherwise.
+FIELD_NAMES = {"trigger": "rule_trigger"}
+CONDITION_FIELDS = ("condition_group", "fact", "operator", "value", "second_value")
+
+
+def _refuse(refused: TransitionRefused) -> None:
+	frappe.throw(_(messages.TRANSITION_REFUSALS[refused.code]))
+
+
+def core_rule(doc) -> Rule:
+	"""The rule version of a document, with its conditions checked against the facts its trigger declares; throws
+	with every problem in the words of the desk."""
+	registry = site_registry.registry()
+	try:
+		registry.trigger(doc.rule_trigger)
+	except RegistryError:
+		frappe.throw(_(messages.TRIGGER_UNKNOWN).format(doc.rule_trigger))
+	rows = [
+		ConditionRow(row.condition_group, row.fact, row.operator, row.value, row.second_value)
+		for row in doc.conditions
+	]
+	try:
+		conditions = to_conditions(rows, registry.fact_types(doc.rule_trigger))
+	except InvalidRows as error:
+		frappe.throw(
+			"<br>".join(
+				_(messages.ROW_PROBLEMS[problem.code]).format(problem.row, escape_html(problem.detail))
+				for problem in error.problems
+			)
+		)
+	fields = {name: doc.get(name) for name in CONTENT_FIELDS}
+	fields["trigger"] = doc.rule_trigger
+	try:
+		return rule_from_fields(fields, conditions)
+	except InvalidFields as error:
+		frappe.throw(
+			"<br>".join(
+				_(messages.FIELD_PROBLEMS[problem.code]).format(
+					_(doc.meta.get_label(FIELD_NAMES.get(problem.field, problem.field))),
+					escape_html(problem.detail),
+				)
+				for problem in error.problems
+			)
+		)
+
+
+def content_snapshot(doc) -> tuple:
+	"""What a released version may never change: its content fields and its rows of conditions."""
+	return (
+		tuple(doc.get(name) for name in CONTENT_FIELDS),
+		tuple(tuple(row.get(name) for name in CONDITION_FIELDS) for row in doc.get("conditions") or ()),
+	)
+
+
+def release(doc) -> None:
+	"""Before the submit: the change from draft to released for the role of the person, the rule checked against
+	everything the packs declare, and the hash of exactly what is released."""
+	try:
+		state_transition(
+			from_stored(STATES, doc.state), RuleState.RELEASED, role=acting_role(frappe.get_roles())
+		)
+	except TransitionRefused as refused:
+		_refuse(refused)
+	rule = core_rule(doc)
+	try:
+		validate_rule(rule, site_registry.registry())
+	except InvalidRule as error:
+		frappe.throw(_(messages.RELEASE_REFUSED).format(escape_html("; ".join(error.problems))))
+	if rule.model_step is not None and not model_steps_allowed(doc.company):
+		frappe.throw(_(messages.MODEL_STEPS_NOT_ALLOWED).format(doc.company))
+	doc.state = STATES[RuleState.RELEASED]
+	doc.content_hash = rule_hash(rule)
+
+
+def retire_previous(doc) -> None:
+	"""After the submit of a version: every other released or suspended version of the key retires, in the same
+	transaction as the release."""
+	previous = frappe.db.sql(
+		"""select name from `tabAutomation Rule`
+		where rule_key = %s and name != %s and docstatus = 1 and state in ('Released', 'Suspended')
+		for update""",
+		(doc.rule_key, doc.name),
+		pluck=True,
+	)
+	reason = _(messages.REPLACED).format(doc.version)
+	for name in previous:
+		old = frappe.get_doc(RULE, name)
+		try:
+			state_transition(
+				from_stored(STATES, old.state),
+				RuleState.RETIRED,
+				role=acting_role(frappe.get_roles()),
+				reason=reason,
+			)
+		except TransitionRefused as refused:
+			_refuse(refused)
+		_apply(old, reason, state=RuleState.RETIRED)
+
+
+def _apply(doc, reason: str, *, state: RuleState | None = None, mode: Mode | None = None) -> None:
+	"""Writes a change of state or mode with the guard open, and its reason into the timeline of the rule; the
+	Version of the change records who made it and when."""
+	before = (doc.state, doc.mode)
+	with writing():
+		if state is not None:
+			doc.state = STATES[state]
+		if mode is not None:
+			doc.mode = MODES[mode]
+		doc.save(ignore_permissions=True, ignore_version=False)
+	if state is not None:
+		text = _(messages.STATE_CHANGED).format(_(before[0]), _(doc.state), escape_html(reason))
+	else:
+		text = _(messages.MODE_CHANGED).format(_(before[1]), _(doc.mode), escape_html(reason))
+	doc.add_comment("Info", text)
+
+
+def _locked(rule: str):
+	doc = frappe.get_doc(RULE, rule, for_update=True)
+	doc.check_permission("read")
+	return doc
+
+
+@frappe.whitelist()
+def change_state(rule: str, change: str, reason: str = "") -> str:
+	"""Suspend, resume or retire a released version, or discard a draft; returns the new state."""
+	doc = _locked(rule)
+	try:
+		target = state_target(change)
+	except ValueError:
+		frappe.throw(_(messages.CHANGE_UNKNOWN).format(escape_html(str(change))))
+	try:
+		found = state_transition(
+			from_stored(STATES, doc.state), target, role=acting_role(frappe.get_roles()), reason=reason
+		)
+	except TransitionRefused as refused:
+		_refuse(refused)
+	if found.name != change:
+		frappe.throw(_(messages.TRANSITION_REFUSALS["state_change_not_allowed"]))
+	_apply(doc, reason.strip(), state=target)
+	return doc.state
+
+
+@frappe.whitelist()
+def change_mode(rule: str, mode: str, reason: str = "") -> str:
+	"""Change the mode of a version with a reason; to automatic only from shadow when the gate passes."""
+	doc = _locked(rule)
+	try:
+		target = from_stored(MODES, mode)
+	except StoredValueError:
+		frappe.throw(_(messages.CHANGE_UNKNOWN).format(escape_html(str(mode))))
+	passed = target == Mode.AUTOMATIC and doc.docstatus == 1 and gate_verdict(doc).passed
+	try:
+		mode_transition(
+			from_stored(STATES, doc.state),
+			from_stored(MODES, doc.mode),
+			target,
+			role=acting_role(frappe.get_roles()),
+			reason=reason,
+			gate_passed=passed,
+		)
+	except TransitionRefused as refused:
+		_refuse(refused)
+	_apply(doc, reason.strip(), mode=target)
+	return doc.mode
+
+
+def gate_subject(doc) -> GateSubject:
+	"""What the gate counts for a version: its hash, and for a model step the template and the model of the
+	company."""
+	if doc.prompt_template:
+		return GateSubject(
+			doc.content_hash, doc.prompt_template, doc.template_version, model_of(doc.company) or "-"
+		)
+	return GateSubject(doc.content_hash)
+
+
+def gate_verdict(doc) -> GateVerdict:
+	return hit_rate_gate(gate_subject(doc), shadow_records(doc.content_hash))
+
+
+@frappe.whitelist()
+def gate(rule: str) -> dict:
+	"""The verdict of the hit-rate gate for a version, with its counts and a reason for each condition not met."""
+	doc = frappe.get_doc(RULE, rule)
+	doc.check_permission("read")
+	verdict = gate_verdict(doc)
+	return {
+		"passed": verdict.passed,
+		"counted": verdict.counted,
+		"agreed": verdict.agreed,
+		"ignored": verdict.ignored,
+		"first": verdict.first.isoformat() if verdict.first else None,
+		"last": verdict.last.isoformat() if verdict.last else None,
+		"summary": _(messages.GATE_PASSED)
+		if verdict.passed
+		else _(messages.GATE_COUNTS).format(verdict.counted, verdict.agreed),
+		"reasons": [
+			{"code": reason.code, "text": _(messages.GATE_REASONS[reason.code])} for reason in verdict.reasons
+		],
+	}
+
+
+@frappe.whitelist()
+def amend(rule: str) -> str:
+	"""A new version of the key as a draft, with the content of this version and the next version number; returns
+	its name. The version amended stays as it is until the new one is released."""
+	source = _locked(rule)
+	frappe.has_permission(RULE, "create", throw=True)
+	if acting_role(frappe.get_roles()) != MANAGER:
+		frappe.throw(_(messages.TRANSITION_REFUSALS["role_not_allowed"]), frappe.PermissionError)
+	if source.docstatus == 0:
+		frappe.throw(_(messages.AMEND_DRAFT))
+	versions = frappe.db.sql(
+		"select version, docstatus from `tabAutomation Rule` where rule_key = %s for update",
+		source.rule_key,
+		as_dict=True,
+	)
+	for row in versions:
+		if row.docstatus == 0:
+			frappe.throw(_(messages.DRAFT_EXISTS).format(row.version))
+	draft = frappe.copy_doc(source, ignore_no_copy=False)
+	draft.docstatus = 0
+	draft.version = next_version(row.version for row in versions)
+	draft.state = STATES[RuleState.DRAFT]
+	draft.mode = MODES[amended_mode(from_stored(MODES, source.mode))]
+	draft.content_hash = source.content_hash
+	with writing():
+		draft.insert()
+	return draft.name
+
+
+def _named(kind: Kind) -> list[dict]:
+	return [{"value": name, "label": name} for name in site_registry.registry().names(kind)]
+
+
+@frappe.whitelist()
+def rule_options(trigger: str | None = None, action: str | None = None) -> dict:
+	"""What the form of a rule offers: the triggers, actions, checks and prompt templates the packs declare, the
+	facts of the trigger with their translated labels, and the comparisons each type of fact allows."""
+	frappe.has_permission(RULE, "read", throw=True)
+	registry = site_registry.registry()
+	facts = []
+	if trigger and trigger in registry.names(Kind.TRIGGER):
+		facts = [
+			{"value": fact.key, "label": _(fact.label), "type": str(fact.type)}
+			for fact in registry.facts(trigger)
+		]
+	checks = _named(Kind.CHECK)
+	if action and action in registry.names(Kind.ACTION):
+		checks = [{"value": check.name, "label": check.name} for check in registry.checks_for(action)]
+	return {
+		"triggers": _named(Kind.TRIGGER),
+		"actions": _named(Kind.ACTION),
+		"checks": checks,
+		"templates": _named(Kind.PROMPT_TEMPLATE),
+		"facts": facts,
+		"operators": {
+			str(fact_type): [label for operator, label in OPERATORS.items() if operator in ALLOWED[fact_type]]
+			for fact_type in FactType
+		},
+	}
+
+
+def expected_name(doc) -> str:
+	return rule_name(doc.rule_key, doc.version)
