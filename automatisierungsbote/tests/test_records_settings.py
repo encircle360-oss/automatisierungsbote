@@ -1,11 +1,18 @@
 """Who may be the acting user of a company: an enabled system user with the role of the engine that is neither the
-Administrator nor the Guest; and whether a document is evaluated at all under the settings of its company."""
+Administrator nor the Guest; whether a document is evaluated at all under the settings of its company; and which
+Flow Model a model step may use and under which identity it is recorded."""
 
 from datetime import date, datetime
 from unittest import TestCase
 
 from automatisierungsbote.core.lifecycle import ENGINE
-from automatisierungsbote.records.settings import AccountOfUser, acting_user_problem, scope_problem
+from automatisierungsbote.records.settings import (
+	AccountOfUser,
+	acting_user_problem,
+	model_identity,
+	model_open_to,
+	scope_problem,
+)
 
 
 def account(**changes) -> AccountOfUser:
@@ -59,3 +66,21 @@ class ScopeTest(TestCase):
 		):
 			with self.subTest(settings=settings, day=day):
 				self.assertEqual(scope_problem(settings, day), code)
+
+
+class ModelTest(TestCase):
+	def test_a_model_is_recorded_by_its_title_and_its_model_id(self):
+		self.assertEqual(
+			model_identity("Example Model", "custom_openai/example-model-1"),
+			"Example Model (custom_openai/example-model-1)",
+		)
+		for model_id in (None, "", "  "):
+			with self.subTest(model_id=model_id):
+				self.assertEqual(model_identity("Example Model", model_id), "Example Model")
+
+	def test_a_model_without_roles_is_open_to_every_user_and_one_with_roles_to_those_holding_one(self):
+		self.assertTrue(model_open_to([], [ENGINE]))
+		self.assertTrue(model_open_to(["Accounts User", ENGINE], [ENGINE]))
+		self.assertFalse(model_open_to(["Accounts Manager"], [ENGINE, "Accounts User"]))
+		self.assertFalse(model_open_to(["Accounts Manager"], []))
+		self.assertFalse(model_open_to(["Accounts Manager"], ["System Manager"]))

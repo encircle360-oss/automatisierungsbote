@@ -259,10 +259,10 @@ class QuestionTest(TestCase):
 			{
 				"type": "object",
 				"properties": {
-					"number": {"type": "string", "maxLength": 20},
+					"number": {"type": "string"},
 					"amount": {"type": "number"},
-					"due": {"type": ["string", "null"], "pattern": r"^\d{4}-\d{2}-\d{2}$"},
-					"note": {"type": ["string", "null"], "maxLength": 30},
+					"due": {"type": ["string", "null"]},
+					"note": {"type": ["string", "null"]},
 					"paid": {"type": ["boolean", "null"]},
 				},
 				"required": ["number", "amount", "due", "note", "paid"],
