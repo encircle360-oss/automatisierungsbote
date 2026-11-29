@@ -1,0 +1,235 @@
+"""The shadow comparison of the accounting pack: what a person did with a row, against the preview of a shadow
+decision about it.
+
+The site reads what became of the row into a `Settlement`: whether the row is cancelled, its unallocated amount, and
+the submitted vouchers reconciled with it, each as a plain `Voucher`. `compare_settlement` reads nothing else:
+
+- **pending** while no voucher is reconciled with the row (`row_not_reconciled`), also once the voucher it had is
+  cancelled, because ERPNext takes a cancelled voucher off the row, or while part of the row is still unallocated
+  (`row_partly_reconciled`);
+- **agreed** (`voucher_agrees`) when the row is fully reconciled by exactly one voucher that is the voucher of the
+  preview in substance;
+- **disagreed** otherwise, with the first difference found and the voucher compared with: a cancelled row
+  (`row_cancelled`, compared with the row), several vouchers (`several_vouchers`, with the first by name), a
+  preview that proposed no voucher (`no_voucher_proposed`), another kind of voucher (`other_voucher_kind`), other
+  accounts, amounts, parties or cost centers, another invoice or allocation, another posting date, or a preview whose
+  voucher cannot be read (`field_invalid`).
+
+In substance means what reaches the general ledger and the open items. For a Journal Entry: its lines by account,
+side and amount, each line on its own, with lines of zero left out; the party of a line where the preview names one;
+the cost center of a line where the preview names one; and the posting date. For a Payment Entry: its payment type,
+the bank's ledger account and no deduction, the paid amount, the party, exactly one invoice with an allocation, that
+allocation, and the posting date. Texts do not count: the remark, the reference and its date, and the voucher type
+of a Journal Entry."""
+
+from collections import Counter
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from automatisierungsbote.core.results import Agreement, Comparison, Reason
+from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
+from automatisierungsbote.packs.accounting.results import Code
+
+BANK_TRANSACTION = "Bank Transaction"
+
+
+@dataclass(frozen=True)
+class VoucherLine:
+	"""A line of a Journal Entry, or a deduction of a Payment Entry, in the account's currency."""
+
+	account: str
+	debit: Decimal
+	credit: Decimal
+	party_type: str | None = None
+	party: str | None = None
+	cost_center: str | None = None
+
+
+@dataclass(frozen=True)
+class InvoiceReference:
+	"""What a Payment Entry allocates to one invoice."""
+
+	doctype: str
+	name: str
+	allocated: Decimal
+
+
+@dataclass(frozen=True)
+class Voucher:
+	"""A submitted voucher reconciled with a row: a Journal Entry with its lines, a Payment Entry with its party,
+	amount, bank account, invoices and deductions, or another document with its type and name only."""
+
+	doctype: str
+	name: str
+	posting_date: date | None
+	lines: tuple[VoucherLine, ...] = ()
+	payment_type: str | None = None
+	party_type: str | None = None
+	party: str | None = None
+	paid_amount: Decimal | None = None
+	bank_ledger_account: str | None = None
+	references: tuple[InvoiceReference, ...] = ()
+	deductions: tuple[VoucherLine, ...] = ()
+
+
+@dataclass(frozen=True)
+class Settlement:
+	"""What became of a row: its name, whether it is cancelled, its unallocated amount (None where it cannot be read)
+	and the submitted vouchers reconciled with it."""
+
+	row: str
+	cancelled: bool
+	unallocated: Decimal | None
+	vouchers: tuple[Voucher, ...]
+
+
+type Difference = tuple[Code, str] | None
+
+
+def _pending(code: Code) -> Comparison:
+	return Comparison(Agreement.PENDING, Reason(code.value))
+
+
+def _decided(agreement: Agreement, code: Code, compared: tuple[str, str], detail: str = "") -> Comparison:
+	return Comparison(agreement, Reason(code.value, detail), compared)
+
+
+def compare_settlement(preview: object, settlement: Settlement) -> Comparison:
+	"""Whether what a person did with a row agrees with the voucher of the preview, or cannot be told yet."""
+	if settlement.cancelled:
+		return _decided(Agreement.DISAGREED, Code.ROW_CANCELLED, (BANK_TRANSACTION, settlement.row))
+	if not settlement.vouchers:
+		return _pending(Code.ROW_NOT_RECONCILED)
+	if settlement.unallocated is None or settlement.unallocated != 0:
+		return _pending(Code.ROW_PARTLY_RECONCILED)
+	vouchers = sorted(settlement.vouchers, key=lambda item: (item.doctype, item.name))
+	first = vouchers[0]
+	compared = (first.doctype, first.name)
+	if len(vouchers) > 1:
+		return _decided(Agreement.DISAGREED, Code.SEVERAL_VOUCHERS, compared, str(len(vouchers)))
+	proposed = preview.get("voucher") if isinstance(preview, Mapping) else None
+	if not isinstance(proposed, Mapping):
+		return _decided(Agreement.DISAGREED, Code.NO_VOUCHER_PROPOSED, compared)
+	difference = _difference(proposed, first)
+	if difference is None:
+		return _decided(Agreement.AGREED, Code.VOUCHER_AGREES, compared)
+	return _decided(Agreement.DISAGREED, difference[0], compared, difference[1])
+
+
+def _difference(proposed: Mapping[str, object], voucher: Voucher) -> Difference:
+	kind = proposed.get("doctype")
+	if kind == JOURNAL_ENTRY:
+		return _journal_difference(proposed, voucher)
+	if kind == PAYMENT_ENTRY:
+		return _payment_difference(proposed, voucher)
+	return Code.FIELD_INVALID, "doctype"
+
+
+def _date_difference(proposed: Mapping[str, object], voucher: Voucher) -> Difference:
+	if voucher.posting_date != proposed.get("posting_date"):
+		return Code.OTHER_DATE, str(voucher.posting_date)
+	return None
+
+
+def _optional_text(value: object) -> str | None:
+	if value is None or value == "":
+		return None
+	if not isinstance(value, str):
+		raise ValueError(value)
+	return value
+
+
+def _exact(value: object) -> Decimal:
+	if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
+		raise ValueError(value)
+	return value
+
+
+def _proposed_lines(lines: object) -> tuple[VoucherLine, ...] | None:
+	"""The lines of the preview's Journal Entry, or None when one cannot be read."""
+	if not isinstance(lines, list | tuple):
+		return None
+	found = []
+	for line in lines:
+		if not isinstance(line, Mapping) or not isinstance(line.get("account"), str):
+			return None
+		try:
+			found.append(
+				VoucherLine(
+					line["account"],
+					_exact(line.get("debit")),
+					_exact(line.get("credit")),
+					_optional_text(line.get("party_type")),
+					_optional_text(line.get("party")),
+					_optional_text(line.get("cost_center")),
+				)
+			)
+		except ValueError:
+			return None
+	return tuple(found)
+
+
+def _posted(lines: tuple[VoucherLine, ...]) -> tuple[VoucherLine, ...]:
+	return tuple(line for line in lines if line.debit or line.credit)
+
+
+def _amounts(line: VoucherLine) -> tuple[str, Decimal, Decimal]:
+	return line.account, line.debit, line.credit
+
+
+def _named_within(
+	proposed: tuple[VoucherLine, ...],
+	posted: tuple[VoucherLine, ...],
+	named: Callable[[VoucherLine], object],
+) -> bool:
+	"""Whether every line of the preview that names something (its party, its cost center) has a posted line of the
+	same account and amounts that names the same."""
+	wanted = Counter((_amounts(line), named(line)) for line in proposed if named(line) is not None)
+	found = Counter((_amounts(line), named(line)) for line in posted)
+	return all(found[key] >= count for key, count in wanted.items())
+
+
+def _party(line: VoucherLine) -> tuple[str, str] | None:
+	return (line.party_type or "", line.party) if line.party else None
+
+
+def _cost_center(line: VoucherLine) -> str | None:
+	return line.cost_center
+
+
+def _journal_difference(proposed: Mapping[str, object], voucher: Voucher) -> Difference:
+	if voucher.doctype != JOURNAL_ENTRY:
+		return Code.OTHER_VOUCHER_KIND, voucher.doctype
+	lines = _proposed_lines(proposed.get("lines"))
+	if lines is None:
+		return Code.FIELD_INVALID, "lines"
+	wanted, posted = _posted(lines), _posted(voucher.lines)
+	if {line.account for line in wanted} != {line.account for line in posted}:
+		return Code.OTHER_ACCOUNTS, ", ".join(sorted({line.account for line in posted}))
+	if Counter(_amounts(line) for line in wanted) != Counter(_amounts(line) for line in posted):
+		return Code.OTHER_AMOUNTS, ""
+	if not _named_within(wanted, posted, _party):
+		return Code.OTHER_PARTY, ""
+	if not _named_within(wanted, posted, _cost_center):
+		return Code.OTHER_COST_CENTER, ""
+	return _date_difference(proposed, voucher)
+
+
+def _payment_difference(proposed: Mapping[str, object], voucher: Voucher) -> Difference:
+	if voucher.doctype != PAYMENT_ENTRY or voucher.payment_type != proposed.get("payment_type"):
+		return Code.OTHER_VOUCHER_KIND, f"{voucher.doctype} {voucher.payment_type or ''}".strip()
+	if voucher.bank_ledger_account != proposed.get("bank_ledger_account") or _posted(voucher.deductions):
+		return Code.OTHER_ACCOUNTS, voucher.bank_ledger_account or ""
+	if voucher.paid_amount != proposed.get("paid_amount"):
+		return Code.OTHER_AMOUNTS, str(voucher.paid_amount)
+	if (voucher.party_type, voucher.party) != (proposed.get("party_type"), proposed.get("party")):
+		return Code.OTHER_PARTY, voucher.party or ""
+	allocated = [item for item in voucher.references if item.allocated]
+	invoice = (proposed.get("invoice_doctype"), proposed.get("invoice"))
+	if len(allocated) != 1 or (allocated[0].doctype, allocated[0].name) != invoice:
+		return Code.OTHER_INVOICE, ", ".join(item.name for item in allocated)
+	if allocated[0].allocated != proposed.get("allocated_amount"):
+		return Code.OTHER_ALLOCATION, str(allocated[0].allocated)
+	return _date_difference(proposed, voucher)

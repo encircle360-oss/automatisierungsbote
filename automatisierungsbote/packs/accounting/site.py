@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 
-from automatisierungsbote.packs.accounting import reading
+from automatisierungsbote.packs.accounting import comparison, reading
 from automatisierungsbote.packs.accounting.checks import CHECKS, REQUIRED_TO_EXECUTE
 from automatisierungsbote.packs.accounting.plans import (
 	BUILDERS,
@@ -474,6 +474,84 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 		"bank_transaction": voucher["bank_transaction"],
 		"posting_date": voucher["posting_date"],
 	}
+
+
+def _line(row) -> comparison.VoucherLine:
+	return comparison.VoucherLine(
+		row.account,
+		_exact(row.debit_in_account_currency),
+		_exact(row.credit_in_account_currency),
+		row.party_type or None,
+		row.party or None,
+		row.cost_center or None,
+	)
+
+
+def _voucher(doctype: str, name: str) -> comparison.Voucher | None:
+	"""A submitted voucher as the comparison reads it; None for one that is not submitted."""
+	import frappe
+
+	if not frappe.db.exists(doctype, name):
+		return None
+	document = frappe.get_doc(doctype, name)
+	if document.docstatus != 1:
+		return None
+	posting_date = reading.site_date(document.get("posting_date"))
+	if doctype == JOURNAL_ENTRY:
+		return comparison.Voucher(
+			doctype, name, posting_date, lines=tuple(_line(row) for row in document.accounts)
+		)
+	if doctype == PAYMENT_ENTRY:
+		receive = document.payment_type == "Receive"
+		return comparison.Voucher(
+			doctype,
+			name,
+			posting_date,
+			payment_type=document.payment_type,
+			party_type=document.party_type or None,
+			party=document.party or None,
+			paid_amount=_exact(document.received_amount if receive else document.paid_amount),
+			bank_ledger_account=document.paid_to if receive else document.paid_from,
+			references=tuple(
+				comparison.InvoiceReference(
+					row.reference_doctype, row.reference_name, _exact(row.allocated_amount)
+				)
+				for row in document.references
+			),
+			deductions=tuple(
+				comparison.VoucherLine(row.account, _exact(row.amount), Decimal(0))
+				for row in document.get("deductions") or ()
+			),
+		)
+	return comparison.Voucher(doctype, name, posting_date)
+
+
+def compare(document, preview: Mapping[str, object]):
+	"""The comparer of the trigger: what a person did with the row of a shadow decision, against its preview. Reads
+	the row and the submitted vouchers reconciled with it, and writes nothing."""
+	import frappe
+
+	name = document.name
+	values = frappe.db.get_value(BANK_TRANSACTION, name, ["docstatus", "unallocated_amount"], as_dict=True)
+	if not values:
+		raise frappe.DoesNotExistError(f"{BANK_TRANSACTION} {name} does not exist")
+	links = frappe.get_all(
+		"Bank Transaction Payments",
+		filters={"parent": name, "parenttype": BANK_TRANSACTION},
+		fields=["payment_document", "payment_entry"],
+		order_by="idx",
+	)
+	vouchers = tuple(
+		voucher
+		for link in links
+		if (voucher := _voucher(link.payment_document, link.payment_entry)) is not None
+	)
+	return comparison.compare_settlement(
+		preview,
+		comparison.Settlement(
+			name, values.docstatus == 2, reading.site_amount(values.unallocated_amount), vouchers
+		),
+	)
 
 
 def make_custom_fields() -> None:

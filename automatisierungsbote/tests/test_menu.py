@@ -37,14 +37,10 @@ WORKSPACE_ROLES = {
 	"System Manager",
 	"Automatisierungsbote Manager",
 }
-# The shortcut to the proposals that wait for a person, with its filter.
+# The card of the proposals that wait for a person: a filter of the list cannot leave out a proposal that a later
+# evaluation of its document supersedes, so the count comes from the query of the review queue.
 OPEN_PROPOSALS = "Open Proposals"
-OPEN_PROPOSALS_FILTER = [
-	["Automation Decision", "outcome", "=", "Proposal"],
-	["Automation Decision", "mode", "=", "Proposal"],
-	["Automation Decision", "executed", "=", 0],
-	["Automation Decision", "review", "is", "not set"],
-]
+OPEN_PROPOSALS_CARD = MODULE / "number_card" / "open_proposals" / "open_proposals.json"
 
 
 def read_json(path: Path) -> dict:
@@ -193,14 +189,40 @@ class WorkspaceMenuTest(TestCase):
 
 	def test_shows_the_open_proposals_first_with_their_count(self):
 		blocks = json.loads(self.workspace["content"])
-		shortcuts = [block["data"]["shortcut_name"] for block in blocks if block["type"] == "shortcut"]
-		self.assertEqual(shortcuts[0], OPEN_PROPOSALS)
-		(shortcut,) = [item for item in self.workspace["shortcuts"] if item["label"] == OPEN_PROPOSALS]
 		self.assertEqual(
-			(shortcut["type"], shortcut["link_to"], shortcut["doc_view"]),
-			("DocType", "Automation Decision", "List"),
+			(blocks[0]["type"], blocks[0]["data"]["number_card_name"]), ("number_card", OPEN_PROPOSALS)
 		)
-		self.assertEqual(json.loads(shortcut["stats_filter"]), OPEN_PROPOSALS_FILTER)
+		self.assertEqual(
+			[(card["label"], card["number_card_name"]) for card in self.workspace["number_cards"]],
+			[(OPEN_PROPOSALS, OPEN_PROPOSALS)],
+		)
+		card = read_json(OPEN_PROPOSALS_CARD)
+		self.assertEqual(
+			{
+				key: card[key]
+				for key in (
+					"doctype",
+					"name",
+					"label",
+					"type",
+					"method",
+					"document_type",
+					"module",
+					"is_standard",
+				)
+			},
+			{
+				"doctype": "Number Card",
+				"name": OPEN_PROPOSALS,
+				"label": OPEN_PROPOSALS,
+				"type": "Custom",
+				"method": "automatisierungsbote.decisions.open_proposal_count",
+				"document_type": "Automation Decision",
+				"module": "Automatisierungsbote",
+				"is_standard": 1,
+			},
+		)
+		self.assertNotIn(OPEN_PROPOSALS, [shortcut["label"] for shortcut in self.workspace["shortcuts"]])
 
 	def test_the_block_about_the_app_stays_at_the_bottom(self):
 		blocks = json.loads(self.workspace["content"])

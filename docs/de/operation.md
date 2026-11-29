@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 385252cbf9c57c334098fc99d1de99ecf994f9f24490565a75338b5c24a30bd6 -->
+<!-- translated from docs/en/operation.md sha256 7a079dd9da187a7e2a3ed96b1b8618adfd3c91eb0883ab2aca748165c1ce3abb -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -31,7 +31,7 @@ Eine Freigabe, die die Regel nicht besteht, nennt jedes Problem in der Sprache d
 
 ## Entscheidungen
 
-Der Arbeitsbereich führt zuerst zu den offenen Vorschlägen: Entscheidungen im Modus Vorschlag, die noch niemand bearbeitet hat. Das Formular einer Entscheidung zeigt ihre Fakten, ihre Prüfungen und was ihre Aktion tun würde, und ein Manager bearbeitet sie mit einer Schaltfläche:
+Der Arbeitsbereich zeigt zuerst die Karte Offene Vorschläge: die Zahl der Entscheidungen im Modus Vorschlag, die noch niemand bearbeitet hat und die keine spätere Auswertung ihres Dokuments ersetzt; ein Klick öffnet ihre Liste. Das Formular einer Entscheidung zeigt ihre Fakten, ihre Prüfungen und was ihre Aktion tun würde, und ein Manager bearbeitet sie mit einer Schaltfläche:
 
 - **Bestätigen** führt die Prüfungen auf den gespeicherten Fakten erneut aus und führt die vorgeschlagene Aktion als handelnder Benutzer aus. Die Entscheidung hält das erzeugte Dokument fest, wer bestätigt hat und wann.
 - **Ändern** fragt nach den eigenen Werten der Person als JSON-Objekt anstelle der Parameter der Regel, baut die Aktion neu, führt die Prüfungen aus und führt sie als handelnder Benutzer aus. Die Entscheidung behält die vorgeschlagene Aktion und hält die Werte der Person daneben fest.

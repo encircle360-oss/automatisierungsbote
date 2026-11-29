@@ -9,8 +9,8 @@ from automatisierungsbote.core.evaluation import ENGINE_EVENTS
 from automatisierungsbote.core.registry import FactType, Kind, Registry, build
 from automatisierungsbote.packs import PACKS, accounting
 from automatisierungsbote.packs.accounting import site
-from automatisierungsbote.packs.accounting.checks import CHECKS
-from automatisierungsbote.packs.accounting.plans import ACTIONS
+from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
+from automatisierungsbote.packs.accounting.plans import ACTIONS, INVOICE_PAYMENT
 from automatisierungsbote.packs.accounting.reading import FACTS
 
 
@@ -41,8 +41,12 @@ class AccountingDeclarationsTest(TestCase):
 		self.assertEqual(self.registry.names(Kind.TRIGGER), ("bank.transaction_submitted",))
 		self.assertEqual(self.registry.names(Kind.FACT_PROVIDER), ("bank.transaction",))
 		self.assertEqual(self.registry.names(Kind.ACTION), tuple(sorted(ACTIONS)))
-		self.assertEqual(self.registry.names(Kind.CHECK), tuple(sorted(check.name for check in CHECKS)))
+		self.assertEqual(
+			self.registry.names(Kind.CHECK),
+			tuple(sorted(check.name for check in (*CHECKS, *INVOICE_CHECKS))),
+		)
 		self.assertEqual(self.registry.names(Kind.PROMPT_TEMPLATE), ())
+		self.assertEqual(self.registry.names(Kind.COMPARER), ("bank.reconciliation",))
 		self.assertEqual(self.registry.problems(), ())
 
 	def test_the_trigger_is_the_submit_of_a_bank_transaction(self):
@@ -60,6 +64,11 @@ class AccountingDeclarationsTest(TestCase):
 		self.assertEqual(self.registry.fact_types("bank.transaction_submitted")["amount"], FactType.NUMBER)
 		self.assertIs(self.registry.fact_provider("bank.transaction").provide, site.provide)
 
+	def test_the_comparer_of_the_trigger_reads_the_site(self):
+		comparer = self.registry.comparer_for("bank.transaction_submitted")
+		self.assertEqual(comparer.name, "bank.reconciliation")
+		self.assertIs(comparer.compare, site.compare)
+
 	def test_the_actions_read_and_write_through_the_site(self):
 		for name in ACTIONS:
 			with self.subTest(action=name):
@@ -67,7 +76,8 @@ class AccountingDeclarationsTest(TestCase):
 				self.assertIs(action.execute, site.execute)
 				self.assertIs(action.undo, site.undo)
 				self.assertEqual(action.build.action, name)
+				extra = INVOICE_CHECKS if name == INVOICE_PAYMENT else ()
 				self.assertEqual(
 					[check.name for check in self.registry.checks_for(name)],
-					sorted(check.name for check in CHECKS),
+					sorted(check.name for check in (*CHECKS, *extra)),
 				)

@@ -6,7 +6,7 @@ need, and what a person does with a proposal.
   index of the database and raises `DecisionExists`.
 - `record_execution` adds to a decision of the engine what its executed action created.
 - `open_proposals`, `decisions_of` and `shadow_records` read the log for the queue, for a document and for the
-  hit-rate gate.
+  hit-rate gate; `open_proposal_count` is the number card of the queue in the workspace.
 - `verify` checks a stored decision against its canonical form and digest.
 - `record_shadow_comparison` records, for the engine and the packs, whether a shadow decision agreed with what was
   done; it is no method of the desk or of REST.
@@ -109,21 +109,61 @@ def record_execution(decision: str, reference: object) -> None:
 	_write(frappe.get_doc(DECISION, decision), result_type=result_type, result_document=result_document)
 
 
+def _open_proposals(company: str | None = None):
+	"""The query of the proposals that wait for a person, without its select: in the mode Proposal, not executed,
+	not handled, and not superseded by a later evaluation of their document, which no person can execute."""
+	decision = frappe.qb.DocType(DECISION)
+	older, later = frappe.qb.DocType(DECISION).as_("older"), frappe.qb.DocType(DECISION).as_("later")
+	superseded = (
+		frappe.qb.from_(older)
+		.join(later)
+		.on(
+			(later.subject_type == older.subject_type)
+			& (later.subject == older.subject)
+			& (later.generation > older.generation)
+		)
+		.select(older.name)
+	)
+	query = (
+		frappe.qb.from_(decision)
+		.where(decision.outcome == OUTCOMES[Outcome.PROPOSAL])
+		.where(decision.mode == MODES[Mode.PROPOSAL])
+		.where(decision.executed == 0)
+		.where(decision.review.isnull() | (decision.review == ""))
+		.where(decision.name.notin(superseded))
+	)
+	return query.where(decision.company == company) if company else query
+
+
 def open_proposals(company: str, limit: int = 100) -> list[dict]:
 	"""The proposals of a company that wait for a person, the oldest first."""
-	return frappe.get_all(
-		DECISION,
-		filters={
-			"company": company,
-			"outcome": OUTCOMES[Outcome.PROPOSAL],
-			"mode": MODES[Mode.PROPOSAL],
-			"executed": 0,
-			"review": ["is", "not set"],
-		},
-		fields=["name", "subject_type", "subject", "rule", "creation"],
-		order_by="creation asc",
-		limit=limit,
+	decision = frappe.qb.DocType(DECISION)
+	return (
+		_open_proposals(company)
+		.select(decision.name, decision.subject_type, decision.subject, decision.rule, decision.creation)
+		.orderby(decision.creation)
+		.orderby(decision.name)
+		.limit(limit)
+		.run(as_dict=True)
 	)
+
+
+@frappe.whitelist()
+def open_proposal_count(filters: object = None) -> dict:
+	"""The number card of the workspace: how many proposals wait for a person among the decisions the user may
+	read, and the list of them to open."""
+	frappe.has_permission(DECISION, "read", throw=True)
+	decision = frappe.qb.DocType(DECISION)
+	names = _open_proposals().select(decision.name).run(pluck=True)
+	visible = (
+		frappe.get_list(DECISION, filters={"name": ["in", names]}, pluck="name", limit=0) if names else []
+	)
+	return {
+		"value": len(visible),
+		"fieldtype": "Int",
+		"route": ["List", DECISION],
+		"route_options": {"name": ["in", visible]},
+	}
 
 
 def decisions_of(subject_type: str, subject: str) -> list[dict]:

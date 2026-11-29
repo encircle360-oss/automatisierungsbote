@@ -10,8 +10,10 @@ from automatisierungsbote.core.registry import Check
 from automatisierungsbote.packs.accounting.checks import (
 	CHECKS,
 	GUARDS,
+	INVOICE_CHECKS,
 	REQUIRED_TO_EXECUTE,
 	automatic_allowed,
+	counterparty_of_party,
 	decision_certain,
 	guard,
 	no_tax_line,
@@ -207,3 +209,40 @@ class NoTaxLineTest(TestCase):
 			outcome(no_tax_line({}, journal(line(account_type="Tax"), "x"))), (False, "tax_line")
 		)
 		self.assertEqual(outcome(no_tax_line({}, {})), (False, "field_unknown"))
+
+
+class CounterpartyOfPartyCheckTest(TestCase):
+	"""An invoice payment is posted without a person only when the row's IBAN is an IBAN of the invoice's party."""
+
+	def preview(self, *codes: str) -> dict:
+		return {"reasons": [{"code": code, "params": {"party": "Customer One"}} for code in codes]}
+
+	def test_applies_to_the_payment_of_an_invoice_only(self):
+		(check,) = INVOICE_CHECKS
+		self.assertEqual(
+			(check.name, check.actions), ("bank.counterparty_of_party", ("bank.invoice_payment",))
+		)
+		self.assertNotIn(check.name, REQUIRED_TO_EXECUTE)
+		self.assertNotIn(check.name, {item.name for item in CHECKS})
+
+	def test_passes_with_an_iban_of_the_party(self):
+		result = counterparty_of_party(
+			{},
+			self.preview("invoice_number_found", "amount_equals_outstanding", "counterparty_iban_of_party"),
+		)
+		self.assertEqual(
+			(outcome(result), result.reason.detail),
+			((True, "counterparty_iban_of_party"), "party=Customer One"),
+		)
+
+	def test_fails_when_the_iban_is_not_checked_or_not_the_partys(self):
+		for code in ("counterparty_iban_not_checked", "counterparty_iban_not_of_party"):
+			with self.subTest(code=code):
+				result = counterparty_of_party({}, self.preview("invoice_number_found", code))
+				self.assertEqual(outcome(result), (False, code))
+
+	def test_fails_without_a_word_on_the_iban(self):
+		for preview in ({}, {"reasons": "none"}, {"reasons": ["a reason"]}, self.preview("partial_payment")):
+			with self.subTest(preview=preview):
+				result = counterparty_of_party({}, preview)
+				self.assertEqual(outcome(result), (False, "field_unknown"))

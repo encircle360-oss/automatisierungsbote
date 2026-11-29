@@ -97,6 +97,21 @@ class Code(StrEnum):
 	VOUCHER_UNBALANCED = "voucher_unbalanced"
 	NO_TAX_LINE = "no_tax_line"
 	TAX_LINE = "tax_line"
+	# The shadow comparison
+	ROW_NOT_RECONCILED = "row_not_reconciled"
+	ROW_PARTLY_RECONCILED = "row_partly_reconciled"
+	ROW_CANCELLED = "row_cancelled"
+	VOUCHER_AGREES = "voucher_agrees"
+	NO_VOUCHER_PROPOSED = "no_voucher_proposed"
+	SEVERAL_VOUCHERS = "several_vouchers"
+	OTHER_VOUCHER_KIND = "other_voucher_kind"
+	OTHER_ACCOUNTS = "other_accounts"
+	OTHER_AMOUNTS = "other_amounts"
+	OTHER_PARTY = "other_party"
+	OTHER_COST_CENTER = "other_cost_center"
+	OTHER_INVOICE = "other_invoice"
+	OTHER_ALLOCATION = "other_allocation"
+	OTHER_DATE = "other_date"
 
 
 @dataclass(frozen=True)

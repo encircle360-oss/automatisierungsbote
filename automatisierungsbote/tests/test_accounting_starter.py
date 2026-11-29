@@ -1,0 +1,316 @@
+"""The starter rules of the accounting pack: data for the cases the pack posts that a manager loads into a company as drafts
+in the mode Shadow. Every account comes from the Bank Posting Settings by its role; a rule whose settings are missing
+is not built, and the setting is named. Each rule is valid against the registry of the packs, and on the facts of a
+typical row exactly one of them matches, on known facts only."""
+
+import json
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+from unittest import TestCase
+
+from automatisierungsbote.core.conditions import Truth
+from automatisierungsbote.core.registry import build
+from automatisierungsbote.core.rules import validate_rule
+from automatisierungsbote.packs import PACKS
+from automatisierungsbote.packs.accounting import plans
+from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
+from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
+from automatisierungsbote.packs.accounting.settings import BankPostingSettings, LiabilityAccount
+from automatisierungsbote.packs.accounting.starter import (
+	CASES,
+	REMARKS,
+	TITLES,
+	MissingSettings,
+	key_suffix,
+	starter_rules,
+)
+from automatisierungsbote.records.conditions import ConditionRow, to_conditions
+from automatisierungsbote.records.rules import rule_from_fields
+from automatisierungsbote.tests.accounting_data import (
+	BANK_IBAN,
+	CUSTOMER_IBAN,
+	EMPLOYEE_IBAN,
+	SAVINGS_IBAN,
+	SERVICE_IBAN,
+	SUPPLIER_IBAN,
+	TAX_OFFICE_IBAN,
+	row,
+)
+from automatisierungsbote.tests.test_accounting_plans import SETTINGS
+
+INSURER_IBAN = "DE38123456780000000011"
+FULL = replace(
+	SETTINGS,
+	purchase_invoice_pattern=r"INV-\d{4}-\d+",
+	liability_accounts=(
+		*SETTINGS.liability_accounts,
+		LiabilityAccount("social_security", "Social security"),
+	),
+	payees=(*SETTINGS.payees, LiabilityPayee(("social_security",), (INSURER_IBAN,))),
+)
+REGISTRY = build(PACKS)
+TRIGGER = "bank.transaction_submitted"
+
+
+def compiled(rule):
+	rows = [ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions]
+	conditions = to_conditions(rows, REGISTRY.fact_types(TRIGGER))
+	fields = {
+		"rule_key": rule.key,
+		"version": 1,
+		"trigger": rule.trigger,
+		"action": rule.action,
+		"parameters": json.dumps(rule.parameters),
+		"checks": "\n".join(rule.checks),
+	}
+	return validate_rule(rule_from_fields(fields, conditions), REGISTRY)
+
+
+def matching(rules, facts) -> list[tuple[str, frozenset]]:
+	"""The cases whose rules match the facts, each with the facts it read that were unknown."""
+	found = []
+	for rule in rules:
+		result = compiled(rule).evaluate(facts)
+		if result.truth == Truth.TRUE:
+			found.append((rule.case, result.unknown))
+	return found
+
+
+def withdrawal(**facts) -> dict:
+	return {"direction": "withdrawal", "amount": Decimal("100.00"), "currency": "EUR", **facts}
+
+
+def deposit(**facts) -> dict:
+	return withdrawal(direction="deposit", **facts)
+
+
+class StarterRulesTest(TestCase):
+	def setUp(self):
+		self.rules, self.missing = starter_rules(FULL, "ext")
+		self.by_case = {rule.case: rule for rule in self.rules}
+
+	def test_the_cases_the_pack_posts(self):
+		self.assertEqual(
+			CASES,
+			(
+				"transfer",
+				"service_transfer",
+				"service_transfer_bank",
+				"sales_invoice",
+				"purchase_invoice",
+				"fee",
+				"interest",
+				"wage_tax",
+				"social_security",
+				"net_wages",
+			),
+		)
+		self.assertEqual([rule.case for rule in self.rules], list(CASES))
+		self.assertEqual(self.missing, ())
+		self.assertEqual(set(TITLES), set(CASES))
+		self.assertEqual(set(REMARKS), set(CASES))
+
+	def test_each_key_names_the_case_and_the_company(self):
+		self.assertEqual([rule.key for rule in self.rules], [f"bank.{case}.ext" for case in CASES])
+
+	def test_each_rule_is_valid_against_the_registry_and_names_its_trigger_and_action(self):
+		actions = {
+			"transfer": plans.TRANSFER_LEG,
+			"service_transfer": plans.TRANSFER_LEG,
+			"service_transfer_bank": plans.TRANSFER_LEG,
+			"sales_invoice": plans.INVOICE_PAYMENT,
+			"purchase_invoice": plans.INVOICE_PAYMENT,
+			"fee": plans.FEE,
+			"interest": plans.INTEREST,
+			"wage_tax": plans.LIABILITY_PAYMENT,
+			"social_security": plans.LIABILITY_PAYMENT,
+			"net_wages": plans.LIABILITY_PAYMENT,
+		}
+		for rule in self.rules:
+			with self.subTest(case=rule.case):
+				compiled(rule)
+				self.assertEqual((rule.trigger, rule.action), (TRIGGER, actions[rule.case]))
+				self.assertEqual(rule.checks, ())
+
+	def test_the_rules_name_no_account(self):
+		"""Accounts come from the settings by their role when the action builds its voucher."""
+		accounts = {"Transit", "Bank charges", "Interest income", "Wage tax", "Net wages", "Social security"}
+		for rule in self.rules:
+			values = {item.value for item in rule.conditions} | {
+				value for value in rule.parameters.values() if isinstance(value, str)
+			}
+			with self.subTest(case=rule.case):
+				self.assertEqual(accounts & values, set())
+
+	def test_each_remark_template_has_only_placeholders_of_the_voucher(self):
+		for rule in self.rules:
+			with self.subTest(case=rule.case):
+				template = rule.parameters["remark"]
+				self.assertEqual(template, REMARKS[rule.case])
+				self.assertIsNotNone(plans.remark(template, {}))
+				self.assertIn("{bank_transaction}", template)
+		self.assertIn("{invoice}", REMARKS["sales_invoice"])
+
+	def test_the_parameters_are_exact_json(self):
+		for rule in self.rules:
+			with self.subTest(case=rule.case):
+				self.assertNotIn(".", json.dumps(rule.parameters.get("max_amount", 0)))
+
+	def test_a_typical_row_of_each_case_matches_exactly_its_rule_on_known_facts(self):
+		rows = {
+			"transfer": withdrawal(counterparty_iban=SAVINGS_IBAN, counterparty_is_own_account=True),
+			"service_transfer": withdrawal(service_event_code="T0400", service_fee_row=False),
+			"service_transfer_bank": deposit(
+				counterparty_iban=SERVICE_IBAN, counterparty_is_own_account=False
+			),
+			"sales_invoice": deposit(
+				description="payment re-2027-0042",
+				counterparty_iban=CUSTOMER_IBAN,
+				counterparty_is_own_account=False,
+			),
+			"purchase_invoice": withdrawal(
+				description="invoice inv-2027-77",
+				counterparty_iban=SUPPLIER_IBAN,
+				counterparty_is_own_account=False,
+			),
+			"fee": withdrawal(description="kontoführungsentgelt 12/2026"),
+			"interest": deposit(description="habenzinsen 4. quartal", counterparty_iban=BANK_IBAN),
+			"wage_tax": withdrawal(
+				description="lohnsteuer 12/2026",
+				counterparty_iban=TAX_OFFICE_IBAN,
+				counterparty_is_own_account=False,
+			),
+			"social_security": withdrawal(
+				description="beitrag 12/2026",
+				counterparty_iban=INSURER_IBAN,
+				counterparty_is_own_account=False,
+			),
+			"net_wages": withdrawal(
+				description="gehalt 12/2026",
+				counterparty_iban=EMPLOYEE_IBAN,
+				counterparty_is_own_account=False,
+			),
+		}
+		for case, facts in rows.items():
+			with self.subTest(case=case):
+				self.assertEqual(matching(self.rules, facts), [(case, frozenset())])
+
+	def test_a_row_of_no_case_matches_no_rule(self):
+		self.assertEqual(
+			matching(self.rules, deposit(description="refund", counterparty_iban=CUSTOMER_IBAN)), []
+		)
+
+	def test_the_phrases_of_a_fee_and_of_interest_are_those_the_action_reads(self):
+		fee, interest = self.by_case["fee"], self.by_case["interest"]
+		self.assertTrue(fee.parameters["accept_unknown_counterparty"])
+		for phrase in fee.parameters["phrases"]:
+			with self.subTest(phrase=phrase):
+				result = classify_charge(
+					row(amount=Decimal("-7.50"), text=f"{phrase} 12/2026"),
+					ChargeSettings(
+						account="giro",
+						max_fee=Decimal(fee.parameters["max_amount"]),
+						max_interest=Decimal(0),
+						fee_phrases=tuple(fee.parameters["phrases"]),
+						accept_unknown_counterparty=True,
+					),
+				)
+				self.assertEqual(result.value.kind, ChargeKind.FEE)
+				self.assertEqual(
+					matching(self.rules, withdrawal(description=phrase.lower())), [("fee", frozenset())]
+				)
+		for phrase in interest.parameters["phrases"]:
+			with self.subTest(phrase=phrase):
+				self.assertEqual(
+					matching(self.rules, deposit(description=phrase.lower())), [("interest", frozenset())]
+				)
+		self.assertFalse(set(fee.parameters["phrases"]) & set(interest.parameters["phrases"]))
+
+	def test_the_conditions_come_from_the_settings(self):
+		values = {rule.case: [item.value for item in rule.conditions] for rule in self.rules}
+		self.assertEqual(values["service_transfer"], ["T0300\nT0400"])
+		self.assertEqual(values["service_transfer_bank"], [SERVICE_IBAN])
+		self.assertEqual(values["sales_invoice"], ["deposit", r"RE-\d{4}-\d{4}"])
+		self.assertEqual(values["purchase_invoice"], ["withdrawal", r"INV-\d{4}-\d+"])
+		self.assertEqual(values["wage_tax"], ["withdrawal", TAX_OFFICE_IBAN])
+		self.assertEqual(values["social_security"], ["withdrawal", INSURER_IBAN])
+		self.assertEqual(values["net_wages"], ["withdrawal", EMPLOYEE_IBAN])
+
+	def test_the_ibans_of_several_payees_of_a_role(self):
+		other = "DE11123456780000000012"
+		settings = replace(
+			FULL, payees=(*FULL.payees, LiabilityPayee(("net_wages",), (other, EMPLOYEE_IBAN)))
+		)
+		rules, _missing = starter_rules(settings, "ext")
+		(wages,) = [rule for rule in rules if rule.case == "net_wages"]
+		self.assertEqual(wages.conditions[1].value, f"{EMPLOYEE_IBAN}\n{other}")
+
+
+class MissingSettingsTest(TestCase):
+	def missing(self, settings) -> dict[str, tuple]:
+		rules, missing = starter_rules(settings, "ext")
+		self.assertEqual({rule.case for rule in rules} & {item.case for item in missing}, set())
+		self.assertEqual(len(rules) + len(missing), len(CASES))
+		for item in missing:
+			self.assertIsInstance(item, MissingSettings)
+			self.assertEqual((item.key, item.title), (f"bank.{item.case}.ext", TITLES[item.case]))
+		return {item.case: (item.fields, item.role) for item in missing}
+
+	def test_empty_settings_name_what_each_rule_needs(self):
+		self.assertEqual(
+			self.missing(BankPostingSettings(company="Example Trading GmbH")),
+			{
+				"transfer": (("transit_account",), None),
+				"service_transfer": (
+					("transit_account", "service_bank_account", "service_event_codes"),
+					None,
+				),
+				"service_transfer_bank": (
+					("transit_account", "service_bank_account", "service_counterparty_ibans"),
+					None,
+				),
+				"sales_invoice": (("sales_invoice_pattern",), None),
+				"purchase_invoice": (("purchase_invoice_pattern",), None),
+				"fee": (("fee_expense_account",), None),
+				"interest": (("interest_income_account",), None),
+				"wage_tax": (("liabilities",), "wage_tax"),
+				"social_security": (("liabilities",), "social_security"),
+				"net_wages": (("liabilities",), "net_wages"),
+			},
+		)
+
+	def test_a_liability_role_needs_its_account_and_a_payee_with_an_iban(self):
+		no_payee = replace(
+			FULL, payees=tuple(item for item in FULL.payees if "social_security" not in item.account_roles)
+		)
+		self.assertEqual(self.missing(no_payee), {"social_security": (("liabilities",), "social_security")})
+		no_iban = replace(
+			FULL, payees=(*no_payee.payees, LiabilityPayee(("social_security",), (), ("DE98ZZZ09999999999",)))
+		)
+		self.assertEqual(self.missing(no_iban), {"social_security": (("liabilities",), "social_security")})
+		no_account = replace(
+			FULL,
+			liability_accounts=tuple(item for item in FULL.liability_accounts if item.role != "wage_tax"),
+		)
+		self.assertEqual(self.missing(no_account), {"wage_tax": (("liabilities",), "wage_tax")})
+
+	def test_a_window_is_no_setting_the_rules_need(self):
+		self.assertEqual(self.missing(replace(FULL, window_days=None, start_date=date(2027, 1, 1))), {})
+
+
+class KeySuffixTest(TestCase):
+	def test_the_abbreviation_of_the_company_as_a_plain_name(self):
+		cases = {
+			"EXT": "ext",
+			"ex-T 2": "ex_t_2",
+			"Ä&B": "b",
+			"7EL": "c7el",
+			"__": None,
+			"": None,
+			None: None,
+			7: None,
+		}
+		for abbreviation, expected in cases.items():
+			with self.subTest(abbreviation=abbreviation):
+				self.assertEqual(key_suffix(abbreviation), expected)

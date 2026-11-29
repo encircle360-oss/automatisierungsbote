@@ -9,7 +9,7 @@ from decimal import Decimal
 from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.registry import Check
 from automatisierungsbote.core.results import CheckResult, Reason
-from automatisierungsbote.packs.accounting.plans import ACTIONS, JOURNAL_ENTRY, PAYMENT_ENTRY
+from automatisierungsbote.packs.accounting.plans import ACTIONS, INVOICE_PAYMENT, JOURNAL_ENTRY, PAYMENT_ENTRY
 from automatisierungsbote.packs.accounting.results import Code, Status
 
 GUARDS = (
@@ -141,6 +141,30 @@ def no_tax_line(facts: Mapping[str, object], preview: Mapping[str, object]) -> C
 	return _result(name, True, Code.NO_TAX_LINE.value)
 
 
+IBAN_CODES = (
+	Code.COUNTERPARTY_IBAN_OF_PARTY.value,
+	Code.COUNTERPARTY_IBAN_NOT_OF_PARTY.value,
+	Code.COUNTERPARTY_IBAN_NOT_CHECKED.value,
+)
+
+
+def counterparty_of_party(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes when the row's counterparty IBAN is an IBAN of the invoice's party; fails when the decision could not
+	check it, because the row or the party has no IBAN, or when it is another IBAN. A payer that the books do not
+	know is never taken for the party without a person."""
+	name = "bank.counterparty_of_party"
+	reasons = preview.get("reasons")
+	found = [
+		item
+		for item in (reasons if isinstance(reasons, list | tuple) else ())
+		if isinstance(item, Mapping) and item.get("code") in IBAN_CODES
+	]
+	if not found:
+		return _unknown(name, "counterparty_iban")
+	first = min(found, key=lambda item: IBAN_CODES.index(item["code"]))
+	return _result(name, first["code"] == IBAN_CODES[0], first["code"], first.get("params"))
+
+
 REQUIRED_TO_EXECUTE = frozenset(
 	{
 		"bank.period_open",
@@ -165,4 +189,7 @@ CHECKS = (
 	Check("bank.voucher_balances", voucher_balances, ACTIONS),
 	Check("bank.no_tax_line", no_tax_line, ACTIONS),
 )
-"""The checks of the pack; each applies to every action of the pack."""
+"""The checks of the pack that apply to every action of the pack."""
+
+INVOICE_CHECKS = (Check("bank.counterparty_of_party", counterparty_of_party, (INVOICE_PAYMENT,)),)
+"""The checks of the pack that apply to the payment of an invoice only."""

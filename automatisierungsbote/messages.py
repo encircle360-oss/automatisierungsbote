@@ -165,6 +165,10 @@ FLOW_MISSING = "This site has no Flow module, so model steps cannot be allowed a
 MODEL_MISSING = "Allowing model steps needs a model."
 MODEL_UNKNOWN = "{0} is not an enabled Flow Model of this site."
 
+STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
+STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
+STARTER_ROLE = "{0} ({1})"
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())

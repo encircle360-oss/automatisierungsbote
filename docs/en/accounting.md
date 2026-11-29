@@ -98,7 +98,7 @@ An unknown flag, date or setting fails.
 
 ## On a site
 
-The pack registers its parts in the registry of the core through `register(registry)`. Nothing calls them on its own yet: there is no engine that reacts to a submitted Bank Transaction, and no review queue. The parts that read and write the site are in `site.py`, which imports Frappe only inside its functions; everything else of the pack stays pure.
+The pack registers its parts in the registry of the core through `register(registry)`, and the [engine](engine.md) calls them for every submitted Bank Transaction. The parts that read and write the site are in `site.py`, which imports Frappe only inside its functions; everything else of the pack stays pure.
 
 ### Declarations
 
@@ -112,6 +112,8 @@ The pack registers its parts in the registry of the core through `register(regis
 | action | `bank.interest` | Interest, only ever proposed. |
 | action | `bank.liability_payment` | The payment of posted liabilities. |
 | check | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | See [Checks on a site](#checks-on-a-site); each applies to the five actions. |
+| check | `bank.counterparty_of_party` | See [Checks on a site](#checks-on-a-site); it applies to `bank.invoice_payment` only. |
+| comparer | `bank.reconciliation` | What a person did with a row of a shadow decision, see [Shadow comparison](#shadow-comparison). |
 
 ### What the pack reads
 
@@ -205,6 +207,8 @@ Journal Entry and Payment Entry have the field `automation_decision` (Automation
 
 The checks read the preview. `bank.decision_certain` passes when the pack's decision is certain, with its first reason, and fails with the reason against it; `bank.automatic_allowed` fails for interest, which is only proposed; `bank.voucher_balances` fails for a Journal Entry whose debits and credits differ or are not the row's amount, and for a Payment Entry that allocates nothing, more than it pays or more than is outstanding; `bank.no_tax_line` fails for a line on a tax account. The others report the guards on the row: the stop list, the amount cap, the start date, the open period, nothing allocated, the currency of the Bank Account's ledger account, a submitted row, the company of the rule (the row, its Bank Account and the settings), and no voucher linked to or reserved for the row by anything else.
 
+`bank.counterparty_of_party` applies to the payment of an invoice only. It passes when the row's counterparty IBAN is an IBAN of the invoice's party (`counterparty_iban_of_party`), and fails when the row or the party has no IBAN (`counterparty_iban_not_checked`) or when the IBAN is another one (`counterparty_iban_not_of_party`). So a payer whom the books do not know is never taken for the party without a person. As a confirmation runs every check again, such a payment is posted by hand, or the payer's IBAN is first entered as a Bank Account of the party and the row evaluated again.
+
 `execute` itself refuses a preview that fails one of the checks that say whether the voucher is right: the open period, nothing allocated, the currency, a submitted row, the company, nothing reconciled elsewhere, a certain decision, a balanced voucher and no tax line. The stop list, the cap, the start date and automatic execution decide whether a person must confirm the preview first, which is the engine's part. Before posting, `execute` checks the row again on the site.
 
 `execute` and `undo` run as the session user and never switch users. They refuse a user without the role Automatisierungsbote, the role of the engine's acting user; the vouchers and the reconciliation then need the role Accounts User, whose permissions ERPNext checks.
@@ -212,6 +216,23 @@ The checks read the preview. `bank.decision_certain` passes when the pack's deci
 ### Undo
 
 `undo` cancels the voucher explicitly; it does not rely on unreconciling the row, which cancels nothing when certain other apps are installed. ERPNext then removes the voucher from the Bank Transaction, and `undo` refuses the result unless the row is Unreconciled again with its full amount unallocated. An undo needs a reason. It returns the voucher, the row's status and unallocated amount, the voucher's posting date and the date of its reversal in the ledger: with ERPNext's immutable ledger (`enable_immutable_ledger` in Accounts Settings) the reversal is dated on the day of the cancellation, so an undo in a later month lands in that month; without it, on the voucher's own date.
+
+### Shadow comparison
+
+The comparer `bank.reconciliation` tells the engine, for a shadow decision about a row, what a person did with the row since, so that the [hit-rate gate](rules.md#hit-rate-gate) can count it. It reads the row and the submitted vouchers reconciled with it (`site.compare`) and writes nothing; the comparison itself is pure (`comparison.py`):
+
+- **pending** while no voucher is reconciled with the row (`row_not_reconciled`), or while part of it is still unallocated (`row_partly_reconciled`). A row whose voucher was cancelled has no voucher again, because ERPNext takes a cancelled voucher off the row, so the comparer says pending again; a comparison the engine has stored stays as it is.
+- **agreed** (`voucher_agrees`) when the row is fully reconciled by exactly one voucher that is the voucher of the preview in substance.
+- **disagreed** with the first difference found and the voucher compared with: several vouchers (`several_vouchers`, compared with the first by name), another kind of voucher (`other_voucher_kind`), other accounts (`other_accounts`), other amounts, sides or lines (`other_amounts`), another party (`other_party`), another cost center (`other_cost_center`), another invoice or several (`other_invoice`), another allocation (`other_allocation`), another posting date (`other_date`), a preview that proposed no voucher (`no_voucher_proposed`) or whose voucher cannot be read (`field_invalid`), and a cancelled row (`row_cancelled`, compared with the row).
+
+In substance means what reaches the general ledger and the open items:
+
+| Voucher | Counts | Does not count |
+|---|---|---|
+| Journal Entry | being a Journal Entry; its lines by account, side and amount, each line on its own; the party of a line where the preview names one; the cost center of a line where the preview names one; the posting date | the voucher type (Bank Entry or Journal Entry), the remark, the reference and its date, a line of zero, a party or cost center the preview does not name |
+| Payment Entry | being a Payment Entry of the same payment type; the bank's ledger account and no deduction; the paid amount; the party; exactly one invoice with an allocation, the same as the preview's; the allocated amount; the posting date | the remarks, the reference and its date, a reference that allocates nothing, a deduction of zero |
+
+The previews of the pack name no cost center, so a cost center never counts today. A person who splits a fee into two lines, posts it on the next day or pays two invoices with one payment disagrees, and so does a Payment Entry for a row whose preview is a Journal Entry.
 
 ### Prerequisites
 
@@ -223,6 +244,37 @@ The checks read the preview. `bank.decision_certain` passes when the pack's deci
 
 - Do not configure automatic bank rules of other tools on the accounts the pack posts for: they book the same rows, and a rule that books when a row is submitted can make the delivery of the row fail.
 - ERPNext's own Bank Transaction Rules flag every unreconciled row of every company of a site once they run; create none on a site where the pack is to post.
+
+## Starter rules
+
+The starter rules (`starter.py`) are one rule for each case the pack posts, as data. A manager loads them into a company with the button **Load Starter Rules** in its Bank Posting Settings, or with `automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings.load_starter_rules(company)` (POST, manager only). Each rule arrives as a draft in the mode Shadow, with its title and the template of its remark in the language of the manager; nothing is released. The key of a rule is `bank.<case>.<company>`, with the abbreviation of the company as a plain name, such as `bank.fee.ext`. A key that exists already, in any version, is left as it is, so loading again changes nothing.
+
+A starter rule names no account. Its action takes every account from the Bank Posting Settings by its role when it builds the voucher; where a condition needs a value of the company, such as the event codes of the payment service, the IBANs of the payees or the pattern of the invoice numbers, the value is taken from the settings when the rule is loaded. A rule whose settings are missing is not loaded; the answer names the rule and the setting it needs. The conditions read only facts that a typical row of the case has, because a rule that reads an unknown fact is at most a proposal, and they keep the cases apart: a typical row matches exactly one rule, and a row that matches two goes to a person (`several_rules_match`).
+
+| Key | Conditions | Action and parameters | Settings needed |
+|---|---|---|---|
+| `bank.transfer.<company>` | `counterparty_is_own_account` equals yes | `bank.transfer_leg` | Transit Account |
+| `bank.service_transfer.<company>` | `service_event_code` is one of the Event Codes of Transfers | `bank.transfer_leg`: the record of the payment service | Transit Account, Bank Account of the Payment Service, Event Codes of Transfers |
+| `bank.service_transfer_bank.<company>` | `counterparty_iban` is one of the IBANs of the Payment Service | `bank.transfer_leg`: the bank row, posted once its record is found | Transit Account, Bank Account of the Payment Service, IBANs of the Payment Service |
+| `bank.sales_invoice.<company>` | `direction` equals deposit; `description` matches the Pattern of Sales Invoice Numbers | `bank.invoice_payment` | Pattern of Sales Invoice Numbers |
+| `bank.purchase_invoice.<company>` | `direction` equals withdrawal; `description` matches the Pattern of Purchase Invoice Numbers | `bank.invoice_payment` | Pattern of Purchase Invoice Numbers |
+| `bank.fee.<company>` | `direction` equals withdrawal; `description` matches `kontoführung\|entgelt\|gebühr\|account fee` | `bank.fee` with the phrases Kontoführung, Kontoführungsentgelt, Entgelt, Entgelte, Gebühr, Gebühren and Account fee, at most 100, a row without a counterparty accepted | Fee Expense Account |
+| `bank.interest.<company>` | `direction` equals deposit; `description` matches `zins\|interest` | `bank.interest` with the phrases Zinsen, Habenzinsen, Zinsgutschrift and Interest, at most 1000, a row without a counterparty accepted; always a proposal | Interest Income Account |
+| `bank.wage_tax.<company>` | `direction` equals withdrawal; `counterparty_iban` is one of the IBANs of the payees of `wage_tax` | `bank.liability_payment` | Liability Accounts and Payees: the account of `wage_tax` and a payee with an IBAN |
+| `bank.social_security.<company>` | the same with `social_security` | `bank.liability_payment` | Liability Accounts and Payees: the account of `social_security` and a payee with an IBAN |
+| `bank.net_wages.<company>` | the same with `net_wages` | `bank.liability_payment`: the employee is the party of the payee | Liability Accounts and Payees: the account of `net_wages` and a payee with an IBAN and the employee as party |
+
+Every rule has the parameter `remark`, a template of the remark of its voucher such as `Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}`. A rule adds no check of its own: the checks of its action apply, the thirteen of [Checks on a site](#checks-on-a-site), and for an invoice also `bank.counterparty_of_party`. The phrases, the bounds and the patterns are parameters and conditions of a draft: a manager reviews them before the release and changes them where the bank of the company writes otherwise.
+
+From a draft to automatic posting:
+
+1. **Review** each draft: its conditions, its parameters, the bounds and the remark; change a draft as needed, or discard it.
+2. **Release** it (submit). It stays in the mode Shadow: each row it matches gets a decision that posts nothing.
+3. **Work as before.** The bookkeeper reconciles the rows by hand; the sweep compares every shadow decision with what was posted (see [Shadow comparison](#shadow-comparison)).
+4. **Hit-Rate Gate** on the rule shows whether its shadow decisions pass: at least 15, over at least one calendar month, all agreeing.
+5. **Change Mode** to Automatic, with a reason, once the gate passes; and in the Automation Company Settings, Allow Automatic Execution. Until then, the mode Proposal puts each decision into the queue for a person to confirm.
+
+Interest is never posted automatically, whatever its mode. Not among the starter rules are the VAT prepayment, because the settings refuse a tax account as a liability account and its payee is often the same tax office as that of the wage tax, so that a rule by the IBAN could not tell the two apart; the withholding tax on interest, which the action does not split off; and invoice numbers that appear only in the reference of a row, because a condition on the reference would be unknown on most rows.
 
 ## Reason codes
 
@@ -299,6 +351,20 @@ The checks read the preview. `bank.decision_certain` passes when the pack's deci
 | `voucher_unbalanced` | The voucher does not balance, or its amount is not the row's. |
 | `no_tax_line` | The voucher has no line on a tax account. |
 | `tax_line` | The voucher has a line on a tax account. |
+| `row_not_reconciled` | The shadow comparison: no voucher is reconciled with the row yet. |
+| `row_partly_reconciled` | The shadow comparison: part of the row is still unallocated. |
+| `row_cancelled` | The shadow comparison: the row was cancelled. |
+| `voucher_agrees` | The shadow comparison: the row is reconciled by exactly the voucher of the preview in substance. |
+| `no_voucher_proposed` | The shadow comparison: the preview proposed no voucher, but the row was reconciled. |
+| `several_vouchers` | The shadow comparison: the row is reconciled by more than one voucher. |
+| `other_voucher_kind` | The shadow comparison: the row is reconciled by another kind of voucher. |
+| `other_accounts` | The shadow comparison: the voucher posts to other accounts. |
+| `other_amounts` | The shadow comparison: the voucher posts other amounts, on other sides or in other lines. |
+| `other_party` | The shadow comparison: the voucher names another party. |
+| `other_cost_center` | The shadow comparison: the voucher names another cost center than the preview. |
+| `other_invoice` | The shadow comparison: the payment is allocated to another invoice, or to several. |
+| `other_allocation` | The shadow comparison: the payment allocates another amount to the invoice. |
+| `other_date` | The shadow comparison: the voucher is posted on another date. |
 
 ## Example: roles in SKR03
 
