@@ -896,7 +896,7 @@ class DecisionLinkTest(AccountingSiteTestCase):
 			document.update({"executed": 1, "result_type": out["doctype"], "result_document": out["name"]})
 			document.save(ignore_permissions=True)
 		self.assertEqual(frappe.db.get_value("Journal Entry", out["name"], "automation_decision"), decision)
-		copy = frappe.copy_doc(frappe.get_doc("Journal Entry", out["name"]))
+		copy = frappe.copy_doc(frappe.get_doc("Journal Entry", out["name"]), ignore_no_copy=False)
 		self.assertFalse(copy.get("automation_decision"))
 		self.undo("bank.fee", out, Decimal("7.5"))
 
