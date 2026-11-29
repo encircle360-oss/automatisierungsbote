@@ -1,0 +1,32 @@
+<!-- translated from docs/en/first-steps.md sha256 6294f5185e06ff2b486af17ffadd76815b80ef6464851240bdbaef373a7356d9 -->
+# Erste Schritte für die Buchhaltung
+
+[English](../en/first-steps.md)
+
+Diese Seite führt die Buchhaltung von einem leeren Unternehmen bis zu den ersten Zeilen, die Automatisierungsbote selbst bucht, und zurück, wenn etwas falsch war. Jeden Schritt macht ein Mensch mit der Rolle Automatisierungsbote Manager; bis zu den letzten Schritten wird nichts gebucht. Die Einzelheiten stehen in [Betrieb](operation.md) und [Paket Buchhaltung](accounting.md).
+
+## 1. Einstellungen
+
+- **Automatisierungs-Einstellungen** des Unternehmens: Auswerten ab, der Tag, ab dem Dokumente ausgewertet werden; der handelnde Benutzer, ein Systembenutzer mit den Rollen Automatisierungsbote und Accounts User; Automatische Ausführung erlauben bleibt vorerst aus.
+- **Einstellungen für Bankbuchungen** des Unternehmens: das Startdatum, das Geldtransitkonto, der höchste Betrag, bis zu dem eine Zeile automatisch gebucht wird, die Muster der Rechnungsnummern, die Konten für Gebühren und Zinsen, die eigenen Banken der Bankkonten, der Zahlungsdienst, die Verbindlichkeitskonten mit ihren Empfängern und die Sperrliste. Eine leere Einstellung bedeutet nur, dass die Regeln, die sie brauchen, nicht geladen werden.
+
+## 2. Startregeln laden
+
+In den Einstellungen für Bankbuchungen lädt **Startregeln laden** je eine Regel für jeden Fall, den das Paket bucht als Entwurf im Modus Schatten: Umbuchungen zwischen eigenen Konten und mit dem Zahlungsdienst, die Zahlung einer Ausgangs- oder Eingangsrechnung, Bankgebühren, Zinsen, Lohnsteuer, Sozialversicherung und Nettolöhne. Die Antwort nennt die geladenen Regeln, die schon vorhandenen und die nicht geladenen mit der Einstellung, die jede braucht. Füllen Sie die Einstellung aus und laden Sie erneut; was vorhanden ist, wird nicht geändert.
+
+## 3. Prüfen und im Schatten freigeben
+
+Öffnen Sie jeden Entwurf unter Regeln: seine Bedingungen, seine Parameter wie die Wendungen und die höchste Gebühr, und die Bemerkung seines Belegs. Ändern Sie, was nicht zur Bank des Unternehmens passt, verwerfen Sie, was nicht gewollt ist, und geben Sie den Rest frei (Buchen). Eine freigegebene Regel im Modus Schatten entscheidet jede Zeile, die sie trifft, und bucht nichts.
+
+## 4. Vergleichen
+
+Gleichen Sie die Zeilen weiter von Hand ab wie bisher. Alle 15 Minuten vergleicht der Durchlauf jede Schattenentscheidung mit dem, was für ihre Zeile gebucht wurde: Derselbe Beleg in der Sache stimmt überein, alles andere weicht ab, und eine Zeile, die noch niemand abgeglichen hat, wartet. Die Entscheidungen zeigen den Vergleich unter Schattenvergleich.
+
+## 5. Vorschlag oder automatisch
+
+- **Vorschlag:** Modus ändern auf Vorschlag legt jede Entscheidung der Regel in die Warteschlange; die Karte Offene Vorschläge im Arbeitsbereich zählt sie. Bestätigen bucht den vorgeschlagenen Beleg, Ablehnen lässt die Zeile einem Menschen.
+- **Automatisch:** Trefferquoten-Schwelle an der Regel zeigt, ob ihre Schattenentscheidungen es erlauben: mindestens 15, über mindestens einen Kalendermonat, alle übereinstimmend. Sobald sie besteht, ändern Sie den Modus auf Automatisch und schalten in den Automatisierungs-Einstellungen Automatische Ausführung erlauben ein. Von da an wird eine Zeile, die jede Prüfung besteht, ohne einen Menschen gebucht und abgeglichen; alles andere ist ein Vorschlag. Zinsen sind immer ein Vorschlag.
+
+## 6. Rückgängig machen
+
+War der Beleg einer Entscheidung falsch, storniert **Rückgängig machen** an der Entscheidung ihn mit einer Begründung, und die Zeile ist wieder nicht abgeglichen. War die Regel selbst falsch, setzen Sie sie aus, machen Sie eine neue Version daraus und lassen Sie sie sich im Schatten erneut bewähren.

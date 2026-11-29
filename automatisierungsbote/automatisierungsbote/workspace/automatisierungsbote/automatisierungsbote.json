@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\": \"abshort001\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Open Proposals\", \"col\": 3}}, {\"id\": \"abshort002\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Decisions\", \"col\": 3}}, {\"id\": \"abshort003\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Rules\", \"col\": 3}}, {\"id\": \"abshort004\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Settings\", \"col\": 3}}, {\"id\": \"abshort005\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bank Postings\", \"col\": 3}}, {\"id\": \"abspace001\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ababout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Automatisierungsbote\", \"col\": 12}}]",
+ "content": "[{\"id\": \"abcard001\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Proposals\", \"col\": 4}}, {\"id\": \"abshort002\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Decisions\", \"col\": 3}}, {\"id\": \"abshort003\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Rules\", \"col\": 3}}, {\"id\": \"abshort004\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Settings\", \"col\": 3}}, {\"id\": \"abshort005\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bank Postings\", \"col\": 3}}, {\"id\": \"abspace001\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ababout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Automatisierungsbote\", \"col\": 12}}]",
  "creation": "2026-11-29 12:00:00.000000",
  "custom_blocks": [
   {
@@ -17,11 +17,16 @@
  "is_hidden": 0,
  "label": "Automatisierungsbote",
  "links": [],
- "modified": "2026-11-29 18:00:00.000000",
+ "modified": "2026-11-30 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automatisierungsbote",
- "number_cards": [],
+ "number_cards": [
+  {
+   "label": "Open Proposals",
+   "number_card_name": "Open Proposals"
+  }
+ ],
  "owner": "Administrator",
  "parent_page": "",
  "public": 1,
@@ -46,14 +51,6 @@
  ],
  "sequence_id": 32.0,
  "shortcuts": [
-  {
-   "color": "Orange",
-   "doc_view": "List",
-   "label": "Open Proposals",
-   "link_to": "Automation Decision",
-   "stats_filter": "[[\"Automation Decision\", \"outcome\", \"=\", \"Proposal\"], [\"Automation Decision\", \"mode\", \"=\", \"Proposal\"], [\"Automation Decision\", \"executed\", \"=\", 0], [\"Automation Decision\", \"review\", \"is\", \"not set\"]]",
-   "type": "DocType"
-  },
   {
    "color": "Grey",
    "doc_view": "List",

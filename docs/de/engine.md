@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 8ca5b2e8eb9687e36a51d789ac226c608e97e6ce5f074aab6f2117a7da442e99 -->
+<!-- translated from docs/en/engine.md sha256 c5f971ed60402e6c9d532beb67d5f4b07850f6000c4223872765325b74ddae9c -->
 # Engine
 
 [English](../en/engine.md)
@@ -65,7 +65,7 @@ Danach fragt der Durchlauf die Vergleicher nach Schattenentscheidungen (siehe un
 
 ### Schattenvergleiche
 
-Für jede Schattenentscheidung auf einer Regel mit einer Vorschau, die noch nicht verglichen ist, die ältesten zuerst und höchstens 100 jedes Mal, fragt der Durchlauf den Vergleicher des Auslösers der Regel als handelnder Benutzer. Ausstehend wird beim nächsten Mal wieder gefragt; übereinstimmend oder abweichend wird einmal mit der Entscheidung gespeichert, mit seinem Grund und dem Dokument, mit dem verglichen wurde, für die Trefferquoten-Schwelle. Ein Vergleicher, der fehlschlägt, wird protokolliert und beim nächsten Mal wieder gefragt, da er nur liest. Der Vergleich wird mit `decisions.record_shadow_comparison` gespeichert, das eine Entscheidung einmal festhält.
+Für jede Schattenentscheidung auf einer Regel mit einer Vorschau, die noch nicht verglichen ist, die ältesten zuerst und höchstens 100 jedes Mal, fragt der Durchlauf den Vergleicher des Auslösers der Regel als handelnder Benutzer. Ausstehend wird beim nächsten Mal wieder gefragt; übereinstimmend oder abweichend wird einmal mit der Entscheidung gespeichert, mit seinem Grund und dem Dokument, mit dem verglichen wurde, für die Trefferquoten-Schwelle. Ein Vergleicher, der fehlschlägt, wird protokolliert und beim nächsten Mal wieder gefragt, da er nur liest. Der Vergleich wird mit `decisions.record_shadow_comparison` gespeichert, das eine Entscheidung einmal festhält. Den Vergleicher des Pakets Buchhaltung beschreibt [Paket Buchhaltung](accounting.md#schattenvergleich).
 
 ## Betrieb
 

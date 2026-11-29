@@ -549,6 +549,25 @@ class ConcurrencyTest(EngineTestCase):
 
 
 class ReevaluationTest(EngineTestCase):
+	def test_a_proposal_a_later_evaluation_supersedes_leaves_the_queue_and_its_count(self):
+		transaction_rule("Proposal")
+		name = transaction()
+		first = engine.evaluate("Bank Transaction", name, 1)
+		second = engine.evaluate("Bank Transaction", name, 2)
+		queue = [row.name for row in decisions.open_proposals(COMPANY, limit=1000)]
+		self.assertIn(second, queue)
+		self.assertNotIn(first, queue)
+		with as_user(user("manager")):
+			count = decisions.open_proposal_count()
+		operator, names = count["route_options"]["name"]
+		self.assertEqual((operator, count["value"], count["route"]), ("in", len(names), ["List", DECISION]))
+		self.assertIn(second, names)
+		self.assertNotIn(first, names)
+
+	def test_the_count_of_open_proposals_is_for_those_who_read_decisions(self):
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			decisions.open_proposal_count()
+
 	def test_a_manager_evaluates_a_document_again_in_a_new_generation(self):
 		transaction_rule("Proposal")
 		name = transaction()

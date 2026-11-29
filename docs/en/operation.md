@@ -30,7 +30,7 @@ A release that the rule does not pass names each problem in the language of the 
 
 ## Decisions
 
-The workspace leads first to the open proposals: decisions in the mode Proposal that nobody has handled yet. The form of a decision shows its facts, its checks and what its action would do, and a manager handles it with a button:
+The workspace shows first the card Open Proposals: the number of decisions in the mode Proposal that nobody has handled yet and that no later evaluation of their document supersedes; a click opens their list. The form of a decision shows its facts, its checks and what its action would do, and a manager handles it with a button:
 
 - **Confirm** runs the checks again on the stored facts and executes the proposed action as the acting user. The decision records the document it created, who confirmed it and when.
 - **Change** asks for the person's own values, as a JSON object, in place of the rule's parameters, builds the action anew, runs the checks and executes it as the acting user. The decision keeps the proposed action and records the person's values beside it.
