@@ -8,9 +8,12 @@ names are invented; every IBAN has bank code 12345678 and valid check digits."""
 import json
 from contextlib import contextmanager
 from decimal import Decimal
+from types import MappingProxyType
 
 import frappe
-from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import create_journal_entry_bts
+from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
+	create_journal_entry_bts,
+)
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, today
 from frappe.utils.nestedset import get_root_of
@@ -167,7 +170,10 @@ def set_up_the_company() -> None:
 		},
 	)
 	make("Supplier", SUPPLIER, {"supplier_name": SUPPLIER, "supplier_group": get_root_of("Supplier Group")})
-	for party_type, party, iban in (("Customer", CUSTOMER, CUSTOMER_IBAN), ("Supplier", SUPPLIER, SUPPLIER_IBAN)):
+	for party_type, party, iban in (
+		("Customer", CUSTOMER, CUSTOMER_IBAN),
+		("Supplier", SUPPLIER, SUPPLIER_IBAN),
+	):
 		make(
 			"Bank Account",
 			f"{party} - {BANK}",
@@ -279,7 +285,10 @@ def ledger(doctype: str, name: str) -> list[tuple]:
 		fields=["account", "debit", "credit", "party", "posting_date"],
 		order_by="account",
 	)
-	return [(row.account, exact(row.debit), exact(row.credit), row.party or None, getdate(row.posting_date)) for row in rows]
+	return [
+		(row.account, exact(row.debit), exact(row.credit), row.party or None, getdate(row.posting_date))
+		for row in rows
+	]
 
 
 def balance(account_name: str) -> Decimal:
@@ -363,7 +372,9 @@ class FactsTest(AccountingSiteTestCase):
 		facts = self.facts(name)
 		self.assertEqual(facts["bank_transaction"], name)
 		self.assertEqual((facts["bank_account"], facts["company"]), (GIRO, COMPANY))
-		self.assertEqual((facts["direction"], facts["amount"], facts["currency"]), ("withdrawal", Decimal("119.0"), "EUR"))
+		self.assertEqual(
+			(facts["direction"], facts["amount"], facts["currency"]), ("withdrawal", Decimal("119.0"), "EUR")
+		)
 		self.assertEqual(facts["booking_date"], DAY)
 		self.assertEqual(facts["counterparty_iban"], SUPPLIER_IBAN)
 		self.assertIs(facts["counterparty_is_own_account"], False)
@@ -397,9 +408,15 @@ class TransferTest(AccountingSiteTestCase):
 	def test_both_legs_of_a_bank_to_bank_transfer(self):
 		transit = account("Money in transit")
 		before = balance(transit)
-		first = transaction(GIRO, DAY, withdrawal=1000, bank_party_iban=SAVINGS_IBAN, description="Transfer to savings")
+		first = transaction(
+			GIRO, DAY, withdrawal=1000, bank_party_iban=SAVINGS_IBAN, description="Transfer to savings"
+		)
 		second = transaction(
-			SAVINGS, add_days(DAY, 2), deposit=1000, bank_party_iban=GIRO_IBAN, description="Transfer from giro"
+			SAVINGS,
+			add_days(DAY, 2),
+			deposit=1000,
+			bank_party_iban=GIRO_IBAN,
+			description="Transfer from giro",
 		)
 		preview, out = self.run_action("bank.transfer_leg", first)
 		self.assertEqual(preview["voucher"]["mirror"], second)
@@ -411,7 +428,9 @@ class TransferTest(AccountingSiteTestCase):
 			],
 		)
 		entry = frappe.get_doc("Journal Entry", out["name"])
-		self.assertEqual((entry.voucher_type, entry.cheque_no, getdate(entry.cheque_date)), ("Bank Entry", first, DAY))
+		self.assertEqual(
+			(entry.voucher_type, entry.cheque_no, getdate(entry.cheque_date)), ("Bank Entry", first, DAY)
+		)
 		self.assertEqual(entry.user_remark, f"Automatisierungsbote bank.example v1, Bank Transaction {first}")
 		self.assertEqual(balance(transit) - before, Decimal(1000))
 		_preview, back = self.run_action("bank.transfer_leg", second)
@@ -450,12 +469,17 @@ class TransferTest(AccountingSiteTestCase):
 			],
 		)
 		_preview, back = self.run_action("bank.transfer_leg", bank)
-		self.assertEqual(ledger("Journal Entry", back["name"])[0], (account("Giro"), Decimal(200), Decimal(0), None, getdate(add_days(DAY, 1))))
+		self.assertEqual(
+			ledger("Journal Entry", back["name"])[0],
+			(account("Giro"), Decimal(200), Decimal(0), None, getdate(add_days(DAY, 1))),
+		)
 		self.assertEqual(balance(transit), before)
 		self.undo("bank.transfer_leg", back, Decimal(200))
 
 	def test_the_reversal_is_dated_on_the_day_of_the_cancellation_with_the_immutable_ledger(self):
-		name = transaction(GIRO, DAY, withdrawal=40, bank_party_iban=SAVINGS_IBAN, description="Transfer alone")
+		name = transaction(
+			GIRO, DAY, withdrawal=40, bank_party_iban=SAVINGS_IBAN, description="Transfer alone"
+		)
 		_preview, out = self.run_action("bank.transfer_leg", name)
 		settings = frappe.get_doc("Accounts Settings")
 		before = settings.enable_immutable_ledger
@@ -498,7 +522,12 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 				"due_date": add_days(DAY, 20),
 				"currency": "EUR",
 				"items": [
-					{"item_code": ITEM, "qty": 1, "rate": amount, "expense_account": account("Administrative Expenses")}
+					{
+						"item_code": ITEM,
+						"qty": 1,
+						"rate": amount,
+						"expense_account": account("Administrative Expenses"),
+					}
 				],
 			}
 		).insert()
@@ -507,11 +536,15 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 
 	def test_a_sales_invoice(self):
 		invoice = self.sales_invoice(1190)
-		name = transaction(GIRO, DAY, deposit=1190, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}")
+		name = transaction(
+			GIRO, DAY, deposit=1190, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}"
+		)
 		preview, out = self.run_action("bank.invoice_payment", name)
 		self.assertEqual((out["doctype"], preview["voucher"]["invoice"]), ("Payment Entry", invoice))
 		entry = frappe.get_doc("Payment Entry", out["name"])
-		self.assertEqual((entry.payment_type, entry.reference_no, getdate(entry.posting_date)), ("Receive", name, DAY))
+		self.assertEqual(
+			(entry.payment_type, entry.reference_no, getdate(entry.posting_date)), ("Receive", name, DAY)
+		)
 		self.assertEqual(entry.bank_account, GIRO)
 		receivable = frappe.db.get_value("Company", COMPANY, "default_receivable_account")
 		self.assertEqual(
@@ -523,26 +556,36 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 				]
 			),
 		)
-		self.assertEqual(exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(0))
+		self.assertEqual(
+			exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(0)
+		)
 		self.undo("bank.invoice_payment", out, Decimal(1190))
-		self.assertEqual(exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(1190))
+		self.assertEqual(
+			exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(1190)
+		)
 
 	def test_a_purchase_invoice_by_the_suppliers_number(self):
 		invoice = self.purchase_invoice(119, "INV-2027-77")
-		name = transaction(GIRO, DAY, withdrawal=119, bank_party_iban=SUPPLIER_IBAN, description="INV-2027-77")
+		name = transaction(
+			GIRO, DAY, withdrawal=119, bank_party_iban=SUPPLIER_IBAN, description="INV-2027-77"
+		)
 		preview, out = self.run_action("bank.invoice_payment", name)
 		self.assertEqual(preview["voucher"]["invoice"], invoice)
 		entry = frappe.get_doc("Payment Entry", out["name"])
 		self.assertEqual((entry.payment_type, entry.party_type, entry.party), ("Pay", "Supplier", SUPPLIER))
 		payable = frappe.db.get_value("Company", COMPANY, "default_payable_account")
-		self.assertIn((payable, Decimal(119), Decimal(0), SUPPLIER, DAY), ledger("Payment Entry", out["name"]))
+		self.assertIn(
+			(payable, Decimal(119), Decimal(0), SUPPLIER, DAY), ledger("Payment Entry", out["name"])
+		)
 		self.undo("bank.invoice_payment", out, Decimal(119))
 
 	def test_the_allocation_is_capped_at_the_outstanding_amount(self):
 		"""An overpayment is never certain, so the pack never builds it; a person may confirm one, and then the
 		invoice is allocated only what it leaves open and the rest stays with the party."""
 		invoice = self.sales_invoice(119)
-		name = transaction(GIRO, DAY, deposit=150, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}")
+		name = transaction(
+			GIRO, DAY, deposit=150, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}"
+		)
 		preview = self.preview("bank.invoice_payment", name)
 		self.assertEqual((preview["status"], preview["reasons"][-1]["code"]), ("not certain", "overpayment"))
 		voucher = {
@@ -572,7 +615,11 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 			out = self.registry.action("bank.invoice_payment").execute(confirmed)
 		entry = frappe.get_doc("Payment Entry", out["name"])
 		self.assertEqual(
-			(exact(entry.paid_amount), exact(entry.references[0].allocated_amount), exact(entry.unallocated_amount)),
+			(
+				exact(entry.paid_amount),
+				exact(entry.references[0].allocated_amount),
+				exact(entry.unallocated_amount),
+			),
 			(Decimal(150), Decimal(119), Decimal(31)),
 		)
 		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
@@ -582,17 +629,27 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 		invoice = self.sales_invoice(500)
 		name = transaction(GIRO, DAY, deposit=200, description=f"Part of {invoice}")
 		preview = self.preview("bank.invoice_payment", name)
-		self.assertEqual(self.failed("bank.invoice_payment", preview), {"bank.decision_certain": "partial_payment", "bank.voucher_balances": "field_unknown", "bank.no_tax_line": "field_unknown"})
+		self.assertEqual(
+			self.failed("bank.invoice_payment", preview),
+			{
+				"bank.decision_certain": "partial_payment",
+				"bank.voucher_balances": "field_unknown",
+				"bank.no_tax_line": "field_unknown",
+			},
+		)
 		with acting_as(ACTOR), self.assertRaises(site.Refused):
 			self.registry.action("bank.invoice_payment").execute(preview)
 
 
-class ChargeTest(AccountingSiteTestCase):
-	FEE = {"phrases": ["account fee"], "max_amount": Decimal(50)}
+FEE = MappingProxyType({"phrases": ("account fee",), "max_amount": Decimal(50)})
 
+
+class ChargeTest(AccountingSiteTestCase):
 	def test_a_bank_fee(self):
-		name = transaction(GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 11/2026")
-		preview, out = self.run_action("bank.fee", name, **self.FEE)
+		name = transaction(
+			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 11/2026"
+		)
+		preview, out = self.run_action("bank.fee", name, **FEE)
 		self.assertFalse(preview["proposal_only"])
 		self.assertEqual(
 			ledger("Journal Entry", out["name"]),
@@ -601,7 +658,9 @@ class ChargeTest(AccountingSiteTestCase):
 				(account("Giro"), Decimal(0), Decimal("7.5"), None, DAY),
 			],
 		)
-		self.assertFalse(frappe.db.exists("Journal Entry Account", {"parent": out["name"], "account": ["like", "%tax%"]}))
+		self.assertFalse(
+			frappe.db.exists("Journal Entry Account", {"parent": out["name"], "account": ["like", "%tax%"]})
+		)
 		self.undo("bank.fee", out, Decimal("7.5"))
 
 	def test_interest_is_proposed_and_posts_once_confirmed(self):
@@ -668,9 +727,13 @@ class LiabilityPaymentTest(AccountingSiteTestCase):
 			self.post_liability(net_wages, 2000, "Employee", person)
 			name = transaction(GIRO, DAY, withdrawal=2000, bank_party_iban=EMPLOYEE_IBAN, description="Wages")
 			_preview, out = self.run_action("bank.liability_payment", name)
-			self.assertIn((net_wages, Decimal(2000), Decimal(0), person, DAY), ledger("Journal Entry", out["name"]))
+			self.assertIn(
+				(net_wages, Decimal(2000), Decimal(0), person, DAY), ledger("Journal Entry", out["name"])
+			)
 			line = frappe.get_all(
-				"Journal Entry Account", filters={"parent": out["name"], "account": net_wages}, fields=["party_type"]
+				"Journal Entry Account",
+				filters={"parent": out["name"], "account": net_wages},
+				fields=["party_type"],
 			)
 			self.assertEqual(line[0].party_type, "Employee")
 			self.undo("bank.liability_payment", out, Decimal(2000))
@@ -679,8 +742,6 @@ class LiabilityPaymentTest(AccountingSiteTestCase):
 
 
 class CheckTest(AccountingSiteTestCase):
-	FEE = ChargeTest.FEE
-
 	def fee_row(self, **fields) -> str:
 		values = {"withdrawal": 7.5, "bank_party_iban": BANK_IBAN, "description": "Account fee"} | fields
 		return transaction(GIRO, values.pop("day", DAY), **values)
@@ -691,17 +752,23 @@ class CheckTest(AccountingSiteTestCase):
 		self.assertEqual(len(self.checks("bank.fee", preview)), 13)
 
 	def test_the_stop_list(self):
-		preview = self.preview("bank.transfer_leg", transaction(GIRO, DAY, withdrawal=10, bank_party_iban=HOLDING_IBAN, description="To the holding"))
+		preview = self.preview(
+			"bank.transfer_leg",
+			transaction(GIRO, DAY, withdrawal=10, bank_party_iban=HOLDING_IBAN, description="To the holding"),
+		)
 		self.assertEqual(self.failed("bank.transfer_leg", preview)["bank.stop_list"], "counterparty_stopped")
 
 	def test_the_amount_cap(self):
-		preview = self.preview("bank.transfer_leg", transaction(GIRO, DAY, withdrawal=6000, bank_party_iban=SAVINGS_IBAN, description="Large"))
+		preview = self.preview(
+			"bank.transfer_leg",
+			transaction(GIRO, DAY, withdrawal=6000, bank_party_iban=SAVINGS_IBAN, description="Large"),
+		)
 		self.assertEqual(self.failed("bank.transfer_leg", preview), {"bank.amount_cap": "amount_above_cap"})
 
 	def test_the_start_date(self):
 		save_settings(start_date=add_days(DAY, 1))
 		try:
-			preview = self.preview("bank.fee", self.fee_row(), **self.FEE)
+			preview = self.preview("bank.fee", self.fee_row(), **FEE)
 		finally:
 			save_settings()
 		self.assertEqual(self.failed("bank.fee", preview), {"bank.start_date": "date_before_start"})
@@ -709,7 +776,7 @@ class CheckTest(AccountingSiteTestCase):
 	def test_a_frozen_period_is_closed(self):
 		frappe.db.set_value("Company", COMPANY, "accounts_frozen_till_date", DAY)
 		try:
-			preview = self.preview("bank.fee", self.fee_row(), **self.FEE)
+			preview = self.preview("bank.fee", self.fee_row(), **FEE)
 		finally:
 			frappe.db.set_value("Company", COMPANY, "accounts_frozen_till_date", None)
 		self.assertEqual(self.failed("bank.fee", preview), {"bank.period_open": "period_closed"})
@@ -728,7 +795,7 @@ class CheckTest(AccountingSiteTestCase):
 			}
 		).insert()
 		try:
-			preview = self.preview("bank.fee", self.fee_row(), **self.FEE)
+			preview = self.preview("bank.fee", self.fee_row(), **FEE)
 		finally:
 			period.delete()
 		self.assertEqual(self.failed("bank.fee", preview), {"bank.period_open": "period_closed"})
@@ -743,39 +810,48 @@ class CheckTest(AccountingSiteTestCase):
 			entry_type="Bank Entry",
 			second_account=account("Bank fees"),
 		)
-		preview = self.preview("bank.fee", name, **self.FEE)
+		preview = self.preview("bank.fee", name, **FEE)
 		self.assertEqual(
 			self.failed("bank.fee", preview),
-			{"bank.not_allocated": "row_already_allocated", "bank.not_reconciled_elsewhere": "reconciled_elsewhere"},
+			{
+				"bank.not_allocated": "row_already_allocated",
+				"bank.not_reconciled_elsewhere": "reconciled_elsewhere",
+			},
 		)
 		with acting_as(ACTOR), self.assertRaises(site.Refused):
 			self.registry.action("bank.fee").execute(preview)
 
 	def test_a_draft_and_the_company_of_another_rule(self):
-		preview = self.preview("bank.fee", self.fee_row(submit=False), **self.FEE)
-		self.assertEqual(self.failed("bank.fee", preview)["bank.transaction_submitted"], "transaction_not_submitted")
+		preview = self.preview("bank.fee", self.fee_row(submit=False), **FEE)
+		self.assertEqual(
+			self.failed("bank.fee", preview)["bank.transaction_submitted"], "transaction_not_submitted"
+		)
 		name = self.fee_row()
 		preview = self.registry.action("bank.fee").build(
-			self.facts(name), {"rule": RULE | {"company": "Example Holding GmbH"}, **self.FEE}
+			self.facts(name), {"rule": RULE | {"company": "Example Holding GmbH"}, **FEE}
 		)
 		self.assertEqual(self.failed("bank.fee", preview), {"bank.company_of_rule": "company_mismatch"})
 
 	def test_the_currency_of_the_account(self):
 		"""ERPNext refuses a Bank Transaction in another currency than its account's, so the check can only pass
 		here; the pure tests show it failing."""
-		preview = self.preview("bank.fee", self.fee_row(), **self.FEE)
-		self.assertEqual(self.checks("bank.fee", preview)["bank.account_currency"], (True, "currency_of_account"))
+		preview = self.preview("bank.fee", self.fee_row(), **FEE)
+		self.assertEqual(
+			self.checks("bank.fee", preview)["bank.account_currency"], (True, "currency_of_account")
+		)
 
 
 class PermissionTest(AccountingSiteTestCase):
 	def test_the_acting_user_needs_accounts_user_and_the_engine_role(self):
 		for user, error in ((CLERK, frappe.PermissionError), (OUTSIDER, frappe.PermissionError)):
-			name = transaction(GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee")
-			preview = self.preview("bank.fee", name, **ChargeTest.FEE)
+			name = transaction(
+				GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee"
+			)
+			preview = self.preview("bank.fee", name, **FEE)
 			with self.subTest(user=user), acting_as(user), self.assertRaises(error):
 				self.registry.action("bank.fee").execute(preview)
 			self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.5")))
-		_preview, out = self.run_action("bank.fee", name, **ChargeTest.FEE)
+		_preview, out = self.run_action("bank.fee", name, **FEE)
 		with acting_as(CLERK), self.assertRaises(frappe.PermissionError):
 			self.registry.action("bank.fee").undo(out, "wrong rule")
 		with acting_as(OUTSIDER), self.assertRaises(frappe.PermissionError):
@@ -811,8 +887,13 @@ class SettingsTest(AccountingSiteTestCase):
 
 	def test_patterns_ibans_and_bank_accounts(self):
 		self.assertIn("safe subset", self.refused(sales_invoice_pattern="(ACC)-\\d+"))
-		self.assertIn("wrong check digits", self.refused(stopped_counterparties=[{"iban": "DE18123456780000000001", "reason": "Other"}]))
-		self.assertIn("not a Bank Account of the company", self.refused(service_bank_account=f"{CUSTOMER} - {BANK}"))
+		self.assertIn(
+			"wrong check digits",
+			self.refused(stopped_counterparties=[{"iban": "DE18123456780000000001", "reason": "Other"}]),
+		)
+		self.assertIn(
+			"not a Bank Account of the company", self.refused(service_bank_account=f"{CUSTOMER} - {BANK}")
+		)
 
 	def test_who_may_read_and_edit(self):
 		with acting_as(CLERK):

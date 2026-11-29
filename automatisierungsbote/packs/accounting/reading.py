@@ -7,6 +7,7 @@ event code is the stock field `transaction_type`, and as long as the structured 
 missing or empty, the reference is read from the line `Bank reference: <value>` that the transport writes into the
 description."""
 
+import math
 from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
@@ -105,7 +106,7 @@ def site_amount(value: object) -> Decimal | None:
 	"""An amount as the site returns it, exactly: Frappe gives the fields of type Currency as floats, and the shortest
 	text of such a float is the decimal the database holds."""
 	if isinstance(value, float):
-		return normalise_amount(repr(value)) if value == value and abs(value) != float("inf") else None
+		return normalise_amount(repr(value)) if math.isfinite(value) else None
 	if isinstance(value, Decimal) and not value.is_finite():
 		return None
 	return normalise_amount(value)

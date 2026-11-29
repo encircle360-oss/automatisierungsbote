@@ -21,10 +21,10 @@ from automatisierungsbote.packs.accounting.plans import (
 	JOURNAL_ENTRY,
 	LIABILITY_PAYMENT,
 	PAYMENT_ENTRY,
+	TRANSFER_LEG,
 	Context,
 	SiteInvoice,
 	SiteState,
-	TRANSFER_LEG,
 )
 from automatisierungsbote.packs.accounting.records import InvoiceKind
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings, read_settings
@@ -34,7 +34,10 @@ SETTINGS_DOCTYPE = "Bank Posting Settings"
 BANK_TRANSACTION = "Bank Transaction"
 # A field that an app may add to Bank Transaction to reserve a voucher for the row.
 RESERVATION_FIELD = "reserved_voucher"
-PARTY_DOCTYPES = {InvoiceKind.SALES: ("Sales Invoice", "Customer"), InvoiceKind.PURCHASE: ("Purchase Invoice", "Supplier")}
+PARTY_DOCTYPES = {
+	InvoiceKind.SALES: ("Sales Invoice", "Customer"),
+	InvoiceKind.PURCHASE: ("Purchase Invoice", "Supplier"),
+}
 
 
 class Refused(Exception):
@@ -54,7 +57,10 @@ def transaction_values(name: str) -> dict[str, object]:
 	import frappe
 
 	meta = frappe.get_meta(BANK_TRANSACTION)
-	fields = [*reading.STOCK_FIELDS, *reading.structured_fields(field.fieldname for field in meta.fields).values()]
+	fields = [
+		*reading.STOCK_FIELDS,
+		*reading.structured_fields(field.fieldname for field in meta.fields).values(),
+	]
 	if meta.has_field(RESERVATION_FIELD):
 		fields.append(RESERVATION_FIELD)
 	values = frappe.db.get_value(BANK_TRANSACTION, name, fields, as_dict=True)
@@ -84,7 +90,12 @@ def own_accounts(company: str) -> tuple:
 	)
 	return tuple(
 		reading.own_account(
-			{**row, "account_currency": frappe.get_cached_value("Account", row.account, "account_currency") if row.account else None}
+			{
+				**row,
+				"account_currency": frappe.get_cached_value("Account", row.account, "account_currency")
+				if row.account
+				else None,
+			}
 		)
 		for row in rows
 	)
@@ -155,14 +166,18 @@ def _candidates(row, accounts, settings: BankPostingSettings) -> tuple:
 			"bank_account": ["in", [account.key for account in accounts]],
 			"date": [
 				"between",
-				[add_days(row.booking_date, -settings.window_days), add_days(row.booking_date, settings.window_days)],
+				[
+					add_days(row.booking_date, -settings.window_days),
+					add_days(row.booking_date, settings.window_days),
+				],
 			],
 		},
 		pluck="name",
 		order_by="name",
 	)
 	return tuple(
-		reading.bank_row(transaction_values(name), service_account=settings.service_bank_account) for name in names
+		reading.bank_row(transaction_values(name), service_account=settings.service_bank_account)
+		for name in names
 	)
 
 
@@ -174,7 +189,12 @@ def _party_ibans(party_type: str, parties: set[str]) -> dict[str, tuple[str, ...
 		return {}
 	rows = frappe.get_all(
 		"Bank Account",
-		filters={"party_type": party_type, "party": ["in", sorted(parties)], "is_company_account": 0, "disabled": 0},
+		filters={
+			"party_type": party_type,
+			"party": ["in", sorted(parties)],
+			"is_company_account": 0,
+			"disabled": 0,
+		},
 		fields=["party", "iban"],
 	)
 	found: dict[str, list[str]] = {}
@@ -189,7 +209,15 @@ def _invoices(company: str) -> tuple[SiteInvoice, ...]:
 
 	found = []
 	for kind, (doctype, party_type) in PARTY_DOCTYPES.items():
-		fields = ["name", "company", party_type.lower(), "outstanding_amount", "currency", "posting_date", "due_date"]
+		fields = [
+			"name",
+			"company",
+			party_type.lower(),
+			"outstanding_amount",
+			"currency",
+			"posting_date",
+			"due_date",
+		]
 		if kind is InvoiceKind.PURCHASE:
 			fields.append("bill_no")
 		rows = frappe.get_all(
@@ -200,7 +228,8 @@ def _invoices(company: str) -> tuple[SiteInvoice, ...]:
 		)
 		ibans = _party_ibans(party_type, {row[party_type.lower()] for row in rows})
 		found += [
-			SiteInvoice(reading.open_invoice(row, kind, ibans.get(row[party_type.lower()], ())), row.name) for row in rows
+			SiteInvoice(reading.open_invoice(row, kind, ibans.get(row[party_type.lower()], ())), row.name)
+			for row in rows
 		]
 	return tuple(found)
 
@@ -248,7 +277,9 @@ def load_context(name: str, action: str) -> Context:
 		bank_account_company=bank_company,
 		period_open=period_open(company, row.booking_date, voucher_type) if company else None,
 		unallocated=reading.site_amount(values.get("unallocated_amount")),
-		linked_vouchers=frappe.db.count("Bank Transaction Payments", {"parent": name, "parenttype": BANK_TRANSACTION}),
+		linked_vouchers=frappe.db.count(
+			"Bank Transaction Payments", {"parent": name, "parenttype": BANK_TRANSACTION}
+		),
 		reserved_voucher=None if RESERVATION_FIELD not in values else bool(reserved),
 	)
 	candidates = _candidates(row, accounts, settings) if action == TRANSFER_LEG else ()
@@ -264,7 +295,9 @@ def load_context(name: str, action: str) -> Context:
 		for account in ledgers
 		if account and frappe.db.exists("Account", account)
 	}
-	return Context(row, site, settings, accounts, candidates, invoices, liabilities, party_types, account_types)
+	return Context(
+		row, site, settings, accounts, candidates, invoices, liabilities, party_types, account_types
+	)
 
 
 class Builder:
@@ -289,7 +322,9 @@ def _float(value: object) -> float:
 
 def _verify_preview(preview: Mapping[str, object]) -> Mapping[str, object]:
 	required = (check for check in CHECKS if check.name in REQUIRED_TO_EXECUTE)
-	failed = [result.check for result in (check.evaluate({}, preview) for check in required) if not result.passed]
+	failed = [
+		result.check for result in (check.evaluate({}, preview) for check in required) if not result.passed
+	]
 	if failed:
 		raise Refused("the checks " + ", ".join(failed) + " do not pass")
 	return preview["voucher"]
@@ -345,10 +380,17 @@ def _execute_journal(voucher: Mapping[str, object]) -> str:
 	)
 	entry = created["journal_entry"]
 	posted = sorted(
-		(row.account, _exact(row.debit_in_account_currency), _exact(row.credit_in_account_currency), row.party or "")
+		(
+			row.account,
+			_exact(row.debit_in_account_currency),
+			_exact(row.credit_in_account_currency),
+			row.party or "",
+		)
 		for row in entry.accounts
 	)
-	shown = sorted((line["account"], line["debit"], line["credit"], line["party"] or "") for line in voucher["lines"])
+	shown = sorted(
+		(line["account"], line["debit"], line["credit"], line["party"] or "") for line in voucher["lines"]
+	)
 	if posted != shown or str(entry.posting_date) != voucher["posting_date"].isoformat():
 		raise Refused("the Journal Entry is not the voucher of the preview")
 	return entry.name
@@ -403,10 +445,7 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 	_require_engine_role()
 	voucher = _verify_preview(preview)
 	_verify_row(voucher["bank_transaction"], voucher["amount"])
-	if voucher["doctype"] == JOURNAL_ENTRY:
-		name = _execute_journal(voucher)
-	else:
-		name = _execute_payment(voucher)
+	name = _execute_journal(voucher) if voucher["doctype"] == JOURNAL_ENTRY else _execute_payment(voucher)
 	status, unallocated = frappe.db.get_value(
 		BANK_TRANSACTION, voucher["bank_transaction"], ["status", "unallocated_amount"]
 	)
@@ -430,7 +469,11 @@ def undo(reference: Mapping[str, object], reason: str) -> dict[str, object]:
 	_require_engine_role()
 	if not isinstance(reason, str) or not reason.strip():
 		raise Refused("an undo needs a reason")
-	doctype, name, transaction = reference.get("doctype"), reference.get("name"), reference.get("bank_transaction")
+	doctype, name, transaction = (
+		reference.get("doctype"),
+		reference.get("name"),
+		reference.get("bank_transaction"),
+	)
 	if doctype not in (JOURNAL_ENTRY, PAYMENT_ENTRY) or not name or not transaction:
 		raise Refused("the reference names no voucher of the pack")
 	document = frappe.get_doc(doctype, name)
@@ -453,7 +496,9 @@ def undo(reference: Mapping[str, object], reason: str) -> dict[str, object]:
 		"bank_transaction": transaction,
 		"bank_transaction_status": values["status"],
 		"unallocated": amount,
-		"posting_date": document.posting_date if isinstance(document.posting_date, date) else reading.site_date(document.posting_date),
+		"posting_date": document.posting_date
+		if isinstance(document.posting_date, date)
+		else reading.site_date(document.posting_date),
 		"reversal_date": max(reading.site_date(day) for day in dates),
 		"immutable_ledger": bool(is_immutable_ledger_enabled()),
 	}
