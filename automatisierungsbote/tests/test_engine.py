@@ -217,7 +217,7 @@ class HookTest(EngineTestCase):
 
 	def test_the_engine_hooks_no_event_before_the_submit(self):
 		hooks = frappe.get_hooks("doc_events", app_name="automatisierungsbote")
-		self.assertEqual({event for events in hooks.values() for event in events}, {"on_submit"}, hooks)
+		self.assertEqual(set(hooks["*"]), {"on_submit"}, hooks)
 
 	def test_a_failing_registry_pack_or_settings_read_never_fails_the_submit(self):
 		def refuse(*arguments):

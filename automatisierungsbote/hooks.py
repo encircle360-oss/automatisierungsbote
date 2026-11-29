@@ -23,8 +23,15 @@ after_install = ["automatisierungsbote.install.after_install"]
 after_migrate = ["automatisierungsbote.install.after_migrate"]
 after_uninstall = ["automatisierungsbote.install.after_uninstall"]
 
-# The engine: one wildcard hook on the events it evaluates (core.evaluation.ENGINE_EVENTS), which only looks up whether
-# a trigger of a pack applies and schedules the evaluation for after the commit, and the sweep every 15 minutes for
-# what the hook missed and for the comparison of shadow decisions.
-doc_events = {"*": {"on_submit": "automatisierungsbote.engine.on_document_event"}}
+# Document events: the engine's one wildcard hook on the events it evaluates (core.evaluation.ENGINE_EVENTS), which
+# only looks up whether a trigger of a pack applies and schedules the evaluation for after the commit; and the link of
+# a voucher of the accounting pack to the decision that records it as its result (packs/accounting/site.py).
+doc_events = {
+	"*": {"on_submit": "automatisierungsbote.engine.on_document_event"},
+	"Automation Decision": {
+		"after_insert": ["automatisierungsbote.packs.accounting.site.link_decision"],
+		"on_update": ["automatisierungsbote.packs.accounting.site.link_decision"],
+	},
+}
+# The engine's sweep every 15 minutes, for what the hook missed and for the comparison of shadow decisions.
 scheduler_events = {"cron": {"*/15 * * * *": ["automatisierungsbote.engine.sweep"]}}

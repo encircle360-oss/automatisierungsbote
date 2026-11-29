@@ -88,12 +88,42 @@ class HooksTest(TestCase):
 	def test_the_engine_is_hooked_to_the_submit_of_any_document_and_sweeps_every_fifteen_minutes(self):
 		"""One wildcard hook for the events the engine evaluates, never one before the submit, and the sweep."""
 		self.assertEqual(
-			hooks.doc_events,
-			{"*": dict.fromkeys(ENGINE_EVENTS, "automatisierungsbote.engine.on_document_event")},
+			hooks.doc_events["*"],
+			dict.fromkeys(ENGINE_EVENTS, "automatisierungsbote.engine.on_document_event"),
 		)
 		self.assertEqual(
 			hooks.scheduler_events, {"cron": {"*/15 * * * *": ["automatisierungsbote.engine.sweep"]}}
 		)
+
+	def test_a_decision_with_a_result_links_the_voucher_of_the_accounting_pack(self):
+		self.assertEqual(sorted(hooks.doc_events), ["*", "Automation Decision"])
+		link = "automatisierungsbote.packs.accounting.site.link_decision"
+		self.assertEqual(
+			hooks.doc_events["Automation Decision"], {"after_insert": [link], "on_update": [link]}
+		)
+
+	def test_the_approved_custom_fields_of_the_accounting_pack(self):
+		"""F1 and F2: the decision a voucher was posted for, on Journal Entry and Payment Entry, read only and not
+		copied; install.py makes them, so they are no file of the app."""
+		from automatisierungsbote.packs.accounting import site
+
+		self.assertEqual(sorted(site.CUSTOM_FIELDS), ["Journal Entry", "Payment Entry"])
+		for doctype, after in (("Journal Entry", "user_remark"), ("Payment Entry", "remarks")):
+			with self.subTest(doctype=doctype):
+				(field,) = site.CUSTOM_FIELDS[doctype]
+				self.assertEqual(
+					field,
+					{
+						"fieldname": "automation_decision",
+						"label": "Automation Decision",
+						"fieldtype": "Link",
+						"options": "Automation Decision",
+						"read_only": 1,
+						"no_copy": 1,
+						"print_hide": 1,
+						"insert_after": after,
+					},
+				)
 
 	def test_the_app_brings_its_doctypes_and_no_custom_field_property_setter_or_role_file(self):
 		"""The DocTypes of the core are approved by the maintainer (AGENTS.md); custom fields and property setters on
@@ -110,6 +140,8 @@ class HooksTest(TestCase):
 				"automation_decision_check",
 				"automation_rule",
 				"automation_rule_condition",
+				"bank_posting_settings",
+				"bank_posting_stop_counterparty",
 			],
 		)
 		for path in APP.rglob("*.json"):

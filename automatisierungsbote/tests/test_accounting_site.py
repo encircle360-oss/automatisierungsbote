@@ -1,0 +1,967 @@
+"""The accounting pack on an ERPNext site: facts read from Bank Transactions, each action built, executed and undone
+with the vouchers and general ledger entries it leaves, the checks passing and failing, the settings checked before
+they are saved, and the permissions of the acting user.
+
+The test company uses ERPNext's standard chart of accounts with the accounts of the pack's roles created for it. All
+names are invented; every IBAN has bank code 12345678 and valid check digits."""
+
+import json
+from contextlib import contextmanager
+from decimal import Decimal
+from types import MappingProxyType
+
+import frappe
+from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
+	create_journal_entry_bts,
+)
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, getdate, today
+from frappe.utils.nestedset import get_root_of
+
+from automatisierungsbote.core.registry import build
+from automatisierungsbote.packs import PACKS
+from automatisierungsbote.packs.accounting import site
+
+COMPANY = "Example Trading GmbH"
+ABBR = "EXT"
+BANK = "Example Bank"
+SERVICE_BANK = "Example Pay"
+GIRO_IBAN = "DE17123456780000000001"
+SAVINGS_IBAN = "DE87123456780000000002"
+SERVICE_IBAN = "DE60123456780000000003"
+CUSTOMER_IBAN = "DE33123456780000000004"
+SUPPLIER_IBAN = "DE06123456780000000005"
+TAX_OFFICE_IBAN = "DE76123456780000000006"
+EMPLOYEE_IBAN = "DE49123456780000000007"
+BANK_IBAN = "DE22123456780000000008"
+HOLDING_IBAN = "DE92123456780000000009"
+GIRO = f"Giro - {BANK}"
+SAVINGS = f"Savings - {BANK}"
+SERVICE = f"Balance - {SERVICE_BANK}"
+CUSTOMER = "Example Customer"
+SUPPLIER = "Example Supplies Ltd"
+ITEM = "EXAMPLE-SERVICE"
+PRICE_LIST = "Example Selling"
+ACTOR = "automatisierungsbote-actor@example.com"
+CLERK = "automatisierungsbote-clerk@example.com"
+OUTSIDER = "automatisierungsbote-outsider@example.com"
+RULE = {"key": "bank.example", "version": 1, "company": COMPANY}
+DAY = getdate(add_days(today(), -12))
+
+
+def account(name: str) -> str:
+	return f"{name} - {ABBR}"
+
+
+def group(name: str) -> str:
+	return frappe.db.get_value("Account", {"account_name": name, "company": COMPANY, "is_group": 1}, "name")
+
+
+def make_account(name: str, parent: str, root_type: str, account_type: str = "") -> str:
+	if not frappe.db.exists("Account", account(name)):
+		frappe.get_doc(
+			{
+				"doctype": "Account",
+				"account_name": name,
+				"parent_account": group(parent),
+				"company": COMPANY,
+				"root_type": root_type,
+				"account_type": account_type,
+				"account_currency": "EUR",
+			}
+		).insert()
+	return account(name)
+
+
+def make(doctype: str, name: str, values: dict) -> str:
+	if not frappe.db.exists(doctype, name):
+		frappe.get_doc({"doctype": doctype, **values}).insert()
+	return name
+
+
+def leaf(doctype: str) -> str:
+	"""A group of the tree that is no group itself, as a party or an item needs one."""
+	found = frappe.db.get_value(doctype, {"is_group": 0}, "name", order_by="name")
+	if found:
+		return found
+	field = frappe.scrub(doctype) + "_name"
+	root = get_root_of(doctype)
+	return (
+		frappe.get_doc({"doctype": doctype, field: "Example", f"parent_{frappe.scrub(doctype)}": root})
+		.insert()
+		.name
+	)
+
+
+def make_user(email: str, roles: list[str]) -> str:
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "Example",
+				"send_welcome_email": 0,
+				"roles": [{"role": role} for role in roles],
+			}
+		).insert(ignore_permissions=True)
+	return email
+
+
+def set_up_the_company() -> None:
+	from erpnext.setup.setup_wizard.operations.install_fixtures import install
+	from frappe.desk.page.setup_wizard.install_fixtures import update_genders
+
+	if not frappe.db.exists("Company", COMPANY):
+		update_genders()
+		install("Germany")
+		for year in sorted({DAY.year, getdate(today()).year}):
+			if not frappe.db.exists("Fiscal Year", {"year_start_date": f"{year}-01-01"}):
+				frappe.get_doc(
+					{
+						"doctype": "Fiscal Year",
+						"year": f"Example {year}",
+						"year_start_date": f"{year}-01-01",
+						"year_end_date": f"{year}-12-31",
+					}
+				).insert()
+		frappe.get_doc(
+			{
+				"doctype": "Company",
+				"company_name": COMPANY,
+				"abbr": ABBR,
+				"default_currency": "EUR",
+				"country": "Germany",
+				"create_chart_of_accounts_based_on": "Standard Template",
+				"chart_of_accounts": "Standard",
+			}
+		).insert()
+	make_account("Giro", "Bank Accounts", "Asset", "Bank")
+	make_account("Savings", "Bank Accounts", "Asset", "Bank")
+	make_account("Payment service", "Bank Accounts", "Asset", "Bank")
+	make_account("Money in transit", "Current Assets", "Asset")
+	make_account("Bank fees", "Indirect Expenses", "Expense", "Expense Account")
+	make_account("Interest received", "Indirect Income", "Income", "Income Account")
+	make_account("Wage tax payable", "Current Liabilities", "Liability")
+	make_account("Net wages payable", "Current Liabilities", "Liability", "Payable")
+	make_account("Wages", "Indirect Expenses", "Expense", "Expense Account")
+	make_account("Value added tax", "Duties and Taxes", "Liability", "Tax")
+	make("Bank", BANK, {"bank_name": BANK})
+	make("Bank", SERVICE_BANK, {"bank_name": SERVICE_BANK})
+	for name, ledger, iban, bank in (
+		("Giro", account("Giro"), GIRO_IBAN, BANK),
+		("Savings", account("Savings"), SAVINGS_IBAN, BANK),
+	):
+		make(
+			"Bank Account",
+			f"{name} - {bank}",
+			{
+				"account_name": name,
+				"bank": bank,
+				"account": ledger,
+				"is_company_account": 1,
+				"company": COMPANY,
+				"iban": iban,
+			},
+		)
+	make(
+		"Bank Account",
+		SERVICE,
+		{
+			"account_name": "Balance",
+			"bank": SERVICE_BANK,
+			"account": account("Payment service"),
+			"is_company_account": 1,
+			"company": COMPANY,
+			"bank_account_no": "EXAMPLE-PAY-1",
+		},
+	)
+	make(
+		"Customer",
+		CUSTOMER,
+		{
+			"customer_name": CUSTOMER,
+			"customer_group": leaf("Customer Group"),
+			"territory": leaf("Territory"),
+		},
+	)
+	make("Supplier", SUPPLIER, {"supplier_name": SUPPLIER, "supplier_group": leaf("Supplier Group")})
+	for party_type, party, iban in (
+		("Customer", CUSTOMER, CUSTOMER_IBAN),
+		("Supplier", SUPPLIER, SUPPLIER_IBAN),
+	):
+		make(
+			"Bank Account",
+			f"{party} - {BANK}",
+			{"account_name": party, "bank": BANK, "party_type": party_type, "party": party, "iban": iban},
+		)
+	make(
+		"Item",
+		ITEM,
+		{"item_code": ITEM, "item_group": leaf("Item Group"), "stock_uom": "Nos", "is_stock_item": 0},
+	)
+	make(
+		"Price List",
+		PRICE_LIST,
+		{"price_list_name": PRICE_LIST, "currency": "EUR", "selling": 1, "buying": 0, "enabled": 1},
+	)
+	if not frappe.db.exists("Role", site.ENGINE_ROLE):
+		frappe.get_doc({"doctype": "Role", "role_name": site.ENGINE_ROLE, "desk_access": 1}).insert()
+	make_user(ACTOR, ["Accounts User", site.ENGINE_ROLE])
+	make_user(CLERK, ["Accounts User"])
+	make_user(OUTSIDER, [site.ENGINE_ROLE])
+
+
+def employee() -> str:
+	found = frappe.db.get_value("Employee", {"first_name": "Example", "company": COMPANY})
+	if found:
+		return found
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Employee",
+				"first_name": "Example",
+				"last_name": "Employee",
+				"gender": "Male",
+				"date_of_birth": "1990-01-01",
+				"date_of_joining": "2020-01-01",
+				"company": COMPANY,
+				"status": "Active",
+			}
+		)
+		.insert()
+		.name
+	)
+
+
+def liabilities_setting(employee_name: str | None = None) -> str:
+	payees = [{"roles": ["wage_tax"], "ibans": [TAX_OFFICE_IBAN]}]
+	if employee_name:
+		payees.append({"roles": ["net_wages"], "ibans": [EMPLOYEE_IBAN], "party": employee_name})
+	return json.dumps(
+		{
+			"accounts": [
+				{"role": "wage_tax", "account": account("Wage tax payable")},
+				{"role": "net_wages", "account": account("Net wages payable")},
+			],
+			"payees": payees,
+		}
+	)
+
+
+def settings_values(**changes) -> dict:
+	values = {
+		"doctype": "Bank Posting Settings",
+		"company": COMPANY,
+		"start_date": add_days(DAY, -30),
+		"transit_account": account("Money in transit"),
+		"transfer_window_days": 5,
+		"max_automatic_amount": 5000,
+		"sales_invoice_pattern": r"ACC-SINV-\d{4}-\d{5}",
+		"fee_expense_account": account("Bank fees"),
+		"interest_income_account": account("Interest received"),
+		"own_banks": json.dumps({GIRO: {"names": [BANK], "ibans": [BANK_IBAN]}}),
+		"service_bank_account": SERVICE,
+		"service_event_codes": "T0300\nT0400\nT0403",
+		"service_counterparty_ibans": SERVICE_IBAN,
+		"liabilities": liabilities_setting(),
+		"stopped_counterparties": [{"iban": HOLDING_IBAN, "reason": "Intercompany"}],
+	}
+	values.update(changes)
+	return values
+
+
+def save_settings(**changes) -> None:
+	if frappe.db.exists("Bank Posting Settings", COMPANY):
+		frappe.delete_doc("Bank Posting Settings", COMPANY, force=True)
+	frappe.get_doc(settings_values(**changes)).insert()
+
+
+def transaction(bank_account: str, day, deposit=0, withdrawal=0, submit=True, **fields) -> str:
+	document = frappe.get_doc(
+		{
+			"doctype": "Bank Transaction",
+			"date": day,
+			"bank_account": bank_account,
+			"company": COMPANY,
+			"currency": "EUR",
+			"deposit": deposit,
+			"withdrawal": withdrawal,
+			**fields,
+		}
+	).insert()
+	if submit:
+		document.submit()
+	return document.name
+
+
+def exact(value) -> Decimal:
+	return Decimal(repr(float(value or 0)))
+
+
+def ledger(doctype: str, name: str) -> list[tuple]:
+	rows = frappe.get_all(
+		"GL Entry",
+		filters={"voucher_type": doctype, "voucher_no": name, "is_cancelled": 0},
+		fields=["account", "debit", "credit", "party", "posting_date"],
+		order_by="account",
+	)
+	return [
+		(row.account, exact(row.debit), exact(row.credit), row.party or None, getdate(row.posting_date))
+		for row in rows
+	]
+
+
+def balance(account_name: str) -> Decimal:
+	rows = frappe.get_all(
+		"GL Entry", filters={"account": account_name, "is_cancelled": 0}, fields=["debit", "credit"]
+	)
+	return sum((exact(row.debit) - exact(row.credit) for row in rows), Decimal(0))
+
+
+def transaction_state(name: str) -> tuple:
+	status, unallocated = frappe.db.get_value("Bank Transaction", name, ["status", "unallocated_amount"])
+	return status, exact(unallocated)
+
+
+@contextmanager
+def acting_as(user: str):
+	before = frappe.session.user
+	frappe.set_user(user)
+	try:
+		yield
+	finally:
+		frappe.set_user(before)
+
+
+class AccountingSiteTestCase(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		set_up_the_company()
+		save_settings()
+		cls.registry = build(PACKS)
+
+	def facts(self, name: str) -> dict:
+		document = frappe.get_doc("Bank Transaction", name)
+		return self.registry.fact_provider("bank.transaction").provide(document)
+
+	def preview(self, action: str, name: str, **parameters) -> dict:
+		return self.registry.action(action).build(self.facts(name), {"rule": RULE, **parameters})
+
+	def checks(self, action: str, preview: dict) -> dict:
+		return {
+			check.name: (result.passed, result.reason.code)
+			for check in self.registry.checks_for(action)
+			for result in (check.evaluate({}, preview),)
+		}
+
+	def failed(self, action: str, preview: dict) -> dict:
+		return {name: code for name, (passed, code) in self.checks(action, preview).items() if not passed}
+
+	def run_action(self, action: str, name: str, **parameters) -> tuple[dict, dict]:
+		preview = self.preview(action, name, **parameters)
+		self.assertEqual(self.failed(action, preview), {}, preview["reasons"])
+		with acting_as(ACTOR):
+			reference = self.registry.action(action).execute(preview)
+		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
+		return preview, reference
+
+	def undo(self, action: str, reference: dict, amount: Decimal) -> dict:
+		"""Undoes as the core does: with the doctype and name of the voucher only."""
+		with acting_as(ACTOR):
+			result = self.registry.action(action).undo(
+				{"doctype": reference["doctype"], "name": reference["name"]}, "wrong rule"
+			)
+		self.assertEqual(frappe.db.get_value(reference["doctype"], reference["name"], "docstatus"), 2)
+		self.assertEqual(result["bank_transaction"], reference["bank_transaction"])
+		self.assertEqual(transaction_state(reference["bank_transaction"]), ("Unreconciled", amount))
+		self.assertEqual((result["cancelled"], result["bank_transaction_status"]), (True, "Unreconciled"))
+		self.assertEqual(result["unallocated"], amount)
+		expected = getdate(today()) if result["immutable_ledger"] else result["posting_date"]
+		self.assertEqual(result["reversal_date"], expected)
+		return result
+
+
+class FactsTest(AccountingSiteTestCase):
+	def test_the_facts_of_a_bank_transaction(self):
+		name = transaction(
+			GIRO,
+			DAY,
+			withdrawal=119,
+			description="Invoice INV-2027-77",
+			reference_number="REF-77",
+			bank_party_name=SUPPLIER,
+			bank_party_iban=SUPPLIER_IBAN,
+		)
+		facts = self.facts(name)
+		self.assertEqual(facts["bank_transaction"], name)
+		self.assertEqual((facts["bank_account"], facts["company"]), (GIRO, COMPANY))
+		self.assertEqual(
+			(facts["direction"], facts["amount"], facts["currency"]), ("withdrawal", Decimal("119.0"), "EUR")
+		)
+		self.assertEqual(facts["booking_date"], DAY)
+		self.assertEqual(facts["counterparty_iban"], SUPPLIER_IBAN)
+		self.assertIs(facts["counterparty_is_own_account"], False)
+		self.assertIs(facts["counterparty_stopped"], False)
+		self.assertEqual(facts["reference"], "REF-77")
+		self.assertNotIn("end_to_end_reference", facts)
+		types = self.registry.fact_types("bank.transaction_submitted")
+		self.assertTrue(set(facts) <= set(types))
+
+	def test_a_payment_service_row_reads_the_bank_reference_from_its_description(self):
+		name = transaction(
+			SERVICE,
+			DAY,
+			withdrawal=200,
+			transaction_type="T0400",
+			description="Withdrawal to the bank\nBank reference: 7XK29QF",
+		)
+		facts = self.facts(name)
+		self.assertEqual((facts["service_event_code"], facts["service_bank_reference"]), ("T0400", "7XK29QF"))
+		self.assertIs(facts["service_fee_row"], False)
+
+	def test_the_structured_fields_are_read_only_where_the_site_has_them(self):
+		fields = {field.fieldname for field in frappe.get_meta("Bank Transaction").fields}
+		values = site.transaction_values(transaction(GIRO, DAY, deposit=1))
+		for field in ("bankbote_end_to_end_id", "bankbote_paypal_bank_reference_id"):
+			with self.subTest(field=field):
+				self.assertEqual(field in values, field in fields)
+
+
+class TransferTest(AccountingSiteTestCase):
+	def test_both_legs_of_a_bank_to_bank_transfer(self):
+		transit = account("Money in transit")
+		before = balance(transit)
+		first = transaction(
+			GIRO, DAY, withdrawal=1000, bank_party_iban=SAVINGS_IBAN, description="Transfer to savings"
+		)
+		second = transaction(
+			SAVINGS,
+			add_days(DAY, 2),
+			deposit=1000,
+			bank_party_iban=GIRO_IBAN,
+			description="Transfer from giro",
+		)
+		preview, out = self.run_action("bank.transfer_leg", first)
+		self.assertEqual(preview["voucher"]["mirror"], second)
+		self.assertEqual(
+			ledger("Journal Entry", out["name"]),
+			[
+				(account("Giro"), Decimal(0), Decimal(1000), None, DAY),
+				(transit, Decimal(1000), Decimal(0), None, DAY),
+			],
+		)
+		entry = frappe.get_doc("Journal Entry", out["name"])
+		self.assertEqual(
+			(entry.voucher_type, entry.cheque_no, getdate(entry.cheque_date)), ("Bank Entry", first, DAY)
+		)
+		self.assertEqual(entry.user_remark, f"Automatisierungsbote bank.example v1, Bank Transaction {first}")
+		self.assertEqual(balance(transit) - before, Decimal(1000))
+		_preview, back = self.run_action("bank.transfer_leg", second)
+		self.assertEqual(
+			ledger("Journal Entry", back["name"]),
+			[
+				(transit, Decimal(0), Decimal(1000), None, getdate(add_days(DAY, 2))),
+				(account("Savings"), Decimal(1000), Decimal(0), None, getdate(add_days(DAY, 2))),
+			],
+		)
+		self.assertEqual(balance(transit), before)
+		self.undo("bank.transfer_leg", out, Decimal(1000))
+		self.undo("bank.transfer_leg", back, Decimal(1000))
+		self.assertEqual(balance(transit), before)
+
+	def test_both_legs_of_a_payment_service_transfer(self):
+		transit = account("Money in transit")
+		before = balance(transit)
+		record = transaction(
+			SERVICE,
+			DAY,
+			withdrawal=200,
+			transaction_type="T0400",
+			description="Withdrawal to the bank\nBank reference: 7XK29QF",
+		)
+		bank = transaction(
+			GIRO, add_days(DAY, 1), deposit=200, bank_party_iban=SERVICE_IBAN, description="Transfer 7XK29QF"
+		)
+		preview, out = self.run_action("bank.transfer_leg", record)
+		self.assertEqual(preview["voucher"]["mirror"], bank)
+		self.assertEqual(
+			ledger("Journal Entry", out["name"]),
+			[
+				(transit, Decimal(200), Decimal(0), None, DAY),
+				(account("Payment service"), Decimal(0), Decimal(200), None, DAY),
+			],
+		)
+		_preview, back = self.run_action("bank.transfer_leg", bank)
+		self.assertEqual(
+			ledger("Journal Entry", back["name"])[0],
+			(account("Giro"), Decimal(200), Decimal(0), None, getdate(add_days(DAY, 1))),
+		)
+		self.assertEqual(balance(transit), before)
+		self.undo("bank.transfer_leg", back, Decimal(200))
+
+	def test_the_reversal_is_dated_on_the_day_of_the_cancellation_with_the_immutable_ledger(self):
+		name = transaction(
+			GIRO, DAY, withdrawal=40, bank_party_iban=SAVINGS_IBAN, description="Transfer alone"
+		)
+		_preview, out = self.run_action("bank.transfer_leg", name)
+		settings = frappe.get_doc("Accounts Settings")
+		before = settings.enable_immutable_ledger
+		frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", 1)
+		try:
+			result = self.undo("bank.transfer_leg", out, Decimal(40))
+		finally:
+			frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", before)
+		self.assertEqual((result["immutable_ledger"], result["reversal_date"]), (True, getdate(today())))
+		self.assertEqual(result["posting_date"], DAY)
+
+
+class InvoicePaymentTest(AccountingSiteTestCase):
+	def sales_invoice(self, amount) -> str:
+		document = frappe.get_doc(
+			{
+				"doctype": "Sales Invoice",
+				"company": COMPANY,
+				"customer": CUSTOMER,
+				"posting_date": add_days(DAY, -10),
+				"set_posting_time": 1,
+				"due_date": add_days(DAY, 20),
+				"currency": "EUR",
+				"selling_price_list": PRICE_LIST,
+				"items": [{"item_code": ITEM, "qty": 1, "rate": amount, "income_account": account("Sales")}],
+			}
+		).insert()
+		document.submit()
+		return document.name
+
+	def purchase_invoice(self, amount, number) -> str:
+		document = frappe.get_doc(
+			{
+				"doctype": "Purchase Invoice",
+				"company": COMPANY,
+				"supplier": SUPPLIER,
+				"bill_no": number,
+				"bill_date": add_days(DAY, -10),
+				"posting_date": add_days(DAY, -10),
+				"set_posting_time": 1,
+				"due_date": add_days(DAY, 20),
+				"currency": "EUR",
+				"items": [
+					{
+						"item_code": ITEM,
+						"qty": 1,
+						"rate": amount,
+						"expense_account": account("Administrative Expenses"),
+					}
+				],
+			}
+		).insert()
+		document.submit()
+		return document.name
+
+	def test_a_sales_invoice(self):
+		invoice = self.sales_invoice(1190)
+		name = transaction(
+			GIRO, DAY, deposit=1190, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}"
+		)
+		preview, out = self.run_action("bank.invoice_payment", name)
+		self.assertEqual((out["doctype"], preview["voucher"]["invoice"]), ("Payment Entry", invoice))
+		entry = frappe.get_doc("Payment Entry", out["name"])
+		self.assertEqual(
+			(entry.payment_type, entry.reference_no, getdate(entry.posting_date)), ("Receive", name, DAY)
+		)
+		self.assertEqual(entry.bank_account, GIRO)
+		receivable = frappe.db.get_value("Company", COMPANY, "default_receivable_account")
+		self.assertEqual(
+			ledger("Payment Entry", out["name"]),
+			sorted(
+				[
+					(account("Giro"), Decimal(1190), Decimal(0), None, DAY),
+					(receivable, Decimal(0), Decimal(1190), CUSTOMER, DAY),
+				]
+			),
+		)
+		self.assertEqual(
+			exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(0)
+		)
+		self.undo("bank.invoice_payment", out, Decimal(1190))
+		self.assertEqual(
+			exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(1190)
+		)
+
+	def test_a_purchase_invoice_by_the_suppliers_number(self):
+		invoice = self.purchase_invoice(119, "INV-2027-77")
+		name = transaction(
+			GIRO, DAY, withdrawal=119, bank_party_iban=SUPPLIER_IBAN, description="INV-2027-77"
+		)
+		preview, out = self.run_action("bank.invoice_payment", name)
+		self.assertEqual(preview["voucher"]["invoice"], invoice)
+		entry = frappe.get_doc("Payment Entry", out["name"])
+		self.assertEqual((entry.payment_type, entry.party_type, entry.party), ("Pay", "Supplier", SUPPLIER))
+		payable = frappe.db.get_value("Company", COMPANY, "default_payable_account")
+		self.assertIn(
+			(payable, Decimal(119), Decimal(0), SUPPLIER, DAY), ledger("Payment Entry", out["name"])
+		)
+		self.undo("bank.invoice_payment", out, Decimal(119))
+
+	def test_the_allocation_is_capped_at_the_outstanding_amount(self):
+		"""An overpayment is never certain, so the pack never builds it; a person may confirm one, and then the
+		invoice is allocated only what it leaves open and the rest stays with the party."""
+		invoice = self.sales_invoice(119)
+		name = transaction(
+			GIRO, DAY, deposit=150, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}"
+		)
+		preview = self.preview("bank.invoice_payment", name)
+		self.assertEqual((preview["status"], preview["reasons"][-1]["code"]), ("not certain", "overpayment"))
+		voucher = {
+			"doctype": "Payment Entry",
+			"payment_type": "Receive",
+			"company": COMPANY,
+			"posting_date": DAY,
+			"reference_no": name,
+			"reference_date": DAY,
+			"remarks": f"Automatisierungsbote bank.example v1, Bank Transaction {name}",
+			"bank_transaction": name,
+			"bank_account": GIRO,
+			"bank_ledger_account": account("Giro"),
+			"account_type": "Bank",
+			"party_type": "Customer",
+			"party": CUSTOMER,
+			"invoice_doctype": "Sales Invoice",
+			"invoice": invoice,
+			"currency": "EUR",
+			"amount": Decimal(150),
+			"paid_amount": Decimal(150),
+			"outstanding": Decimal(119),
+			"allocated_amount": Decimal(119),
+		}
+		confirmed = preview | {"status": "certain", "voucher": voucher}
+		with acting_as(ACTOR):
+			out = self.registry.action("bank.invoice_payment").execute(confirmed)
+		entry = frappe.get_doc("Payment Entry", out["name"])
+		self.assertEqual(
+			(
+				exact(entry.paid_amount),
+				exact(entry.references[0].allocated_amount),
+				exact(entry.unallocated_amount),
+			),
+			(Decimal(150), Decimal(119), Decimal(31)),
+		)
+		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
+		self.undo("bank.invoice_payment", out, Decimal(150))
+
+	def test_a_partial_payment_is_not_certain(self):
+		invoice = self.sales_invoice(500)
+		name = transaction(GIRO, DAY, deposit=200, description=f"Part of {invoice}")
+		preview = self.preview("bank.invoice_payment", name)
+		self.assertEqual(
+			self.failed("bank.invoice_payment", preview),
+			{
+				"bank.decision_certain": "partial_payment",
+				"bank.voucher_balances": "field_unknown",
+				"bank.no_tax_line": "field_unknown",
+			},
+		)
+		with acting_as(ACTOR), self.assertRaises(site.Refused):
+			self.registry.action("bank.invoice_payment").execute(preview)
+
+
+FEE = MappingProxyType({"phrases": ("account fee",), "max_amount": Decimal(50)})
+
+
+class ChargeTest(AccountingSiteTestCase):
+	def test_a_bank_fee(self):
+		name = transaction(
+			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 11/2026"
+		)
+		preview, out = self.run_action("bank.fee", name, **FEE)
+		self.assertFalse(preview["proposal_only"])
+		self.assertEqual(
+			ledger("Journal Entry", out["name"]),
+			[
+				(account("Bank fees"), Decimal("7.5"), Decimal(0), None, DAY),
+				(account("Giro"), Decimal(0), Decimal("7.5"), None, DAY),
+			],
+		)
+		self.assertFalse(
+			frappe.db.exists("Journal Entry Account", {"parent": out["name"], "account": ["like", "%tax%"]})
+		)
+		self.undo("bank.fee", out, Decimal("7.5"))
+
+	def test_interest_is_proposed_and_posts_once_confirmed(self):
+		name = transaction(GIRO, DAY, deposit=3.2, bank_party_name=BANK, description="Interest credit")
+		preview = self.preview("bank.interest", name, phrases=["interest credit"], max_amount=Decimal(20))
+		self.assertEqual(self.failed("bank.interest", preview), {"bank.automatic_allowed": "proposal_only"})
+		with acting_as(ACTOR):
+			out = self.registry.action("bank.interest").execute(preview)
+		self.assertEqual(
+			ledger("Journal Entry", out["name"]),
+			[
+				(account("Giro"), Decimal("3.2"), Decimal(0), None, DAY),
+				(account("Interest received"), Decimal(0), Decimal("3.2"), None, DAY),
+			],
+		)
+		self.undo("bank.interest", out, Decimal("3.2"))
+
+
+class LiabilityPaymentTest(AccountingSiteTestCase):
+	def post_liability(self, liability: str, amount, party_type=None, party=None) -> None:
+		document = frappe.get_doc(
+			{
+				"doctype": "Journal Entry",
+				"company": COMPANY,
+				"posting_date": add_days(DAY, -2),
+				"accounts": [
+					{
+						"account": account("Wages"),
+						"debit_in_account_currency": amount,
+						"cost_center": frappe.db.get_value("Company", COMPANY, "cost_center"),
+					},
+					{
+						"account": liability,
+						"credit_in_account_currency": amount,
+						"party_type": party_type,
+						"party": party,
+					},
+				],
+			}
+		).insert()
+		document.submit()
+
+	def test_a_liability_without_a_party(self):
+		wage_tax = account("Wage tax payable")
+		self.post_liability(wage_tax, 500)
+		before = balance(wage_tax)
+		name = transaction(GIRO, DAY, withdrawal=500, bank_party_iban=TAX_OFFICE_IBAN, description="Wage tax")
+		_preview, out = self.run_action("bank.liability_payment", name)
+		self.assertEqual(
+			ledger("Journal Entry", out["name"]),
+			[
+				(account("Giro"), Decimal(0), Decimal(500), None, DAY),
+				(wage_tax, Decimal(500), Decimal(0), None, DAY),
+			],
+		)
+		self.assertEqual(balance(wage_tax) - before, Decimal(500))
+		self.undo("bank.liability_payment", out, Decimal(500))
+
+	def test_a_liability_with_a_party(self):
+		person = employee()
+		save_settings(liabilities=liabilities_setting(person))
+		try:
+			net_wages = account("Net wages payable")
+			self.post_liability(net_wages, 2000, "Employee", person)
+			name = transaction(GIRO, DAY, withdrawal=2000, bank_party_iban=EMPLOYEE_IBAN, description="Wages")
+			_preview, out = self.run_action("bank.liability_payment", name)
+			self.assertIn(
+				(net_wages, Decimal(2000), Decimal(0), person, DAY), ledger("Journal Entry", out["name"])
+			)
+			line = frappe.get_all(
+				"Journal Entry Account",
+				filters={"parent": out["name"], "account": net_wages},
+				fields=["party_type"],
+			)
+			self.assertEqual(line[0].party_type, "Employee")
+			self.undo("bank.liability_payment", out, Decimal(2000))
+		finally:
+			save_settings()
+
+
+class CheckTest(AccountingSiteTestCase):
+	def fee_row(self, **fields) -> str:
+		values = {"withdrawal": 7.5, "bank_party_iban": BANK_IBAN, "description": "Account fee"} | fields
+		return transaction(GIRO, values.pop("day", DAY), **values)
+
+	def test_every_check_passes_on_a_clear_row(self):
+		preview = self.preview("bank.fee", self.fee_row(), **FEE)
+		self.assertTrue(all(passed for passed, _code in self.checks("bank.fee", preview).values()))
+		self.assertEqual(len(self.checks("bank.fee", preview)), 13)
+
+	def test_the_stop_list(self):
+		preview = self.preview(
+			"bank.transfer_leg",
+			transaction(GIRO, DAY, withdrawal=10, bank_party_iban=HOLDING_IBAN, description="To the holding"),
+		)
+		self.assertEqual(self.failed("bank.transfer_leg", preview)["bank.stop_list"], "counterparty_stopped")
+
+	def test_the_amount_cap(self):
+		preview = self.preview(
+			"bank.transfer_leg",
+			transaction(GIRO, DAY, withdrawal=6000, bank_party_iban=SAVINGS_IBAN, description="Large"),
+		)
+		self.assertEqual(self.failed("bank.transfer_leg", preview), {"bank.amount_cap": "amount_above_cap"})
+
+	def test_the_start_date(self):
+		save_settings(start_date=add_days(DAY, 1))
+		try:
+			preview = self.preview("bank.fee", self.fee_row(), **FEE)
+		finally:
+			save_settings()
+		self.assertEqual(self.failed("bank.fee", preview), {"bank.start_date": "date_before_start"})
+
+	def test_a_frozen_period_is_closed(self):
+		frappe.db.set_value("Company", COMPANY, "accounts_frozen_till_date", DAY)
+		try:
+			preview = self.preview("bank.fee", self.fee_row(), **FEE)
+		finally:
+			frappe.db.set_value("Company", COMPANY, "accounts_frozen_till_date", None)
+		self.assertEqual(self.failed("bank.fee", preview), {"bank.period_open": "period_closed"})
+		with acting_as(ACTOR), self.assertRaises(site.Refused):
+			self.registry.action("bank.fee").execute(preview)
+
+	def test_a_closed_accounting_period_is_closed(self):
+		period = frappe.get_doc(
+			{
+				"doctype": "Accounting Period",
+				"period_name": "Example closed period",
+				"company": COMPANY,
+				"start_date": DAY,
+				"end_date": DAY,
+				"closed_documents": [{"document_type": "Journal Entry", "closed": 1}],
+			}
+		).insert()
+		try:
+			preview = self.preview("bank.fee", self.fee_row(), **FEE)
+		finally:
+			period.delete()
+		self.assertEqual(self.failed("bank.fee", preview), {"bank.period_open": "period_closed"})
+
+	def test_a_row_reconciled_by_something_else_is_refused(self):
+		name = self.fee_row()
+		create_journal_entry_bts(
+			name,
+			reference_number=name,
+			reference_date=DAY,
+			posting_date=DAY,
+			entry_type="Bank Entry",
+			second_account=account("Bank fees"),
+		)
+		preview = self.preview("bank.fee", name, **FEE)
+		self.assertEqual(
+			self.failed("bank.fee", preview),
+			{
+				"bank.not_allocated": "row_already_allocated",
+				"bank.not_reconciled_elsewhere": "reconciled_elsewhere",
+			},
+		)
+		with acting_as(ACTOR), self.assertRaises(site.Refused):
+			self.registry.action("bank.fee").execute(preview)
+
+	def test_a_draft_and_the_company_of_another_rule(self):
+		preview = self.preview("bank.fee", self.fee_row(submit=False), **FEE)
+		self.assertEqual(
+			self.failed("bank.fee", preview)["bank.transaction_submitted"], "transaction_not_submitted"
+		)
+		name = self.fee_row()
+		preview = self.registry.action("bank.fee").build(
+			self.facts(name), {"rule": RULE | {"company": "Example Holding GmbH"}, **FEE}
+		)
+		self.assertEqual(self.failed("bank.fee", preview), {"bank.company_of_rule": "company_mismatch"})
+
+	def test_the_currency_of_the_account(self):
+		"""ERPNext refuses a Bank Transaction in another currency than its account's, so the check can only pass
+		here; the pure tests show it failing."""
+		preview = self.preview("bank.fee", self.fee_row(), **FEE)
+		self.assertEqual(
+			self.checks("bank.fee", preview)["bank.account_currency"], (True, "currency_of_account")
+		)
+
+
+class DecisionLinkTest(AccountingSiteTestCase):
+	def test_the_custom_fields_are_installed(self):
+		for doctype in ("Journal Entry", "Payment Entry"):
+			with self.subTest(doctype=doctype):
+				field = frappe.get_meta(doctype).get_field("automation_decision")
+				self.assertEqual(
+					(field.fieldtype, field.options, field.read_only, field.no_copy),
+					("Link", "Automation Decision", 1, 1),
+				)
+
+	def test_the_decision_that_records_the_voucher_is_linked_from_it(self):
+		from automatisierungsbote import decisions
+		from automatisierungsbote.core.decision import Decision, Subject
+		from automatisierungsbote.core.outcome import derive_outcome
+		from automatisierungsbote.guard import writing
+
+		name = transaction(GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee")
+		_preview, out = self.run_action("bank.fee", name, **FEE)
+		self.assertFalse(frappe.db.get_value("Journal Entry", out["name"], "automation_decision"))
+		decision = decisions.record(
+			Decision.from_verdict(
+				Subject("Bank Transaction", name), 1, derive_outcome([], automatic_allowed=False), facts={}
+			),
+			company=COMPANY,
+		)
+		document = frappe.get_doc("Automation Decision", decision)
+		with writing():
+			document.update({"executed": 1, "result_type": out["doctype"], "result_document": out["name"]})
+			document.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Journal Entry", out["name"], "automation_decision"), decision)
+		copy = frappe.copy_doc(frappe.get_doc("Journal Entry", out["name"]), ignore_no_copy=False)
+		self.assertFalse(copy.get("automation_decision"))
+		self.undo("bank.fee", out, Decimal("7.5"))
+
+	def test_an_undo_needs_a_voucher_of_the_pack(self):
+		with acting_as(ACTOR), self.assertRaises(site.Refused):
+			self.registry.action("bank.fee").undo({"doctype": "Sales Invoice", "name": "x"}, "wrong rule")
+		with acting_as(ACTOR), self.assertRaises(site.Refused):
+			self.registry.action("bank.fee").undo({"doctype": "Journal Entry", "name": "x"}, " ")
+
+
+class PermissionTest(AccountingSiteTestCase):
+	def test_the_acting_user_needs_accounts_user_and_the_engine_role(self):
+		for user, error in ((CLERK, frappe.PermissionError), (OUTSIDER, frappe.PermissionError)):
+			name = transaction(
+				GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee"
+			)
+			preview = self.preview("bank.fee", name, **FEE)
+			with self.subTest(user=user), acting_as(user), self.assertRaises(error):
+				self.registry.action("bank.fee").execute(preview)
+			self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.5")))
+		_preview, out = self.run_action("bank.fee", name, **FEE)
+		with acting_as(CLERK), self.assertRaises(frappe.PermissionError):
+			self.registry.action("bank.fee").undo(out, "wrong rule")
+		with acting_as(OUTSIDER), self.assertRaises(frappe.PermissionError):
+			self.registry.action("bank.fee").undo(out, "wrong rule")
+		self.undo("bank.fee", out, Decimal("7.5"))
+
+
+class SettingsTest(AccountingSiteTestCase):
+	def refused(self, **changes) -> str:
+		document = frappe.get_doc(settings_values(**changes) | {"company": COMPANY})
+		frappe.delete_doc("Bank Posting Settings", COMPANY, force=True)
+		try:
+			with self.assertRaises(frappe.ValidationError) as caught:
+				document.insert()
+		finally:
+			save_settings()
+		return str(caught.exception)
+
+	def test_valid_settings_are_saved(self):
+		document = frappe.get_doc("Bank Posting Settings", COMPANY)
+		self.assertEqual(document.stopped_counterparties[0].iban, HOLDING_IBAN)
+
+	def test_the_transit_account_is_no_bank_account(self):
+		self.assertIn("Bank or Cash", self.refused(transit_account=account("Giro")))
+
+	def test_a_group_account_and_the_wrong_root_type(self):
+		self.assertIn("group account", self.refused(fee_expense_account=group("Indirect Expenses")))
+		self.assertIn("wrong root type", self.refused(interest_income_account=account("Bank fees")))
+
+	def test_a_tax_account_as_a_liability(self):
+		liabilities = json.dumps({"accounts": [{"role": "vat", "account": account("Value added tax")}]})
+		self.assertIn("tax account", self.refused(liabilities=liabilities))
+
+	def test_patterns_ibans_and_bank_accounts(self):
+		self.assertIn("safe subset", self.refused(sales_invoice_pattern="(ACC)-\\d+"))
+		self.assertIn(
+			"wrong check digits",
+			self.refused(stopped_counterparties=[{"iban": "DE18123456780000000001", "reason": "Other"}]),
+		)
+		self.assertIn(
+			"not a Bank Account of the company", self.refused(service_bank_account=f"{CUSTOMER} - {BANK}")
+		)
+
+	def test_who_may_read_and_edit(self):
+		with acting_as(CLERK):
+			self.assertTrue(frappe.has_permission("Bank Posting Settings", "read", COMPANY))
+			self.assertFalse(frappe.has_permission("Bank Posting Settings", "write", COMPANY))

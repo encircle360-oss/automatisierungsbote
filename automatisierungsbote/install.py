@@ -3,17 +3,20 @@
 Installing and migrating make the two roles of the app when they are missing: Automatisierungsbote Manager, who
 releases rules, changes their modes, keeps the settings and handles proposals, and Automatisierungsbote, the role of
 the acting user. Frappe also makes them while it syncs the DocTypes that name them; an existing role is left as it
-is, so a second migrate changes nothing.
+is, so a second migrate changes nothing. They also make the custom field `automation_decision` of the accounting
+pack on Journal Entry and Payment Entry.
 
 Removing the app takes away what it made: Frappe drops the tables of its DocTypes, decisions included, without
 asking their controllers, and removes the module with its workspace and sidebar; this module removes the rail entry,
-the block, the roles with every assignment and rule of them, the history and timeline entries of the app's
-DocTypes, the scheduled job of the engine's sweep with its log, and the engine's entries in the Error Log."""
+the block, the custom fields of the accounting pack, the roles with every assignment and rule of them, the history
+and timeline entries of the app's DocTypes, the scheduled job of the engine's sweep with its log, and the engine's
+entries in the Error Log."""
 
 import frappe
 
 from automatisierungsbote.about import BLOCK
 from automatisierungsbote.core.lifecycle import ENGINE, MANAGER
+from automatisierungsbote.packs.accounting import site as accounting_site
 
 APP = "automatisierungsbote"
 SIDEBAR = "Automatisierungsbote"
@@ -27,15 +30,19 @@ DOCTYPES = (
 	"Automation Decision",
 	"Automation Decision Check",
 	"Automation Company Settings",
+	"Bank Posting Settings",
+	"Bank Posting Stop Counterparty",
 )
 
 
 def after_install():
 	ensure_roles()
+	accounting_site.make_custom_fields()
 
 
 def after_migrate():
 	ensure_roles()
+	accounting_site.make_custom_fields()
 
 
 def ensure_roles():
@@ -52,6 +59,7 @@ def after_uninstall():
 	from frappe.desk.doctype.dock.dock import remove_sidebar_rows
 
 	remove_sidebar_rows(SIDEBAR)
+	accounting_site.remove_custom_fields()
 	for dock in frappe.get_all("Dock", filters={"app": APP}, pluck="name"):
 		frappe.delete_doc("Dock", dock, ignore_permissions=True, force=True)
 	if frappe.db.exists("Custom HTML Block", BLOCK):

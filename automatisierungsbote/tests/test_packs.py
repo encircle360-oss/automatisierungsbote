@@ -1,11 +1,17 @@
-"""The packs of the app as the core sees them: each one registers through the registry, and for now the accounting
-pack is the only pack and registers nothing."""
+"""The packs of the app as the core sees them: each one registers through the registry, and the accounting pack is
+the only pack. It declares the trigger on submitted Bank Transactions, their facts, its five actions and its checks;
+the parts that read and write the site are declared, not called, here."""
 
+from types import SimpleNamespace
 from unittest import TestCase
 
 from automatisierungsbote.core.evaluation import ENGINE_EVENTS
-from automatisierungsbote.core.registry import Kind, Registry, build
+from automatisierungsbote.core.registry import FactType, Kind, Registry, build
 from automatisierungsbote.packs import PACKS, accounting
+from automatisierungsbote.packs.accounting import site
+from automatisierungsbote.packs.accounting.checks import CHECKS
+from automatisierungsbote.packs.accounting.plans import ACTIONS
+from automatisierungsbote.packs.accounting.reading import FACTS
 
 
 class PacksTest(TestCase):
@@ -13,16 +19,54 @@ class PacksTest(TestCase):
 		self.assertEqual(PACKS, (accounting,))
 		self.assertEqual(accounting.NAME, "accounting")
 
-	def test_the_accounting_pack_registers_nothing_yet(self):
-		registry = Registry()
-		accounting.register(registry)
-		self.assertEqual(registry.entries(), ())
-
 	def test_the_packs_of_the_app_build_a_registry(self):
-		self.assertEqual(build(PACKS).entries(), ())
+		registry = build(PACKS)
+		self.assertEqual({entry.pack for entry in registry.entries()}, {"accounting"})
 
 	def test_every_trigger_of_the_packs_starts_on_an_event_the_engine_hooks(self):
 		"""hooks.py registers the engine for ENGINE_EVENTS only, so a trigger on another event would never fire."""
-		for entry in build(PACKS).entries(Kind.TRIGGER):
+		triggers = build(PACKS).entries(Kind.TRIGGER)
+		self.assertTrue(triggers)
+		for entry in triggers:
 			with self.subTest(trigger=entry.name):
 				self.assertIn(entry.declaration.event, ENGINE_EVENTS)
+
+
+class AccountingDeclarationsTest(TestCase):
+	def setUp(self):
+		self.registry = Registry()
+		accounting.register(self.registry)
+
+	def test_the_names_it_declares(self):
+		self.assertEqual(self.registry.names(Kind.TRIGGER), ("bank.transaction_submitted",))
+		self.assertEqual(self.registry.names(Kind.FACT_PROVIDER), ("bank.transaction",))
+		self.assertEqual(self.registry.names(Kind.ACTION), tuple(sorted(ACTIONS)))
+		self.assertEqual(self.registry.names(Kind.CHECK), tuple(sorted(check.name for check in CHECKS)))
+		self.assertEqual(self.registry.names(Kind.PROMPT_TEMPLATE), ())
+		self.assertEqual(self.registry.problems(), ())
+
+	def test_the_trigger_is_the_submit_of_a_bank_transaction(self):
+		(trigger,) = self.registry.triggers_for("Bank Transaction", "on_submit")
+		self.assertTrue(trigger.applies(SimpleNamespace(doctype="Bank Transaction", docstatus=1)))
+		self.assertFalse(trigger.applies(SimpleNamespace(doctype="Bank Transaction", docstatus=0)))
+		self.assertFalse(trigger.applies(SimpleNamespace(doctype="Journal Entry", docstatus=1)))
+		self.assertFalse(trigger.applies(object()))
+
+	def test_the_facts_of_the_trigger(self):
+		self.assertEqual(
+			self.registry.facts("bank.transaction_submitted"), tuple(sorted(FACTS, key=lambda fact: fact.key))
+		)
+		self.assertEqual(self.registry.fact_types("bank.transaction_submitted")["amount"], FactType.NUMBER)
+		self.assertIs(self.registry.fact_provider("bank.transaction").provide, site.provide)
+
+	def test_the_actions_read_and_write_through_the_site(self):
+		for name in ACTIONS:
+			with self.subTest(action=name):
+				action = self.registry.action(name)
+				self.assertIs(action.execute, site.execute)
+				self.assertIs(action.undo, site.undo)
+				self.assertEqual(action.build.action, name)
+				self.assertEqual(
+					[check.name for check in self.registry.checks_for(name)],
+					sorted(check.name for check in CHECKS),
+				)
