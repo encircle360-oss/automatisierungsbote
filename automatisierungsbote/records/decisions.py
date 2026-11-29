@@ -94,10 +94,11 @@ def document_reference(value: object) -> tuple[str, str]:
 def shadow_record(
 	row: Mapping[str, object], *, checks_passed: bool, timezone: str, agreed: bool | None = None
 ) -> ShadowRecord:
-	"""The record the hit-rate gate reads of a shadow decision: the rule hash and the model step it rests on, and
+	"""The record the hit-rate gate reads of a shadow decision: the rule key and hash and the model step it rests on, and
 	the time of its creation, which the site keeps in its own timezone."""
 	template = row.get("prompt_template") or None
 	subject = GateSubject(
+		rule_key=row["rule_key"],  # type: ignore[arg-type]
 		rule_hash=row["rule_hash"],  # type: ignore[arg-type]
 		template=template,  # type: ignore[arg-type]
 		template_version=row.get("template_version") if template else None,  # type: ignore[arg-type]

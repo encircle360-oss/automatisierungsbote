@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 e1922d8de6a6af1835fd73f70d5106f0438e70e9bcf71ddb95bbc2c1a406cab3 -->
+<!-- translated from docs/en/rules.md sha256 80a2b1f3c9aaf04b2da7efbfb43c2f4789d2f1b261c3ac7b8a6afdc6f85233f5 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -107,7 +107,7 @@ Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Si
 
 ## Trefferquoten-Schwelle
 
-Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (der Hash der Regel und für einen Modellschritt die Vorlage, deren Version und das Modell), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage oder des Modells ist ein anderer Gegenstand und beginnt bei null.
+Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (Schlüssel und Hash der Regel und für einen Modellschritt die Vorlage, deren Version und das Modell), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage oder des Modells ist ein anderer Gegenstand und beginnt bei null. Zwei Regeln mit demselben Inhalt, etwa dieselbe Regel unter zwei Schlüsseln oder in zwei Unternehmen, teilen den Hash, nicht aber den Schlüssel, so dass jede ihre eigenen Belege braucht.
 
 | Parameter | Deterministische Regel | Regel mit Modellschritt |
 |---|---|---|

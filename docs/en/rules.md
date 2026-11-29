@@ -106,7 +106,7 @@ A decision is the immutable value of one evaluation of one case. It holds the su
 
 ## Hit-rate gate
 
-The gate decides whether a rule version may go from shadow to automatic. It reads plain records of shadow decisions: the subject they belong to (the rule hash, and for a model step the template, its version and the model), the time of the decision, whether the checks passed, and whether what the rule would have done agreed with what a person finally did. It counts only records of exactly that subject whose checks passed and which a person has handled; a change of the rule, the template or the model is another subject and starts from zero.
+The gate decides whether a rule version may go from shadow to automatic. It reads plain records of shadow decisions: the subject they belong to (the rule key and hash, and for a model step the template, its version and the model), the time of the decision, whether the checks passed, and whether what the rule would have done agreed with what a person finally did. It counts only records of exactly that subject whose checks passed and which a person has handled; a change of the rule, the template or the model is another subject and starts from zero. Two rules with the same content, such as the same rule under two keys or in two companies, share the hash but not the key, so each needs its own evidence.
 
 | Parameter | Deterministic rule | Rule with a model step |
 |---|---|---|

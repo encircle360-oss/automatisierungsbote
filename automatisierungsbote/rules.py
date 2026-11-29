@@ -255,13 +255,17 @@ def change_mode(rule: str, mode: str, reason: str = "") -> str:
 
 
 def gate_subject(doc) -> GateSubject:
-	"""What the gate counts for a version: its hash, and for a model step the template and the model of the
+	"""What the gate counts for a version: its key and hash, and for a model step the template and the model of the
 	company."""
 	if doc.prompt_template:
 		return GateSubject(
-			doc.content_hash, doc.prompt_template, doc.template_version, model_of(doc.company) or "-"
+			doc.content_hash,
+			doc.prompt_template,
+			doc.template_version,
+			model_of(doc.company) or "-",
+			rule_key=doc.rule_key,
 		)
-	return GateSubject(doc.content_hash)
+	return GateSubject(doc.content_hash, rule_key=doc.rule_key)
 
 
 def gate_verdict(doc) -> GateVerdict:

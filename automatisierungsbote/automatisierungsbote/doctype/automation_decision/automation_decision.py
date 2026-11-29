@@ -51,7 +51,7 @@ class AutomationDecision(Document):
 		outcome: DF.Literal["Certain", "Proposal", "Candidate", "None"]
 		preview: DF.Code | None
 		prompt_template: DF.Data | None
-		raw_answer: DF.LongText | None
+		raw_answer: DF.Code | None
 		reasons: DF.Code | None
 		result_document: DF.DynamicLink | None
 		result_type: DF.Link | None

@@ -13,7 +13,7 @@ class AutomationDecisionCheck(Document):
 		from frappe.types import DF
 
 		check_name: DF.Data | None
-		detail: DF.SmallText | None
+		detail: DF.Code | None
 		parent: DF.Data
 		parentfield: DF.Data
 		parenttype: DF.Data
