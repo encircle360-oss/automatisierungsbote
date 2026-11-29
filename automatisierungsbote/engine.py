@@ -7,8 +7,9 @@ and automatic, an executed action.
   the submit that runs it goes on, and a transport service that inserts and submits in one request gets its answer.
 - `evaluate` is the job. It runs as the acting user of the company, locks the document, evaluates it with the core
   (`core.evaluation`), with the model adapter (`flow_adapter`) for a rule with a model step, records the decision
-  through `decisions.record` and executes the action when the verdict says so. Every call into a pack runs in a savepoint of its own; the decision and the execution share one, so that
-  a failed execution leaves no half of it behind and the decision becomes a proposal with the error as its reason.
+  through `decisions.record` and executes the action when the verdict says so. Every call into a pack runs in a
+  savepoint of its own; the decision and the execution share one, so that a failed execution leaves no half of it
+  behind and the decision becomes a proposal with the error as its reason.
   The job never raises: an error of the engine itself rolls back what the job did and leaves an Error Log entry
   with ids only.
 - `sweep` runs every 15 minutes (hooks.scheduler_events). It schedules the first evaluation of every document a
