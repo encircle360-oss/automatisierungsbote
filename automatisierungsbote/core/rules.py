@@ -28,12 +28,26 @@ CONTENT_FORMAT = 1
 """The version of the canonical content; a change of its layout raises it, so old and new hashes never collide."""
 
 
-class InvalidRule(ValueError):
-	"""A rule that is not well formed or does not fit the registry; `problems` lists each problem."""
+@dataclass(frozen=True)
+class RuleProblem:
+	"""One problem of a rule against the registry: an English message, a plain code with what it is about, and for
+	a problem of the conditions the group and row it is in (from 0), from which the user interface words it."""
 
-	def __init__(self, problems: tuple[str, ...]) -> None:
+	code: str
+	message: str
+	subject: str = ""
+	group: int | None = None
+	row: int | None = None
+
+
+class InvalidRule(ValueError):
+	"""A rule that is not well formed or does not fit the registry; `problems` lists each problem as a message, and
+	`details` the same problems with their codes when the rule was checked against the registry."""
+
+	def __init__(self, problems: tuple[str, ...], details: tuple[RuleProblem, ...] = ()) -> None:
 		super().__init__("; ".join(problems))
 		self.problems = problems
+		self.details = details
 
 
 def _is_version(value: object) -> bool:
@@ -180,49 +194,68 @@ def validate_rule(rule: Rule, registry: Registry) -> CompiledConditions:
 	with every problem: a trigger, action, check or prompt template that is not declared, a check that does not apply
 	to the action, a template of another version or that sends facts the trigger lacks, and every problem of the
 	conditions."""
-	problems: list[str] = []
+	problems: list[RuleProblem] = []
 	fact_types = {}
 	try:
 		registry.trigger(rule.trigger)
 		fact_types = registry.fact_types(rule.trigger)
 	except RegistryError as error:
-		problems.append(str(error))
+		problems.append(RuleProblem("trigger_unknown", str(error), rule.trigger))
 	try:
 		registry.action(rule.action)
 	except RegistryError as error:
-		problems.append(str(error))
+		problems.append(RuleProblem("action_unknown", str(error), rule.action))
 	for name in rule.checks:
 		try:
 			check = registry.check(name)
 		except RegistryError as error:
-			problems.append(str(error))
+			problems.append(RuleProblem("check_unknown", str(error), name))
 			continue
 		if not check.applies_to(rule.action):
-			problems.append(f"the check {name!r} does not apply to the action {rule.action!r}")
+			problems.append(
+				RuleProblem(
+					"check_not_for_action",
+					f"the check {name!r} does not apply to the action {rule.action!r}",
+					name,
+				)
+			)
 	if rule.model_step is not None:
 		problems += _model_step_problems(rule.model_step, registry, fact_types)
 	compiled = None
 	try:
 		compiled = compile_conditions(rule.conditions, fact_types)
 	except InvalidConditions as error:
-		problems += [problem.message for problem in error.problems]
+		problems += [
+			RuleProblem(problem.code, problem.message, problem.subject, problem.group, problem.row)
+			for problem in error.problems
+		]
 	if compiled is None or problems:
-		raise InvalidRule(tuple(problems))
+		raise InvalidRule(tuple(problem.message for problem in problems), tuple(problems))
 	return compiled
 
 
-def _model_step_problems(step: ModelStep, registry: Registry, fact_types: Mapping[str, object]) -> list[str]:
+def _model_step_problems(
+	step: ModelStep, registry: Registry, fact_types: Mapping[str, object]
+) -> list[RuleProblem]:
 	try:
 		template = registry.prompt_template(step.template)
 	except RegistryError as error:
-		return [str(error)]
+		return [RuleProblem("template_unknown", str(error), step.template)]
 	problems = []
 	if template.version != step.template_version:
 		problems.append(
-			f"the prompt template {step.template!r} is at version {template.version}, not {step.template_version}"
+			RuleProblem(
+				"template_version",
+				f"the prompt template {step.template!r} is at version {template.version}, not {step.template_version}",
+				str(template.version),
+			)
 		)
 	problems += [
-		f"the prompt template {step.template!r} sends the fact {fact!r}, which the trigger does not declare"
+		RuleProblem(
+			"template_fact_unknown",
+			f"the prompt template {step.template!r} sends the fact {fact!r}, which the trigger does not declare",
+			fact,
+		)
 		for fact in template.facts
 		if fact not in fact_types
 	]

@@ -110,11 +110,22 @@ class Conditions:
 
 @dataclass(frozen=True)
 class Problem:
-	"""What is wrong with one row, or with a group or the whole conditions when `row` or `group` is None."""
+	"""What is wrong with one row, or with a group or the whole conditions when `row` or `group` is None: an English
+	message, and a plain code with what it is about (`subject`, such as the fact or the operator), from which the
+	user interface words the problem in the language of the user."""
 
 	group: int | None
 	row: int | None
 	message: str
+	code: str = "conditions_invalid"
+	subject: str = ""
+
+
+class _RowError(ValueError):
+	def __init__(self, code: str, message: str, subject: object = "") -> None:
+		super().__init__(message)
+		self.code = code
+		self.subject = "" if subject is None else str(subject)
 
 
 class InvalidConditions(ValueError):
@@ -257,26 +268,26 @@ def _any(truths: list[Truth]) -> Truth:
 
 
 def _operand(fact_type: FactType, operator: Operator, value: object) -> object:
-	"""The compiled value of a row; raises ValueError with the problem when the value does not fit."""
+	"""The compiled value of a row; raises _RowError with the problem when the value does not fit."""
 	if operator in _PRESENCE:
 		if value is not None:
-			raise ValueError(f"'{operator}' takes no value")
+			raise _RowError("value_not_allowed", f"'{operator}' takes no value", operator)
 		return None
 	if operator == Operator.REGEX:
 		try:
 			return compile_pattern(value)
 		except PatternError as error:
-			raise ValueError(f"the pattern is not usable: {error}") from None
+			raise _RowError("pattern_invalid", f"the pattern is not usable: {error}", value) from None
 	if operator in (Operator.IN, Operator.BETWEEN):
 		if not isinstance(value, list | tuple) or not value:
-			raise ValueError(f"'{operator}' takes a list of values")
+			raise _RowError("list_needed", f"'{operator}' takes a list of values", operator)
 		items = tuple(_value(fact_type, item) for item in value)
 		if operator == Operator.IN:
 			return frozenset(items)
 		if len(items) != 2:
-			raise ValueError("'between' takes two values, the lowest and the highest")
+			raise _RowError("between_needs_two", "'between' takes two values, the lowest and the highest")
 		if items[0] > items[1]:  # type: ignore[operator]
-			raise ValueError("'between' takes the lowest value first")
+			raise _RowError("between_order", "'between' takes the lowest value first")
 		return items
 	return _value(fact_type, value)
 
@@ -284,7 +295,9 @@ def _operand(fact_type: FactType, operator: Operator, value: object) -> object:
 def _value(fact_type: FactType, value: object) -> object:
 	compiled = _scalar(fact_type, value)
 	if compiled is UNKNOWN_VALUE:
-		raise ValueError(f"the value {value!r} does not fit a fact of the type {fact_type}")
+		raise _RowError(
+			"value_invalid", f"the value {value!r} does not fit a fact of the type {fact_type}", value
+		)
 	return compiled
 
 
@@ -296,20 +309,28 @@ def compile_conditions(conditions: object, fact_types: Mapping[str, FactType]) -
 		or not isinstance(conditions.groups, tuple)
 		or not conditions.groups
 	):
-		raise InvalidConditions((Problem(None, None, "a rule needs at least one group of conditions"),))
+		raise InvalidConditions(
+			(Problem(None, None, "a rule needs at least one group of conditions", "conditions_empty"),)
+		)
 	problems: list[Problem] = []
 	groups = []
 	for group_index, group in enumerate(conditions.groups):
 		if not isinstance(group, Group) or not isinstance(group.rows, tuple) or not group.rows:
-			problems.append(Problem(group_index, None, f"group {group_index + 1} has no rows"))
+			problems.append(Problem(group_index, None, f"group {group_index + 1} has no rows", "group_empty"))
 			continue
 		rows = []
 		for row_index, row in enumerate(group.rows):
 			try:
 				rows.append(_compile_row(row, fact_types))
-			except ValueError as error:
+			except _RowError as error:
 				problems.append(
-					Problem(group_index, row_index, f"group {group_index + 1}, row {row_index + 1}: {error}")
+					Problem(
+						group_index,
+						row_index,
+						f"group {group_index + 1}, row {row_index + 1}: {error}",
+						error.code,
+						error.subject,
+					)
 				)
 		groups.append(tuple(rows))
 	if problems:
@@ -319,17 +340,21 @@ def compile_conditions(conditions: object, fact_types: Mapping[str, FactType]) -
 
 def _compile_row(row: object, fact_types: Mapping[str, FactType]) -> _CompiledRow:
 	if not isinstance(row, Row):
-		raise ValueError("this is not a row")
+		raise _RowError("not_a_row", "this is not a row")
 	if not isinstance(row.fact, str) or row.fact not in fact_types:
-		raise ValueError(f"the fact {row.fact!r} is not declared for this trigger")
+		raise _RowError("fact_unknown", f"the fact {row.fact!r} is not declared for this trigger", row.fact)
 	try:
 		fact_type = FactType(fact_types[row.fact])
 	except ValueError:
-		raise ValueError(f"the fact {row.fact!r} has no known type") from None
+		raise _RowError("fact_type_unknown", f"the fact {row.fact!r} has no known type", row.fact) from None
 	try:
 		operator = Operator(row.operator)
 	except ValueError:
-		raise ValueError(f"{row.operator!r} is not an operator") from None
+		raise _RowError("operator_unknown", f"{row.operator!r} is not an operator", row.operator) from None
 	if operator not in OPERATORS[fact_type]:
-		raise ValueError(f"'{operator}' does not apply to the {fact_type} fact {row.fact!r}")
+		raise _RowError(
+			"operator_not_for_type",
+			f"'{operator}' does not apply to the {fact_type} fact {row.fact!r}",
+			operator,
+		)
 	return _CompiledRow(row.fact, fact_type, operator, _operand(fact_type, operator, row.value))
