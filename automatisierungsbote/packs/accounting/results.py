@@ -1,0 +1,174 @@
+"""What a function of the accounting pack concludes, and why.
+
+Every function returns a `Result`: certain, not certain or not applicable, with the reasons that led there. A reason
+is a code from `Code` with parameters; it carries no free text, so it can be stored, counted and translated. Values
+in the parameters are strings, so a result compares and prints the same on every site."""
+
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+
+
+class Status(StrEnum):
+	CERTAIN = "certain"
+	NOT_CERTAIN = "not certain"
+	NOT_APPLICABLE = "not applicable"
+
+
+class Code(StrEnum):
+	"""The reason codes of the accounting pack. A code is part of the public contract and is never renamed."""
+
+	# Input fields and settings
+	FIELD_UNKNOWN = "field_unknown"
+	FIELD_INVALID = "field_invalid"
+	SETTING_INVALID = "setting_invalid"
+	AMOUNT_KNOWN = "amount_known"
+	AMOUNT_CONFLICT = "amount_conflict"
+	AMOUNT_ZERO = "amount_zero"
+	OWN_ACCOUNT_UNKNOWN = "own_account_unknown"
+	CURRENCY_MISMATCH = "currency_mismatch"
+	DIRECTION_DOES_NOT_FIT = "direction_does_not_fit"
+	# Own-account transfers
+	COUNTERPARTY_NOT_OWN_ACCOUNT = "counterparty_not_own_account"
+	COUNTERPARTY_IS_SAME_ACCOUNT = "counterparty_is_same_account"
+	SEVERAL_OWN_ACCOUNTS_WITH_IBAN = "several_own_accounts_with_iban"
+	COUNTERPARTY_IS_OWN_ACCOUNT = "counterparty_is_own_account"
+	NOT_A_SERVICE_TRANSFER = "not_a_service_transfer"
+	SERVICE_TRANSFER_EVENT = "service_transfer_event"
+	TRANSFER_PAIRED = "transfer_paired"
+	TRANSFER_LEG_ALONE = "transfer_leg_alone"
+	COUNTERPART_MISSING = "counterpart_missing"
+	SEVERAL_MIRRORS = "several_mirrors"
+	MIRROR_AMBIGUOUS = "mirror_ambiguous"
+	MIRROR_DATE_UNKNOWN = "mirror_date_unknown"
+	TRANSFER_LEG_POSTING = "transfer_leg_posting"
+	TRANSIT_BALANCE = "transit_balance"
+	# Invoice payments
+	INVOICE_NUMBER_FOUND = "invoice_number_found"
+	NO_INVOICE_NAMED = "no_invoice_named"
+	INVOICE_NUMBER_NOT_FOUND = "invoice_number_not_found"
+	NAMED_INVOICE_NOT_OPEN = "named_invoice_not_open"
+	SEVERAL_INVOICES_NAMED = "several_invoices_named"
+	AMOUNT_EQUALS_OUTSTANDING = "amount_equals_outstanding"
+	PARTIAL_PAYMENT = "partial_payment"
+	OVERPAYMENT = "overpayment"
+	COUNTERPARTY_IBAN_OF_PARTY = "counterparty_iban_of_party"
+	COUNTERPARTY_IBAN_NOT_OF_PARTY = "counterparty_iban_not_of_party"
+	COUNTERPARTY_IBAN_NOT_CHECKED = "counterparty_iban_not_checked"
+	# Fees and interest
+	BANK_FEE = "bank_fee"
+	INTEREST = "interest"
+	NOT_FEE_OR_INTEREST = "not_fee_or_interest"
+	FEE_AND_INTEREST = "fee_and_interest"
+	COUNTERPARTY_IS_OWN_BANK = "counterparty_is_own_bank"
+	COUNTERPARTY_NOT_OWN_BANK = "counterparty_not_own_bank"
+	AMOUNT_ABOVE_BOUND = "amount_above_bound"
+	PROPOSAL_ONLY = "proposal_only"
+	# Liabilities
+	COUNTERPARTY_NOT_A_PAYEE = "counterparty_not_a_payee"
+	LIABILITY_MATCHED = "liability_matched"
+	NO_LIABILITY_MATCHES_AMOUNT = "no_liability_matches_amount"
+	SEVERAL_LIABILITIES_MATCH = "several_liabilities_match"
+	PERIOD_MATCHES_REFERENCE = "period_matches_reference"
+	PERIOD_NOT_IN_REFERENCE = "period_not_in_reference"
+	PERIOD_MISMATCH = "period_mismatch"
+	# Guards
+	COUNTERPARTY_STOPPED = "counterparty_stopped"
+	COUNTERPARTY_NOT_STOPPED = "counterparty_not_stopped"
+	AMOUNT_WITHIN_CAP = "amount_within_cap"
+	AMOUNT_ABOVE_CAP = "amount_above_cap"
+	DATE_ON_OR_AFTER_START = "date_on_or_after_start"
+	DATE_BEFORE_START = "date_before_start"
+	PERIOD_OPEN = "period_open"
+	PERIOD_CLOSED = "period_closed"
+	ROW_NOT_ALLOCATED = "row_not_allocated"
+	ROW_ALREADY_ALLOCATED = "row_already_allocated"
+	CURRENCY_OF_ACCOUNT = "currency_of_account"
+
+
+@dataclass(frozen=True)
+class Reason:
+	code: Code
+	params: tuple[tuple[str, str], ...] = ()
+
+	def param(self, key: str) -> str | None:
+		return dict(self.params).get(key)
+
+
+def reason(code: Code, **params: object) -> Reason:
+	"""A reason with its parameters as strings, sorted by name."""
+	return Reason(Code(code), tuple(sorted((key, text(value)) for key, value in params.items())))
+
+
+def text(value: object) -> str:
+	if isinstance(value, date):
+		return value.isoformat()
+	if isinstance(value, tuple | list):
+		return ",".join(text(item) for item in value)
+	return str(value)
+
+
+@dataclass(frozen=True)
+class Result[T]:
+	status: Status
+	reasons: tuple[Reason, ...]
+	value: T | None = None
+	candidates: tuple[T, ...] = field(default=())
+
+	@property
+	def certain(self) -> bool:
+		return self.status is Status.CERTAIN
+
+	def codes(self) -> tuple[Code, ...]:
+		return tuple(item.code for item in self.reasons)
+
+
+def certain[T](value: T, *reasons: Reason) -> Result[T]:
+	return Result(Status.CERTAIN, reasons, value)
+
+
+def not_certain[T](*reasons: Reason, candidates: tuple[T, ...] = ()) -> Result[T]:
+	return Result(Status.NOT_CERTAIN, reasons, None, candidates)
+
+
+def not_applicable[T](*reasons: Reason) -> Result[T]:
+	return Result(Status.NOT_APPLICABLE, reasons)
+
+
+class Side(StrEnum):
+	DEBIT = "debit"
+	CREDIT = "credit"
+
+
+class Role(StrEnum):
+	"""The accounts a posting names by their role; the adapter of a site resolves a role to its account."""
+
+	BANK = "bank"
+	TRANSIT = "transit"
+	FEE_EXPENSE = "fee_expense"
+	INTEREST_INCOME = "interest_income"
+	LIABILITY = "liability"
+
+
+@dataclass(frozen=True)
+class PostingLine:
+	"""One line of a posting. `qualifier` says which account of the role: the own account key for `bank`, the
+	account role of the liability for `liability`; `party` is the party the line belongs to, if any."""
+
+	role: Role
+	side: Side
+	amount: Decimal
+	qualifier: str | None = None
+	party: str | None = None
+
+
+@dataclass(frozen=True)
+class Posting:
+	"""A balanced posting as data: the lines, the date it is posted on, its currency and whether it may only be
+	proposed, never posted automatically."""
+
+	posting_date: date
+	currency: str
+	lines: tuple[PostingLine, ...]
+	proposal_only: bool = False
