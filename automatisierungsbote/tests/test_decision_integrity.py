@@ -18,7 +18,7 @@ from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.guard import writing
 from automatisierungsbote.tests import helpers, pack
-from automatisierungsbote.tests.helpers import COMPANY, as_user, user
+from automatisierungsbote.tests.helpers import COMPANY, as_user, make_rule, user
 from automatisierungsbote.tests.test_automation_decision import make_note, nothing, proposal, released_rule
 
 DECISION = "Automation Decision"
@@ -27,6 +27,16 @@ ALIKE = Reason("booked_alike")
 
 def ref(rule) -> RuleRef:
 	return RuleRef(rule.rule_key, rule.version, rule.content_hash)
+
+
+def shadow_rule():
+	"""A released rule in shadow with a content of its own, so that the shadow decisions of other tests, which rest
+	on rules of the same content and so the same hash, are not counted for it."""
+	unique = frappe.generate_hash(length=10)
+	parameters = json.dumps({"description": f"Check the invoice {unique}", "priority": "Medium"})
+	return frappe.get_doc(
+		"Automation Rule", make_rule(f"test.s{unique}", release=True, parameters=parameters).name
+	)
 
 
 def make_todo() -> dict:
@@ -102,7 +112,7 @@ class CanonicalFormTest(IntegrityTestCase):
 class ShadowComparisonTest(IntegrityTestCase):
 	def setUp(self):
 		super().setUp()
-		self.rule = released_rule("Shadow")
+		self.rule = shadow_rule()
 		self.name = decisions.record(proposal(make_note(), self.rule), company=COMPANY)
 
 	def stored(self):
@@ -205,14 +215,14 @@ class GateOnStoredRecordsTest(IntegrityTestCase):
 			return rules.gate(rule.name)
 
 	def test_the_gate_passes_on_agreed_records_and_the_rule_may_go_automatic(self):
-		rule = released_rule("Shadow")
+		rule = shadow_rule()
 		self.shadow_decisions(rule, 15)
 		self.assertEqual(self.gate(rule)["passed"], True)
 		with as_user(user("manager")):
 			self.assertEqual(rules.change_mode(rule.name, "Automatic", "The gate passed"), "Automatic")
 
 	def test_one_disagreement_fails_the_gate(self):
-		rule = released_rule("Shadow")
+		rule = shadow_rule()
 		self.shadow_decisions(rule, 15)
 		self.shadow_decisions(rule, 1, agreed=False)
 		verdict = self.gate(rule)
@@ -222,7 +232,7 @@ class GateOnStoredRecordsTest(IntegrityTestCase):
 			rules.change_mode(rule.name, "Automatic", "Not yet")
 
 	def test_records_without_a_comparison_are_not_counted(self):
-		rule = released_rule("Shadow")
+		rule = shadow_rule()
 		self.shadow_decisions(rule, 14)
 		self.shadow_decisions(rule, 5, agreed=None)
 		verdict = self.gate(rule)
@@ -235,7 +245,7 @@ class GateOnStoredRecordsTest(IntegrityTestCase):
 		self.assertTrue(self.gate(rule)["passed"])
 
 	def test_a_rule_with_a_check_that_failed_in_shadow_counts_only_the_passed_records(self):
-		rule = released_rule("Shadow")
+		rule = shadow_rule()
 		self.shadow_decisions(rule, 15)
 		failing = decisions.record(
 			proposal(make_note(), rule, facts={pack.TITLE: "", pack.PUBLIC: False}), company=COMPANY
