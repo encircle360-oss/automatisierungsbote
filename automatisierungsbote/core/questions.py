@@ -275,8 +275,9 @@ class Question:
 		]
 
 	def json_schema(self) -> dict[str, object]:
-		"""The JSON schema of the only answer accepted, for a model that takes a structured output. The bounds of a
-		number are left out, because a schema holds them as floats; `read_answer` checks them exactly."""
+		"""The JSON schema of the answer, for a model that takes a structured output. It holds the keys, the types and
+		the allowed values only: providers differ in the keywords they take, a schema holds the bounds of a number as
+		floats, and `read_answer` checks every bound exactly anyway."""
 		if self.kind == QuestionKind.EXTRACTION:
 			properties = {item.name: _schema(item) for item in self.fields}
 			required = [item.name for item in self.fields]
@@ -325,12 +326,7 @@ _SCHEMA_TYPES = {
 
 def _schema(item: Field) -> dict[str, object]:
 	kind = _SCHEMA_TYPES[item.type]
-	schema: dict[str, object] = {"type": kind if item.required else [kind, "null"]}
-	if item.type in (FactType.TEXT, FactType.CODE):
-		schema["maxLength"] = item.max_length
-	elif item.type == FactType.DATE:
-		schema["pattern"] = ISO_DATE.pattern.join("^$")
-	return schema
+	return {"type": kind if item.required else [kind, "null"]}
 
 
 @dataclass(frozen=True)
