@@ -201,7 +201,7 @@ def codes(decision: Decision) -> list[str]:
 
 
 def failing(*arguments):
-	raise RuntimeError("Example Supplies Ltd DE89370400440532013000")
+	raise RuntimeError("Example Supplies Ltd DE17123456780000000001")
 
 
 class FactsTest(TestCase):
