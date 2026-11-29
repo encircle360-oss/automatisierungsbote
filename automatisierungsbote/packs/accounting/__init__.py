@@ -36,4 +36,6 @@ def register(registry: Registry) -> None:
 		registry.declare(check, pack=NAME)
 	registry.declare(Comparer(COMPARER, TRIGGER, site.compare), pack=NAME)
 	registry.declare(labels.TEMPLATE, pack=NAME)
-	registry.declare(Action(labels.LABEL, labels.build, labels.execute, labels.undo), pack=NAME)
+	registry.declare(
+		Action(labels.LABEL, labels.build, labels.execute, labels.undo, compared=False), pack=NAME
+	)

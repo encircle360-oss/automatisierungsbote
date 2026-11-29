@@ -199,13 +199,13 @@ class ComparisonTest(TestCase):
 
 class WithdrawalTest(TestCase):
 	def compared(self, **changes):
-		return shadow(
-			shadow_agreement="Agreed",
-			comparison_basis="booked_alike",
-			compared_type="ToDo",
-			compared_document="a",
-			**changes,
-		)
+		values = {
+			"shadow_agreement": "Agreed",
+			"comparison_basis": "booked_alike",
+			"compared_type": "ToDo",
+			"compared_document": "a",
+		}
+		return shadow(**(values | changes))
 
 	def test_a_comparison_is_withdrawn_only_once_its_compared_document_is_gone(self):
 		self.assertIsNone(withdrawal_problem(self.compared(), previous_gone=True))

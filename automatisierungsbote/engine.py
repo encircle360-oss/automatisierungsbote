@@ -14,7 +14,7 @@ and automatic, an executed action.
   with ids only.
 - `sweep` runs every 15 minutes (hooks.scheduler_events). It schedules the first evaluation of every document a
   trigger applies to that has no decision yet, oldest first and in bounded batches, and asks the comparers of the
-  packs about shadow decisions that are not compared yet.
+  packs about shadow decisions that are not compared yet, and again about those whose compared document is gone.
 - `reevaluate`, `run_sweep` and `health` are for the manager in the desk.
 
 A generation is the count of the evaluations of one document. The hook and the sweep ask for generation 1; a
@@ -464,6 +464,7 @@ def sweep() -> None:
 		_sweep_company(registry, company)
 	try:
 		_compare_pending(registry, COMPARISON_BATCH)
+		_compare_again(registry, COMPARISON_BATCH)
 	except Exception as error:
 		_log("sweep_failed", step="comparison", error=type(error).__name__)
 
@@ -572,38 +573,112 @@ def _missed_query(trigger: Trigger, company: str, start):
 # Shadow comparisons
 
 
-def _pending_comparisons(limit: int, company: str | None = None) -> list:
-	"""Shadow decisions on one rule with a preview that are not compared yet, oldest first."""
-	filters = {
-		"mode": MODES[Mode.SHADOW],
-		"executed": 0,
-		"rule": ["is", "set"],
-		"preview": ["is", "set"],
-	}
-	if company:
-		filters["company"] = company
-	return frappe.get_all(
-		DECISION,
-		filters=filters,
-		or_filters=[
-			["shadow_agreement", "=", AGREEMENTS[None]],
-			["shadow_agreement", "is", "not set"],
-		],
-		fields=["name", "subject_type", "subject", "company", "rule", "preview"],
-		order_by="creation asc",
-		limit=limit,
+def _uncompared_rules(registry: Registry):
+	"""The query of the rules whose action declares that it is not compared."""
+	actions = [
+		entry.name
+		for entry in registry.entries(Kind.ACTION)
+		if not getattr(entry.declaration, "compared", True)
+	]
+	rule = frappe.qb.DocType(RULE)
+	return frappe.qb.from_(rule).select(rule.name).where(rule.action.isin(actions or [""]))
+
+
+def _comparable(registry: Registry, company: str | None):
+	"""The query of the shadow decisions on one rule with a preview whose action is compared, without its select."""
+	decision = frappe.qb.DocType(DECISION)
+	query = (
+		frappe.qb.from_(decision)
+		.where(decision.mode == MODES[Mode.SHADOW])
+		.where(decision.executed == 0)
+		.where(decision.rule.isnotnull() & (decision.rule != ""))
+		.where(decision.preview.isnotnull() & (decision.preview != ""))
+		.where(decision.rule.notin(_uncompared_rules(registry)))
 	)
+	return query.where(decision.company == company) if company else query
+
+
+def _selected(query):
+	decision = frappe.qb.DocType(DECISION)
+	return query.select(
+		decision.name,
+		decision.subject_type,
+		decision.subject,
+		decision.company,
+		decision.rule,
+		decision.preview,
+	)
+
+
+def _pending_comparisons(limit: int, company: str | None = None, registry: Registry | None = None) -> list:
+	"""Shadow decisions on one rule with a preview that are not compared yet, oldest first; never those of an
+	action that is not compared."""
+	decision = frappe.qb.DocType(DECISION)
+	query = _comparable(registry or site_registry.registry(), company).where(
+		decision.shadow_agreement.isnull()
+		| (decision.shadow_agreement == "")
+		| (decision.shadow_agreement == AGREEMENTS[None])
+	)
+	return _selected(query).orderby(decision.creation).orderby(decision.name).limit(limit).run(as_dict=True)
+
+
+def _gone_comparisons(registry: Registry, limit: int, company: str | None = None) -> list:
+	"""Compared shadow decisions whose compared document has been cancelled or deleted since, the earliest compared
+	first, at most `limit`."""
+	if limit < 1:
+		return []
+	decision = frappe.qb.DocType(DECISION)
+	compared = _comparable(registry, company).where(
+		decision.shadow_agreement.isin([AGREEMENTS[True], AGREEMENTS[False]])
+	)
+	doctypes = (
+		compared.select(decision.compared_type)
+		.distinct()
+		.where(decision.compared_type.isnotnull())
+		.run(pluck=True)
+	)
+	found: list = []
+	for doctype in sorted(name for name in doctypes if name):
+		query = compared.where(decision.compared_type == doctype)
+		if frappe.db.exists("DocType", doctype):
+			table = frappe.qb.DocType(doctype)
+			gone = decision.compared_document.notin(frappe.qb.from_(table).select(table.name))
+			if frappe.get_meta(doctype).is_submittable:
+				cancelled = frappe.qb.from_(table).select(table.name).where(table.docstatus == 2)
+				gone = gone | decision.compared_document.isin(cancelled)
+			query = query.where(gone)
+		found += (
+			_selected(query)
+			.orderby(decision.compared_at)
+			.orderby(decision.name)
+			.limit(limit - len(found))
+			.run(as_dict=True)
+		)
+		if len(found) >= limit:
+			break
+	return found
 
 
 def _compare_pending(registry: Registry, limit: int, company: str | None = None) -> int:
 	"""Asks the comparer of each pending shadow decision's trigger and stores what it says once it can be told;
 	returns how many it stored. A comparison that fails is logged and tried again by the next sweep, as it only
 	reads."""
+	return _compare_rows(registry, _pending_comparisons(limit, company, registry), again=False)
+
+
+def _compare_again(registry: Registry, limit: int, company: str | None = None) -> int:
+	"""Asks the comparer again about each compared shadow decision whose compared document is gone, at most `limit`
+	each time: what it says now replaces the old result, and a pending answer withdraws it, so that the gate stops
+	counting it and the decision is compared again once something has been done. Returns how many it changed."""
+	return _compare_rows(registry, _gone_comparisons(registry, limit, company), again=True)
+
+
+def _compare_rows(registry: Registry, rows: list, *, again: bool) -> int:
 	stored = 0
-	for row in _pending_comparisons(limit, company):
+	for row in rows:
 		frappe.db.savepoint(COMPARE)
 		try:
-			done = _compare(registry, row)
+			done = _compare(registry, row, again=again)
 		except Exception as error:
 			frappe.db.rollback(save_point=COMPARE)
 			_log("comparison_failed", record=row.name, error=type(error).__name__)
@@ -613,7 +688,7 @@ def _compare_pending(registry: Registry, limit: int, company: str | None = None)
 	return stored
 
 
-def _compare(registry: Registry, row) -> bool:
+def _compare(registry: Registry, row, *, again: bool = False) -> bool:
 	key = _key(row.subject_type, row.subject)
 	trigger = frappe.db.get_value(RULE, row.rule, "rule_trigger")
 	if registry.comparer_for(trigger) is None:
@@ -628,8 +703,14 @@ def _compare(registry: Registry, row) -> bool:
 		document = frappe.get_doc(row.subject_type, row.subject)
 		preview = freeze(restore(json.loads(row.preview)))
 		comparison = compare_shadow(registry, trigger, document, preview, partial(_step, key))  # type: ignore[arg-type]
-	if comparison is None or comparison.agreed is None:
+	if comparison is None:
 		return False
+	if comparison.agreed is None:
+		if not again:
+			return False
+		decisions.withdraw_shadow_comparison(row.name, comparison.reason)
+		_log("comparison_withdrawn", subject=key, record=row.name, reason=comparison.reason.code)
+		return True
 	doctype, name = comparison.compared_with  # type: ignore[misc]
 	decisions.record_shadow_comparison(
 		row.name, comparison.agreed, basis=comparison.reason, compared_with={"doctype": doctype, "name": name}
@@ -676,7 +757,8 @@ def run_sweep(company: str) -> dict:
 	registry = site_registry.registry()
 	return {
 		"enqueued": _sweep_company(registry, company),
-		"compared": _compare_pending(registry, COMPARISON_BATCH, company),
+		"compared": _compare_pending(registry, COMPARISON_BATCH, company)
+		+ _compare_again(registry, COMPARISON_BATCH, company),
 	}
 
 

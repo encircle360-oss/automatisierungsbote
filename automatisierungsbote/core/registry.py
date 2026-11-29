@@ -186,17 +186,24 @@ class Action:
 
 	- `build(facts, parameters)` is pure and returns the preview: exactly what would be done, as canonical values.
 	- `execute(preview)` does it and returns a reference to what it created.
-	- `undo(reference, reason)` takes it back."""
+	- `undo(reference, reason)` takes it back.
+
+	`compared` says whether the shadow decisions of the action are compared with what was done: an action that only
+	shows something on its proposal and never does anything has nothing a person's work could agree with, so it
+	declares `compared=False`, and the engine never asks a comparer about its decisions."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
 	execute: Callable[[Preview], Any]
 	undo: Callable[[Any, str], Any]
+	compared: bool = True
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
 		for label in ("build", "execute", "undo"):
 			_check_callable(Kind.ACTION, self.name, label, getattr(self, label))
+		if not isinstance(self.compared, bool):
+			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is compared")
 
 
 @dataclass(frozen=True)

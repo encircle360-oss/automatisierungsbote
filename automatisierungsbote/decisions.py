@@ -9,7 +9,8 @@ need, and what a person does with a proposal.
   hit-rate gate; `open_proposal_count` is the number card of the queue in the workspace.
 - `verify` checks a stored decision against its canonical form and digest.
 - `record_shadow_comparison` records, for the engine and the packs, whether a shadow decision agreed with what was
-  done; it is no method of the desk or of REST.
+  done, and `withdraw_shadow_comparison` takes such a result back once the document it was compared with is gone;
+  neither is a method of the desk or of REST.
 - `confirm`, `change`, `reject` and `undo` are what the manager does with a decision. Confirm and change run the
   checks again on the stored facts and execute the action the pack registered, as the acting user of the company;
   undo calls the action's undo, also as the acting user. Each records who did it, when, and why. A proposal is
@@ -49,6 +50,7 @@ from automatisierungsbote.records.decisions import (
 	subject_problem,
 	undo_problem,
 	verify_stored,
+	withdrawal_problem,
 )
 from automatisierungsbote.records.rules import parse_checks, rule_name
 from automatisierungsbote.records.values import (
@@ -456,5 +458,30 @@ def record_shadow_comparison(
 		comparison_basis=basis.code,
 		compared_type=compared[0] if compared else None,
 		compared_document=compared[1] if compared else None,
+		compared_at=now_datetime(),
+	)
+
+
+def withdraw_shadow_comparison(decision: str, basis: Reason) -> None:
+	"""Takes back the comparison of a shadow decision whose compared document has been cancelled or deleted since,
+	with the reason the comparer gives now, so that the decision is compared again and the hit-rate gate does not
+	count the old result meanwhile; for the engine, not for the desk or REST. A decision without a comparison stays
+	as it is; one whose compared document stands is refused."""
+	if not isinstance(basis, Reason):
+		frappe.throw(_(messages.COMPARISON_INVALID))
+	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
+		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
+	doc = frappe.get_doc(DECISION, decision)
+	problem = withdrawal_problem(doc.as_dict(), previous_gone=_gone(doc.compared_type, doc.compared_document))
+	if problem == "unchanged":
+		return
+	if problem:
+		frappe.throw(_(messages.COMPARISON_PROBLEMS[problem]))
+	_write(
+		doc,
+		shadow_agreement=AGREEMENTS[None],
+		comparison_basis=basis.code,
+		compared_type=None,
+		compared_document=None,
 		compared_at=now_datetime(),
 	)

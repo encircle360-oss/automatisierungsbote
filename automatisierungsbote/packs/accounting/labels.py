@@ -3,8 +3,8 @@
 The prompt template `bank.row_kind` asks a model to classify a bank row into one of a fixed set of kinds from its
 text, its counterparty name and its bank transaction code; nothing else of the row is sent, and without a text the
 question is not asked. The action `bank.label` only shows the label and a reason in its preview, for the person who
-handles the proposal in the review queue: it posts nothing, so executing it is refused, and there is nothing to
-undo. A rule with the template and the action is a fallback: a rule with a model step yields to every rule without
+handles the proposal in the review queue: it posts nothing, so executing it is refused, there is nothing to undo,
+and it is declared as not compared, so that its shadow decisions are never judged against what a person posted. A rule with the template and the action is a fallback: a rule with a model step yields to every rule without
 one that matches, so it labels only the rows that no deterministic rule takes.
 
 Nothing uses the template until a manager releases such a rule for a company whose settings allow model steps."""
