@@ -317,6 +317,18 @@ class JobTest(EngineTestCase):
 			decisions.confirm(record)
 		self.assertEqual(frappe.db.get_value(DECISION, record, "executed"), 1)
 
+	def test_the_action_and_a_change_by_a_person_are_given_the_rule_they_run_for(self):
+		rule = transaction_rule("Proposal")
+		name = transaction()
+		with mock.patch.object(pack, "build", wraps=pack.build) as build:
+			self.use_registry(pack.engine_registry())
+			record = self.evaluate(name)
+			with as_user(user("manager")):
+				decisions.change(record, '{"priority": "High"}')
+		expected = {"key": rule.rule_key, "version": 1, "company": COMPANY}
+		self.assertEqual([dict(call.args[1]["rule"]) for call in build.call_args_list], [expected, expected])
+		self.assertEqual(build.call_args_list[1].args[1]["priority"], "High")
+
 	def test_automatic_is_capped_at_proposal_while_the_master_switch_is_off(self):
 		transaction_rule("Automatic")
 		name = transaction()

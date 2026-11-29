@@ -23,6 +23,7 @@ from automatisierungsbote.core.evaluation import (
 	evaluate_case,
 	isolated,
 	log_line,
+	with_rule,
 	withheld,
 )
 from automatisierungsbote.core.lifecycle import Mode
@@ -153,7 +154,7 @@ def released(made: Rule, mode=Mode.AUTOMATIC, *, hash=None) -> ReleasedRule:
 	return ReleasedRule(RuleRef(made.key, made.version, hash or rule_hash(made)), mode, made)
 
 
-def case(registry: Registry, document=None, *, automatic_allowed=True, model="") -> Case:
+def case(registry: Registry, document=None, *, automatic_allowed=True, model="", company="") -> Case:
 	return Case(
 		subject=SUBJECT,
 		generation=1,
@@ -161,6 +162,7 @@ def case(registry: Registry, document=None, *, automatic_allowed=True, model="")
 		document=document or Document(),
 		automatic_allowed=automatic_allowed,
 		model=model,
+		company=company,
 	)
 
 
@@ -350,6 +352,30 @@ class OutcomeTest(TestCase):
 				self.assertEqual(
 					(decision.outcome, decision.preview, decision.execute), (Outcome.PROPOSAL, None, False)
 				)
+
+	def test_the_action_is_given_the_rule_it_runs_for_beside_its_parameters(self):
+		seen = []
+
+		def build_and_look(facts, parameters):
+			seen.append(dict(parameters))
+			return {"description": "x"}
+
+		made = rule(parameters={"title": "Book the fee", "rule": "overwritten"})
+		registry = make_registry(build=build_and_look)
+		evaluate_case(case(registry, company="Example GmbH"), registry, [released(made)])
+		self.assertEqual(
+			seen,
+			[
+				{
+					"title": "Book the fee",
+					"rule": {"key": "bank.fees", "version": 1, "company": "Example GmbH"},
+				}
+			],
+		)
+		self.assertEqual(
+			dict(with_rule({"title": "x"}, made.ref, "Example GmbH")["rule"]),
+			{"key": "bank.fees", "version": 1, "company": "Example GmbH"},
+		)
 
 	def test_the_facts_given_to_the_action_and_the_checks_are_read_only(self):
 		seen = []
