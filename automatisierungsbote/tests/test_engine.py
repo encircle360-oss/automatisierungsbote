@@ -1,0 +1,804 @@
+"""The engine on a site, with the test pack's trigger on submitted Bank Transactions: the hook that enqueues an
+evaluation and never fails a submit, the job that evaluates a transaction as the acting user and records one
+decision per evaluation, each mode, what happens when a pack fails, the evaluation again, the sweep, the comparison
+of shadow decisions, the methods of the desk and what the log holds.
+
+Every Bank Transaction here is invented, has no bank account and is never reconciled. No job reaches a queue: the
+tests replace frappe.enqueue and run the job themselves."""
+
+import json
+import logging
+import threading
+from contextlib import contextmanager
+from unittest import mock
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from automatisierungsbote import decisions, engine, rules, site_registry
+from automatisierungsbote.core.evaluation import StepFailed
+from automatisierungsbote.guard import writing
+from automatisierungsbote.tests import helpers, pack
+from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, make_rule, user
+
+DECISION = "Automation Decision"
+RULE = "Automation Rule"
+SETTINGS = "Automation Company Settings"
+# Rules and transactions of earlier tests stay on the site, so each test matches only its own by this marker.
+MARKER = {"value": "0"}
+DAY = "2026-11-03"
+# Invented values that must never reach the log.
+INVENTED_DESCRIPTION = "Kontofuehrung Quorvex Musterbank"
+INVENTED_REFERENCE = "RE-QX-2026-0815"
+INVENTED_AMOUNT = "4711.13"
+
+
+def transaction(
+	*,
+	company: str = COMPANY,
+	day: str = DAY,
+	description: str | None = None,
+	amount: float = 7.5,
+	reference: str | None = None,
+	submit: bool = True,
+) -> str:
+	"""A Bank Transaction without a bank account, made and submitted in the transaction of the test."""
+	doc = frappe.get_doc(
+		{
+			"doctype": "Bank Transaction",
+			"date": day,
+			"company": company,
+			"currency": "EUR",
+			"withdrawal": amount,
+			"description": f"{description or fee_text()} {frappe.generate_hash(length=6)}",
+			"reference_number": reference,
+		}
+	).insert(ignore_permissions=True)
+	if submit:
+		doc.submit()
+	return doc.name
+
+
+def fee_text() -> str:
+	"""The start of the description of the fees of this test."""
+	return f"Account fee {MARKER['value']}"
+
+
+def transaction_rule(mode: str = "Shadow", *, description: str = "Book the fee", **changes):
+	"""A released rule on the transaction trigger: a ToDo for each transaction whose description starts with
+	"Account fee"."""
+	values = {
+		"rule_trigger": pack.TRANSACTION_TRIGGER,
+		"title": "Account fees",
+		"parameters": json.dumps({"description": description, "priority": "Medium"}),
+		"conditions": [
+			{
+				"condition_group": 1,
+				"fact": pack.DESCRIPTION,
+				"operator": "starts with",
+				"value": fee_text(),
+			}
+		],
+	}
+	rule = make_rule(f"test.e{frappe.generate_hash(length=10)}", release=True, **(values | changes))
+	set_mode(rule.name, mode)
+	return frappe.get_doc(RULE, rule.name)
+
+
+def set_mode(rule: str, mode: str) -> None:
+	if mode == "Automatic":
+		# The hit-rate gate guards the switch to automatic; its own tests are elsewhere.
+		with writing():
+			frappe.db.set_value(RULE, rule, "mode", "Automatic")
+	elif mode != "Shadow":
+		with as_user(user("manager")):
+			rules.change_mode(rule, mode, "For the test")
+
+
+def decisions_about(subject: str) -> list:
+	return frappe.get_all(
+		DECISION,
+		filters={"subject_type": "Bank Transaction", "subject": subject},
+		fields=["name", "generation", "outcome", "mode", "executed", "result_document", "reasons", "owner"],
+		order_by="generation asc",
+	)
+
+
+def codes(row) -> list[str]:
+	return [reason["code"] for reason in json.loads(row.reasons)]
+
+
+class Captured(logging.Handler):
+	def __init__(self):
+		super().__init__(logging.DEBUG)
+		self.lines: list[str] = []
+
+	def emit(self, record):
+		self.lines.append(record.getMessage())
+
+	def events(self) -> list[str]:
+		return [line.split("event=")[1].split(" ")[0] for line in self.lines if "event=" in line]
+
+
+class EngineTestCase(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		helpers.make_data()
+
+	def setUp(self):
+		MARKER["value"] = frappe.generate_hash(length=8)
+		self.use_registry(pack.engine_registry())
+		self.calls: list[dict] = []
+		patcher = mock.patch(
+			"frappe.enqueue",
+			side_effect=lambda method=None, *args, **kwargs: self.calls.append({"method": method, **kwargs}),
+		)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		self.log = Captured()
+		logger = logging.getLogger(f"automatisierungsbote.test.{id(self)}")
+		logger.addHandler(self.log)
+		logger.setLevel(logging.DEBUG)
+		logger.propagate = False
+		patcher = mock.patch.object(engine, "_logger", return_value=logger)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	@property
+	def enqueued(self) -> list[dict]:
+		"""What the engine enqueued; Frappe enqueues jobs of its own too."""
+		return [call for call in self.calls if call["method"] == engine.JOB]
+
+	def use_registry(self, registry):
+		context = site_registry.using(registry)
+		context.__enter__()
+		self.addCleanup(context.__exit__, None, None, None)
+
+	def settings(self, company: str = COMPANY, **values) -> None:
+		"""Changes the settings of a company for the length of the test."""
+		before = frappe.db.get_value(SETTINGS, company, list(values), as_dict=True)
+		frappe.db.set_value(SETTINGS, company, values)
+		self.addCleanup(frappe.db.set_value, SETTINGS, company, dict(before))
+
+	@contextmanager
+	def scheduled(self):
+		"""Records what the hook schedules for after the commit, instead of scheduling it."""
+		scheduled: list[tuple] = []
+		with mock.patch.object(
+			engine, "_enqueue_after_commit", side_effect=lambda *args: scheduled.append(args)
+		):
+			yield scheduled
+
+
+class HookTest(EngineTestCase):
+	def test_the_submit_of_a_transaction_schedules_its_evaluation(self):
+		with self.scheduled() as scheduled:
+			name = transaction()
+		self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
+
+	def test_the_evaluation_is_enqueued_after_the_commit_with_a_job_id_per_subject_and_generation(self):
+		engine._enqueue("Bank Transaction", "ACC-BTN-2026-00001", 1)
+		self.assertEqual(
+			self.enqueued,
+			[
+				{
+					"method": engine.JOB,
+					"queue": "default",
+					"job_id": "automatisierungsbote:evaluate:Bank Transaction:ACC-BTN-2026-00001:1",
+					"deduplicate": True,
+					"subject_type": "Bank Transaction",
+					"subject": "ACC-BTN-2026-00001",
+					"generation": 1,
+				}
+			],
+		)
+		with mock.patch.object(frappe.db, "after_commit") as after_commit:
+			engine._enqueue_after_commit("Bank Transaction", "ACC-BTN-2026-00001", 2)
+		(callback,) = after_commit.add.call_args.args
+		callback()
+		self.assertEqual(self.enqueued[-1]["generation"], 2)
+
+	def test_nothing_is_scheduled_outside_the_scope_of_a_company(self):
+		with self.scheduled() as scheduled:
+			transaction(day="2025-12-31")
+			transaction(company=OTHER_COMPANY)
+			transaction(submit=False)
+		self.assertEqual(scheduled, [])
+		self.settings(evaluation_enabled=0)
+		with self.scheduled() as scheduled:
+			transaction()
+		self.assertEqual(scheduled, [])
+
+	def test_a_document_no_trigger_applies_to_costs_no_query(self):
+		note = frappe.get_doc({"doctype": "Note", "title": "Invented note", "public": 0})
+		with mock.patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql, self.scheduled() as scheduled:
+			engine.on_document_event(note, "on_submit")
+		self.assertEqual((sql.call_count, scheduled), (0, []))
+
+	def test_a_transaction_costs_the_query_of_the_settings_in_a_savepoint_and_writes_nothing(self):
+		name = transaction(submit=False)
+		doc = frappe.get_doc("Bank Transaction", name)
+		doc.docstatus = 1
+		before = doc.as_dict()
+		writes = frappe.db.transaction_writes
+		with mock.patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql, self.scheduled() as scheduled:
+			engine.on_document_event(doc, "on_submit")
+		self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
+		self.assertLessEqual(sql.call_count, 3)
+		self.assertEqual(frappe.db.transaction_writes, writes)
+		self.assertEqual(doc.as_dict(), before)
+
+	def test_the_engine_hooks_no_event_before_the_submit(self):
+		hooks = frappe.get_hooks("doc_events", app_name="automatisierungsbote")
+		self.assertEqual(set(hooks["*"]), {"on_submit"}, hooks)
+
+	def test_a_failing_registry_pack_or_settings_read_never_fails_the_submit(self):
+		def refuse(*arguments):
+			raise RuntimeError("the test pack refuses")
+
+		cases = {
+			"registry": mock.patch.object(site_registry, "registry", side_effect=refuse),
+			"pack": mock.patch.object(
+				site_registry, "registry", return_value=pack.engine_registry(applies_to_transaction=refuse)
+			),
+		}
+		for label, patcher in cases.items():
+			with self.subTest(failure=label), patcher, self.scheduled() as scheduled:
+				name = transaction()
+				self.assertEqual(frappe.db.get_value("Bank Transaction", name, "docstatus"), 1)
+				self.assertEqual(scheduled, [])
+		self.assertEqual(self.log.events().count("hook_failed"), 2)
+
+
+def _post_transaction(token: str, company: str = COMPANY) -> helpers.Response:
+	body = {
+		"date": DAY,
+		"company": company,
+		"currency": "EUR",
+		"withdrawal": 7.5,
+		"description": f"{fee_text()} {frappe.generate_hash(length=6)}",
+		"docstatus": 1,
+	}
+	return helpers.request("POST", "/api/resource/Bank Transaction", token, json=body)
+
+
+class DeliveryTest(EngineTestCase):
+	"""A transport service inserts and submits a Bank Transaction in one REST request; a failure of the
+	automation never fails that delivery."""
+
+	def setUp(self):
+		super().setUp()
+		self.token = helpers.api_token(user("accounts_manager"))
+
+	def assert_delivered(self, response):
+		self.assertEqual(response.status, 200, response.text)
+		name = response.json["data"]["name"]
+		self.assertEqual(frappe.db.get_value("Bank Transaction", name, "docstatus"), 1)
+		return name
+
+	def test_a_delivery_enqueues_the_evaluation_once_committed(self):
+		name = self.assert_delivered(_post_transaction(self.token))
+		self.assertEqual(
+			[(item["subject"], item["generation"]) for item in self.enqueued], [(name, 1)], self.enqueued
+		)
+
+	def test_a_failing_queue_registry_pack_or_missing_settings_leave_the_delivery_successful(self):
+		def refuse(*arguments, **keywords):
+			raise ConnectionError("the queue is not reachable")
+
+		patchers = {
+			"queue": mock.patch("frappe.enqueue", side_effect=refuse),
+			"registry": mock.patch.object(site_registry, "registry", side_effect=refuse),
+			"pack": mock.patch.object(
+				site_registry, "registry", return_value=pack.engine_registry(applies_to_transaction=refuse)
+			),
+		}
+		for label, patcher in patchers.items():
+			with self.subTest(failure=label), patcher:
+				self.assert_delivered(_post_transaction(self.token))
+		with self.subTest(failure="settings"):
+			self.assertFalse(frappe.db.exists(SETTINGS, OTHER_COMPANY))
+			self.assert_delivered(_post_transaction(self.token, OTHER_COMPANY))
+		self.assertIn("enqueue_failed", self.log.events())
+		self.assertEqual(self.enqueued, [])
+
+
+class JobTest(EngineTestCase):
+	def evaluate(self, name: str, generation: int = 1):
+		return engine.evaluate("Bank Transaction", name, generation)
+
+	def test_shadow_records_the_class_the_rule_reaches_executes_nothing_and_shows_no_proposal(self):
+		rule = transaction_rule("Shadow")
+		name = transaction()
+		record = self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.name, row.outcome, row.mode, row.executed), (record, "Certain", "Shadow", 0))
+		self.assertEqual(codes(row), ["shadow"])
+		self.assertEqual(frappe.db.get_value(DECISION, record, "rule"), rule.name)
+		self.assertNotIn(record, [item.name for item in decisions.open_proposals(COMPANY, limit=1000)])
+		self.assertEqual(row.owner, user("acting"))
+		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_proposal_is_recorded_for_the_queue_and_confirmed_by_a_person(self):
+		transaction_rule("Proposal")
+		name = transaction()
+		record = self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.mode, row.executed), ("Proposal", "Proposal", 0))
+		self.assertIn(record, [item.name for item in decisions.open_proposals(COMPANY, limit=1000)])
+		with as_user(user("manager")):
+			decisions.confirm(record)
+		self.assertEqual(frappe.db.get_value(DECISION, record, "executed"), 1)
+
+	def test_the_action_and_a_change_by_a_person_are_given_the_rule_they_run_for(self):
+		rule = transaction_rule("Proposal")
+		name = transaction()
+		with mock.patch.object(pack, "build", wraps=pack.build) as build:
+			self.use_registry(pack.engine_registry())
+			record = self.evaluate(name)
+			with as_user(user("manager")):
+				decisions.change(record, '{"priority": "High"}')
+		expected = {"key": rule.rule_key, "version": 1, "company": COMPANY}
+		self.assertEqual([dict(call.args[1]["rule"]) for call in build.call_args_list], [expected, expected])
+		self.assertEqual(build.call_args_list[1].args[1]["priority"], "High")
+
+	def test_automatic_is_capped_at_proposal_while_the_master_switch_is_off(self):
+		transaction_rule("Automatic")
+		name = transaction()
+		self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.mode, row.executed), ("Proposal", "Proposal", 0))
+		self.assertEqual(codes(row), ["automatic_not_allowed"])
+
+	def test_automatic_executes_a_certain_case_as_the_acting_user_when_the_master_switch_allows_it(self):
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic")
+		name = transaction()
+		record = self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.mode, row.executed), ("Certain", "Automatic", 1))
+		todo = frappe.get_doc("ToDo", row.result_document)
+		self.assertEqual(todo.owner, user("acting"))
+		self.assertTrue(todo.description.startswith(f"Book the fee: {fee_text()}"))
+		self.assertEqual(frappe.db.get_value(DECISION, record, "result_type"), "ToDo")
+		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_a_rule_that_is_off_is_ignored(self):
+		transaction_rule("Off")
+		name = transaction()
+		self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.mode), ("None", "Off"))
+
+	def test_an_unknown_fact_makes_a_candidate(self):
+		transaction_rule(
+			"Proposal",
+			conditions=[
+				{"condition_group": 1, "fact": pack.REFERENCE, "operator": "equals", "value": "RE-1001"}
+			],
+		)
+		name = transaction()
+		self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.mode), ("Candidate", "Proposal"))
+		self.assertEqual(codes(row), ["facts_unknown"])
+
+	def test_a_provider_that_raises_makes_its_facts_unknown_and_the_case_a_proposal(self):
+		def refuse(document):
+			raise RuntimeError("the provider refuses")
+
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic")
+		name = transaction()
+		self.use_registry(pack.engine_registry(provide_transaction=refuse))
+		self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.executed), ("Candidate", 0))
+		self.assertIn("fact_provider_failed", codes(row))
+		self.assertIn("step_failed", self.log.events())
+
+	def test_several_matching_rules_make_a_proposal(self):
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic")
+		transaction_rule("Shadow")
+		name = transaction()
+		self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.mode, row.executed), ("Proposal", "Proposal", 0))
+		self.assertEqual(codes(row), ["several_rules_match"])
+
+	def test_a_failing_check_makes_a_proposal_with_its_reason_and_the_preview(self):
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic", description="")
+		name = transaction()
+		record = self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.executed), ("Proposal", 0))
+		self.assertEqual(codes(row), ["check_failed"])
+		stored = frappe.get_doc(DECISION, record)
+		self.assertEqual(
+			[(check.check_name, check.passed, check.reason_code) for check in stored.checks],
+			[(pack.CHECK, 0, "description_missing")],
+		)
+		self.assertTrue(stored.preview)
+
+	def test_a_failing_execution_leaves_a_proposal_with_the_error_and_nothing_half_done(self):
+		def half_then_refuse(preview):
+			frappe.get_doc({"doctype": "ToDo", "description": "Half done by the test action"}).insert()
+			frappe.throw("The test action refuses.")
+
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic")
+		name = transaction()
+		self.use_registry(pack.engine_registry(execute=half_then_refuse))
+		record = self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.name, row.outcome, row.mode, row.executed), (record, "Proposal", "Proposal", 0))
+		reasons = json.loads(row.reasons)
+		self.assertEqual([reason["code"] for reason in reasons], ["execution_failed"])
+		self.assertIn("The test action refuses.", reasons[0]["detail"])
+		self.assertFalse(frappe.db.exists("ToDo", {"description": "Half done by the test action"}))
+		self.assertIsNone(row.result_document)
+		self.assertIn(record, [item.name for item in decisions.open_proposals(COMPANY, limit=1000)])
+		self.assertIn("execution_failed", self.log.events())
+		self.assertEqual(frappe.session.user, "Administrator")
+		self.assertFalse(any("refuses" in line for line in self.log.lines))
+
+	def test_an_action_that_names_no_document_fails_its_execution(self):
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic")
+		name = transaction()
+		self.use_registry(pack.engine_registry(execute=lambda preview: None))
+		self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.executed, codes(row)), ("Proposal", 0, ["execution_failed"]))
+
+	def test_without_an_acting_user_nothing_is_recorded(self):
+		transaction_rule("Proposal")
+		name = transaction()
+		self.settings(acting_user=None)
+		self.assertIsNone(self.evaluate(name))
+		self.assertEqual(decisions_about(name), [])
+		self.assertIn("acting_user_invalid", self.log.events())
+
+	def test_with_a_disabled_acting_user_nothing_is_recorded(self):
+		transaction_rule("Proposal")
+		name = transaction()
+		frappe.db.set_value("User", user("acting"), "enabled", 0)
+		self.addCleanup(frappe.db.set_value, "User", user("acting"), "enabled", 1)
+		self.assertIsNone(self.evaluate(name))
+		self.assertEqual(decisions_about(name), [])
+		self.assertIn("acting_user_invalid", self.log.events())
+
+	def test_a_transaction_before_the_start_or_of_a_company_that_does_not_evaluate_is_not_evaluated(self):
+		transaction_rule("Proposal")
+		early = transaction(day="2025-12-31")
+		self.assertIsNone(self.evaluate(early))
+		self.assertEqual(decisions_about(early), [])
+		self.settings(evaluation_enabled=0)
+		later = transaction()
+		self.assertIsNone(self.evaluate(later))
+		self.assertEqual(decisions_about(later), [])
+		self.assertEqual(self.log.events().count("out_of_scope"), 2)
+
+	def test_a_document_no_trigger_applies_to_any_more_is_not_evaluated(self):
+		name = transaction()
+		frappe.get_doc("Bank Transaction", name).cancel()
+		self.assertIsNone(self.evaluate(name))
+		self.assertEqual(decisions_about(name), [])
+		self.assertIn("not_a_case", self.log.events())
+		self.assertIsNone(engine.evaluate("Bank Transaction", "No such transaction", 1))
+		self.assertIsNone(engine.evaluate("No Such DocType", "x", 1))
+
+	def test_a_retry_of_the_same_evaluation_records_nothing_more(self):
+		transaction_rule("Proposal")
+		name = transaction()
+		first = self.evaluate(name)
+		self.assertIsNone(self.evaluate(name))
+		self.assertEqual([row.name for row in decisions_about(name)], [first])
+		self.assertIn("decision_exists", self.log.events())
+
+	def test_an_error_of_the_engine_records_nothing_logs_ids_and_leaves_an_error_log_without_values(self):
+		transaction_rule("Proposal")
+		name = transaction(description=INVENTED_DESCRIPTION)
+		with mock.patch.object(engine, "_released_rules", side_effect=RuntimeError(INVENTED_DESCRIPTION)):
+			self.assertIsNone(self.evaluate(name))
+		self.assertEqual(decisions_about(name), [])
+		error = frappe.get_last_doc("Error Log", filters={"method": engine.ERROR_TITLE})
+		self.assertEqual((error.reference_doctype, error.reference_name), ("Bank Transaction", name))
+		self.assertIn("RuntimeError", error.error)
+		self.assertNotIn(INVENTED_DESCRIPTION, error.error)
+		self.assertIn("evaluation_failed", self.log.events())
+		self.assertEqual(frappe.session.user, "Administrator")
+
+
+def _evaluate_in_own_connection(site: str, sites_path: str, name: str, barrier, results: list, index: int):
+	frappe.init(site, sites_path=sites_path)
+	frappe.connect()
+	try:
+		frappe.set_user("Administrator")
+		with site_registry.using(pack.engine_registry()):
+			barrier.wait(timeout=30)
+			results[index] = engine.evaluate("Bank Transaction", name, 1)
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- each thread is a worker of its own
+	finally:
+		frappe.destroy()
+
+
+class ConcurrencyTest(EngineTestCase):
+	def test_two_workers_evaluating_the_same_transaction_at_once_record_one_decision(self):
+		transaction_rule("Proposal")
+		name = transaction()
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the workers read the transaction in their own connections
+		results: list = [None, None]
+		barrier = threading.Barrier(2)
+		threads = [
+			threading.Thread(
+				target=_evaluate_in_own_connection,
+				args=(frappe.local.site, frappe.local.sites_path, name, barrier, results, index),
+			)
+			for index in range(2)
+		]
+		for thread in threads:
+			thread.start()
+		for thread in threads:
+			thread.join()
+		self.assertEqual(sorted(result is None for result in results), [False, True], results)
+		self.assertEqual(len(decisions_about(name)), 1)
+
+
+class ReevaluationTest(EngineTestCase):
+	def test_a_manager_evaluates_a_document_again_in_a_new_generation(self):
+		transaction_rule("Proposal")
+		name = transaction()
+		first = engine.evaluate("Bank Transaction", name, 1)
+		with as_user(user("manager")), self.scheduled() as scheduled:
+			self.assertEqual(engine.reevaluate("Bank Transaction", name), {"generation": 2})
+		self.assertEqual(scheduled, [("Bank Transaction", name, 2)])
+		second = engine.evaluate("Bank Transaction", name, 2)
+		self.assertEqual([row.generation for row in decisions_about(name)], [1, 2])
+		with as_user(user("manager")):
+			with self.assertRaises(frappe.ValidationError):
+				decisions.confirm(first)
+			decisions.confirm(second)
+
+	def test_a_document_with_an_executed_decision_that_is_not_undone_is_not_evaluated_again(self):
+		transaction_rule("Proposal")
+		name = transaction()
+		record = engine.evaluate("Bank Transaction", name, 1)
+		with as_user(user("manager")):
+			decisions.confirm(record)
+			with self.assertRaises(frappe.ValidationError), self.scheduled() as scheduled:
+				engine.reevaluate("Bank Transaction", name)
+			self.assertEqual(scheduled, [])
+			decisions.undo(record, "Booked by hand")
+			with self.scheduled() as scheduled:
+				engine.reevaluate("Bank Transaction", name)
+		self.assertEqual(scheduled, [("Bank Transaction", name, 2)])
+
+	def test_nothing_more_is_executed_for_a_document_whose_executed_decision_stands(self):
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic")
+		name = transaction()
+		engine.evaluate("Bank Transaction", name, 1)
+		engine.evaluate("Bank Transaction", name, 2)
+		first, second = decisions_about(name)
+		self.assertEqual((first.executed, second.executed), (1, 0))
+		self.assertEqual((second.outcome, codes(second)), ("Proposal", ["subject_handled"]))
+
+	def test_a_document_no_trigger_applies_to_is_refused(self):
+		note = frappe.get_doc({"doctype": "Note", "title": "Invented note", "public": 0}).insert(
+			ignore_permissions=True
+		)
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			engine.reevaluate("Note", note.name)
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			engine.reevaluate("Bank Transaction", "No such transaction")
+
+
+class PermissionTest(EngineTestCase):
+	def test_only_the_manager_evaluates_again_runs_the_sweep_and_reads_the_health(self):
+		name = transaction()
+		for key in ("accounts_manager", "accounts_user", "auditor", "system_manager", "engine", "plain"):
+			with self.subTest(user=key), as_user(user(key)):
+				with self.assertRaises(frappe.PermissionError):
+					engine.reevaluate("Bank Transaction", name)
+				with self.assertRaises(frappe.PermissionError):
+					engine.run_sweep(COMPANY)
+				with self.assertRaises(frappe.PermissionError):
+					engine.health()
+		self.assertEqual(self.enqueued, [])
+
+	def test_the_methods_of_the_desk_take_only_post_where_they_change_something(self):
+		for method in (engine.reevaluate, engine.run_sweep):
+			with self.subTest(method=method.__name__):
+				self.assertIn(method, frappe.whitelisted)
+				self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[method], ["POST"])
+		self.assertIn(engine.health, frappe.whitelisted)
+		for method in (engine.evaluate, engine.sweep, engine.on_document_event):
+			with self.subTest(method=method.__name__):
+				self.assertNotIn(method, frappe.whitelisted)
+
+
+class SweepTest(EngineTestCase):
+	"""Each test sweeps a company of its own, so that the transactions of other tests stay out of its batches."""
+
+	def setUp(self):
+		super().setUp()
+		# Names of transactions come back after the rollback of a test, and so would the back-off of a failure that
+		# another test left in the Error Log under the same name.
+		frappe.db.delete("Error Log", {"method": engine.ERROR_TITLE})
+		marker = MARKER["value"]
+		self.company = helpers.make_company(f"Automatisierungsbote Kehraus {marker} GmbH", marker[:5].upper())
+		frappe.get_doc(
+			{
+				"doctype": SETTINGS,
+				"company": self.company,
+				"evaluation_enabled": 1,
+				"evaluate_from": "2026-02-01",
+				"acting_user": user("acting"),
+			}
+		).insert(ignore_permissions=True)
+
+	def missed(self, limit: int = 100) -> list[str]:
+		with self.scheduled() as scheduled:
+			engine._sweep_company(site_registry.registry(), self.company, limit)
+		return [subject for _type, subject, generation in scheduled if generation == 1]
+
+	def test_the_sweep_picks_up_missed_transactions_oldest_first_in_bounded_batches(self):
+		with self.scheduled():
+			before = transaction(company=self.company, day="2026-01-31")
+			third = transaction(company=self.company, day="2026-03-03")
+			first = transaction(company=self.company, day="2026-02-01")
+			second = transaction(company=self.company, day="2026-02-14")
+			draft = transaction(company=self.company, day="2026-02-02", submit=False)
+			decided = transaction(company=self.company, day="2026-02-03")
+		engine.evaluate("Bank Transaction", decided, 1)
+		self.assertEqual(self.missed(limit=2), [first, second])
+		found = self.missed()
+		self.assertEqual(found, [first, second, third])
+		self.assertFalse({before, draft, decided} & set(found))
+		self.assertIn("swept", self.log.events())
+
+	def test_a_transaction_whose_evaluation_failed_today_waits_a_day(self):
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-05")
+		with mock.patch.object(engine, "_released_rules", side_effect=RuntimeError("broken")):
+			engine.evaluate("Bank Transaction", name, 1)
+		self.assertNotIn(name, self.missed())
+
+	def test_a_company_without_a_valid_acting_user_is_not_swept(self):
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-06")
+		self.settings(self.company, acting_user=None)
+		self.assertNotIn(name, self.missed())
+		self.assertIn("acting_user_invalid", self.log.events())
+
+	def test_the_scheduled_sweep_never_raises(self):
+		with mock.patch.object(site_registry, "registry", side_effect=RuntimeError("broken")):
+			engine.sweep()
+		with mock.patch.object(engine, "_missed", side_effect=RuntimeError("broken")):
+			engine.sweep()
+		self.assertIn("sweep_failed", self.log.events())
+
+	def test_the_manager_runs_the_sweep_of_a_company_now_and_reads_the_health(self):
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-07")
+		with as_user(user("manager")):
+			health = engine.health(self.company)
+			self.assertEqual((health["unevaluated"], health["failed"]), (1, 0))
+			self.assertEqual(set(health), {"unevaluated", "failed", "errors"})
+			with self.scheduled() as scheduled:
+				result = engine.run_sweep(self.company)
+			self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
+			self.assertEqual(result, {"enqueued": 1, "compared": 0})
+			with self.assertRaises(frappe.ValidationError):
+				engine.run_sweep("No Such Company")
+
+	def test_the_sweep_is_scheduled_every_fifteen_minutes(self):
+		self.assertEqual(
+			frappe.db.get_value(
+				"Scheduled Job Type", {"method": "automatisierungsbote.engine.sweep"}, "cron_format"
+			),
+			"*/15 * * * *",
+		)
+
+
+class ComparisonTest(EngineTestCase):
+	"""The sweep asks the comparer of a trigger about each shadow decision not compared yet and stores what it
+	says once, in the decision log."""
+
+	def setUp(self):
+		super().setUp()
+		patcher = mock.patch.object(
+			decisions, "record_shadow_comparison", wraps=decisions.record_shadow_comparison
+		)
+		self.store = patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def comparison(self, record: str) -> tuple:
+		return frappe.db.get_value(
+			DECISION, record, ["shadow_agreement", "comparison_basis", "compared_type", "compared_document"]
+		)
+
+	def test_a_shadow_decision_is_compared_once_when_a_person_has_done_something(self):
+		transaction_rule("Shadow")
+		name = transaction()
+		record = engine.evaluate("Bank Transaction", name, 1)
+		registry = site_registry.registry()
+		self.assertEqual(engine._compare_pending(registry, 1000), 0)
+		self.assertEqual(self.comparison(record)[0] or "Unknown", "Unknown")
+		preview = json.loads(frappe.db.get_value(DECISION, record, "preview"))
+		todo = frappe.get_doc(
+			{
+				"doctype": "ToDo",
+				"description": f"{preview['description']}: {preview['note']}",
+				"reference_type": "Bank Transaction",
+				"reference_name": name,
+			}
+		).insert(ignore_permissions=True)
+		engine._compare_pending(registry, 1000)
+		self.assertEqual(self.comparison(record), ("Agreed", "todo_compared", "ToDo", todo.name))
+		engine._compare_pending(registry, 1000)
+		self.assertEqual([call.args[0] for call in self.store.call_args_list].count(record), 1)
+		self.assertIn("compared", self.log.events())
+		self.assertNotIn(record, [row.name for row in engine._pending_comparisons(1000)])
+
+	def test_a_comparer_that_fails_stores_nothing(self):
+		def refuse(document, preview):
+			raise RuntimeError("the comparer refuses")
+
+		transaction_rule("Shadow")
+		name = transaction()
+		record = engine.evaluate("Bank Transaction", name, 1)
+		engine._compare_pending(pack.engine_registry(compare=refuse), 1000)
+		self.assertEqual(self.comparison(record)[0] or "Unknown", "Unknown")
+		self.assertNotIn(record, [call.args[0] for call in self.store.call_args_list])
+		self.assertIn("comparison_failed", self.log.events())
+
+
+class LogTest(EngineTestCase):
+	def test_the_log_of_a_full_run_holds_ids_classes_and_codes_only(self):
+		root = logging.getLogger()
+		root.addHandler(self.log)
+		self.addCleanup(root.removeHandler, self.log)
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic")
+		with self.scheduled():
+			name = transaction(
+				description=f"{fee_text()} {INVENTED_DESCRIPTION}",
+				amount=float(INVENTED_AMOUNT),
+				reference=INVENTED_REFERENCE,
+			)
+			failed = transaction(
+				description=f"{fee_text()} {INVENTED_DESCRIPTION}", amount=float(INVENTED_AMOUNT)
+			)
+		engine.evaluate("Bank Transaction", name, 1)
+		with mock.patch.object(engine, "_released_rules", side_effect=RuntimeError(INVENTED_DESCRIPTION)):
+			engine.evaluate("Bank Transaction", failed, 1)
+		with as_user(user("manager")), self.scheduled():
+			engine.run_sweep(COMPANY)
+		self.assertTrue(self.log.lines)
+		errors = frappe.get_all("Error Log", filters={"method": engine.ERROR_TITLE}, pluck="error")
+		for text in (*self.log.lines, *errors):
+			for value in (INVENTED_DESCRIPTION, INVENTED_REFERENCE, INVENTED_AMOUNT, "4711", "Quorvex"):
+				with self.subTest(line=text, value=value):
+					self.assertNotIn(value, text)
+		self.assertTrue(
+			all(line.startswith("automatisierungsbote event=") for line in self.log.lines if "event=" in line)
+		)
+
+	def test_a_step_that_fails_is_rolled_back_to_its_savepoint(self):
+		name = transaction()
+
+		def write_then_fail():
+			frappe.get_doc({"doctype": "ToDo", "description": "Written by a failing provider"}).insert(
+				ignore_permissions=True
+			)
+			raise RuntimeError("the provider refuses")
+
+		with self.assertRaises(StepFailed):
+			engine._step(f"Bank Transaction:{name}", "facts", write_then_fail)
+		self.assertFalse(frappe.db.exists("ToDo", {"description": "Written by a failing provider"}))
+		self.assertEqual(engine._step(f"Bank Transaction:{name}", "facts", lambda: 3), 3)

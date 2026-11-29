@@ -1,13 +1,14 @@
-"""The registry the packs register into: triggers, fact providers, actions, checks and prompt templates.
+"""The registry the packs register into: triggers, fact providers, actions, checks, prompt templates and comparers.
 
 A pack is a module with a function `register(registry)`. The core knows no pack and no domain; it only holds
 what the packs register, under a name that is unique within its kind, and lists it in a fixed order, so that two
 sites with the same packs see the same entries in the same order.
 
 A pack declares an entry with `Registry.declare` and one of the declarations of this module (`Trigger`,
-`FactProvider`, `Action`, `Check`, `PromptTemplate`); `Registry.register` is the lower level that holds a bare
+`FactProvider`, `Action`, `Check`, `PromptTemplate`, `Comparer`); `Registry.register` is the lower level that holds a bare
 callable. `build` checks at the end that the declarations refer to each other correctly."""
 
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -15,12 +16,13 @@ from types import ModuleType
 from typing import Any
 
 from automatisierungsbote.core.names import NAME, is_name
-from automatisierungsbote.core.results import CheckResult
+from automatisierungsbote.core.results import CheckResult, Comparison
 
 __all__ = [
 	"NAME",
 	"Action",
 	"Check",
+	"Comparer",
 	"DuplicateName",
 	"Entry",
 	"Fact",
@@ -50,6 +52,7 @@ class Kind(StrEnum):
 	ACTION = "action"
 	CHECK = "check"
 	PROMPT_TEMPLATE = "prompt template"
+	COMPARER = "comparer"
 
 
 class FactType(StrEnum):
@@ -108,6 +111,10 @@ def _check_callable(kind: Kind, name: str, label: str, target: object) -> None:
 		raise InvalidEntry(f"the {label} of the {kind} {name!r} is not callable")
 
 
+FIELD = re.compile(r"[a-z][a-z0-9_]*")
+"""The name of a field of a document type, as the engine reads it and the sweep queries it."""
+
+
 @dataclass(frozen=True)
 class Fact:
 	"""One fact a rule may test: its key, its type and the English label the user interface translates."""
@@ -132,12 +139,16 @@ class Trigger:
 	"""Which document type and event start an evaluation, with a cheap filter on the document.
 
 	`applies(document)` returns whether a document of that type is a case at all; it runs on every such event,
-	so it reads only the document and asks nothing of the database."""
+	so it reads only the document and asks nothing of the database. `company_field` and `date_field` name the
+	fields of the document type that hold its company and its date: the engine evaluates a document only for a
+	company that evaluates documents and only from the day the company's settings name."""
 
 	name: str
 	document_type: str
 	event: str
 	applies: Callable[[Any], bool]
+	company_field: str = "company"
+	date_field: str = "posting_date"
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.TRIGGER, self.name)
@@ -150,6 +161,10 @@ class Trigger:
 		if not is_name(self.event):
 			raise InvalidEntry(f"the event {self.event!r} of the trigger {self.name!r} is not a valid name")
 		_check_callable(Kind.TRIGGER, self.name, "filter", self.applies)
+		for label in ("company_field", "date_field"):
+			value = getattr(self, label)
+			if not isinstance(value, str) or FIELD.fullmatch(value) is None:
+				raise InvalidEntry(f"the {label} {value!r} of the trigger {self.name!r} is not a field name")
 
 
 @dataclass(frozen=True)
@@ -238,7 +253,28 @@ class PromptTemplate:
 		_check_callable(Kind.PROMPT_TEMPLATE, self.name, "render function", self.render)
 
 
-type Declaration = Trigger | FactProvider | Action | Check | PromptTemplate
+@dataclass(frozen=True)
+class Comparer:
+	"""How a pack tells what was done with a subject that has a shadow decision.
+
+	`compare(document, preview)` receives the subject document and the preview stored with the shadow decision and
+	returns a `Comparison`: agreed or disagreed with the document it compared with, or pending while nothing has
+	been done yet. It only reads. A trigger has at most one comparer."""
+
+	name: str
+	trigger: str
+	compare: Callable[[Any, Preview], Comparison]
+
+	def __post_init__(self) -> None:
+		_check_name(Kind.COMPARER, self.name)
+		if not is_name(self.trigger):
+			raise InvalidEntry(
+				f"the trigger {self.trigger!r} of the comparer {self.name!r} is not a valid name"
+			)
+		_check_callable(Kind.COMPARER, self.name, "compare function", self.compare)
+
+
+type Declaration = Trigger | FactProvider | Action | Check | PromptTemplate | Comparer
 
 KINDS: Mapping[type, Kind] = {
 	Trigger: Kind.TRIGGER,
@@ -246,6 +282,7 @@ KINDS: Mapping[type, Kind] = {
 	Action: Kind.ACTION,
 	Check: Kind.CHECK,
 	PromptTemplate: Kind.PROMPT_TEMPLATE,
+	Comparer: Kind.COMPARER,
 }
 TARGETS: Mapping[type, str] = {
 	Trigger: "applies",
@@ -253,6 +290,7 @@ TARGETS: Mapping[type, str] = {
 	Action: "build",
 	Check: "evaluate",
 	PromptTemplate: "render",
+	Comparer: "compare",
 }
 
 
@@ -350,6 +388,16 @@ class Registry:
 	def prompt_template(self, name: str) -> PromptTemplate:
 		return self._declaration(Kind.PROMPT_TEMPLATE, name)
 
+	def comparer(self, name: str) -> Comparer:
+		return self._declaration(Kind.COMPARER, name)
+
+	def comparer_for(self, trigger: str) -> Comparer | None:
+		"""The comparer of a trigger, or None; more than one is an error that `build` refuses."""
+		found = [comparer for comparer in self._declarations(Kind.COMPARER) if comparer.trigger == trigger]
+		if len(found) > 1:
+			raise InvalidEntry(f"the trigger {trigger!r} has more than one comparer")
+		return found[0] if found else None
+
 	def triggers_for(self, document_type: str, event: str) -> tuple[Trigger, ...]:
 		"""The triggers for a document type and event, by name: what the event handler looks up."""
 		return tuple(
@@ -382,8 +430,9 @@ class Registry:
 		return tuple(check for check in self._declarations(Kind.CHECK) if check.applies_to(action))
 
 	def problems(self) -> tuple[str, ...]:
-		"""What the declarations name but the registry lacks: a trigger of a fact provider, an action of a check, a
-		fact of a prompt template. Empty when the declarations fit together."""
+		"""What the declarations name but the registry lacks: a trigger of a fact provider or of a comparer, an action
+		of a check, a fact of a prompt template; and a trigger with more than one comparer. Empty when the
+		declarations fit together."""
 		found = []
 		triggers = set(self.names(Kind.TRIGGER))
 		actions = set(self.names(Kind.ACTION))
@@ -406,6 +455,16 @@ class Registry:
 				for name in template.facts
 				if name not in facts
 			]
+		comparers: dict[str, list[str]] = {}
+		for comparer in self._declarations(Kind.COMPARER):
+			if comparer.trigger not in triggers:
+				found.append(f"the comparer {comparer.name!r} names the unknown trigger {comparer.trigger!r}")
+			comparers.setdefault(comparer.trigger, []).append(comparer.name)
+		found += [
+			f"the trigger {trigger!r} has more than one comparer: " + ", ".join(repr(name) for name in names)
+			for trigger, names in sorted(comparers.items())
+			if len(names) > 1
+		]
 		return tuple(found)
 
 

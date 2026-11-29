@@ -5,6 +5,7 @@ the parts that read and write the site are declared, not called, here."""
 from types import SimpleNamespace
 from unittest import TestCase
 
+from automatisierungsbote.core.evaluation import ENGINE_EVENTS
 from automatisierungsbote.core.registry import FactType, Kind, Registry, build
 from automatisierungsbote.packs import PACKS, accounting
 from automatisierungsbote.packs.accounting import site
@@ -21,6 +22,14 @@ class PacksTest(TestCase):
 	def test_the_packs_of_the_app_build_a_registry(self):
 		registry = build(PACKS)
 		self.assertEqual({entry.pack for entry in registry.entries()}, {"accounting"})
+
+	def test_every_trigger_of_the_packs_starts_on_an_event_the_engine_hooks(self):
+		"""hooks.py registers the engine for ENGINE_EVENTS only, so a trigger on another event would never fire."""
+		triggers = build(PACKS).entries(Kind.TRIGGER)
+		self.assertTrue(triggers)
+		for entry in triggers:
+			with self.subTest(trigger=entry.name):
+				self.assertIn(entry.declaration.event, ENGINE_EVENTS)
 
 
 class AccountingDeclarationsTest(TestCase):
@@ -42,6 +51,7 @@ class AccountingDeclarationsTest(TestCase):
 		self.assertFalse(trigger.applies(SimpleNamespace(doctype="Bank Transaction", docstatus=0)))
 		self.assertFalse(trigger.applies(SimpleNamespace(doctype="Journal Entry", docstatus=1)))
 		self.assertFalse(trigger.applies(object()))
+		self.assertEqual((trigger.company_field, trigger.date_field), ("company", "date"))
 
 	def test_the_facts_of_the_trigger(self):
 		self.assertEqual(

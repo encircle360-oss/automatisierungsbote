@@ -58,6 +58,8 @@ DECISION_PROBLEMS = {
 	"not_executed": "Only an executed decision can be undone.",
 	"no_result": "The decision names no document it created.",
 	"already_undone": "This decision is undone already.",
+	"superseded": "A later evaluation of the document supersedes this decision.",
+	"subject_handled": "Another decision about the document was executed and is not undone.",
 }
 
 # Why a user cannot act for the app (records.settings), with the user as {0}.
@@ -152,6 +154,9 @@ REFERENCE_INVALID = "The action did not name the document it created."
 REASON_NEEDED = "A reason is needed."
 VALUES_INVALID = "The own values are not a JSON object whose numbers are exact."
 PREVIEW_INVALID = "The action built no preview with exact values."
+
+REEVALUATION_REFUSED = "The document has an executed decision that is not undone; undo it before the document is evaluated again."
+NOT_A_CASE = "No trigger of a pack applies to the document {0} {1}."
 
 NO_SETTINGS = "The company {0} has no settings for Automatisierungsbote."
 NO_ACTING_USER = "The settings of the company {0} name no acting user."

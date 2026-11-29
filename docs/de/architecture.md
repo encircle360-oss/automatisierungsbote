@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 6a9f2cf1ae4acf79d9b6934b64da7ba8e705e7ce801c5200c7a753d1dd0acd1b -->
+<!-- translated from docs/en/architecture.md sha256 3f7d5a089a360e7d9d70755274219ea596e26f91e463bad51fc3c744b29cbf6b -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -19,16 +19,17 @@ Der Kern kennt kein Paket. Ein Test hält beide Schichten an ihre Importe: Der K
 Das Register (`automatisierungsbote/core/registry.py`) hält, was die Pakete erklären.
 
 - Ein Paket ist ein Modul mit einer Funktion `register(registry)`. `automatisierungsbote/packs/__init__.py` listet die Pakete der App, und `registry.build(packs)` lässt jedes von ihnen eintragen.
-- Ein Paket erklärt einen Eintrag mit `registry.declare(declaration, pack=...)`. Es gibt fünf Erklärungen:
-  - `Trigger(name, document_type, event, applies)`: ein Dokumenttyp wie `Bank Transaction`, ein Ereignis wie `on_submit` und `applies(document)`, ein billiger Filter, der nur das Dokument liest.
+- Ein Paket erklärt einen Eintrag mit `registry.declare(declaration, pack=...)`. Es gibt sechs Erklärungen:
+  - `Trigger(name, document_type, event, applies, company_field, date_field)`: ein Dokumenttyp wie `Bank Transaction`, ein Ereignis wie `on_submit`, `applies(document)`, ein billiger Filter, der nur das Dokument liest, und die Felder des Unternehmens und des Datums des Dokuments, vorgegeben `company` und `posting_date`.
   - `FactProvider(name, triggers, facts, provide)`: die Auslöser, deren Dokumente sie liest, die Fakten, die sie liefern darf, und `provide(document)`, das die Fakten nach Schlüssel liefert. Jeder Fakt ist ein `Fact(key, type, label)` mit einem Typ aus der festen Menge Text, Code, Zahl, Datum und Wahrheitswert und einer englischen Bezeichnung, die die Oberfläche übersetzt. Ein Faktenschlüssel ist über alle Faktenquellen eindeutig.
   - `Action(name, build, execute, undo)`: `build(facts, parameters)` liefert die Vorschau dessen, was getan würde, `execute(preview)` tut es und liefert einen Verweis auf das Erzeugte, `undo(reference, reason)` nimmt es zurück.
   - `Check(name, evaluate, actions)`: `evaluate(facts, preview)` liefert ein Prüfergebnis, das bestanden oder nicht bestanden mit einem Grund sagt; `actions` nennt die Aktionen, für die die Prüfung gilt, und eine leere Liste heißt jede Aktion.
   - `PromptTemplate(name, version, facts, render)`: Kennung und Version eines Prompts, die Fakten, die er senden darf, und `render(facts)`.
-- Ein Eintrag hat eine Art (Auslöser, Faktenquelle, Aktion, Prüfung oder Prompt-Vorlage), einen Namen, den Namen seines Pakets, ein aufrufbares Ziel und seine Erklärung. `registry.register(kind, name, target, pack=...)` trägt einen Eintrag ohne Erklärung ein.
+  - `Comparer(name, trigger, compare)`: für die Schattenentscheidungen eines Auslösers sagt `compare(document, preview)`, ob das, was seitdem getan wurde, mit der Vorschau übereinstimmt; höchstens einer je Auslöser ([Engine](engine.md#was-ein-paket-erklärt)).
+- Ein Eintrag hat eine Art (Auslöser, Faktenquelle, Aktion, Prüfung, Prompt-Vorlage oder Vergleicher), einen Namen, den Namen seines Pakets, ein aufrufbares Ziel und seine Erklärung. `registry.register(kind, name, target, pack=...)` trägt einen Eintrag ohne Erklärung ein.
 - Ein Name ist schlicht: Wörter in Kleinbuchstaben, verbunden mit `_`, in Gruppen verbunden mit `.`, etwa `bank.fees`. Innerhalb einer Art ist ein Name eindeutig; ihn ein zweites Mal einzutragen ist ein Fehler, gleich welches Paket es versucht.
 - Die Auflistung ist nach Art und dann nach Name sortiert und hängt so nicht von der Reihenfolge ab, in der die Pakete eintragen.
-- Das Register findet Erklärungen nach Namen und beantwortet, was die Engine und die Freigabe einer Regel brauchen: die Auslöser eines Dokumenttyps und Ereignisses, die Fakten und ihre Typen für einen Auslöser und die Prüfungen, die für eine Aktion gelten. `build` weist Erklärungen zurück, die nennen, was kein Paket erklärt: einen unbekannten Auslöser einer Faktenquelle, eine unbekannte Aktion einer Prüfung, einen unbekannten Fakt einer Prompt-Vorlage.
+- Das Register findet Erklärungen nach Namen und beantwortet, was die Engine und die Freigabe einer Regel brauchen: die Auslöser eines Dokumenttyps und Ereignisses, die Fakten und ihre Typen für einen Auslöser und die Prüfungen, die für eine Aktion gelten. `build` weist Erklärungen zurück, die nennen, was kein Paket erklärt: einen unbekannten Auslöser einer Faktenquelle, eine unbekannte Aktion einer Prüfung, einen unbekannten Fakt einer Prompt-Vorlage, einen unbekannten Auslöser eines Vergleichers und einen zweiten Vergleicher eines Auslösers.
 
 Das Paket Buchhaltung trägt einen Auslöser auf gebuchte Banktransaktionen, deren Fakten, fünf Aktionen und ihre Prüfungen ein. Seine Entscheidungen über Bankdaten sind reine Funktionen über einfache Datensätze, ohne Frappe; sein Anschluss an die Site (`packs/accounting/site.py`) importiert Frappe nur innerhalb seiner Funktionen. Beides beschreibt [Paket Buchhaltung](accounting.md).
 
@@ -43,6 +44,7 @@ Der Kern beschreibt eine Regel und ihre Auswertung als Werte, ohne etwas zu spei
 - **Entscheidungsdatensatz** (`core/decision.py`): der unveränderliche Wert einer Auswertung mit seiner kanonischen Form, seinem Duplikatschlüssel und den Feldern, die protokolliert werden dürfen.
 - **Trefferquoten-Schwelle** (`core/gate.py`): ob eine Regel vom Schatten- in den automatischen Modus wechseln darf.
 - **Kanonische Form** (`core/canonical.py`): der JSON-Text und der SHA-256 eines Werts, unabhängig von der Reihenfolge seiner Schlüssel, mit exakten Dezimalzahlen.
+- **Auswertung** (`core/evaluation.py`): die Auswertung eines Falls von den Fakten seiner Quellen bis zur Entscheidung, die von der Ausführung zurückgehaltene Entscheidung, der Vergleich einer Schattenentscheidung und die Zeile des Protokolls der Engine ([Engine](engine.md)).
 
 ## Die Seite von Frappe
 
@@ -53,10 +55,11 @@ Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doct
 - **`records/`** hält ohne Frappe, wie die DocTypes die Werte des Kerns speichern und zurücklesen: die Tabelle der Bedingungen als Bedingungen, die Felder eines Regeldokuments als Regelversion, eine Entscheidung als Felder des Entscheidungsprotokolls, den handelnden Benutzer eines Unternehmens. Seine Tests laufen ohne Bench und decken es vollständig ab.
 - **`rules.py`** prüft eine Regel beim Speichern und bei der Freigabe und enthält die Aktionen einer Regel: die Änderungen von Zustand und Modus über die Übergangstabellen des Kerns, die neue Version eines Schlüssels und die Trefferquoten-Schwelle.
 - **`decisions.py`** ist die eine Stelle, die das Entscheidungsprotokoll schreibt, mit seinen Abfragen für die Prüfliste und die Schwelle, der Prüfung einer Entscheidung gegen ihre kanonische Form, dem Schattenvergleich für die Engine und die Pakete und den Aktionen einer Person an einer Entscheidung: bestätigen, ändern, ablehnen und rückgängig machen, die die Aktion aufrufen, die ein Paket eingetragen hat.
+- **`engine.py`** ist die Engine: der Platzhalter-Hook auf das Buchen, der Auftrag der Auswertung, der Durchlauf mit den Schattenvergleichen und die Methoden des Managers, ein Dokument erneut auszuwerten, ein Unternehmen sofort durchzugehen und den Zustand zu lesen ([Engine](engine.md)).
 - **`guard.py`** ist die Sperre für das, was nur die App schreibt: Entscheidungen sowie Zustand und Modus einer Regel.
 - **`site_registry.py`** baut das Register der Site einmal aus den Paketen; die Tests ersetzen es durch ein eigenes Paket.
 - **`messages.py`** hält die Meldungen des Servers als englische Quelltexte.
 
 Das Paket Buchhaltung bringt die DocTypes seiner Einstellungen je Unternehmen, Bank Posting Settings, und ihrer Sperrliste mit sowie das Feld `automation_decision` an Buchungssatz und Zahlung, das `install.py` anlegt und entfernt; ein Hook am Entscheidungsprotokoll verknüpft einen Beleg mit der Entscheidung, für die er gebucht wurde.
 
-Noch wertet keine Engine Dokumente aus: Nichts reagiert auf Ereignisse von Dokumenten, und es gibt keine Hintergrundaufträge.
+Die Engine reagiert über einen Platzhalter-Hook auf das Buchen jedes Dokuments, wertet in einem Hintergrundauftrag aus und geht alle 15 Minuten nach; [Engine](engine.md) beschreibt sie.

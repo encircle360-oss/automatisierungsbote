@@ -12,11 +12,16 @@ part of it.
 What a person may still do with a decision follows from its fields alone: only an open proposal is confirmed,
 changed or rejected, a candidate is only rejected, and only an executed decision that is not undone is undone.
 A shadow decision that was not executed gets one comparison with what was done; another result later is refused
-unless the document it was compared with is gone (cancelled or deleted)."""
+unless the document it was compared with is gone (cancelled or deleted). What may be done with a proposal also
+depends on the other decisions about its document: only the latest evaluation is handled, and nothing more is
+executed for a document while an executed decision about it stands.
+
+A document is evaluated again in a new generation, one above the highest it has, and only while no executed
+decision about it stands."""
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -148,6 +153,34 @@ def undo_problem(fields: Mapping[str, object]) -> str | None:
 		return "no_result"
 	if fields.get("undone_at"):
 		return "already_undone"
+	return None
+
+
+def _standing(row: Mapping[str, object]) -> bool:
+	"""Whether a decision was executed and not undone."""
+	return bool(row.get("executed")) and not row.get("undone_at")
+
+
+def next_generation(rows: Iterable[Mapping[str, object]]) -> int:
+	"""The generation of the next evaluation of a document: one above the highest of its decisions, 1 for the
+	first."""
+	return max((int(row["generation"]) for row in rows), default=0) + 1  # type: ignore[call-overload]
+
+
+def reevaluation_problem(rows: Iterable[Mapping[str, object]]) -> str | None:
+	"""Why a document may not be evaluated again, or None: an executed decision about it that is not undone."""
+	return "executed_not_undone" if any(_standing(row) for row in rows) else None
+
+
+def subject_problem(fields: Mapping[str, object], rows: Iterable[Mapping[str, object]]) -> str | None:
+	"""Why a proposal may not be executed on account of the other decisions about its document (`rows`, which may
+	hold the proposal itself), or None: a later evaluation supersedes it, or another decision was executed and is
+	not undone."""
+	others = [row for row in rows if row.get("name") != fields.get("name")]
+	if any(int(row["generation"]) > int(fields["generation"]) for row in others):  # type: ignore[call-overload]
+		return "superseded"
+	if any(_standing(row) for row in others):
+		return "subject_handled"
 	return None
 
 

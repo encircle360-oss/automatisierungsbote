@@ -4,6 +4,7 @@ need, and what a person does with a proposal.
 - `record` turns the core's decision value into a decision and its check rows, inside the guard. One decision per
   document and evaluation: a second one, also from another connection at the same moment, fails on the unique
   index of the database and raises `DecisionExists`.
+- `record_execution` adds to a decision of the engine what its executed action created.
 - `open_proposals`, `decisions_of` and `shadow_records` read the log for the queue, for a document and for the
   hit-rate gate.
 - `verify` checks a stored decision against its canonical form and digest.
@@ -11,7 +12,9 @@ need, and what a person does with a proposal.
   done; it is no method of the desk or of REST.
 - `confirm`, `change`, `reject` and `undo` are what the manager does with a decision. Confirm and change run the
   checks again on the stored facts and execute the action the pack registered, as the acting user of the company;
-  undo calls the action's undo, also as the acting user. Each records who did it, when, and why."""
+  undo calls the action's undo, also as the acting user. Each records who did it, when, and why. A proposal is
+  executed only while it is the latest evaluation of its document and no other decision about the document stands
+  executed."""
 
 import json
 from collections.abc import Iterator, Mapping
@@ -27,11 +30,13 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 )
 from automatisierungsbote.core.canonical import CanonicalError, canonical_json, freeze
 from automatisierungsbote.core.decision import Decision
+from automatisierungsbote.core.evaluation import with_rule
 from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.registry import RegistryError
 from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.decisions import (
 	check_rows,
@@ -41,6 +46,7 @@ from automatisierungsbote.records.decisions import (
 	document_reference,
 	reject_problem,
 	shadow_record,
+	subject_problem,
 	undo_problem,
 	verify_stored,
 )
@@ -94,6 +100,13 @@ def record(decision: Decision, *, company: str) -> str:
 			frappe.local.message_log.pop()
 		raise DecisionExists(_(messages.DECISION_EXISTS)) from None
 	return doc.name
+
+
+def record_execution(decision: str, reference: object) -> None:
+	"""Records on a decision of the engine the document its executed action created; raises ValueError for a
+	reference that names no document."""
+	result_type, result_document = document_reference(reference)
+	_write(frappe.get_doc(DECISION, decision), result_type=result_type, result_document=result_document)
 
 
 def open_proposals(company: str, limit: int = 100) -> list[dict]:
@@ -182,6 +195,12 @@ def _refuse(problem: str | None) -> None:
 		frappe.throw(_(messages.DECISION_PROBLEMS[problem]))
 
 
+def _refuse_open(doc) -> None:
+	"""Refuses to execute a proposal that is not open, or that another decision about its document overtook."""
+	_refuse(confirm_problem(doc.as_dict()))
+	_refuse(subject_problem(doc.as_dict(), decisions_of(doc.subject_type, doc.subject)))
+
+
 def _reason(reason: object) -> str:
 	if not isinstance(reason, str) or not reason.strip():
 		frappe.throw(_(messages.REASON_NEEDED))
@@ -257,7 +276,7 @@ def _execute(doc, rule, action, preview, **review) -> None:
 def confirm(decision: str) -> None:
 	"""Executes the proposed action of an open proposal."""
 	doc = _locked(decision)
-	_refuse(confirm_problem(doc.as_dict()))
+	_refuse_open(doc)
 	rule, action = _rule_and_action(doc, released=True)
 	_execute(doc, rule, action, restore(json.loads(doc.preview)), review=REVIEWS[Review.CONFIRMED])
 
@@ -267,7 +286,7 @@ def change(decision: str, values: str) -> None:
 	"""Executes the action of an open proposal with the person's own values in place of the rule's parameters;
 	the proposed preview stays as it was, and the own values are recorded beside it."""
 	doc = _locked(decision)
-	_refuse(confirm_problem(doc.as_dict()))
+	_refuse_open(doc)
 	try:
 		own = parse_object(values) if isinstance(values, str) else None
 	except StoredValueError:
@@ -277,7 +296,12 @@ def change(decision: str, values: str) -> None:
 	rule, action = _rule_and_action(doc, released=True)
 	facts = restore(json.loads(doc.facts or "{}"))
 	try:
-		preview = action.build(freeze(facts), freeze(parse_object(rule.parameters) | own))
+		parameters = with_rule(
+			parse_object(rule.parameters) | own,
+			RuleRef(rule.rule_key, rule.version, rule.content_hash),
+			doc.company,
+		)
+		preview = action.build(freeze(facts), parameters)
 		canonical_json(preview)
 	except CanonicalError, TypeError, ValueError:
 		frappe.throw(_(messages.PREVIEW_INVALID))

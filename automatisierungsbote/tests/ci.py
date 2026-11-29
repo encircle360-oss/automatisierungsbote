@@ -1,5 +1,5 @@
-"""Steps of the CI job around the Frappe tests: the parts of the app on the site after a migrate, a decision that is
-still on the site when the app is removed, and the site after the app is removed.
+"""Steps of the CI job around the Frappe tests: the parts of the app on the site after a migrate, a decision and the
+engine's scheduled sweep that are still on the site when the app is removed, and the site after the app is removed.
 
 bench execute runs only methods of installed apps, so the steps run from the directory sites of the bench as
 `../env/bin/python -m automatisierungsbote.tests.ci <site> <step>`. A step fails with an AssertionError."""
@@ -24,6 +24,7 @@ CUSTOM_FIELDS = ("Journal Entry-automation_decision", "Payment Entry-automation_
 ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote")
 # The note the step before the removal makes a decision about; the step after it deletes the note.
 NOTE = "Automatisierungsbote CI note"
+SWEEP = "automatisierungsbote.engine.sweep"
 
 
 def check_the_site_with_the_app():
@@ -41,6 +42,8 @@ def check_the_site_with_the_app():
 		"show index from `tabAutomation Decision` where Key_name = 'unique_subject_generation'", as_dict=True
 	)
 	assert sorted(row.Column_name for row in unique) == ["generation", "subject", "subject_type"]
+	assert frappe.db.count("Scheduled Job Type", {"method": SWEEP}) == 1
+	assert frappe.db.get_value("Scheduled Job Type", {"method": SWEEP}, "cron_format") == "*/15 * * * *"
 	for field in CUSTOM_FIELDS:
 		assert frappe.db.count("Custom Field", {"name": field}) == 1, field
 
@@ -65,6 +68,7 @@ def leave_a_decision_on_the_site():
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a step of its own between two bench commands
 	assert frappe.db.exists("Automation Decision", {"subject": note})
 	assert frappe.db.exists("Has Role", {"role": "Automatisierungsbote"})
+	assert frappe.db.exists("Scheduled Job Type", {"method": SWEEP})
 
 
 def check_the_site_without_the_app():
@@ -88,6 +92,8 @@ def check_the_site_without_the_app():
 		assert not frappe.db.exists("Role", role), role
 		assert not frappe.db.exists("Has Role", {"role": role}), role
 		assert not frappe.db.exists("Custom DocPerm", {"role": role}), role
+	assert not frappe.db.exists("Scheduled Job Type", {"method": ["like", "automatisierungsbote.%"]})
+	assert not frappe.db.exists("Error Log", {"method": "Automatisierungsbote evaluation"})
 
 	# The note the decision was about is an ordinary note again, which its owner may delete.
 	note = frappe.db.get_value("Note", {"title": NOTE})

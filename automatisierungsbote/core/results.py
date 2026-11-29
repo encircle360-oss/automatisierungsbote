@@ -1,9 +1,10 @@
-"""Reasons and check results: the small values in which the core explains what it decided.
+"""Reasons, check results and comparisons: the small values in which the core explains what it decided.
 
 A reason has a code and a detail. The code is a plain name and may be logged; the detail is text for the person who
 reviews a case, may name what the case is about, and is stored with the decision but never logged."""
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from automatisierungsbote.core.names import is_name
 
@@ -41,3 +42,49 @@ class CheckResult:
 			raise InvalidResult(f"the check {self.check!r} did not say passed or failed")
 		if not isinstance(self.reason, Reason):
 			raise InvalidResult(f"the check {self.check!r} gave no reason")
+
+
+class Agreement(StrEnum):
+	"""Whether what a rule would have done in shadow agrees with what was done since, or cannot be told yet."""
+
+	AGREED = "agreed"
+	DISAGREED = "disagreed"
+	PENDING = "pending"
+
+
+def _is_reference(value: object) -> bool:
+	return (
+		isinstance(value, tuple)
+		and len(value) == 2
+		and all(isinstance(part, str) and part.strip() for part in value)
+		and ":" not in value[0]
+	)
+
+
+@dataclass(frozen=True)
+class Comparison:
+	"""What a pack's comparer says about a subject with a shadow decision: agreed, disagreed or pending, the reason
+	either way, and the document it compared with, as (document type, name), which it names exactly when it agrees
+	or disagrees."""
+
+	agreement: Agreement
+	reason: Reason
+	compared_with: tuple[str, str] | None = None
+
+	def __post_init__(self) -> None:
+		try:
+			object.__setattr__(self, "agreement", Agreement(self.agreement))
+		except ValueError:
+			raise InvalidResult(f"{self.agreement!r} is not agreed, disagreed or pending") from None
+		if not isinstance(self.reason, Reason):
+			raise InvalidResult("a comparison gives a reason")
+		if self.agreement == Agreement.PENDING:
+			if self.compared_with is not None:
+				raise InvalidResult("a pending comparison names no document")
+		elif not _is_reference(self.compared_with):
+			raise InvalidResult("an agreed or disagreed comparison names the document it compared with")
+
+	@property
+	def agreed(self) -> bool | None:
+		"""True or False once it can be told, None while it is pending."""
+		return None if self.agreement == Agreement.PENDING else self.agreement == Agreement.AGREED

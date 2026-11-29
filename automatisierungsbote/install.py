@@ -8,8 +8,9 @@ pack on Journal Entry and Payment Entry.
 
 Removing the app takes away what it made: Frappe drops the tables of its DocTypes, decisions included, without
 asking their controllers, and removes the module with its workspace and sidebar; this module removes the rail entry,
-the block, the custom fields of the accounting pack, the roles with every assignment and rule of them, and the history and timeline entries of the app's
-DocTypes."""
+the block, the custom fields of the accounting pack, the roles with every assignment and rule of them, the history
+and timeline entries of the app's DocTypes, the scheduled job of the engine's sweep with its log, and the engine's
+entries in the Error Log."""
 
 import frappe
 
@@ -22,6 +23,7 @@ SIDEBAR = "Automatisierungsbote"
 MANAGER_ROLE = MANAGER
 ENGINE_ROLE = ENGINE
 ROLES = (MANAGER_ROLE, ENGINE_ROLE)
+ENGINE_ERRORS = "Automatisierungsbote evaluation"
 DOCTYPES = (
 	"Automation Rule",
 	"Automation Rule Condition",
@@ -65,6 +67,10 @@ def after_uninstall():
 	for doctype in DOCTYPES:
 		frappe.db.delete("Version", {"ref_doctype": doctype})
 		frappe.db.delete("Comment", {"reference_doctype": doctype})
+	for job in frappe.get_all("Scheduled Job Type", filters={"method": ["like", f"{APP}.%"]}, pluck="name"):
+		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": job})
+		frappe.delete_doc("Scheduled Job Type", job, ignore_permissions=True, force=True)
+	frappe.db.delete("Error Log", {"method": ENGINE_ERRORS})
 	for role in ROLES:
 		frappe.db.delete("Has Role", {"role": role})
 		frappe.db.delete("Custom DocPerm", {"role": role})

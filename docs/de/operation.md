@@ -1,9 +1,9 @@
-<!-- translated from docs/en/operation.md sha256 6e91e33958e36c93f69ba6d352e204e74590eba629a5ad2e70bcbf9646be25bf -->
+<!-- translated from docs/en/operation.md sha256 385252cbf9c57c334098fc99d1de99ecf994f9f24490565a75338b5c24a30bd6 -->
 # Betrieb
 
 [English](../en/operation.md)
 
-Diese Seite beschreibt, wie die App auf einer Site eingerichtet und benutzt wird: ihre Rollen, die Einstellungen eines Unternehmens, die Arbeit mit Regeln und was eine Person mit einer Entscheidung tut. Was die DocTypes enthalten, beschreibt [Datenmodell](data-model.md). Noch wertet nichts Dokumente aus; die Entscheidungen, die eine Person bearbeitet, schreibt der eigene Code der App, den die Engine einer späteren Version aufrufen wird.
+Diese Seite beschreibt, wie die App auf einer Site eingerichtet und benutzt wird: ihre Rollen, die Einstellungen eines Unternehmens, die Arbeit mit Regeln und was eine Person mit einer Entscheidung tut. Was die DocTypes enthalten, beschreibt [Datenmodell](data-model.md). Wie die Engine Dokumente auswertet, beschreibt [Engine](engine.md).
 
 ## Rollen
 
@@ -18,7 +18,7 @@ Accounts Manager, Accounts User und Auditor lesen Regeln und Entscheidungen; der
 
 Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 
-1. Einen handelnden Benutzer anlegen: einen Systembenutzer, aktiv, mit der Rolle Automatisierungsbote und den Rollen, die die Aktionen der Pakete brauchen, um ihre Dokumente zu erzeugen. Ihn benutzt allein die App; er ist nicht der Administrator.
+1. Einen handelnden Benutzer anlegen: einen Systembenutzer, aktiv, mit der Rolle Automatisierungsbote und den Rollen, die die Aktionen der Pakete brauchen, um ihre Dokumente zu erzeugen; das Paket Buchhaltung braucht Accounts User. Ihn benutzt allein die App; er ist nicht der Administrator.
 2. Den handelnden Benutzer und den Tag eintragen, ab dem Dokumente ausgewertet werden, und Dokumente auswerten einschalten.
 3. Automatische Ausführung erlauben ausgeschaltet lassen, bis sich Regeln im Schattenbetrieb bewährt haben. Solange es aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag.
 4. Modellschritte nur mit einem Flow Model des Flow-Moduls von Frappe erlauben. Eine Site ohne Flow-Modul bietet kein Modell an, und Modellschritte bleiben aus.
@@ -36,6 +36,7 @@ Der Arbeitsbereich führt zuerst zu den offenen Vorschlägen: Entscheidungen im 
 - **Bestätigen** führt die Prüfungen auf den gespeicherten Fakten erneut aus und führt die vorgeschlagene Aktion als handelnder Benutzer aus. Die Entscheidung hält das erzeugte Dokument fest, wer bestätigt hat und wann.
 - **Ändern** fragt nach den eigenen Werten der Person als JSON-Objekt anstelle der Parameter der Regel, baut die Aktion neu, führt die Prüfungen aus und führt sie als handelnder Benutzer aus. Die Entscheidung behält die vorgeschlagene Aktion und hält die Werte der Person daneben fest.
 - **Ablehnen** fragt nach einer Begründung und führt nichts aus; das Dokument bleibt für eine Person zur Bearbeitung. Ein Kandidat, auf den keine Regel mit bekannten Fakten passt, kann nur abgelehnt werden.
+- **Erneut auswerten** lässt das Dokument in der nächsten Generation neu auswerten, mit den jetzt freigegebenen Regeln; abgelehnt wird es, solange eine ausgeführte Entscheidung zu dem Dokument nicht rückgängig gemacht ist. Einen Vorschlag, den eine spätere Auswertung ersetzt, kann niemand mehr bestätigen oder ändern.
 - **Rückgängig machen** nimmt eine ausgeführte Entscheidung mit dem Rückgängigmachen ihrer Aktion zurück, als handelnder Benutzer, und hält fest, wer es getan hat, wann und warum. Was Rückgängigmachen bedeutet, hängt von der Aktion ab; ein Dokument, das storniert werden kann, storniert die Aktion ausdrücklich.
 
 Jeder, der eine Entscheidung lesen darf, kann sie mit der Schaltfläche **Überprüfen** gegen ihre kanonische Form und Prüfsumme prüfen; jedes abweichende Feld wird genannt.

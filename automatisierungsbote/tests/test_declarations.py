@@ -8,6 +8,7 @@ from unittest import TestCase
 from automatisierungsbote.core.registry import (
 	Action,
 	Check,
+	Comparer,
 	DuplicateName,
 	Entry,
 	Fact,
@@ -21,7 +22,7 @@ from automatisierungsbote.core.registry import (
 	UnknownName,
 	build,
 )
-from automatisierungsbote.core.results import CheckResult, InvalidResult, Reason
+from automatisierungsbote.core.results import Agreement, CheckResult, Comparison, InvalidResult, Reason
 
 
 def applies(document):
@@ -266,3 +267,86 @@ class ResultTest(TestCase):
 		for arguments in (("Amount", True, reason), ("amount", 1, reason), ("amount", True, "reason")):
 			with self.subTest(arguments=arguments), self.assertRaises(InvalidResult):
 				CheckResult(*arguments)
+
+
+def compare(document, preview):
+	return Comparison(Agreement.PENDING, Reason("nothing_done_yet"))
+
+
+COMPARER = Comparer("bank_transaction.compared", "bank_transaction.submitted", compare)
+
+
+class ComparerTest(TestCase):
+	def test_a_comparer_is_an_entry_of_its_kind_found_by_its_trigger(self):
+		registry = declared()
+		entry = registry.declare(COMPARER, pack="accounting")
+		self.assertEqual(entry, Entry(Kind.COMPARER, COMPARER.name, "accounting", compare, COMPARER))
+		self.assertIs(registry.comparer(COMPARER.name), COMPARER)
+		self.assertIs(registry.comparer_for("bank_transaction.submitted"), COMPARER)
+		self.assertIsNone(registry.comparer_for("other.trigger"))
+		self.assertEqual(registry.problems(), ())
+
+	def test_a_comparer_has_a_plain_name_a_trigger_and_a_compare_function(self):
+		for arguments in (
+			("Compared", "bank_transaction.submitted", compare),
+			("compared", "Bank Transaction", compare),
+			("compared", "bank_transaction.submitted", None),
+		):
+			with self.subTest(arguments=arguments), self.assertRaises(InvalidEntry):
+				Comparer(*arguments)
+
+	def test_a_comparer_of_an_unknown_trigger_and_a_second_comparer_of_a_trigger_are_problems(self):
+		registry = declared()
+		registry.declare(COMPARER, pack="accounting")
+		registry.declare(Comparer("second", "bank_transaction.submitted", compare), pack="other_pack")
+		registry.declare(Comparer("lost", "card.settled", compare), pack="other_pack")
+		self.assertEqual(
+			registry.problems(),
+			(
+				"the comparer 'lost' names the unknown trigger 'card.settled'",
+				"the trigger 'bank_transaction.submitted' has more than one comparer: "
+				"'bank_transaction.compared', 'second'",
+			),
+		)
+		with self.assertRaises(InvalidEntry):
+			registry.comparer_for("bank_transaction.submitted")
+
+
+class TriggerScopeTest(TestCase):
+	def test_a_trigger_names_the_fields_of_its_company_and_its_date(self):
+		self.assertEqual((TRIGGER.company_field, TRIGGER.date_field), ("company", "posting_date"))
+		dated = Trigger("bank.booked", "Bank Transaction", "on_submit", applies, date_field="date")
+		self.assertEqual(dated.date_field, "date")
+
+	def test_the_fields_are_plain_field_names(self):
+		for field in ("", "Date", "date; drop", "1date", None, "posting-date"):
+			with self.subTest(field=field):
+				with self.assertRaises(InvalidEntry):
+					Trigger("bank.booked", "Bank Transaction", "on_submit", applies, date_field=field)
+				with self.assertRaises(InvalidEntry):
+					Trigger("bank.booked", "Bank Transaction", "on_submit", applies, company_field=field)
+
+
+class ComparisonTest(TestCase):
+	def test_agreed_and_disagreed_name_the_document_compared_with(self):
+		agreed = Comparison("agreed", Reason("same_account"), ("Journal Entry", "JV-0001"))
+		self.assertEqual((agreed.agreement, agreed.agreed), (Agreement.AGREED, True))
+		disagreed = Comparison(Agreement.DISAGREED, Reason("other_account"), ("Journal Entry", "JV-0002"))
+		self.assertIs(disagreed.agreed, False)
+		pending = Comparison(Agreement.PENDING, Reason("nothing_done_yet"))
+		self.assertIsNone(pending.agreed)
+		self.assertNotIn("JV-0001", repr(Reason("same_account", "JV-0001")))
+
+	def test_a_comparison_that_is_not_well_formed_is_refused(self):
+		for arguments in (
+			("maybe", Reason("unknown")),
+			(Agreement.AGREED, "reason", ("Journal Entry", "JV-0001")),
+			(Agreement.AGREED, Reason("same")),
+			(Agreement.AGREED, Reason("same"), ("Journal Entry",)),
+			(Agreement.DISAGREED, Reason("other"), ("Journal Entry", " ")),
+			(Agreement.DISAGREED, Reason("other"), ("Journal:Entry", "JV-1")),
+			(Agreement.DISAGREED, Reason("other"), ["Journal Entry", "JV-1"]),
+			(Agreement.PENDING, Reason("later"), ("Journal Entry", "JV-0001")),
+		):
+			with self.subTest(arguments=arguments), self.assertRaises(InvalidResult):
+				Comparison(*arguments)

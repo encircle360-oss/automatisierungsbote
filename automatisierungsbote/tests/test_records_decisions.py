@@ -19,8 +19,11 @@ from automatisierungsbote.records.decisions import (
 	confirm_problem,
 	decision_fields,
 	document_reference,
+	next_generation,
+	reevaluation_problem,
 	reject_problem,
 	shadow_record,
+	subject_problem,
 	undo_problem,
 )
 from automatisierungsbote.records.values import restore
@@ -259,3 +262,38 @@ class PersonActionsTest(TestCase):
 		self.assertEqual(undo_problem(stored()), "not_executed")
 		self.assertEqual(undo_problem(executed | {"result_document": None}), "no_result")
 		self.assertEqual(undo_problem(executed | {"undone_at": datetime(2026, 11, 29)}), "already_undone")
+
+
+class GenerationTest(TestCase):
+	def test_the_next_generation_follows_the_highest_one(self):
+		self.assertEqual(next_generation([]), 1)
+		self.assertEqual(next_generation([{"generation": 1}, {"generation": 3}, {"generation": 2}]), 4)
+
+	def test_a_subject_with_an_executed_decision_that_is_not_undone_is_not_evaluated_again(self):
+		executed = {"generation": 1, "executed": 1, "undone_at": None}
+		self.assertEqual(reevaluation_problem([executed]), "executed_not_undone")
+		self.assertIsNone(reevaluation_problem([executed | {"undone_at": datetime(2026, 11, 3, tzinfo=UTC)}]))
+		self.assertIsNone(reevaluation_problem([{"generation": 1, "executed": 0}]))
+		self.assertIsNone(reevaluation_problem([]))
+
+
+class SubjectTest(TestCase):
+	def test_a_proposal_is_handled_only_while_it_is_the_latest_and_nothing_was_executed_for_its_document(
+		self,
+	):
+		mine = {"name": "D-2", "generation": 2, "executed": 0}
+		self.assertIsNone(subject_problem(mine, [mine, {"name": "D-1", "generation": 1, "executed": 0}]))
+		self.assertEqual(
+			subject_problem(mine, [mine, {"name": "D-3", "generation": 3, "executed": 0}]), "superseded"
+		)
+		self.assertEqual(
+			subject_problem(mine, [mine, {"name": "D-1", "generation": 1, "executed": 1, "undone_at": None}]),
+			"subject_handled",
+		)
+		undone = {
+			"name": "D-1",
+			"generation": 1,
+			"executed": 1,
+			"undone_at": datetime(2026, 11, 3, tzinfo=UTC),
+		}
+		self.assertIsNone(subject_problem(mine, [mine, undone]))

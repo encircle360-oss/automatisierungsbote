@@ -1,0 +1,707 @@
+"""The engine: what turns a submitted document into an evaluation, a recorded decision and, where a rule is certain
+and automatic, an executed action.
+
+- `on_document_event` is the one wildcard hook (hooks.doc_events) for the events of `ENGINE_EVENTS`. It looks up the
+  triggers of the document type, asks their filters, reads the settings of the document's company and, when the
+  document is in scope, schedules the job for after the commit. It never raises and never writes: whatever fails,
+  the submit that runs it goes on, and a transport service that inserts and submits in one request gets its answer.
+- `evaluate` is the job. It runs as the acting user of the company, locks the document, evaluates it with the core
+  (`core.evaluation`), records the decision through `decisions.record` and executes the action when the verdict
+  says so. Every call into a pack runs in a savepoint of its own; the decision and the execution share one, so that
+  a failed execution leaves no half of it behind and the decision becomes a proposal with the error as its reason.
+  The job never raises: an error of the engine itself rolls back what the job did and leaves an Error Log entry
+  with ids only.
+- `sweep` runs every 15 minutes (hooks.scheduler_events). It schedules the first evaluation of every document a
+  trigger applies to that has no decision yet, oldest first and in bounded batches, and asks the comparers of the
+  packs about shadow decisions that are not compared yet.
+- `reevaluate`, `run_sweep` and `health` are for the manager in the desk.
+
+A generation is the count of the evaluations of one document. The hook and the sweep ask for generation 1; a
+manager asking for the document to be evaluated again asks for the generation after the highest one recorded. A job
+for a generation that has a decision records nothing, so a retry or a second worker never records twice; the
+unique index of the decision log holds this even when two workers race.
+
+The log of the engine holds one line per event with ids, classes, codes and counts only (`core.evaluation.log_line`);
+the facts, the preview and the details of the reasons are in the decision and never in the log."""
+
+import json
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
+from functools import partial
+
+import frappe
+from frappe import _
+from frappe.utils import add_to_date, getdate, now_datetime, strip_html
+
+from automatisierungsbote import decisions, messages, site_registry
+from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
+	acting_user,
+	model_of,
+)
+from automatisierungsbote.core.canonical import freeze
+from automatisierungsbote.core.decision import Decision, Subject
+from automatisierungsbote.core.evaluation import (
+	ENGINE_EVENTS,
+	FAILURE_CODES,
+	Case,
+	Evaluated,
+	ReleasedRule,
+	StepFailed,
+	compare_shadow,
+	evaluate_case,
+	isolated,
+	log_line,
+	withheld,
+)
+from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
+from automatisierungsbote.core.registry import Kind, Registry, Trigger
+from automatisierungsbote.core.results import Reason
+from automatisierungsbote.core.rules import RuleRef
+from automatisierungsbote.records.conditions import ConditionRow, to_conditions
+from automatisierungsbote.records.decisions import next_generation, reevaluation_problem
+from automatisierungsbote.records.rules import rule_from_fields
+from automatisierungsbote.records.settings import scope_problem
+from automatisierungsbote.records.values import (
+	AGREEMENTS,
+	MODES,
+	STATES,
+	StoredValueError,
+	from_stored,
+	restore,
+)
+from automatisierungsbote.rules import CONTENT_FIELDS
+
+JOB = "automatisierungsbote.engine.evaluate"
+DECISION = "Automation Decision"
+RULE = "Automation Rule"
+SETTINGS = "Automation Company Settings"
+ERROR_TITLE = "Automatisierungsbote evaluation"
+"""The title of the Error Log entries of the engine, which hold ids only."""
+SWEEP_BATCH = 100
+"""How many documents of one trigger and company the sweep schedules at most each time."""
+SCAN_FACTOR = 5
+"""How many more documents the sweep reads than it schedules, for those the trigger's filter rejects."""
+COMPARISON_BATCH = 100
+"""How many shadow decisions the sweep compares at most each time."""
+HEALTH_LIMIT = 10000
+"""Up to how many documents without a decision the health counts per company and trigger."""
+SUBMITTED = {"on_submit": 1}
+"""The docstatus a document has after the event of a trigger, where the event decides it."""
+SETTINGS_FIELDS = ("evaluation_enabled", "evaluate_from", "automatic_allowed")
+
+# Savepoints of the steps of the job, the hook and the sweep.
+HOOK = "automatisierungsbote_hook"
+JOB_STEP = "automatisierungsbote_job"
+STEP = "automatisierungsbote_step"
+RECORD = "automatisierungsbote_record"
+SWEEP = "automatisierungsbote_sweep"
+COMPARE = "automatisierungsbote_compare"
+
+
+def _logger():
+	return frappe.logger("automatisierungsbote")
+
+
+def _log(event: str, **fields: object) -> None:
+	"""One line of the log; writing it never fails anything."""
+	with suppress(Exception):
+		_logger().info(log_line(event, **fields))
+
+
+def _key(subject_type: object, subject: object) -> str:
+	return f"{subject_type}:{subject}"
+
+
+@contextmanager
+def _as(user: str) -> Iterator[None]:
+	"""Runs the job as the acting user of the company, which acting_user() has just checked; the user the job ran
+	as before is restored whatever happens."""
+	before = frappe.session.user
+	frappe.set_user(user)  # nosemgrep: frappe-setuser -- the checked acting user, restored below
+	try:
+		yield
+	finally:
+		frappe.set_user(before)  # nosemgrep: frappe-setuser -- restores the user the job ran as
+
+
+def _drop_messages(count: int) -> None:
+	"""Drops the messages a refused call left for the user of the request; the job reports through its records."""
+	log = getattr(frappe.local, "message_log", None)
+	if log is not None:
+		del log[count:]
+
+
+def _message_count() -> int:
+	return len(getattr(frappe.local, "message_log", None) or [])
+
+
+# The hook
+
+
+def on_document_event(doc, method: str | None = None) -> None:
+	"""The wildcard hook of hooks.doc_events: schedules the evaluation of a document a trigger applies to, after
+	the commit. Never raises into the request it runs in."""
+	try:
+		_schedule(doc, method or "")
+	except Exception as error:
+		_log(
+			"hook_failed",
+			subject=_key(getattr(doc, "doctype", ""), getattr(doc, "name", "")),
+			error=type(error).__name__,
+		)
+
+
+def _schedule(doc, event: str) -> None:
+	triggers = _applying(site_registry.registry(), doc, (event,), check=None)
+	if not triggers:
+		return
+	company, day = _scope_of(doc, triggers[0])
+	if not company:
+		return
+	frappe.db.savepoint(HOOK)
+	try:
+		settings = frappe.db.get_value(SETTINGS, company, list(SETTINGS_FIELDS), as_dict=True)
+	except Exception:
+		frappe.db.rollback(save_point=HOOK)
+		raise
+	frappe.db.release_savepoint(HOOK)
+	if scope_problem(settings, day) is None:
+		_enqueue_after_commit(doc.doctype, doc.name, 1)
+
+
+def _applying(registry: Registry, doc, events, *, check) -> tuple[Trigger, ...]:
+	"""The triggers of the document type and the events whose filter takes the document, by name. With `check`, a
+	filter that raises is taken as one that does not apply; without, its error goes to the caller."""
+	found = []
+	for event in events:
+		for trigger in registry.triggers_for(doc.doctype, event):
+			if check is None:
+				applies = trigger.applies(doc)
+			else:
+				try:
+					applies = check("trigger", partial(trigger.applies, doc))
+				except StepFailed:
+					applies = False
+			if applies is True:
+				found.append(trigger)
+	return tuple(sorted(found, key=lambda trigger: trigger.name))
+
+
+def _scope_of(doc, trigger: Trigger) -> tuple[str | None, object]:
+	"""The company and the date of a document as the first trigger that applies names them."""
+	company = doc.get(trigger.company_field)
+	value = doc.get(trigger.date_field)
+	try:
+		day = getdate(value) if value else None
+	except Exception:
+		day = None
+	return (company if isinstance(company, str) and company else None), day
+
+
+def job_id(subject_type: str, subject: str, generation: int) -> str:
+	return f"automatisierungsbote:evaluate:{subject_type}:{subject}:{generation}"
+
+
+def _enqueue_after_commit(subject_type: str, subject: str, generation: int) -> None:
+	"""Schedules the job for after the commit of the transaction; a rollback drops it. The enqueue itself is
+	guarded, because a callback that raises after the commit would fail the request that committed."""
+	frappe.db.after_commit.add(partial(_enqueue, subject_type, subject, generation))
+
+
+def _enqueue(subject_type: str, subject: str, generation: int) -> None:
+	try:
+		frappe.enqueue(
+			JOB,
+			queue="default",
+			job_id=job_id(subject_type, subject, generation),
+			deduplicate=True,
+			subject_type=subject_type,
+			subject=subject,
+			generation=generation,
+		)
+	except Exception as error:
+		_log(
+			"enqueue_failed",
+			subject=_key(subject_type, subject),
+			generation=generation,
+			error=type(error).__name__,
+		)
+
+
+# The job
+
+
+def evaluate(subject_type: str, subject: str, generation: int = 1) -> str | None:
+	"""The job: evaluates one generation of one document and returns the name of the decision it recorded, or None
+	when it recorded nothing. Never raises, so that no retry of the queue repeats it blindly and no traceback with
+	the values of the case reaches the Error Log."""
+	before = frappe.session.user
+	frappe.db.savepoint(JOB_STEP)
+	try:
+		return _evaluate(subject_type, subject, int(generation))
+	except Exception as error:
+		frappe.db.rollback(save_point=JOB_STEP)
+		_failed(subject_type, subject, generation, error)
+		return None
+	finally:
+		frappe.set_user(before)  # nosemgrep: frappe-setuser -- restores the user the job ran as
+
+
+def _failed(subject_type: str, subject: str, generation: object, error: Exception) -> None:
+	fields = {"subject": _key(subject_type, subject), "generation": generation, "error": type(error).__name__}
+	_log("evaluation_failed", **fields)
+	with suppress(Exception):
+		frappe.log_error(
+			title=ERROR_TITLE,
+			message=log_line("evaluation_failed", **fields),
+			reference_doctype=subject_type if frappe.db.exists("DocType", subject_type) else None,
+			reference_name=subject,
+		)
+
+
+def _evaluate(subject_type: str, subject: str, generation: int) -> str | None:
+	key = _key(subject_type, subject)
+	if generation < 1:
+		_log("generation_invalid", subject=key, generation=generation)
+		return None
+	if not frappe.db.exists("DocType", subject_type) or not frappe.db.get_value(
+		subject_type, subject, "name", for_update=True
+	):
+		_log("subject_missing", subject=key, generation=generation)
+		return None
+	if frappe.db.exists(
+		DECISION, {"subject_type": subject_type, "subject": subject, "generation": generation}
+	):
+		_log("decision_exists", subject=key, generation=generation)
+		return None
+	registry = site_registry.registry()
+	document = frappe.get_doc(subject_type, subject)
+	triggers = _applying(registry, document, ENGINE_EVENTS, check=isolated)
+	if not triggers:
+		_log("not_a_case", subject=key, generation=generation)
+		return None
+	company, day = _scope_of(document, triggers[0])
+	settings = (
+		frappe.db.get_value(SETTINGS, company, list(SETTINGS_FIELDS), as_dict=True) if company else None
+	)
+	problem = scope_problem(settings, day)
+	if problem:
+		_log("out_of_scope", subject=key, generation=generation, company=company, reason=problem)
+		return None
+	count = _message_count()
+	try:
+		user = acting_user(company)
+	except frappe.ValidationError:
+		_drop_messages(count)
+		_log("acting_user_invalid", subject=key, generation=generation, company=company)
+		return None
+	with _as(user):
+		case = Case(
+			subject=Subject(subject_type, subject),
+			generation=generation,
+			triggers=triggers,
+			document=document,
+			automatic_allowed=bool(settings.automatic_allowed),
+			model=model_of(company) or "",
+			company=company,
+		)
+		evaluated = evaluate_case(
+			case, registry, _released_rules(registry, company, triggers), partial(_step, key)
+		)
+		return _decide(registry, evaluated, company, key)
+
+
+def _step(key: str, step: str, call: Callable[[], object]) -> object:
+	"""The guard of a call into a pack: its own savepoint, rolled back with the messages it left when it fails."""
+	frappe.db.savepoint(STEP)
+	count = _message_count()
+	try:
+		result = call()
+	except Exception as error:
+		frappe.db.rollback(save_point=STEP)
+		_drop_messages(count)
+		_log("step_failed", subject=key, step=step, error=type(error).__name__)
+		raise StepFailed(step, type(error).__name__) from None
+	frappe.db.release_savepoint(STEP)
+	return result
+
+
+def _released_rules(registry: Registry, company: str, triggers) -> list[ReleasedRule]:
+	"""The released rule versions of the company on the triggers that are not off, read from their documents."""
+	names = frappe.get_all(
+		RULE,
+		filters={
+			"company": company,
+			"rule_trigger": ["in", [trigger.name for trigger in triggers]],
+			"docstatus": 1,
+			"state": STATES[RuleState.RELEASED],
+			"mode": ["!=", MODES[Mode.OFF]],
+		},
+		pluck="name",
+		order_by="name asc",
+	)
+	return [_released(registry, frappe.get_doc(RULE, name)) for name in names]
+
+
+def _released(registry: Registry, doc) -> ReleasedRule:
+	"""A rule document as the core reads it; one whose fields no longer read as a rule is kept without its rule,
+	which makes it invalid for the evaluation instead of letting it vanish."""
+	ref = RuleRef(doc.rule_key, doc.version, doc.content_hash or "")
+	try:
+		mode = from_stored(MODES, doc.mode)
+	except StoredValueError:
+		return ReleasedRule(ref, Mode.PROPOSAL)
+	try:
+		rows = [
+			ConditionRow(row.condition_group, row.fact, row.operator, row.value, row.second_value)
+			for row in doc.conditions
+		]
+		fields = {name: doc.get(name) for name in CONTENT_FIELDS} | {"trigger": doc.rule_trigger}
+		rule = rule_from_fields(fields, to_conditions(rows, registry.fact_types(doc.rule_trigger)))
+	except Exception:
+		rule = None
+	return ReleasedRule(ref, mode, rule)
+
+
+def _standing(subject_type: str, subject: str) -> bool:
+	"""Whether a decision about the document was executed and is not undone."""
+	return bool(
+		frappe.db.exists(
+			DECISION,
+			{"subject_type": subject_type, "subject": subject, "executed": 1, "undone_at": ["is", "not set"]},
+		)
+	)
+
+
+def _decide(registry: Registry, evaluated: Evaluated, company: str, key: str) -> str | None:
+	decision = evaluated.decision
+	subject = decision.subject
+	if decision.execute and _standing(subject.document_type, subject.name):
+		decision = withheld(decision, Reason("subject_handled"))
+	frappe.db.savepoint(RECORD)
+	try:
+		record = decisions.record(decision, company=company)
+	except decisions.DecisionExists:
+		_log("decision_exists", subject=key, generation=decision.generation)
+		return None
+	if decision.execute:
+		record, decision = _execute(registry, record, decision, evaluated, company, key)
+	_log(
+		"decided",
+		subject=key,
+		generation=decision.generation,
+		record=record,
+		company=company,
+		**decision.log_fields(),
+	)
+	return record
+
+
+@contextmanager
+def _callbacks_kept() -> Iterator[Callable[[], None]]:
+	"""Yields a function that drops the commit callbacks registered since; an action rolled back to its savepoint
+	must not have its callbacks run when the job commits."""
+	managers = [getattr(frappe.db, name, None) for name in ("before_commit", "after_commit")]
+	saved = [list(getattr(manager, "_functions", ())) for manager in managers]
+
+	def restore() -> None:
+		for manager, functions in zip(managers, saved, strict=True):
+			queue = getattr(manager, "_functions", None)
+			if queue is not None:
+				queue.clear()
+				queue.extend(functions)
+
+	yield restore
+
+
+def _execute(
+	registry: Registry, record: str, decision: Decision, evaluated: Evaluated, company: str, key: str
+) -> tuple[str, Decision]:
+	"""Executes the action of a certain decision as the acting user. When it fails, the decision and everything the
+	action did are rolled back together and the decision is recorded again as a proposal with the error; nothing is
+	tried again."""
+	count = _message_count()
+	with _callbacks_kept() as drop_callbacks:
+		try:
+			reference = registry.action(evaluated.action).execute(evaluated.preview)
+			decisions.record_execution(record, reference)
+			return record, decision
+		except Exception as error:
+			frappe.db.rollback(save_point=RECORD)
+			drop_callbacks()
+			_drop_messages(count)
+			_log("execution_failed", subject=key, generation=decision.generation, error=type(error).__name__)
+			failed = withheld(decision, Reason("execution_failed", _detail(error)))
+			return decisions.record(failed, company=company), failed
+
+
+def _detail(error: Exception) -> str:
+	"""The error for the person who reviews the proposal: stored with the decision, never logged."""
+	text = " ".join(strip_html(str(error)).split())
+	return f"{type(error).__name__}: {text}"[:500] if text else type(error).__name__
+
+
+# The sweep
+
+
+def sweep() -> None:
+	"""The scheduled sweep: the missed documents of every company that evaluates, then the pending comparisons.
+	Never raises."""
+	try:
+		registry = site_registry.registry()
+		companies = frappe.get_all(
+			SETTINGS, filters={"evaluation_enabled": 1}, pluck="name", order_by="name asc"
+		)
+	except Exception as error:
+		_log("sweep_failed", error=type(error).__name__)
+		return
+	for company in companies:
+		_sweep_company(registry, company)
+	try:
+		_compare_pending(registry, COMPARISON_BATCH)
+	except Exception as error:
+		_log("sweep_failed", step="comparison", error=type(error).__name__)
+
+
+def _sweep_company(registry: Registry, company: str, limit: int = SWEEP_BATCH) -> int:
+	"""Schedules the first evaluation of the missed documents of one company; returns how many."""
+	frappe.db.savepoint(SWEEP)
+	try:
+		found = _missed(registry, company, limit)
+	except Exception as error:
+		frappe.db.rollback(save_point=SWEEP)
+		_log("sweep_failed", company=company, error=type(error).__name__)
+		return 0
+	frappe.db.release_savepoint(SWEEP)
+	for subject_type, subject in found:
+		_enqueue_after_commit(subject_type, subject, 1)
+	_log("swept", company=company, count=len(found))
+	return len(found)
+
+
+def _engine_triggers(registry: Registry) -> list[Trigger]:
+	return [
+		entry.declaration
+		for entry in registry.entries(Kind.TRIGGER)
+		if entry.declaration is not None and entry.declaration.event in ENGINE_EVENTS
+	]
+
+
+def _missed(registry: Registry, company: str, limit: int) -> list[tuple[str, str]]:
+	"""The documents of the company a trigger applies to that are dated from the company's start and have no
+	decision, oldest first, at most `limit` per trigger; none while the company has no valid acting user."""
+	settings = frappe.db.get_value(SETTINGS, company, list(SETTINGS_FIELDS), as_dict=True)
+	if scope_problem(settings, settings.evaluate_from if settings else None):
+		return []
+	count = _message_count()
+	try:
+		acting_user(company)
+	except frappe.ValidationError:
+		_drop_messages(count)
+		_log("acting_user_invalid", company=company)
+		return []
+	found = []
+	for trigger in _engine_triggers(registry):
+		query = _missed_query(trigger, company, settings.evaluate_from)
+		if query is None:
+			continue
+		table = frappe.qb.DocType(trigger.document_type)
+		names = (
+			query.select(table.name)
+			.orderby(table[trigger.date_field])
+			.orderby(table.creation)
+			.orderby(table.name)
+			.limit(limit * SCAN_FACTOR)
+			.run(pluck=True)
+		)
+		taken = 0
+		for name in names:
+			if taken == limit:
+				break
+			if _applying(
+				registry, frappe.get_doc(trigger.document_type, name), (trigger.event,), check=isolated
+			):
+				found.append((trigger.document_type, name))
+				taken += 1
+	return found
+
+
+def _missed_query(trigger: Trigger, company: str, start):
+	"""The query of the documents of a trigger and company dated from `start` without a decision and without a
+	failed evaluation in the last day, without its select; None when the document type lacks the fields."""
+	if not frappe.db.exists("DocType", trigger.document_type):
+		return None
+	meta = frappe.get_meta(trigger.document_type)
+	if not (meta.has_field(trigger.company_field) and meta.has_field(trigger.date_field)):
+		_log("trigger_fields_missing", trigger=trigger.name)
+		return None
+	table = frappe.qb.DocType(trigger.document_type)
+	decision = frappe.qb.DocType(DECISION)
+	errors = frappe.qb.DocType("Error Log")
+	decided = (
+		frappe.qb.from_(decision)
+		.select(decision.subject)
+		.where(decision.subject_type == trigger.document_type)
+		.where(decision.subject.isnotnull())
+	)
+	failed = (
+		frappe.qb.from_(errors)
+		.select(errors.reference_name)
+		.where(errors.method == ERROR_TITLE)
+		.where(errors.reference_doctype == trigger.document_type)
+		.where(errors.reference_name.isnotnull())
+		.where(errors.creation > add_to_date(now_datetime(), days=-1))
+	)
+	query = (
+		frappe.qb.from_(table)
+		.where(table[trigger.company_field] == company)
+		.where(table[trigger.date_field] >= start)
+		.where(table.name.notin(decided))
+		.where(table.name.notin(failed))
+	)
+	if trigger.event in SUBMITTED:
+		query = query.where(table.docstatus == SUBMITTED[trigger.event])
+	return query
+
+
+# Shadow comparisons
+
+
+def _pending_comparisons(limit: int, company: str | None = None) -> list:
+	"""Shadow decisions on one rule with a preview that are not compared yet, oldest first."""
+	filters = {
+		"mode": MODES[Mode.SHADOW],
+		"executed": 0,
+		"rule": ["is", "set"],
+		"preview": ["is", "set"],
+	}
+	if company:
+		filters["company"] = company
+	return frappe.get_all(
+		DECISION,
+		filters=filters,
+		or_filters=[
+			["shadow_agreement", "=", AGREEMENTS[None]],
+			["shadow_agreement", "is", "not set"],
+		],
+		fields=["name", "subject_type", "subject", "company", "rule", "preview"],
+		order_by="creation asc",
+		limit=limit,
+	)
+
+
+def _compare_pending(registry: Registry, limit: int, company: str | None = None) -> int:
+	"""Asks the comparer of each pending shadow decision's trigger and stores what it says once it can be told;
+	returns how many it stored. A comparison that fails is logged and tried again by the next sweep, as it only
+	reads."""
+	stored = 0
+	for row in _pending_comparisons(limit, company):
+		frappe.db.savepoint(COMPARE)
+		try:
+			done = _compare(registry, row)
+		except Exception as error:
+			frappe.db.rollback(save_point=COMPARE)
+			_log("comparison_failed", record=row.name, error=type(error).__name__)
+			continue
+		frappe.db.release_savepoint(COMPARE)
+		stored += done
+	return stored
+
+
+def _compare(registry: Registry, row) -> bool:
+	key = _key(row.subject_type, row.subject)
+	trigger = frappe.db.get_value(RULE, row.rule, "rule_trigger")
+	if registry.comparer_for(trigger) is None:
+		return False
+	count = _message_count()
+	try:
+		user = acting_user(row.company)
+	except frappe.ValidationError:
+		_drop_messages(count)
+		raise
+	with _as(user):
+		document = frappe.get_doc(row.subject_type, row.subject)
+		preview = freeze(restore(json.loads(row.preview)))
+		comparison = compare_shadow(registry, trigger, document, preview, partial(_step, key))  # type: ignore[arg-type]
+	if comparison is None or comparison.agreed is None:
+		return False
+	doctype, name = comparison.compared_with  # type: ignore[misc]
+	decisions.record_shadow_comparison(
+		row.name, comparison.agreed, basis=comparison.reason, compared_with={"doctype": doctype, "name": name}
+	)
+	_log(
+		"compared",
+		subject=key,
+		record=row.name,
+		agreement=str(comparison.agreement),
+		reason=comparison.reason.code,
+	)
+	return True
+
+
+# The desk
+
+
+@frappe.whitelist(methods=["POST"])
+def reevaluate(subject_type: str, subject: str) -> dict:
+	"""Evaluates a document again in a new generation, after the commit; refused while an executed decision about
+	it is not undone."""
+	frappe.only_for(MANAGER)
+	if not (frappe.db.exists("DocType", subject_type) and frappe.db.exists(subject_type, subject)):
+		frappe.throw(_(messages.SUBJECT_MISSING).format(_(subject_type), subject))
+	frappe.db.get_value(subject_type, subject, "name", for_update=True)
+	rows = decisions.decisions_of(subject_type, subject)
+	if reevaluation_problem(rows):
+		frappe.throw(_(messages.REEVALUATION_REFUSED))
+	document = frappe.get_doc(subject_type, subject)
+	if not _applying(site_registry.registry(), document, ENGINE_EVENTS, check=isolated):
+		frappe.throw(_(messages.NOT_A_CASE).format(_(subject_type), subject))
+	generation = next_generation(rows)
+	_enqueue_after_commit(subject_type, subject, generation)
+	_log("reevaluation_asked", subject=_key(subject_type, subject), generation=generation)
+	return {"generation": generation}
+
+
+@frappe.whitelist(methods=["POST"])
+def run_sweep(company: str) -> dict:
+	"""Runs the sweep of one company now: schedules its missed documents and compares its shadow decisions."""
+	frappe.only_for(MANAGER)
+	if not frappe.db.exists(SETTINGS, company):
+		frappe.throw(_(messages.NO_SETTINGS).format(company))
+	registry = site_registry.registry()
+	return {
+		"enqueued": _sweep_company(registry, company),
+		"compared": _compare_pending(registry, COMPARISON_BATCH, company),
+	}
+
+
+@frappe.whitelist()
+def health(company: str | None = None) -> dict:
+	"""For the workspace: the documents in scope still without a decision (before the triggers' own filters), the
+	decisions of the last day that name a failure, and the evaluations of the last day that failed outright."""
+	frappe.only_for(MANAGER)
+	registry = site_registry.registry()
+	companies = (
+		[company]
+		if company
+		else frappe.get_all(SETTINGS, filters={"evaluation_enabled": 1}, pluck="name", order_by="name asc")
+	)
+	since = add_to_date(now_datetime(), days=-1)
+	unevaluated = 0
+	for name in companies:
+		start = frappe.db.get_value(SETTINGS, name, "evaluate_from")
+		if not start:
+			continue
+		for trigger in _engine_triggers(registry):
+			query = _missed_query(trigger, name, start)
+			if query is not None:
+				table = frappe.qb.DocType(trigger.document_type)
+				unevaluated += len(query.select(table.name).limit(HEALTH_LIMIT).run(pluck=True))
+	failed = frappe.get_all(
+		DECISION,
+		filters={"company": ["in", companies or [""]], "creation": [">", since]},
+		or_filters=[["reasons", "like", f'%"code":"{code}"%'] for code in sorted(FAILURE_CODES)],
+		pluck="name",
+	)
+	errors = frappe.db.count("Error Log", {"method": ERROR_TITLE, "creation": [">", since]})
+	return {"unevaluated": unevaluated, "failed": len(failed), "errors": errors}

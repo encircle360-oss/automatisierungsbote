@@ -1,14 +1,21 @@
-"""A pack for the Frappe tests only, which no site gets: notes as subjects and a ToDo as what an action creates.
+"""A pack for the Frappe tests only, which no site gets: notes and bank transactions as subjects and a ToDo as what
+an action creates.
 
 It declares a trigger on Note, three facts of a note, the action that makes a ToDo and cancels it again, a check of
 that action and a prompt template, so that a rule can be saved, released and confirmed on a real site and its ToDo
-undone by an explicit cancel. Nothing of it touches the books."""
+undone by an explicit cancel. For the engine it declares a trigger on the submit of a Bank Transaction with three
+facts of the transaction, and a comparer that agrees with a ToDo a person made about the transaction when it says
+what the action would have said. Nothing of it touches the books: the transactions have no bank account and are
+never reconciled."""
+
+from decimal import Decimal
 
 import frappe
 
 from automatisierungsbote.core.registry import (
 	Action,
 	Check,
+	Comparer,
 	Fact,
 	FactProvider,
 	FactType,
@@ -16,7 +23,7 @@ from automatisierungsbote.core.registry import (
 	Registry,
 	Trigger,
 )
-from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.results import Agreement, CheckResult, Comparison, Reason
 
 NAME = "test_pack"
 TRIGGER = "note.saved"
@@ -27,6 +34,12 @@ LENGTH = "note.length"
 ACTION = "todo.create"
 CHECK = "todo.described"
 TEMPLATE = "note.summary"
+TRANSACTION_TRIGGER = "transaction.submitted"
+TRANSACTION_PROVIDER = "transaction.facts"
+DESCRIPTION = "transaction.description"
+AMOUNT = "transaction.amount"
+REFERENCE = "transaction.reference"
+COMPARER = "transaction.compared"
 
 
 def applies(document) -> bool:
@@ -41,10 +54,25 @@ def provide(document) -> dict:
 	}
 
 
+def applies_to_transaction(document) -> bool:
+	return document.doctype == "Bank Transaction" and document.docstatus == 1
+
+
+def provide_transaction(document) -> dict:
+	"""The description, the amount withdrawn or deposited, and the reference only when the transaction has one."""
+	facts = {
+		DESCRIPTION: document.description or "",
+		AMOUNT: Decimal(str(document.withdrawal or document.deposit or 0)),
+	}
+	if document.reference_number:
+		facts[REFERENCE] = document.reference_number
+	return facts
+
+
 def build(facts, parameters) -> dict:
 	return {
 		"description": str(parameters.get("description") or ""),
-		"note": str(facts.get(TITLE) or ""),
+		"note": str(facts.get(TITLE) or facts.get(DESCRIPTION) or ""),
 		"priority": parameters.get("priority", "Medium"),
 	}
 
@@ -77,6 +105,21 @@ def render(facts) -> str:
 	return f"Summarise the note {facts.get(TITLE, '')}"
 
 
+def compare(document, preview) -> Comparison:
+	"""Agrees when a person made a ToDo about the transaction that says what the action would have said."""
+	todo = frappe.db.get_value(
+		"ToDo",
+		{"reference_type": document.doctype, "reference_name": document.name, "status": ["!=", "Cancelled"]},
+		["name", "description"],
+		as_dict=True,
+	)
+	if not todo:
+		return Comparison(Agreement.PENDING, Reason("nothing_done_yet"))
+	expected = f"{preview['description']}: {preview['note']}"
+	agreement = Agreement.AGREED if todo.description == expected else Agreement.DISAGREED
+	return Comparison(agreement, Reason("todo_compared"), ("ToDo", todo.name))
+
+
 def register(registry: Registry, *, execute=execute) -> None:
 	registry.declare(Trigger(TRIGGER, "Note", "on_update", applies), pack=NAME)
 	registry.declare(
@@ -97,8 +140,52 @@ def register(registry: Registry, *, execute=execute) -> None:
 	registry.declare(PromptTemplate(TEMPLATE, 2, (TITLE,), render), pack=NAME)
 
 
+def register_transactions(
+	registry: Registry,
+	*,
+	provide_transaction=provide_transaction,
+	applies_to_transaction=applies_to_transaction,
+	compare=compare,
+) -> None:
+	"""The trigger on submitted bank transactions, their facts and the comparer, beside the declarations of
+	`register`."""
+	registry.declare(
+		Trigger(
+			TRANSACTION_TRIGGER,
+			"Bank Transaction",
+			"on_submit",
+			applies_to_transaction,
+			company_field="company",
+			date_field="date",
+		),
+		pack=NAME,
+	)
+	registry.declare(
+		FactProvider(
+			TRANSACTION_PROVIDER,
+			(TRANSACTION_TRIGGER,),
+			(
+				Fact(DESCRIPTION, FactType.TEXT, "Description of the Transaction"),
+				Fact(AMOUNT, FactType.NUMBER, "Amount of the Transaction"),
+				Fact(REFERENCE, FactType.CODE, "Reference of the Transaction"),
+			),
+			provide_transaction,
+		),
+		pack=NAME,
+	)
+	registry.declare(Comparer(COMPARER, TRANSACTION_TRIGGER, compare), pack=NAME)
+
+
 def registry(**replacements) -> Registry:
 	"""The registry of the test pack; a test may replace the execute function of its action."""
 	built = Registry()
 	register(built, **replacements)
+	return built
+
+
+def engine_registry(*, execute=execute, **replacements) -> Registry:
+	"""The registry of the test pack with the trigger on bank transactions; a test may replace the execute function
+	of the action, the facts and the filter of the transactions, and the comparer."""
+	built = registry(execute=execute)
+	register_transactions(built, **replacements)
 	return built
