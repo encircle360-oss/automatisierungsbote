@@ -111,7 +111,7 @@ class ContractTest(IntegrationTestCase):
 	def test_the_library_offers_what_the_adapter_calls(self):
 		import litellm
 
-		for name in ("completion", "get_supported_openai_params", "supports_response_schema"):
+		for name in ("completion", "supports_response_schema"):
 			with self.subTest(name=name):
 				self.assertTrue(callable(getattr(litellm, name)))
 		self.assertTrue(issubclass(litellm.Timeout, Exception))
@@ -127,7 +127,8 @@ class ContractTest(IntegrationTestCase):
 		):
 			with self.subTest(parameter=name):
 				self.assertIn(name, parameters)
-		self.assertIsInstance(litellm.get_supported_openai_params(model="custom/example-model-1"), list)
+		self.assertIn("drop_params", inspect.getsource(litellm.completion))
+		self.assertIsInstance(litellm.supports_response_schema(model="custom/example-model-1"), bool)
 
 	def test_the_call_reads_the_text_of_an_answer_without_reaching_a_model(self):
 		# The library answers itself with the mock response and sends nothing.
@@ -199,34 +200,24 @@ class AdapterTest(IntegrationTestCase):
 			(request["max_tokens"], request["timeout"], request["num_retries"], request["drop_params"]),
 			(flow_adapter.MAX_TOKENS, flow_adapter.TIMEOUT_SECONDS, 0, True),
 		)
-		self.assertEqual(request.get("temperature", 0), 0)
+		self.assertEqual(request["temperature"], 0)
 		self.assertNotIn("api_key", request)
 		self.assertEqual(flow_adapter.identity(name), f"{name} (custom/example-model-1)")
 		self.assertEqual(flow_adapter.identity(""), "")
 
-	def test_temperature_and_structured_output_where_the_model_takes_them(self):
+	def test_a_structured_output_as_a_schema_where_the_model_takes_one_and_otherwise_as_an_object(self):
 		name = make_flow_model()
-		for supported, schema, expected in (
-			(["temperature", "response_format"], True, "json_schema"),
-			(["temperature", "response_format"], False, "json_object"),
-			([], False, None),
-		):
+		for schema, expected in ((True, "json_schema"), (False, "json_object")):
 			with (
-				self.subTest(supported=supported, schema=schema),
-				mock.patch.object(flow_adapter, "_supported", return_value=supported),
+				self.subTest(schema=schema),
 				mock.patch.object(flow_adapter, "_schema_supported", return_value=schema),
 			):
 				self.ask(name)
 				request = self.transport.requests[-1]
-				self.assertEqual(request.get("response_format", {}).get("type"), expected)
-				self.assertEqual(request.get("temperature"), 0 if supported else None)
-		with (
-			mock.patch.object(flow_adapter, "_supported", return_value=["response_format"]),
-			mock.patch.object(flow_adapter, "_schema_supported", return_value=True),
-		):
-			self.ask(name)
+				self.assertEqual(request["response_format"]["type"], expected)
+				self.assertEqual((request["temperature"], request["drop_params"]), (0, True))
 		self.assertEqual(
-			self.transport.requests[-1]["response_format"]["json_schema"],
+			self.transport.requests[-2]["response_format"]["json_schema"],
 			{"name": "answer", "schema": question().json_schema(), "strict": True},
 		)
 
@@ -234,8 +225,7 @@ class AdapterTest(IntegrationTestCase):
 		name = make_flow_model(
 			extra_params='{"temperature": 1, "top_p": 0.5, "max_tokens": 99999, "timeout": 600, "stream": true}'
 		)
-		with mock.patch.object(flow_adapter, "_supported", return_value=["temperature"]):
-			self.ask(name)
+		self.ask(name)
 		request = self.transport.requests[-1]
 		self.assertEqual((request["temperature"], request["top_p"]), (1, 0.5))
 		self.assertEqual(

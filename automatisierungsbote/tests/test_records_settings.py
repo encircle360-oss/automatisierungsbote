@@ -71,8 +71,8 @@ class ScopeTest(TestCase):
 class ModelTest(TestCase):
 	def test_a_model_is_recorded_by_its_title_and_its_model_id(self):
 		self.assertEqual(
-			model_identity("Example Model", "custom_openai/example-model-1"),
-			"Example Model (custom_openai/example-model-1)",
+			model_identity("Example Model", "custom/example-model-1"),
+			"Example Model (custom/example-model-1)",
 		)
 		for model_id in (None, "", "  "):
 			with self.subTest(model_id=model_id):
