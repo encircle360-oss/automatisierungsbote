@@ -1,6 +1,7 @@
 """Every text of the app a user reads has its German row in translations/de.csv: the texts of the block Über
 Automatisierungsbote, the labels of the menu, the names, labels, descriptions and options of the DocTypes, the texts
-of the forms and lists in their scripts, every message of the server, and the labels of the facts the packs declare.
+of the forms and lists in their scripts, every message of the server, the messages of the settings of the accounting pack, and the labels of the facts
+the packs declare.
 The app's own name reads the same in both languages."""
 
 import csv
@@ -12,6 +13,7 @@ from unittest import TestCase
 from automatisierungsbote import about, hooks, messages
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
+from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
 
 APP = Path(__file__).resolve().parents[1]
 TRANSLATIONS = APP / "translations" / "de.csv"
@@ -20,8 +22,6 @@ MENU = (
 	*APP.glob("automatisierungsbote/workspace/*/*.json"),
 	*APP.glob("dock/*/*.json"),
 )
-
-
 DOCTYPES = APP / "automatisierungsbote" / "doctype"
 # A text the scripts of the desk translate: __("...") with a literal in double quotes.
 SCRIPT_TEXT = re.compile(r'__\(\s*"((?:[^"\\]|\\.)*)"')
@@ -89,6 +89,9 @@ class TranslationsTest(TestCase):
 		self.assertTrue(messages.TEXTS)
 		self.assertEqual(sorted(set(messages.TEXTS) - self.german.keys()), [])
 
+	def test_every_message_of_the_settings_of_the_accounting_pack(self):
+		self.assertEqual(sorted({text.value for text in SETTINGS_TEXTS} - self.german.keys()), [])
+
 	def test_every_label_of_a_fact_the_packs_declare(self):
 		self.assertEqual(sorted(fact_labels() - self.german.keys()), [])
 
@@ -119,6 +122,7 @@ class TranslationsTest(TestCase):
 			| doctype_texts()
 			| script_texts()
 			| set(messages.TEXTS)
+			| {text.value for text in SETTINGS_TEXTS}
 			| fact_labels()
 		)
 		self.assertEqual(sorted(self.german.keys() - known), [])
@@ -126,4 +130,5 @@ class TranslationsTest(TestCase):
 	def test_a_placeholder_survives_the_translation(self):
 		for english, german in self.german.items():
 			with self.subTest(text=english):
-				self.assertEqual(english.count("{0}"), german.count("{0}"))
+				for placeholder in ("{0}", "{1}"):
+					self.assertEqual(english.count(placeholder), german.count(placeholder))

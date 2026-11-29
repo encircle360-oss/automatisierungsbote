@@ -1,9 +1,30 @@
-"""The accounting pack. It registers nothing yet."""
+"""The accounting pack: decisions on bank data, and the actions that post them in ERPNext.
 
-from automatisierungsbote.core.registry import Registry
+The decisions, the previews and the checks are pure functions without Frappe; `site` reads and writes the site and
+imports Frappe only inside its functions."""
+
+from automatisierungsbote.core.registry import Action, FactProvider, Registry, Trigger
+from automatisierungsbote.packs.accounting import site
+from automatisierungsbote.packs.accounting.checks import CHECKS
+from automatisierungsbote.packs.accounting.plans import ACTIONS
+from automatisierungsbote.packs.accounting.reading import FACTS
 
 NAME = "accounting"
+TRIGGER = "bank.transaction_submitted"
+
+
+def is_submitted_transaction(document: object) -> bool:
+	"""Whether a document is a submitted Bank Transaction; reads only the document."""
+	return (
+		getattr(document, "doctype", None) == "Bank Transaction" and getattr(document, "docstatus", None) == 1
+	)
 
 
 def register(registry: Registry) -> None:
-	"""Adds the fact providers, actions and checks of the pack to the registry; there are none yet."""
+	"""Adds the trigger on submitted Bank Transactions, their facts, the actions and the checks of the pack."""
+	registry.declare(Trigger(TRIGGER, "Bank Transaction", "on_submit", is_submitted_transaction), pack=NAME)
+	registry.declare(FactProvider("bank.transaction", (TRIGGER,), FACTS, site.provide), pack=NAME)
+	for name in ACTIONS:
+		registry.declare(Action(name, site.Builder(name), site.execute, site.undo), pack=NAME)
+	for check in CHECKS:
+		registry.declare(check, pack=NAME)

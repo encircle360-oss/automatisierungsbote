@@ -1,0 +1,563 @@
+"""The accounting pack on an ERPNext site: the facts of a Bank Transaction, the context a preview is built from, and
+the vouchers the actions create and cancel.
+
+Frappe is imported inside the functions, so that the pack can be imported without it. Everything runs as the session
+user; the engine sets the acting user, and this module never switches users. `execute` and `undo` refuse a user
+without the engine's role, and ERPNext's own permissions decide the rest: a user needs Accounts User for the
+vouchers and the reconciliation.
+
+The tests of this module run on a bench (`tests/test_accounting_site.py`)."""
+
+import json
+from collections.abc import Mapping
+from datetime import date
+from decimal import Decimal
+
+from automatisierungsbote.packs.accounting import reading
+from automatisierungsbote.packs.accounting.checks import CHECKS, REQUIRED_TO_EXECUTE
+from automatisierungsbote.packs.accounting.plans import (
+	BUILDERS,
+	INVOICE_PAYMENT,
+	JOURNAL_ENTRY,
+	LIABILITY_PAYMENT,
+	PAYMENT_ENTRY,
+	TRANSFER_LEG,
+	Context,
+	SiteInvoice,
+	SiteState,
+)
+from automatisierungsbote.packs.accounting.records import InvoiceKind
+from automatisierungsbote.packs.accounting.settings import BankPostingSettings, read_settings
+
+ENGINE_ROLE = "Automatisierungsbote"
+SETTINGS_DOCTYPE = "Bank Posting Settings"
+BANK_TRANSACTION = "Bank Transaction"
+# A field that an app may add to Bank Transaction to reserve a voucher for the row.
+RESERVATION_FIELD = "reserved_voucher"
+DECISION_FIELD = "automation_decision"
+CUSTOM_FIELDS = {
+	doctype: [
+		{
+			"fieldname": DECISION_FIELD,
+			"label": "Automation Decision",
+			"fieldtype": "Link",
+			"options": "Automation Decision",
+			"read_only": 1,
+			"no_copy": 1,
+			"print_hide": 1,
+			"insert_after": after,
+		}
+	]
+	for doctype, after in (("Journal Entry", "user_remark"), ("Payment Entry", "remarks"))
+}
+"""The decision a voucher was posted for, on Journal Entry and Payment Entry; made on install and migrate."""
+PARTY_DOCTYPES = {
+	InvoiceKind.SALES: ("Sales Invoice", "Customer"),
+	InvoiceKind.PURCHASE: ("Purchase Invoice", "Supplier"),
+}
+
+
+class Refused(Exception):
+	"""An action that may not run: the user lacks the engine's role, the preview is not one to execute, or the row
+	has changed since the preview was built."""
+
+
+def _require_engine_role() -> None:
+	import frappe
+
+	if ENGINE_ROLE not in frappe.get_roles():
+		raise frappe.PermissionError(f"the user lacks the role {ENGINE_ROLE}")
+
+
+def transaction_values(name: str) -> dict[str, object]:
+	"""The stock fields of a Bank Transaction and the structured fields the site has."""
+	import frappe
+
+	meta = frappe.get_meta(BANK_TRANSACTION)
+	fields = [
+		*reading.STOCK_FIELDS,
+		*reading.structured_fields(field.fieldname for field in meta.fields).values(),
+	]
+	if meta.has_field(RESERVATION_FIELD):
+		fields.append(RESERVATION_FIELD)
+	values = frappe.db.get_value(BANK_TRANSACTION, name, fields, as_dict=True)
+	if not values:
+		raise frappe.DoesNotExistError(f"{BANK_TRANSACTION} {name} does not exist")
+	return dict(values)
+
+
+def load_settings(company: object) -> BankPostingSettings | None:
+	import frappe
+
+	if not isinstance(company, str) or not frappe.db.exists(SETTINGS_DOCTYPE, company):
+		return None
+	document = frappe.get_doc(SETTINGS_DOCTYPE, company)
+	return read_settings(document.as_dict(), [row.as_dict() for row in document.stopped_counterparties])
+
+
+def own_accounts(company: str) -> tuple:
+	"""The enabled company Bank Accounts of the company, with the currency of their ledger accounts."""
+	import frappe
+
+	rows = frappe.get_all(
+		"Bank Account",
+		filters={"company": company, "is_company_account": 1, "disabled": 0},
+		fields=["name", "company", "account", "iban", "bank_account_no"],
+		order_by="name",
+	)
+	return tuple(
+		reading.own_account(
+			{
+				**row,
+				"account_currency": frappe.get_cached_value("Account", row.account, "account_currency")
+				if row.account
+				else None,
+			}
+		)
+		for row in rows
+	)
+
+
+def provide(document) -> dict[str, object]:
+	"""The facts of a Bank Transaction, read from the database."""
+	values = transaction_values(document.name)
+	settings = load_settings(values.get("company"))
+	accounts = own_accounts(values["company"]) if values.get("company") else ()
+	return reading.facts(
+		values,
+		service_account=settings.service_bank_account if settings else None,
+		own_ibans=[account.iban for account in accounts if account.iban],
+		stopped_ibans=settings.stopped_ibans if settings else None,
+	)
+
+
+def period_open(company: str, posting_date: date | None, voucher_type: str) -> bool | None:
+	"""Whether a voucher of that type may be posted on that date: after the date the company's accounts are frozen
+	to, after the last Period Closing Voucher, and outside every closed Accounting Period. `None` without a date."""
+	import frappe
+	from frappe.utils import getdate
+
+	if posting_date is None:
+		return None
+	frozen = frappe.db.get_value("Company", company, "accounts_frozen_till_date")
+	if frozen and posting_date <= getdate(frozen):
+		return False
+	closed = frappe.db.get_value(
+		"Period Closing Voucher", {"docstatus": 1, "company": company}, [{"MAX": "period_end_date"}]
+	)
+	if closed and posting_date <= getdate(closed):
+		return False
+	period = frappe.qb.DocType("Accounting Period")
+	document = frappe.qb.DocType("Closed Document")
+	found = (
+		frappe.qb.from_(period)
+		.join(document)
+		.on(document.parent == period.name)
+		.select(period.name)
+		.where(
+			(period.company == company)
+			& (period.disabled == 0)
+			& (document.closed == 1)
+			& (document.document_type == voucher_type)
+			& (period.start_date <= posting_date)
+			& (period.end_date >= posting_date)
+		)
+		.limit(1)
+	).run()
+	return not found
+
+
+def _candidates(row, accounts, settings: BankPostingSettings) -> tuple:
+	"""The submitted rows of the company's other own accounts within the window: the possible other legs."""
+	import frappe
+	from frappe.utils import add_days
+
+	if row.booking_date is None or settings.window_days is None:
+		return ()
+	names = frappe.get_all(
+		BANK_TRANSACTION,
+		filters={
+			"docstatus": 1,
+			"company": row.company,
+			"name": ["!=", row.key],
+			"bank_account": ["in", [account.key for account in accounts]],
+			"date": [
+				"between",
+				[
+					add_days(row.booking_date, -settings.window_days),
+					add_days(row.booking_date, settings.window_days),
+				],
+			],
+		},
+		pluck="name",
+		order_by="name",
+	)
+	return tuple(
+		reading.bank_row(transaction_values(name), service_account=settings.service_bank_account)
+		for name in names
+	)
+
+
+def _party_ibans(party_type: str, parties: set[str]) -> dict[str, tuple[str, ...]]:
+	"""The IBANs of the parties' own Bank Accounts, matched exactly; ERPNext's party matching is not used."""
+	import frappe
+
+	if not parties:
+		return {}
+	rows = frappe.get_all(
+		"Bank Account",
+		filters={
+			"party_type": party_type,
+			"party": ["in", sorted(parties)],
+			"is_company_account": 0,
+			"disabled": 0,
+		},
+		fields=["party", "iban"],
+	)
+	found: dict[str, list[str]] = {}
+	for item in rows:
+		if item.iban:
+			found.setdefault(item.party, []).append(item.iban)
+	return {party: tuple(ibans) for party, ibans in found.items()}
+
+
+def _invoices(company: str) -> tuple[SiteInvoice, ...]:
+	import frappe
+
+	found = []
+	for kind, (doctype, party_type) in PARTY_DOCTYPES.items():
+		fields = [
+			"name",
+			"company",
+			party_type.lower(),
+			"outstanding_amount",
+			"currency",
+			"posting_date",
+			"due_date",
+		]
+		if kind is InvoiceKind.PURCHASE:
+			fields.append("bill_no")
+		rows = frappe.get_all(
+			doctype,
+			filters={"docstatus": 1, "company": company, "outstanding_amount": [">", 0], "is_return": 0},
+			fields=fields,
+			order_by="name",
+		)
+		ibans = _party_ibans(party_type, {row[party_type.lower()] for row in rows})
+		found += [
+			SiteInvoice(reading.open_invoice(row, kind, ibans.get(row[party_type.lower()], ())), row.name)
+			for row in rows
+		]
+	return tuple(found)
+
+
+def _liabilities(settings: BankPostingSettings, until: date | None):
+	import frappe
+
+	liabilities, party_types = [], {}
+	if until is None:
+		return (), {}
+	for item in settings.liability_accounts:
+		entries = frappe.get_all(
+			"GL Entry",
+			filters={
+				"account": item.account,
+				"company": settings.company,
+				"is_cancelled": 0,
+				"posting_date": ["<=", until],
+			},
+			fields=["posting_date", "debit", "credit", "party_type", "party"],
+			order_by="posting_date, creation",
+		)
+		found = reading.open_liabilities(entries, item.role, settings.company, item.period)
+		liabilities += found or ()
+		party_types |= {(item.role, entry.party): entry.party_type for entry in entries if entry.party}
+	return tuple(liabilities), party_types
+
+
+def load_context(name: str, action: str) -> Context:
+	"""Everything the build of an action needs about one Bank Transaction."""
+	import frappe
+
+	values = transaction_values(name)
+	company = values.get("company") or ""
+	settings = load_settings(company) or BankPostingSettings(company="")
+	accounts = own_accounts(company) if company else ()
+	row = reading.bank_row(values, service_account=settings.service_bank_account)
+	bank_company = frappe.db.get_value(
+		"Bank Account", {"name": values.get("bank_account"), "is_company_account": 1}, "company"
+	)
+	voucher_type = PAYMENT_ENTRY if action == INVOICE_PAYMENT else JOURNAL_ENTRY
+	reserved = values.get(RESERVATION_FIELD) if RESERVATION_FIELD in values else None
+	site = SiteState(
+		submitted=values.get("docstatus") == 1,
+		bank_account_company=bank_company,
+		period_open=period_open(company, row.booking_date, voucher_type) if company else None,
+		unallocated=reading.site_amount(values.get("unallocated_amount")),
+		linked_vouchers=frappe.db.count(
+			"Bank Transaction Payments", {"parent": name, "parenttype": BANK_TRANSACTION}
+		),
+		reserved_voucher=None if RESERVATION_FIELD not in values else bool(reserved),
+	)
+	candidates = _candidates(row, accounts, settings) if action == TRANSFER_LEG else ()
+	invoices = _invoices(company) if action == INVOICE_PAYMENT and company else ()
+	liabilities, party_types = (
+		_liabilities(settings, row.booking_date) if action == LIABILITY_PAYMENT else ((), {})
+	)
+	ledgers = {account.ledger_account for account in accounts if account.ledger_account}
+	ledgers |= {settings.transit_account, settings.fee_expense_account, settings.interest_income_account}
+	ledgers |= {item.account for item in settings.liability_accounts}
+	account_types = {
+		account: frappe.get_cached_value("Account", account, "account_type") or ""
+		for account in ledgers
+		if account and frappe.db.exists("Account", account)
+	}
+	return Context(
+		row, site, settings, accounts, candidates, invoices, liabilities, party_types, account_types
+	)
+
+
+class Builder:
+	"""The build of one action: the context of the row named by the fact `bank_transaction`, and the pure build."""
+
+	def __init__(self, action: str) -> None:
+		self.action = action
+
+	def __call__(self, facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:
+		name = facts.get("bank_transaction")
+		if not isinstance(name, str) or not name:
+			raise Refused("the facts name no Bank Transaction")
+		return BUILDERS[self.action](load_context(name, self.action), parameters)
+
+
+def _float(value: object) -> float:
+	"""The amount as Frappe takes it; the voucher is read back and compared with the preview exactly."""
+	if not isinstance(value, Decimal):
+		raise Refused("an amount of the preview is not exact")
+	return float(value)
+
+
+def _verify_preview(preview: Mapping[str, object]) -> Mapping[str, object]:
+	required = (check for check in CHECKS if check.name in REQUIRED_TO_EXECUTE)
+	failed = [
+		result.check for result in (check.evaluate({}, preview) for check in required) if not result.passed
+	]
+	if failed:
+		raise Refused("the checks " + ", ".join(failed) + " do not pass")
+	return preview["voucher"]
+
+
+def _verify_row(name: str, amount: Decimal) -> None:
+	"""The row is still submitted, nothing of it is allocated and no voucher is linked to it."""
+	import frappe
+
+	values = transaction_values(name)
+	if values.get("docstatus") != 1:
+		raise Refused("the Bank Transaction is no longer submitted")
+	if reading.site_amount(values.get("unallocated_amount")) != amount:
+		raise Refused("the Bank Transaction is already allocated")
+	if frappe.db.count("Bank Transaction Payments", {"parent": name, "parenttype": BANK_TRANSACTION}):
+		raise Refused("a voucher is already linked to the Bank Transaction")
+	if values.get(RESERVATION_FIELD):
+		raise Refused("a voucher is reserved for the Bank Transaction")
+
+
+def _exact(value: object) -> Decimal:
+	return reading.site_amount(value) or Decimal(0)
+
+
+def _execute_journal(voucher: Mapping[str, object]) -> str:
+	from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
+		create_bank_entry_and_reconcile,
+	)
+
+	entries = [
+		{
+			key: value
+			for key, value in {
+				"account": line["account"],
+				"debit": _float(line["debit"]),
+				"credit": _float(line["credit"]),
+				"party_type": line["party_type"],
+				"party": line["party"],
+				"bank_account": line["bank_account"],
+			}.items()
+			if value is not None
+		}
+		for line in voucher["lines"]
+	]
+	created = create_bank_entry_and_reconcile(
+		bank_transaction_name=voucher["bank_transaction"],
+		cheque_date=voucher["cheque_date"],
+		posting_date=voucher["posting_date"],
+		cheque_no=voucher["cheque_no"],
+		entries=entries,
+		user_remark=voucher["user_remark"],
+		voucher_type=voucher["voucher_type"],
+	)
+	entry = created["journal_entry"]
+	posted = sorted(
+		(
+			row.account,
+			_exact(row.debit_in_account_currency),
+			_exact(row.credit_in_account_currency),
+			row.party or "",
+		)
+		for row in entry.accounts
+	)
+	shown = sorted(
+		(line["account"], line["debit"], line["credit"], line["party"] or "") for line in voucher["lines"]
+	)
+	if posted != shown or str(entry.posting_date) != voucher["posting_date"].isoformat():
+		raise Refused("the Journal Entry is not the voucher of the preview")
+	return entry.name
+
+
+def _execute_payment(voucher: Mapping[str, object]) -> str:
+	from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import reconcile_vouchers
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+	paid = _float(voucher["paid_amount"])
+	entry = get_payment_entry(
+		voucher["invoice_doctype"],
+		voucher["invoice"],
+		party_amount=paid,
+		bank_account=voucher["bank_ledger_account"],
+		bank_amount=paid,
+		reference_date=voucher["reference_date"],
+	)
+	entry.posting_date = voucher["posting_date"]
+	entry.reference_no = voucher["reference_no"]
+	entry.reference_date = voucher["reference_date"]
+	entry.bank_account = voucher["bank_account"]
+	entry.custom_remarks = 1
+	entry.remarks = voucher["remarks"]
+	references = [row for row in entry.references if row.reference_name == voucher["invoice"]]
+	if len(references) != 1 or len(entry.references) != 1 or entry.get("deductions"):
+		raise Refused("the Payment Entry is not the voucher of the preview")
+	# ERPNext allocates the whole paid amount to the invoice, more than is outstanding on an overpayment.
+	references[0].allocated_amount = _float(voucher["allocated_amount"])
+	entry.insert()
+	entry.submit()
+	if (
+		_exact(entry.paid_amount) != voucher["paid_amount"]
+		or _exact(entry.references[0].allocated_amount) != voucher["allocated_amount"]
+		or str(entry.posting_date) != voucher["posting_date"].isoformat()
+	):
+		raise Refused("the Payment Entry is not the voucher of the preview")
+	reconcile_vouchers(
+		voucher["bank_transaction"],
+		json.dumps([{"payment_doctype": PAYMENT_ENTRY, "payment_name": entry.name, "amount": paid}]),
+		is_new_voucher=True,
+	)
+	return entry.name
+
+
+def execute(preview: Mapping[str, object]) -> dict[str, object]:
+	"""Creates and submits the voucher of a preview and reconciles it with its Bank Transaction. The preview must
+	pass the checks that say the voucher is right (`REQUIRED_TO_EXECUTE`), and the row must still be submitted and
+	unallocated. Returns the reference of the voucher."""
+	import frappe
+
+	_require_engine_role()
+	voucher = _verify_preview(preview)
+	_verify_row(voucher["bank_transaction"], voucher["amount"])
+	name = _execute_journal(voucher) if voucher["doctype"] == JOURNAL_ENTRY else _execute_payment(voucher)
+	status, unallocated = frappe.db.get_value(
+		BANK_TRANSACTION, voucher["bank_transaction"], ["status", "unallocated_amount"]
+	)
+	if status != "Reconciled" or _exact(unallocated) != 0:
+		raise Refused("the Bank Transaction is not reconciled by the voucher")
+	return {
+		"doctype": voucher["doctype"],
+		"name": name,
+		"bank_transaction": voucher["bank_transaction"],
+		"posting_date": voucher["posting_date"],
+	}
+
+
+def make_custom_fields() -> None:
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	create_custom_fields(CUSTOM_FIELDS, update=True)
+
+
+def remove_custom_fields() -> None:
+	import frappe
+
+	for doctype in CUSTOM_FIELDS:
+		name = f"{doctype}-{DECISION_FIELD}"
+		if frappe.db.exists("Custom Field", name):
+			frappe.delete_doc("Custom Field", name, ignore_permissions=True, force=True)
+
+
+def link_decision(document, method=None) -> None:
+	"""Links a voucher to the decision that records it as its result, once the decision names it: the engine and
+	the core write the result after `execute` returns. A voucher that already names a decision keeps it."""
+	import frappe
+
+	doctype, name = document.get("result_type"), document.get("result_document")
+	if doctype not in CUSTOM_FIELDS or not name or not frappe.get_meta(doctype).has_field(DECISION_FIELD):
+		return
+	current = frappe.db.get_value(doctype, name, DECISION_FIELD)
+	if current is None and not frappe.db.exists(doctype, name):
+		return
+	if not current:
+		frappe.db.set_value(doctype, name, DECISION_FIELD, document.name, update_modified=False)
+
+
+def _transaction_of(doctype: str, name: str) -> str:
+	"""The one Bank Transaction a voucher of the pack is reconciled with, which is also its reference."""
+	import frappe
+
+	document = frappe.get_doc(doctype, name)
+	reference = document.get("cheque_no" if doctype == JOURNAL_ENTRY else "reference_no")
+	linked = frappe.get_all(
+		"Bank Transaction Payments",
+		filters={"payment_document": doctype, "payment_entry": name, "parenttype": BANK_TRANSACTION},
+		pluck="parent",
+	)
+	if not reference or linked != [reference]:
+		raise Refused("the voucher is not reconciled with the Bank Transaction it names")
+	return reference
+
+
+def undo(reference: Mapping[str, object], reason: str) -> dict[str, object]:
+	"""Cancels the voucher of a reference (its doctype and name, as the core passes it) explicitly and checks that its
+	Bank Transaction is unreconciled again with its full amount unallocated. Returns the date the ledger reverses the
+	voucher on: with ERPNext's immutable ledger the day of the cancellation, otherwise the voucher's own posting
+	date."""
+	import frappe
+	from erpnext.accounts.utils import is_immutable_ledger_enabled
+
+	_require_engine_role()
+	if not isinstance(reason, str) or not reason.strip():
+		raise Refused("an undo needs a reason")
+	doctype, name = reference.get("doctype"), reference.get("name")
+	if doctype not in (JOURNAL_ENTRY, PAYMENT_ENTRY) or not isinstance(name, str) or not name:
+		raise Refused("the reference names no voucher of the pack")
+	if not frappe.db.exists(doctype, name):
+		raise Refused("the voucher does not exist")
+	document = frappe.get_doc(doctype, name)
+	if document.docstatus != 1:
+		raise Refused("the voucher is not submitted")
+	transaction = _transaction_of(doctype, name)
+	document.cancel()
+	values = transaction_values(transaction)
+	amount = _exact(values.get("deposit")) or _exact(values.get("withdrawal"))
+	if values.get("status") != "Unreconciled" or _exact(values.get("unallocated_amount")) != amount:
+		raise Refused("the Bank Transaction is not unreconciled after the cancellation")
+	dates = frappe.get_all(
+		"GL Entry", filters={"voucher_type": doctype, "voucher_no": name}, pluck="posting_date"
+	)
+	return {
+		"doctype": doctype,
+		"name": name,
+		"cancelled": True,
+		"bank_transaction": transaction,
+		"bank_transaction_status": values["status"],
+		"unallocated": amount,
+		"posting_date": reading.site_date(document.posting_date),
+		"reversal_date": max(reading.site_date(day) for day in dates),
+		"immutable_ledger": bool(is_immutable_ledger_enabled()),
+	}

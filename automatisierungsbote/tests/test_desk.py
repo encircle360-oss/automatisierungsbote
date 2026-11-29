@@ -72,6 +72,7 @@ class WorkspaceTest(IntegrationTestCase):
 				("DocType", "Automation Decision"),
 				("DocType", "Automation Rule"),
 				("DocType", "Automation Company Settings"),
+				("DocType", "Bank Posting Settings"),
 			],
 		)
 
@@ -88,6 +89,8 @@ class WorkspaceTest(IntegrationTestCase):
 				"Automation Decision Check",
 				"Automation Rule",
 				"Automation Rule Condition",
+				"Bank Posting Settings",
+				"Bank Posting Stop Counterparty",
 			],
 		)
 		self.assertEqual(frappe.get_all("Custom Field", filters={"module": MODULE}, pluck="name"), [])
@@ -108,7 +111,12 @@ class WorkspaceTest(IntegrationTestCase):
 
 	def test_every_list_of_the_module_reads_in_german(self):
 		with in_german():
-			for doctype in ("Automation Rule", "Automation Decision", "Automation Company Settings"):
+			for doctype in (
+				"Automation Rule",
+				"Automation Decision",
+				"Automation Company Settings",
+				"Bank Posting Settings",
+			):
 				with self.subTest(doctype=doctype):
 					self.assertNotEqual(_(doctype), doctype)
 

@@ -25,6 +25,8 @@ RIGHTS = (
 	"email",
 )
 READER = {"read", "report", "export", "print"}
+# The DocTypes of the accounting pack, which its own tests describe.
+PACK_DOCTYPES = ("Bank Posting Settings", "Bank Posting Stop Counterparty")
 
 FIELDS = {
 	"Automation Rule": {
@@ -150,7 +152,7 @@ class DefinitionsTest(TestCase):
 		found = sorted(
 			json.loads(path.read_text(encoding="utf-8"))["name"] for path in DOCTYPES.glob("*/*.json")
 		)
-		self.assertEqual(found, sorted(FIELDS))
+		self.assertEqual(found, sorted([*FIELDS, *PACK_DOCTYPES]))
 		for name in FIELDS:
 			with self.subTest(doctype=name):
 				document = definition(name)

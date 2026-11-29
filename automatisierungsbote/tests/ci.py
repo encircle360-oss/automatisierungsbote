@@ -16,7 +16,11 @@ DOCTYPES = (
 	"Automation Decision",
 	"Automation Decision Check",
 	"Automation Company Settings",
+	"Bank Posting Settings",
+	"Bank Posting Stop Counterparty",
 )
+# The custom fields of the accounting pack: the decision a voucher was posted for.
+CUSTOM_FIELDS = ("Journal Entry-automation_decision", "Payment Entry-automation_decision")
 ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote")
 # The note the step before the removal makes a decision about; the step after it deletes the note.
 NOTE = "Automatisierungsbote CI note"
@@ -37,6 +41,8 @@ def check_the_site_with_the_app():
 		"show index from `tabAutomation Decision` where Key_name = 'unique_subject_generation'", as_dict=True
 	)
 	assert sorted(row.Column_name for row in unique) == ["generation", "subject", "subject_type"]
+	for field in CUSTOM_FIELDS:
+		assert frappe.db.count("Custom Field", {"name": field}) == 1, field
 
 
 def leave_a_decision_on_the_site():
@@ -76,6 +82,8 @@ def check_the_site_without_the_app():
 		assert not frappe.db.table_exists(doctype), doctype
 		assert not frappe.db.exists("Version", {"ref_doctype": doctype}), doctype
 		assert not frappe.db.exists("Comment", {"reference_doctype": doctype}), doctype
+	for field in CUSTOM_FIELDS:
+		assert not frappe.db.exists("Custom Field", field), field
 	for role in ROLES:
 		assert not frappe.db.exists("Role", role), role
 		assert not frappe.db.exists("Has Role", {"role": role}), role

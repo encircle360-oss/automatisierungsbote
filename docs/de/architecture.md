@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 eefdb4fcfd24fde89c7d7c4de486cf893edf9797ca29a29f1c5fab41c9a7acd2 -->
+<!-- translated from docs/en/architecture.md sha256 2a8f782862cf03b3c2a6e0407f8d569780743ddf020d96987c0fba1861fda126 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -30,7 +30,7 @@ Das Register (`automatisierungsbote/core/registry.py`) hält, was die Pakete erk
 - Die Auflistung ist nach Art und dann nach Name sortiert und hängt so nicht von der Reihenfolge ab, in der die Pakete eintragen.
 - Das Register findet Erklärungen nach Namen und beantwortet, was die Engine und die Freigabe einer Regel brauchen: die Auslöser eines Dokumenttyps und Ereignisses, die Fakten und ihre Typen für einen Auslöser und die Prüfungen, die für eine Aktion gelten. `build` weist Erklärungen zurück, die nennen, was kein Paket erklärt: einen unbekannten Auslöser einer Faktenquelle, eine unbekannte Aktion einer Prüfung, einen unbekannten Fakt einer Prompt-Vorlage.
 
-Das Paket Buchhaltung trägt noch nichts ein. Es enthält die Entscheidungen über Bankdaten als reine Funktionen über einfache Datensätze, ohne Frappe, beschrieben in [Paket Buchhaltung](accounting.md).
+Das Paket Buchhaltung trägt einen Auslöser auf gebuchte Banktransaktionen, deren Fakten, fünf Aktionen und ihre Prüfungen ein. Seine Entscheidungen über Bankdaten sind reine Funktionen über einfache Datensätze, ohne Frappe; sein Anschluss an die Site (`packs/accounting/site.py`) importiert Frappe nur innerhalb seiner Funktionen. Beides beschreibt [Paket Buchhaltung](accounting.md).
 
 ## Regeln, Ergebnisse und Entscheidungen
 
@@ -56,5 +56,7 @@ Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doct
 - **`guard.py`** ist die Sperre für das, was nur die App schreibt: Entscheidungen sowie Zustand und Modus einer Regel.
 - **`site_registry.py`** baut das Register der Site einmal aus den Paketen; die Tests ersetzen es durch ein eigenes Paket.
 - **`messages.py`** hält die Meldungen des Servers als englische Quelltexte.
+
+Das Paket Buchhaltung bringt die DocTypes seiner Einstellungen je Unternehmen, Bank Posting Settings, und ihrer Sperrliste mit sowie das Feld `automation_decision` an Buchungssatz und Zahlung, das `install.py` anlegt und entfernt; ein Hook am Entscheidungsprotokoll verknüpft einen Beleg mit der Entscheidung, für die er gebucht wurde.
 
 Noch wertet keine Engine Dokumente aus: Nichts reagiert auf Ereignisse von Dokumenten, und es gibt keine Hintergrundaufträge.
