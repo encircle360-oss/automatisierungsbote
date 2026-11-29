@@ -21,6 +21,7 @@ TRANSLATIONS = APP / "translations" / "de.csv"
 MENU = (
 	*APP.glob("automatisierungsbote/sidebar/*/*.json"),
 	*APP.glob("automatisierungsbote/workspace/*/*.json"),
+	*APP.glob("automatisierungsbote/number_card/*/*.json"),
 	*APP.glob("dock/*/*.json"),
 )
 DOCTYPES = APP / "automatisierungsbote" / "doctype"

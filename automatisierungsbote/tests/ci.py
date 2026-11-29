@@ -32,6 +32,7 @@ def check_the_site_with_the_app():
 	assert "automatisierungsbote" in frappe.get_installed_apps()
 	assert frappe.db.exists("Module Def", MODULE)
 	assert frappe.db.count("Workspace", {"module": MODULE}) == 1
+	assert frappe.db.count("Number Card", {"module": MODULE}) == 1
 	assert frappe.db.count("Sidebar", {"module": MODULE}) == 1
 	assert frappe.db.count("Dock", {"app": "automatisierungsbote"}) == 1
 	assert frappe.db.count("Custom HTML Block", {"name": BLOCK}) == 1
@@ -76,6 +77,7 @@ def check_the_site_without_the_app():
 	assert "automatisierungsbote" not in frappe.get_installed_apps()
 	assert not frappe.db.exists("Module Def", MODULE)
 	assert not frappe.db.exists("Workspace", MODULE)
+	assert not frappe.db.exists("Number Card", {"module": MODULE})
 	assert not frappe.db.exists("Sidebar", MODULE)
 	assert not frappe.db.exists("Custom HTML Block", BLOCK)
 	assert not frappe.db.exists("Dock Item", {"link_type": "Sidebar", "link_to": MODULE})
