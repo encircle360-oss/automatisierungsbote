@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import TestCase
 
 from automatisierungsbote import __version__, hooks
+from automatisierungsbote.core.evaluation import ENGINE_EVENTS
 
 APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parent
@@ -50,8 +51,9 @@ class HooksTest(TestCase):
 		self.assertEqual((APP / "modules.txt").read_text(encoding="utf-8"), "Automatisierungsbote\n")
 
 	def test_the_app_changes_nothing_a_user_sees_beyond_its_own_menu_and_doctypes(self):
-		"""No document events, no scheduler, no scripts on stock forms, no overrides, no permission hooks; installing
-		and migrating set up the roles of the app, removing it takes away what it made."""
+		"""No scripts on stock forms, no overrides, no permission hooks; the engine's hook on the submit of any
+		document and its sweep are the only document event and the only scheduled job; installing and migrating set
+		up the roles of the app, removing it takes away what it made."""
 		names = {name for name in vars(hooks) if not name.startswith("_")}
 		self.assertEqual(
 			sorted(
@@ -69,6 +71,8 @@ class HooksTest(TestCase):
 					"after_install",
 					"after_migrate",
 					"after_uninstall",
+					"doc_events",
+					"scheduler_events",
 				}
 			),
 			[],
@@ -80,6 +84,16 @@ class HooksTest(TestCase):
 		self.assertEqual(hooks.after_install, ["automatisierungsbote.install.after_install"])
 		self.assertEqual(hooks.after_migrate, ["automatisierungsbote.install.after_migrate"])
 		self.assertEqual(hooks.after_uninstall, ["automatisierungsbote.install.after_uninstall"])
+
+	def test_the_engine_is_hooked_to_the_submit_of_any_document_and_sweeps_every_fifteen_minutes(self):
+		"""One wildcard hook for the events the engine evaluates, never one before the submit, and the sweep."""
+		self.assertEqual(
+			hooks.doc_events,
+			{"*": dict.fromkeys(ENGINE_EVENTS, "automatisierungsbote.engine.on_document_event")},
+		)
+		self.assertEqual(
+			hooks.scheduler_events, {"cron": {"*/15 * * * *": ["automatisierungsbote.engine.sweep"]}}
+		)
 
 	def test_the_app_brings_its_doctypes_and_no_custom_field_property_setter_or_role_file(self):
 		"""The DocTypes of the core are approved by the maintainer (AGENTS.md); custom fields and property setters on
