@@ -150,7 +150,7 @@ class ShortenTest(TestCase):
 	def test_a_long_text_is_cut_at_a_word_with_an_ellipsis(self):
 		self.assertEqual(shorten("Kontoführungsentgelt 11/2026", 80), "Kontoführungsentgelt 11/2026")
 		self.assertEqual(shorten("one two three four", 10), "one two …")
-		self.assertEqual(shorten("onetwothreefour", 10), "onetwothre…")
+		self.assertEqual(shorten("onetwothreefour", 10), "onetwothr…")
 		self.assertEqual(shorten("  spaced   out  ", 80), "spaced out")
 
 
@@ -177,6 +177,8 @@ class ViewsTest(TestCase):
 			DocumentView(Sentence("x"), rows=[Row("a", 1)])  # type: ignore[arg-type]
 		with self.assertRaises(InvalidView):
 			DocumentView(Sentence("x"), unknown=("",))
+		with self.assertRaises(InvalidView):
+			ProposalView("headline")  # type: ignore[arg-type]
 		with self.assertRaises(InvalidView):
 			ProposalView(Sentence("x"), voucher="voucher")  # type: ignore[arg-type]
 		with self.assertRaises(InvalidView):

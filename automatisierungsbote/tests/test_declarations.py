@@ -419,7 +419,10 @@ class PresentationTest(TestCase):
 			build_preview,
 			execute,
 			undo,
-			parameters=(Parameter("remark", "The remark of the voucher."), Parameter("max_amount", "The most.")),
+			parameters=(
+				Parameter("remark", "The remark of the voucher."),
+				Parameter("max_amount", "The most."),
+			),
 			describe=describe,
 		)
 		check = Check("amount_matches", evaluate, title="The amount matches", explain=explain)
@@ -431,7 +434,7 @@ class PresentationTest(TestCase):
 		self.assertIs(comparer.explain, explain)
 
 	def test_what_is_given_must_fit(self):
-		for build in (
+		for make in (
 			lambda: Trigger("bank.booked", "Bank Transaction", "on_submit", applies, describe="text"),
 			lambda: Action("journal_entry", build_preview, execute, undo, describe=1),
 			lambda: Action("journal_entry", build_preview, execute, undo, parameters="remark"),
@@ -449,7 +452,7 @@ class PresentationTest(TestCase):
 			lambda: Comparer("compared", "bank.booked", compare, explain=[]),
 		):
 			with self.assertRaises(InvalidEntry):
-				build()
+				make()
 
 	def test_a_parameter_has_a_plain_name_and_a_description(self):
 		self.assertEqual(Parameter("max_amount", "The most.").description, "The most.")
