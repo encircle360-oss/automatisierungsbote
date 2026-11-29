@@ -1,7 +1,7 @@
 version: 2
 
 # zizmor and ruff are pinned twice, in requirements-dev.txt and as pre-commit hooks. One pull request for both
-# ecosystems moves them together.
+# ecosystems moves them together. The workflow audit installs zizmor in the version of requirements-dev.txt.
 multi-ecosystem-groups:
   development-tools:
     schedule:
