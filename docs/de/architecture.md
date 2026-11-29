@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 3f7d5a089a360e7d9d70755274219ea596e26f91e463bad51fc3c744b29cbf6b -->
+<!-- translated from docs/en/architecture.md sha256 2662a1648fa52c23bce503f32d53d6f743c70414e9a159d13ddecb5e9ecf0fd0 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -22,9 +22,9 @@ Das Register (`automatisierungsbote/core/registry.py`) hält, was die Pakete erk
 - Ein Paket erklärt einen Eintrag mit `registry.declare(declaration, pack=...)`. Es gibt sechs Erklärungen:
   - `Trigger(name, document_type, event, applies, company_field, date_field)`: ein Dokumenttyp wie `Bank Transaction`, ein Ereignis wie `on_submit`, `applies(document)`, ein billiger Filter, der nur das Dokument liest, und die Felder des Unternehmens und des Datums des Dokuments, vorgegeben `company` und `posting_date`.
   - `FactProvider(name, triggers, facts, provide)`: die Auslöser, deren Dokumente sie liest, die Fakten, die sie liefern darf, und `provide(document)`, das die Fakten nach Schlüssel liefert. Jeder Fakt ist ein `Fact(key, type, label)` mit einem Typ aus der festen Menge Text, Code, Zahl, Datum und Wahrheitswert und einer englischen Bezeichnung, die die Oberfläche übersetzt. Ein Faktenschlüssel ist über alle Faktenquellen eindeutig.
-  - `Action(name, build, execute, undo)`: `build(facts, parameters)` liefert die Vorschau dessen, was getan würde, `execute(preview)` tut es und liefert einen Verweis auf das Erzeugte, `undo(reference, reason)` nimmt es zurück.
+  - `Action(name, build, execute, undo, compared)`: `build(facts, parameters)` liefert die Vorschau dessen, was getan würde, `execute(preview)` tut es und liefert einen Verweis auf das Erzeugte, `undo(reference, reason)` nimmt es zurück; `compared=False` hält die Schattenentscheidungen einer Aktion, die nie etwas tut, vom Vergleich fern ([Engine](engine.md#schattenvergleiche)).
   - `Check(name, evaluate, actions)`: `evaluate(facts, preview)` liefert ein Prüfergebnis, das bestanden oder nicht bestanden mit einem Grund sagt; `actions` nennt die Aktionen, für die die Prüfung gilt, und eine leere Liste heißt jede Aktion.
-  - `PromptTemplate(name, version, facts, render)`: Kennung und Version eines Prompts, die Fakten, die er senden darf, und `render(facts)`.
+  - `PromptTemplate(name, version, facts, render, answer, required, redact)`: Kennung und Version eines Prompts, die Fakten, die er senden darf, `render(facts)`, die einzigen Antworten, die er annimmt (eine Auswahl, eine Einordnung oder ein Auszug), die Fakten, ohne die er nicht gefragt wird, und eine Schwärzung dessen, was er sendet ([Modellschritte](model-steps.md)).
   - `Comparer(name, trigger, compare)`: für die Schattenentscheidungen eines Auslösers sagt `compare(document, preview)`, ob das, was seitdem getan wurde, mit der Vorschau übereinstimmt; höchstens einer je Auslöser ([Engine](engine.md#was-ein-paket-erklärt)).
 - Ein Eintrag hat eine Art (Auslöser, Faktenquelle, Aktion, Prüfung, Prompt-Vorlage oder Vergleicher), einen Namen, den Namen seines Pakets, ein aufrufbares Ziel und seine Erklärung. `registry.register(kind, name, target, pack=...)` trägt einen Eintrag ohne Erklärung ein.
 - Ein Name ist schlicht: Wörter in Kleinbuchstaben, verbunden mit `_`, in Gruppen verbunden mit `.`, etwa `bank.fees`. Innerhalb einer Art ist ein Name eindeutig; ihn ein zweites Mal einzutragen ist ein Fehler, gleich welches Paket es versucht.
@@ -44,6 +44,7 @@ Der Kern beschreibt eine Regel und ihre Auswertung als Werte, ohne etwas zu spei
 - **Entscheidungsdatensatz** (`core/decision.py`): der unveränderliche Wert einer Auswertung mit seiner kanonischen Form, seinem Duplikatschlüssel und den Feldern, die protokolliert werden dürfen.
 - **Trefferquoten-Schwelle** (`core/gate.py`): ob eine Regel vom Schatten- in den automatischen Modus wechseln darf.
 - **Kanonische Form** (`core/canonical.py`): der JSON-Text und der SHA-256 eines Werts, unabhängig von der Reihenfolge seiner Schlüssel, mit exakten Dezimalzahlen.
+- **Fragen** (`core/questions.py`): die begrenzte Frage eines Modellschritts, ihre kanonische Form und das strenge Lesen ihrer Antwort ([Modellschritte](model-steps.md)).
 - **Auswertung** (`core/evaluation.py`): die Auswertung eines Falls von den Fakten seiner Quellen bis zur Entscheidung, die von der Ausführung zurückgehaltene Entscheidung, der Vergleich einer Schattenentscheidung und die Zeile des Protokolls der Engine ([Engine](engine.md)).
 
 ## Die Seite von Frappe
@@ -56,6 +57,7 @@ Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doct
 - **`rules.py`** prüft eine Regel beim Speichern und bei der Freigabe und enthält die Aktionen einer Regel: die Änderungen von Zustand und Modus über die Übergangstabellen des Kerns, die neue Version eines Schlüssels und die Trefferquoten-Schwelle.
 - **`decisions.py`** ist die eine Stelle, die das Entscheidungsprotokoll schreibt, mit seinen Abfragen für die Prüfliste und die Schwelle, der Prüfung einer Entscheidung gegen ihre kanonische Form, dem Schattenvergleich für die Engine und die Pakete und den Aktionen einer Person an einer Entscheidung: bestätigen, ändern, ablehnen und rückgängig machen, die die Aktion aufrufen, die ein Paket eingetragen hat.
 - **`engine.py`** ist die Engine: der Platzhalter-Hook auf das Buchen, der Auftrag der Auswertung, der Durchlauf mit den Schattenvergleichen und die Methoden des Managers, ein Dokument erneut auszuwerten, ein Unternehmen sofort durchzugehen und den Zustand zu lesen ([Engine](engine.md)).
+- **`flow_adapter.py`** ist das eine Modul, das das Flow-Modul von Frappe und die Bibliothek berührt, mit der Frappe Modelle aufruft: Es löst das Flow Model eines Unternehmens auf und stellt ihm die Frage eines Modellschritts ([Modellschritte](model-steps.md#einrichtung)).
 - **`guard.py`** ist die Sperre für das, was nur die App schreibt: Entscheidungen sowie Zustand und Modus einer Regel.
 - **`site_registry.py`** baut das Register der Site einmal aus den Paketen; die Tests ersetzen es durch ein eigenes Paket.
 - **`messages.py`** hält die Meldungen des Servers als englische Quelltexte.

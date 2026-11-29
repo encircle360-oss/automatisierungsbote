@@ -9,7 +9,8 @@ need, and what a person does with a proposal.
   hit-rate gate; `open_proposal_count` is the number card of the queue in the workspace.
 - `verify` checks a stored decision against its canonical form and digest.
 - `record_shadow_comparison` records, for the engine and the packs, whether a shadow decision agreed with what was
-  done; it is no method of the desk or of REST.
+  done, and `withdraw_shadow_comparison` takes such a result back once the document it was compared with is gone;
+  neither is a method of the desk or of REST.
 - `confirm`, `change`, `reject` and `undo` are what the manager does with a decision. Confirm and change run the
   checks again on the stored facts and execute the action the pack registered, as the acting user of the company;
   undo calls the action's undo, also as the acting user. Each records who did it, when, and why. A proposal is
@@ -33,7 +34,7 @@ from automatisierungsbote.core.decision import Decision
 from automatisierungsbote.core.evaluation import with_rule
 from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
-from automatisierungsbote.core.outcome import Outcome
+from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.registry import RegistryError
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
@@ -49,10 +50,12 @@ from automatisierungsbote.records.decisions import (
 	subject_problem,
 	undo_problem,
 	verify_stored,
+	withdrawal_problem,
 )
 from automatisierungsbote.records.rules import parse_checks, rule_name
 from automatisierungsbote.records.values import (
 	AGREEMENTS,
+	ANSWERS,
 	MODES,
 	OUTCOMES,
 	REVIEWS,
@@ -179,7 +182,8 @@ def decisions_of(subject_type: str, subject: str) -> list[dict]:
 def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 	"""The shadow decisions with this rule hash as the hit-rate gate reads them, each with the key of its rule, so
 	that the gate counts only those of the rule it judges, and with its shadow comparison as `agreed` (None while it
-	is unknown)."""
+	is unknown). A model step without a valid answer counts as checks that did not pass: such a case is never
+	executed, so it is no evidence for what a valid answer leads to."""
 	rows = frappe.get_all(
 		DECISION,
 		filters={"rule_hash": rule_hash, "mode": MODES[Mode.SHADOW]},
@@ -192,6 +196,7 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 			"model",
 			"creation",
 			"shadow_agreement",
+			"model_answer",
 		],
 		order_by="creation asc",
 	)
@@ -207,7 +212,13 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 		)
 	)
 	timezone = get_system_timezone()
-	return [shadow_record(row, checks_passed=row.name not in failed, timezone=timezone) for row in rows]
+	no_answer = ANSWERS[ModelAnswer.NO_ANSWER]
+	return [
+		shadow_record(
+			row, checks_passed=row.name not in failed and row.model_answer != no_answer, timezone=timezone
+		)
+		for row in rows
+	]
 
 
 @contextmanager
@@ -340,6 +351,7 @@ def change(decision: str, values: str) -> None:
 			parse_object(rule.parameters) | own,
 			RuleRef(rule.rule_key, rule.version, rule.content_hash),
 			doc.company,
+			rule.answer_as if rule.prompt_template else None,
 		)
 		preview = action.build(freeze(facts), parameters)
 		canonical_json(preview)
@@ -446,5 +458,30 @@ def record_shadow_comparison(
 		comparison_basis=basis.code,
 		compared_type=compared[0] if compared else None,
 		compared_document=compared[1] if compared else None,
+		compared_at=now_datetime(),
+	)
+
+
+def withdraw_shadow_comparison(decision: str, basis: Reason) -> None:
+	"""Takes back the comparison of a shadow decision whose compared document has been cancelled or deleted since,
+	with the reason the comparer gives now, so that the decision is compared again and the hit-rate gate does not
+	count the old result meanwhile; for the engine, not for the desk or REST. A decision without a comparison stays
+	as it is; one whose compared document stands is refused."""
+	if not isinstance(basis, Reason):
+		frappe.throw(_(messages.COMPARISON_INVALID))
+	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
+		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
+	doc = frappe.get_doc(DECISION, decision)
+	problem = withdrawal_problem(doc.as_dict(), previous_gone=_gone(doc.compared_type, doc.compared_document))
+	if problem == "unchanged":
+		return
+	if problem:
+		frappe.throw(_(messages.COMPARISON_PROBLEMS[problem]))
+	_write(
+		doc,
+		shadow_agreement=AGREEMENTS[None],
+		comparison_basis=basis.code,
+		compared_type=None,
+		compared_document=None,
 		compared_at=now_datetime(),
 	)

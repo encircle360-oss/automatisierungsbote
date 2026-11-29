@@ -1,7 +1,8 @@
 """Who may be the acting user of a company in Automation Company Settings: the user under whose name the app creates
 documents. It is an enabled system user with the role of the engine, and never the Administrator or the Guest, so
-that everything the app does is visibly done by a user of its own. And whether a document is evaluated at all under
-the settings of its company."""
+that everything the app does is visibly done by a user of its own. Whether a document is evaluated at all under
+the settings of its company. And which Flow Model a model step may use, and under which identity a call of it is
+recorded."""
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -51,3 +52,18 @@ def scope_problem(settings: Mapping[str, object] | None, day: object) -> str | N
 	if (day.date() if isinstance(day, datetime) else day) < start:
 		return "before_start"
 	return None
+
+
+def model_identity(title: str, model_id: str | None) -> str:
+	"""The identity of a Flow Model as decisions and the hit-rate gate record it: its title and the model id it
+	calls, so that another model behind the same title is another subject of the gate."""
+	model_id = (model_id or "").strip()
+	return f"{title} ({model_id})" if model_id else title
+
+
+def model_open_to(model_roles: Iterable[str], user_roles: Iterable[str]) -> bool:
+	"""Whether a user may use a Flow Model: a model without roles is open to every user, one with roles to a user
+	holding one of them. Unlike in Flow itself, the role System Manager opens no model, because the acting user never
+	needs it."""
+	required = set(model_roles)
+	return not required or bool(required & set(user_roles))

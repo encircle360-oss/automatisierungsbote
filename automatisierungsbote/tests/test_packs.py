@@ -1,6 +1,7 @@
 """The packs of the app as the core sees them: each one registers through the registry, and the accounting pack is
-the only pack. It declares the trigger on submitted Bank Transactions, their facts, its five actions and its checks;
-the parts that read and write the site are declared, not called, here."""
+the only pack. It declares the trigger on submitted Bank Transactions, their facts, its five actions that post, its
+checks, and the example of a model step with the action that only shows its label; the parts that read and write
+the site are declared, not called, here."""
 
 from types import SimpleNamespace
 from unittest import TestCase
@@ -8,7 +9,7 @@ from unittest import TestCase
 from automatisierungsbote.core.evaluation import ENGINE_EVENTS
 from automatisierungsbote.core.registry import FactType, Kind, Registry, build
 from automatisierungsbote.packs import PACKS, accounting
-from automatisierungsbote.packs.accounting import site
+from automatisierungsbote.packs.accounting import labels, site
 from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
 from automatisierungsbote.packs.accounting.plans import ACTIONS, INVOICE_PAYMENT
 from automatisierungsbote.packs.accounting.reading import FACTS
@@ -40,12 +41,12 @@ class AccountingDeclarationsTest(TestCase):
 	def test_the_names_it_declares(self):
 		self.assertEqual(self.registry.names(Kind.TRIGGER), ("bank.transaction_submitted",))
 		self.assertEqual(self.registry.names(Kind.FACT_PROVIDER), ("bank.transaction",))
-		self.assertEqual(self.registry.names(Kind.ACTION), tuple(sorted(ACTIONS)))
+		self.assertEqual(self.registry.names(Kind.ACTION), tuple(sorted((*ACTIONS, labels.LABEL))))
 		self.assertEqual(
 			self.registry.names(Kind.CHECK),
 			tuple(sorted(check.name for check in (*CHECKS, *INVOICE_CHECKS))),
 		)
-		self.assertEqual(self.registry.names(Kind.PROMPT_TEMPLATE), ())
+		self.assertEqual(self.registry.names(Kind.PROMPT_TEMPLATE), (labels.ROW_KIND,))
 		self.assertEqual(self.registry.names(Kind.COMPARER), ("bank.reconciliation",))
 		self.assertEqual(self.registry.problems(), ())
 

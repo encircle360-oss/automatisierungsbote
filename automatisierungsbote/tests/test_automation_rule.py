@@ -426,6 +426,50 @@ class OptionsTest(RuleTestCase):
 		self.assertNotIn("contains", options["operators"]["boolean"])
 		json.dumps(options)
 
+	def test_the_form_offers_the_model_step_with_the_version_of_each_template_and_the_facts_of_its_answer(
+		self,
+	):
+		with as_user(user("manager")):
+			options = rules.rule_options(
+				pack.TRIGGER, pack.ACTION, helpers.COMPANY, template=pack.TEMPLATE, answer_as="summary"
+			)
+			plain = rules.rule_options(
+				pack.TRIGGER, pack.ACTION, template="note.unknown", answer_as="summary"
+			)
+		self.assertEqual(
+			options["templates"], [{"value": pack.TEMPLATE, "label": pack.TEMPLATE, "version": 2}]
+		)
+		self.assertIs(options["model_steps"], False)
+		self.assertIs(plain["model_steps"], False)
+		self.assertEqual(
+			[item for item in options["facts"] if item["value"] == "summary"],
+			[{"value": "summary", "label": "Answer of the model step: summary", "type": "code"}],
+		)
+		self.assertNotIn("summary", [item["value"] for item in plain["facts"]])
+		if frappe.db.exists("DocType", "Flow Model"):
+			model = helpers.make_flow_model()
+			frappe.db.set_value(
+				"Automation Company Settings", helpers.COMPANY, {"model_steps_allowed": 1, "model": model}
+			)
+			self.addCleanup(
+				frappe.db.set_value,
+				"Automation Company Settings",
+				helpers.COMPANY,
+				{"model_steps_allowed": 0, "model": None},
+			)
+			with as_user(user("manager")):
+				self.assertIs(rules.rule_options(pack.TRIGGER, company=helpers.COMPANY)["model_steps"], True)
+
+	def test_conditions_may_test_the_answer_of_the_model_step(self):
+		answer = {"condition_group": 1, "fact": "summary", "operator": "equals", "value": "invoice"}
+		rule = make_rule(new_key(), prompt_template=pack.TEMPLATE, template_version=2, answer_as="summary")
+		with as_user(user("manager")):
+			rule.append("conditions", answer)
+			rule.save()
+		self.assertEqual([row.fact for row in reload(rule).conditions][-1], "summary")
+		with self.assertRaises(frappe.ValidationError):
+			make_rule(new_key(), conditions=[answer])
+
 	def test_a_person_without_access_to_rules_gets_no_options(self):
 		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
 			rules.rule_options()
@@ -509,7 +553,7 @@ class GermanProblemsTest(RuleTestCase):
 				checks="unknown.check",
 				prompt_template=pack.TEMPLATE,
 				template_version=1,
-				answer_as="account",
+				answer_as="note.title",
 			)
 		)
 		for german in (
@@ -517,6 +561,7 @@ class GermanProblemsTest(RuleTestCase):
 			"Kein Paket kennt die Aktion todo.unknown",
 			"Kein Paket kennt die Prüfung unknown.check",
 			"Die Prompt-Vorlage ist in Version 2",
+			"Die Antwort kann nicht note.title heißen",
 		):
 			with self.subTest(text=german):
 				self.assertIn(german, message)

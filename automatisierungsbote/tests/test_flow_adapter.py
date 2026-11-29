@@ -1,0 +1,303 @@
+"""The model adapter on a site. The contract test checks that what the adapter relies on of Frappe's Flow module
+and of the library Frappe calls models with still exists in the Frappe the CI installs, so that a change upstream
+fails here. The other tests put a local stub transport in place of the call of the model: no test reaches a model
+or any other service."""
+
+import inspect
+import logging
+import os
+from unittest import mock
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from automatisierungsbote import flow_adapter
+from automatisierungsbote.core.questions import Question, QuestionKind, RawAnswer
+from automatisierungsbote.tests import helpers
+from automatisierungsbote.tests.helpers import make_flow_model, user
+
+# The library loads its table of models from the network on its first import unless told to use its own copy.
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
+INVENTED_DESCRIPTION = "Kontofuehrung Quorvex Musterbank"
+INVENTED_ANSWER = '{"answer": "fee", "why": "Quorvex"}'
+
+
+def question(**changes) -> Question:
+	values = {
+		"template": "transaction.kind",
+		"template_version": 1,
+		"kind": QuestionKind.CLASSIFICATION,
+		"facts_sent": {"transaction.description": INVENTED_DESCRIPTION},
+		"prompt": f"What kind of bank transaction is this? {INVENTED_DESCRIPTION}",
+		"allowed": ("fee", "other"),
+	}
+	return Question(**(values | changes))
+
+
+class StubTransport:
+	"""Stands in for the call of the model: records each request and answers with the text, or raises."""
+
+	def __init__(self, text: str = '{"answer": "fee"}', error: Exception | None = None):
+		self.text, self.error = text, error
+		self.requests: list[dict] = []
+
+	def __call__(self, kwargs):
+		self.requests.append(dict(kwargs))
+		if self.error is not None:
+			raise self.error
+		return self.text
+
+
+class Captured(logging.Handler):
+	def __init__(self):
+		super().__init__(logging.DEBUG)
+		self.lines: list[str] = []
+
+	def emit(self, record):
+		self.lines.append(record.getMessage())
+
+
+def flow_present() -> bool:
+	return bool(frappe.db.exists("DocType", flow_adapter.FLOW_MODEL))
+
+
+class ContractTest(IntegrationTestCase):
+	"""What the adapter relies on of the Frappe the CI installs."""
+
+	def setUp(self):
+		if not flow_present():
+			self.skipTest("this Frappe has no Flow module")
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def test_the_doctypes_of_flow_have_the_fields_the_adapter_reads(self):
+		model = frappe.get_meta("Flow Model")
+		for fieldname, fieldtype in (
+			("title", "Data"),
+			("enabled", "Check"),
+			("embedding", "Check"),
+			("model_id", "Autocomplete"),
+			("provider", "Link"),
+			("api_key", "Password"),
+			("base_url", "Data"),
+			("extra_params", "JSON"),
+			("roles", "Table MultiSelect"),
+		):
+			with self.subTest(field=fieldname):
+				self.assertEqual(model.get_field(fieldname).fieldtype, fieldtype)
+		self.assertEqual(model.get_field("roles").options, "Has Role")
+		self.assertEqual(model.autoname, "field:title")
+		provider = frappe.get_meta("Flow Provider")
+		for fieldname in ("provider", "enabled", "api_key", "base_url"):
+			with self.subTest(field=fieldname):
+				self.assertIsNotNone(provider.get_field(fieldname))
+
+	def test_the_helpers_of_flow_take_what_the_adapter_passes(self):
+		from frappe.flow.lib import model
+
+		self.assertIn("check_permission", inspect.signature(model.model_config).parameters)
+		self.assertEqual(list(inspect.signature(model.litellm_route).parameters), ["model_id", "api_base"])
+		self.assertEqual(
+			model.litellm_route("custom/example-model-1", None), ("custom/example-model-1", None)
+		)
+		name = make_flow_model()
+		config = model.model_config(name, check_permission=False)
+		self.assertEqual(config["model"], "custom/example-model-1")
+		self.assertTrue({"model", "api_key", "api_base"} <= set(config))
+
+	def test_the_library_offers_what_the_adapter_calls(self):
+		import litellm
+
+		for name in ("completion", "supports_response_schema"):
+			with self.subTest(name=name):
+				self.assertTrue(callable(getattr(litellm, name)))
+		self.assertTrue(issubclass(litellm.Timeout, Exception))
+		parameters = inspect.signature(litellm.completion).parameters
+		for name in (
+			"model",
+			"messages",
+			"timeout",
+			"temperature",
+			"max_tokens",
+			"response_format",
+			"api_key",
+		):
+			with self.subTest(parameter=name):
+				self.assertIn(name, parameters)
+		self.assertIn("drop_params", inspect.getsource(litellm.completion))
+		self.assertIsInstance(litellm.supports_response_schema(model="custom/example-model-1"), bool)
+
+	def test_the_call_reads_the_text_of_an_answer_without_reaching_a_model(self):
+		# The library answers itself with the mock response and sends nothing.
+		text = flow_adapter.completion(
+			{
+				"model": "custom/example-model-1",
+				"messages": question().messages(),
+				"mock_response": '{"answer": "other"}',
+			}
+		)
+		self.assertEqual(text, '{"answer": "other"}')
+		with self.assertRaises(flow_adapter.ModelTimeout):
+			flow_adapter.completion(
+				{
+					"model": "custom/example-model-1",
+					"messages": question().messages(),
+					"mock_timeout": True,
+					"timeout": 1,
+				}
+			)
+
+	def test_the_adapter_finds_the_flow_module(self):
+		self.assertTrue(flow_adapter.available())
+
+
+class AdapterTest(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		helpers.make_data()
+
+	def setUp(self):
+		if not flow_present():
+			self.skipTest("this Frappe has no Flow module")
+		self.transport = self.stub(StubTransport())
+		self.log = Captured()
+		logger = logging.getLogger(f"automatisierungsbote.adapter.{id(self)}")
+		logger.addHandler(self.log)
+		logger.setLevel(logging.DEBUG)
+		logger.propagate = False
+		patcher = mock.patch.object(flow_adapter, "_logger", return_value=logger)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def stub(self, transport: StubTransport) -> StubTransport:
+		patcher = mock.patch.object(flow_adapter, "completion", side_effect=transport)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		return transport
+
+	def ask(self, model, asked=None) -> RawAnswer:
+		return flow_adapter.ask(model, user("acting"), asked or question())
+
+	def test_an_enabled_model_is_asked_once_with_a_bounded_request(self):
+		name = make_flow_model()
+		raw = self.ask(name)
+		self.assertEqual(
+			(raw.text, raw.model, raw.failure), ('{"answer": "fee"}', f"{name} (custom/example-model-1)", "")
+		)
+		self.assertGreaterEqual(raw.duration_ms, 0)
+		(request,) = self.transport.requests
+		self.assertEqual(request["model"], "custom/example-model-1")
+		self.assertEqual(request["messages"], question().messages())
+		self.assertEqual(
+			(request["max_tokens"], request["timeout"], request["num_retries"], request["drop_params"]),
+			(flow_adapter.MAX_TOKENS, flow_adapter.TIMEOUT_SECONDS, 0, True),
+		)
+		self.assertEqual(request["temperature"], 0)
+		self.assertNotIn("api_key", request)
+		self.assertEqual(flow_adapter.identity(name), f"{name} (custom/example-model-1)")
+		self.assertEqual(flow_adapter.identity(""), "")
+
+	def test_a_structured_output_as_a_schema_where_the_model_takes_one_and_otherwise_as_an_object(self):
+		name = make_flow_model()
+		for schema, expected in ((True, "json_schema"), (False, "json_object")):
+			with (
+				self.subTest(schema=schema),
+				mock.patch.object(flow_adapter, "_schema_supported", return_value=schema),
+			):
+				self.ask(name)
+				request = self.transport.requests[-1]
+				self.assertEqual(request["response_format"]["type"], expected)
+				self.assertEqual((request["temperature"], request["drop_params"]), (0, True))
+		self.assertEqual(
+			self.transport.requests[-2]["response_format"]["json_schema"],
+			{"name": "answer", "schema": question().json_schema(), "strict": True},
+		)
+
+	def test_the_extra_params_of_a_model_apply_but_never_to_what_bounds_the_call(self):
+		name = make_flow_model(
+			extra_params='{"temperature": 1, "top_p": 0.5, "max_tokens": 99999, "timeout": 600, "stream": true}'
+		)
+		self.ask(name)
+		request = self.transport.requests[-1]
+		self.assertEqual((request["temperature"], request["top_p"]), (1, 0.5))
+		self.assertEqual(
+			(request["max_tokens"], request["timeout"]),
+			(flow_adapter.MAX_TOKENS, flow_adapter.TIMEOUT_SECONDS),
+		)
+		self.assertNotIn("stream", request)
+
+	def test_a_model_that_cannot_be_asked_is_no_answer_with_the_reason(self):
+		disabled = make_flow_model(enabled=0)
+		embedding = make_flow_model(embedding=1)
+		closed = make_flow_model(roles=("Accounts Manager",))
+		for model, failure in (
+			(None, "model_not_configured"),
+			("", "model_not_configured"),
+			("No Such Model", "model_not_configured"),
+			(disabled, "model_disabled"),
+			(embedding, "model_not_configured"),
+			(closed, "model_not_permitted"),
+		):
+			with self.subTest(model=model):
+				raw = self.ask(model)
+				self.assertEqual((raw.text, raw.failure), ("", failure))
+		self.assertEqual(self.ask(disabled).model, f"{disabled} (custom/example-model-1)")
+		self.assertEqual(self.ask(None).model, "none")
+		self.assertEqual(self.transport.requests, [])
+
+	def test_a_model_with_roles_is_asked_for_a_user_holding_one(self):
+		name = make_flow_model(roles=("Accounts Manager", "Automatisierungsbote"))
+		self.assertEqual(self.ask(name).failure, "")
+		self.assertEqual(len(self.transport.requests), 1)
+
+	def test_without_the_flow_module_nothing_is_asked(self):
+		name = make_flow_model()
+		with mock.patch.object(flow_adapter, "available", return_value=False):
+			raw = self.ask(name)
+			self.assertEqual(flow_adapter.identity(name), name)
+		self.assertEqual((raw.text, raw.failure, raw.model), ("", "flow_missing", name))
+		self.assertEqual(self.transport.requests, [])
+
+	def test_a_timeout_or_an_error_of_the_provider_is_no_answer_and_never_raises(self):
+		name = make_flow_model()
+		for error, failure in (
+			(flow_adapter.ModelTimeout(), "model_timeout"),
+			(RuntimeError(f"the provider refused {INVENTED_DESCRIPTION}"), "model_provider_error"),
+			(TypeError("the model answered without text"), "model_provider_error"),
+		):
+			with self.subTest(failure=failure):
+				self.stub(StubTransport(error=error))
+				raw = self.ask(name)
+				self.assertEqual((raw.text, raw.failure), ("", failure))
+		before = len(frappe.local.message_log or [])
+		with mock.patch(
+			"frappe.flow.lib.model.model_config", side_effect=lambda *args, **kwargs: frappe.throw("refused")
+		):
+			self.assertEqual(self.ask(name).failure, "model_not_configured")
+		self.assertEqual(len(frappe.local.message_log or []), before)
+
+	def test_the_log_holds_no_prompt_fact_or_answer(self):
+		name = make_flow_model(f"Example Model Log {frappe.generate_hash(length=4)}".replace("fee", "x"))
+		self.stub(StubTransport(INVENTED_ANSWER))
+		self.ask(name)
+		self.stub(StubTransport(error=RuntimeError(INVENTED_ANSWER)))
+		self.ask(name)
+		self.assertEqual(len(self.log.lines), 2)
+		for line in self.log.lines:
+			with self.subTest(line=line):
+				self.assertTrue(
+					line.startswith("automatisierungsbote event=model_asked model_step=transaction.kind@1")
+				)
+				for value in (INVENTED_DESCRIPTION, "Quorvex", "fee", "What kind"):
+					self.assertNotIn(value, line)
+		self.assertIn("reason=model_provider_error", self.log.lines[1])
+		self.assertIn("error=RuntimeError", self.log.lines[1])
+		self.assertIn("duration_ms=", self.log.lines[0])

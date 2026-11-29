@@ -1,16 +1,49 @@
 // The form of a rule. The fields Trigger, Action, Prompt Template and Fact offer what the packs declare, a condition
-// shows the label of its fact, and the state and mode change only by the buttons, each asking for a reason.
+// shows the label of its fact, and the state and mode change only by the buttons, each asking for a reason. The model
+// step can be chosen only while the settings of the company allow model steps; choosing a template sets its version.
 const RULES = "automatisierungsbote.rules";
 const STATE_COLOURS = { Draft: "red", Released: "green", Suspended: "orange", Retired: "gray" };
 
+const MODEL_STEP = ["prompt_template", "template_version", "answer_as"];
+
+function show_model_step(frm) {
+	const options = frm.rule_options;
+	if (!options) {
+		return;
+	}
+	const draft = frm.doc.docstatus === 0;
+	const allowed = options.model_steps || Boolean(frm.doc.prompt_template);
+	for (const field of MODEL_STEP) {
+		frm.toggle_enable(field, draft && allowed && field !== "template_version");
+	}
+	frm.set_df_property(
+		"model_step_section",
+		"description",
+		options.model_steps ? "" : __("The settings of the company do not allow model steps.")
+	);
+	const template = options.templates.find((item) => item.value === frm.doc.prompt_template);
+	frm.set_df_property(
+		"template_version",
+		"description",
+		template ? __("The pack declares version {0} of this template.", [template.version]) : ""
+	);
+}
+
 function load_options(frm) {
 	return frappe
-		.call(`${RULES}.rule_options`, { trigger: frm.doc.rule_trigger || null, action: frm.doc.action || null })
+		.call(`${RULES}.rule_options`, {
+			trigger: frm.doc.rule_trigger || null,
+			action: frm.doc.action || null,
+			company: frm.doc.company || null,
+			template: frm.doc.prompt_template || null,
+			answer_as: frm.doc.answer_as || null,
+		})
 		.then(({ message }) => {
 			frm.rule_options = message;
 			frm.set_df_property("rule_trigger", "options", message.triggers);
 			frm.set_df_property("action", "options", message.actions);
 			frm.set_df_property("prompt_template", "options", message.templates);
+			show_model_step(frm);
 			const labels = Object.fromEntries(message.facts.map((fact) => [fact.value, fact.label]));
 			frm.fields_dict.conditions.grid.update_docfield_property("fact", "options", message.facts);
 			const docfield = frappe.meta.docfield_map["Automation Rule Condition"]?.fact;
@@ -83,7 +116,19 @@ frappe.ui.form.on("Automation Rule", {
 	action(frm) {
 		load_options(frm);
 	},
+	company(frm) {
+		load_options(frm);
+	},
+	prompt_template(frm) {
+		const template = (frm.rule_options?.templates || []).find((item) => item.value === frm.doc.prompt_template);
+		frm.set_value("template_version", template ? template.version : 0);
+		load_options(frm);
+	},
+	answer_as(frm) {
+		load_options(frm);
+	},
 	refresh(frm) {
+		show_model_step(frm);
 		frm.toggle_enable("mode", frm.is_new());
 		if (frm.is_new()) {
 			return;

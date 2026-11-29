@@ -777,6 +777,71 @@ class ComparisonTest(EngineTestCase):
 		self.assertIn("comparison_failed", self.log.events())
 
 
+class ComparisonLimitsTest(EngineTestCase):
+	"""What the sweep does not ask about, and what it asks about again."""
+
+	def comparison(self, record: str) -> tuple:
+		return frappe.db.get_value(
+			DECISION, record, ["shadow_agreement", "comparison_basis", "compared_type", "compared_document"]
+		)
+
+	def todo(self, name: str, record: str, *, agreeing: bool = True) -> str:
+		preview = json.loads(frappe.db.get_value(DECISION, record, "preview"))
+		description = f"{preview['description']}: {preview['note']}" if agreeing else "Booked otherwise"
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "ToDo",
+					"description": description,
+					"reference_type": "Bank Transaction",
+					"reference_name": name,
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def counted(self, rule) -> tuple[int, int]:
+		verdict = rules.gate_verdict(frappe.get_doc(RULE, rule.name))
+		return verdict.counted, verdict.agreed
+
+	def test_the_shadow_decisions_of_an_action_that_is_not_compared_are_never_asked_about(self):
+		compare = mock.Mock(side_effect=pack.compare)
+		self.use_registry(pack.engine_registry(compare=compare))
+		rule = transaction_rule("Shadow", action=pack.NOTE_ACTION)
+		name = transaction()
+		record = engine.evaluate("Bank Transaction", name, 1)
+		self.todo(name, record)
+		self.assertNotIn(record, [row.name for row in engine._pending_comparisons(1000)])
+		engine._compare_pending(site_registry.registry(), 1000)
+		self.assertNotIn(name, [call.args[0].name for call in compare.call_args_list])
+		self.assertEqual(self.comparison(record)[0] or "Unknown", "Unknown")
+		self.assertEqual(self.counted(rule), (0, 0))
+
+	def test_a_comparison_whose_compared_document_is_gone_is_asked_again(self):
+		rule = transaction_rule("Shadow")
+		name = transaction()
+		record = engine.evaluate("Bank Transaction", name, 1)
+		registry = site_registry.registry()
+		todo = self.todo(name, record)
+		engine._compare_pending(registry, 1000)
+		self.assertEqual(self.comparison(record), ("Agreed", "todo_compared", "ToDo", todo))
+		self.assertEqual(self.counted(rule), (1, 1))
+		self.assertEqual(engine._compare_again(registry, 1000), 0)
+		frappe.delete_doc("ToDo", todo, ignore_permissions=True, force=True)
+		self.assertEqual(engine._compare_again(registry, 0), 0)
+		self.assertEqual(engine._compare_again(registry, 1000), 1)
+		self.assertEqual(self.comparison(record), ("Unknown", "nothing_done_yet", None, None))
+		self.assertEqual(self.counted(rule), (0, 0))
+		self.assertIn(record, [row.name for row in engine._pending_comparisons(1000)])
+		other = self.todo(name, record, agreeing=False)
+		engine._compare_pending(registry, 1000)
+		self.assertEqual(self.comparison(record), ("Disagreed", "todo_compared", "ToDo", other))
+		self.assertEqual(self.counted(rule), (1, 0))
+		self.assertEqual(engine._compare_again(registry, 1000), 0)
+		self.assertIn("comparison_withdrawn", self.log.events())
+
+
 class LogTest(EngineTestCase):
 	def test_the_log_of_a_full_run_holds_ids_classes_and_codes_only(self):
 		root = logging.getLogger()

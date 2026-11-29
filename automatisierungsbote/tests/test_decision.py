@@ -87,6 +87,33 @@ class DecisionTest(TestCase):
 		self.assertIn('"$decimal":"12.5"', recorded.canonical_json())
 		self.assertIsNone(decision(model_call=None).content()["model_call"])
 
+	def test_the_canonical_form_holds_the_question_and_the_facts_the_answer_added(self):
+		self.assertEqual(DECISION_FORMAT, 2)
+		call = ModelCall(
+			template="account_choice",
+			template_version=2,
+			model="local-model (custom/local-1)",
+			facts_sent={"description": PERSONAL[3]},
+			raw_answer='{"answer": "4970"}',
+			answer="valid",
+			duration_ms=850,
+			question={"kind": "choice", "allowed": ["4970", "4980"]},
+			answer_facts={"account": "4970"},
+		)
+		content = decision(model_call=call).content()["model_call"]
+		self.assertEqual(content["question"], {"kind": "choice", "allowed": ("4970", "4980")})
+		self.assertEqual(content["answer_facts"], {"account": "4970"})
+		self.assertEqual((CALL.question, CALL.answer_facts), ({}, {}))
+		self.assertNotEqual(decision(model_call=call).digest(), decision().digest())
+		other = ModelCall(
+			**{name: getattr(call, name) for name in call.__dataclass_fields__} | {"question": {}}
+		)
+		self.assertNotEqual(decision(model_call=call).digest(), decision(model_call=other).digest())
+		with self.assertRaises(TypeError):
+			call.answer_facts["account"] = "1200"  # type: ignore[index]
+		for value in PERSONAL:
+			self.assertNotIn(value, repr(call))
+
 	def test_nothing_personal_reaches_the_logged_form(self):
 		recorded = decision()
 		logged = recorded.log_fields()
@@ -170,6 +197,8 @@ class InvalidTest(TestCase):
 			{"duration_ms": -1},
 			{"duration_ms": 1.5},
 			{"facts_sent": [("a", 1)]},
+			{"question": [("kind", "choice")]},
+			{"answer_facts": {"amount": 1.5}},
 		)
 		for changes in wrong:
 			with self.subTest(changes=changes), self.assertRaises(InvalidDecision):

@@ -13,7 +13,7 @@ import frappe
 from frappe import _
 from frappe.utils import escape_html
 
-from automatisierungsbote import messages, site_registry
+from automatisierungsbote import flow_adapter, messages, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	model_of,
 	model_steps_allowed,
@@ -34,6 +34,8 @@ from automatisierungsbote.core.rules import (
 	InvalidRule,
 	Rule,
 	RuleProblem,
+	answer_facts,
+	condition_fact_types,
 	next_version,
 	rule_hash,
 	validate_rule,
@@ -45,6 +47,7 @@ from automatisierungsbote.records.rules import (
 	InvalidFields,
 	acting_role,
 	amended_mode,
+	model_step_of,
 	rule_from_fields,
 	rule_name,
 	state_target,
@@ -86,8 +89,11 @@ def core_rule(doc) -> Rule:
 		ConditionRow(row.condition_group, row.fact, row.operator, row.value, row.second_value)
 		for row in doc.conditions
 	]
+	fields = {name: doc.get(name) for name in CONTENT_FIELDS}
 	try:
-		conditions = to_conditions(rows, registry.fact_types(doc.rule_trigger))
+		conditions = to_conditions(
+			rows, condition_fact_types(registry, doc.rule_trigger, model_step_of(fields))
+		)
 	except InvalidRows as error:
 		frappe.throw(
 			"<br>".join(
@@ -95,7 +101,6 @@ def core_rule(doc) -> Rule:
 				for problem in error.problems
 			)
 		)
-	fields = {name: doc.get(name) for name in CONTENT_FIELDS}
 	fields["trigger"] = doc.rule_trigger
 	try:
 		return rule_from_fields(fields, conditions)
@@ -256,13 +261,14 @@ def change_mode(rule: str, mode: str, reason: str = "") -> str:
 
 def gate_subject(doc) -> GateSubject:
 	"""What the gate counts for a version: its key and hash, and for a model step the template and the model of the
-	company."""
+	company as its calls are recorded, by title and model id, so that another model behind the same title starts
+	from zero."""
 	if doc.prompt_template:
 		return GateSubject(
 			doc.content_hash,
 			doc.prompt_template,
 			doc.template_version,
-			model_of(doc.company) or "-",
+			flow_adapter.identity(model_of(doc.company)) or "-",
 			rule_key=doc.rule_key,
 		)
 	return GateSubject(doc.content_hash, rule_key=doc.rule_key)
@@ -327,10 +333,25 @@ def _named(kind: Kind) -> list[dict]:
 	return [{"value": name, "label": name} for name in site_registry.registry().names(kind)]
 
 
+def _templates() -> list[dict]:
+	registry = site_registry.registry()
+	return [
+		{"value": name, "label": name, "version": registry.prompt_template(name).version}
+		for name in registry.names(Kind.PROMPT_TEMPLATE)
+	]
+
+
 @frappe.whitelist()
-def rule_options(trigger: str | None = None, action: str | None = None) -> dict:
-	"""What the form of a rule offers: the triggers, actions, checks and prompt templates the packs declare, the
-	facts of the trigger with their translated labels, and the comparisons each type of fact allows."""
+def rule_options(
+	trigger: str | None = None,
+	action: str | None = None,
+	company: str | None = None,
+	template: str | None = None,
+	answer_as: str | None = None,
+) -> dict:
+	"""What the form of a rule offers: the triggers, actions, checks and prompt templates the packs declare, each
+	template with its version, whether the company allows model steps, the facts of the trigger with their translated
+	labels and those the answer of the model step adds, and the comparisons each type of fact allows."""
 	frappe.has_permission(RULE, "read", throw=True)
 	registry = site_registry.registry()
 	facts = []
@@ -339,6 +360,17 @@ def rule_options(trigger: str | None = None, action: str | None = None) -> dict:
 			{"value": fact.key, "label": _(fact.label), "type": str(fact.type)}
 			for fact in registry.facts(trigger)
 		]
+		step = model_step_of(
+			{
+				"prompt_template": template,
+				"template_version": _template_version(template),
+				"answer_as": answer_as,
+			}
+		)
+		facts += [
+			{"value": key, "label": _(messages.ANSWER_FACT).format(key), "type": str(fact_type)}
+			for key, fact_type in answer_facts(step, registry, trigger).items()
+		]
 	checks = _named(Kind.CHECK)
 	if action and action in registry.names(Kind.ACTION):
 		checks = [{"value": check.name, "label": check.name} for check in registry.checks_for(action)]
@@ -346,13 +378,21 @@ def rule_options(trigger: str | None = None, action: str | None = None) -> dict:
 		"triggers": _named(Kind.TRIGGER),
 		"actions": _named(Kind.ACTION),
 		"checks": checks,
-		"templates": _named(Kind.PROMPT_TEMPLATE),
+		"templates": _templates(),
+		"model_steps": bool(company) and model_steps_allowed(company),
 		"facts": facts,
 		"operators": {
 			str(fact_type): [label for operator, label in OPERATORS.items() if operator in ALLOWED[fact_type]]
 			for fact_type in FactType
 		},
 	}
+
+
+def _template_version(name: str | None) -> int | None:
+	try:
+		return site_registry.registry().prompt_template(name).version  # type: ignore[arg-type]
+	except RegistryError:
+		return None
 
 
 def expected_name(doc) -> str:

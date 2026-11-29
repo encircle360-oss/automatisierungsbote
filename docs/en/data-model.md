@@ -74,7 +74,7 @@ A decision is the log of one evaluation of one document, as the core decides it 
 | Rule, Rule Key, Version, Content Hash | the rule version the decision rests on, when it rests on exactly one |
 | Result Type, Result Document | the document the executed action created |
 | Facts Used, Check Results, Preview, Reasons | the facts, the result of each check with its reason code and detail, what the action would do, and the reasons of the outcome |
-| Prompt Template, Template Version, Model, Model Answer, Duration in Milliseconds, Facts Sent, Raw Answer | the model call, for a rule with a model step |
+| Prompt Template, Template Version, Model, Model Answer, Duration in Milliseconds, Facts Sent, Raw Answer | the model call, for a rule with a model step: the template and its version, the model by title and model id, whether the answer was valid, the duration, the facts sent and the raw answer as it came ([Model steps](model-steps.md#what-is-recorded)) |
 | Handling, Reviewed By, Reviewed At, Own Values, Reason for the Review | whether a person confirmed, changed or rejected the decision, who and when, the values the person chose, and the reason of a rejection |
 | Undone By, Undone At, Reason for the Undo | who took an executed decision back, when and why |
 | Shadow Agreement, Compared At, Basis of the Comparison, Compared Document Type, Compared Document | for a decision in shadow, whether what the rule would have done agreed with what was done, when that was found, on what basis and against which document |

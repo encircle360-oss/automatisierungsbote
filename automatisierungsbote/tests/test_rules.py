@@ -7,6 +7,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core.canonical import plain
 from automatisierungsbote.core.conditions import Conditions, Group, Row
+from automatisierungsbote.core.questions import Choice, Classification, Extraction, Field
 from automatisierungsbote.core.registry import (
 	Action,
 	Check,
@@ -25,6 +26,7 @@ from automatisierungsbote.core.rules import (
 	Rule,
 	RuleRef,
 	amend,
+	condition_fact_types,
 	content,
 	needs_new_version,
 	next_version,
@@ -84,7 +86,17 @@ def registry() -> Registry:
 		Action("journal_entry", function, function, function),
 		Action("payment_entry", function, function, function),
 		Check("amount_matches", function, ("journal_entry",)),
-		PromptTemplate("account_choice", 2, ("description",), function),
+		PromptTemplate(
+			"account_choice", 2, ("description",), function, answer=Classification(("bank_fee", "other"))
+		),
+		PromptTemplate("account_pick", 1, ("description",), function, answer=Choice(parameter="accounts")),
+		PromptTemplate(
+			"invoice_fields",
+			1,
+			("description",),
+			function,
+			answer=Extraction((Field("number", FactType.CODE), Field("amount", FactType.NUMBER))),
+		),
 		PromptTemplate("remark_kind", 1, ("remark",), function),
 	):
 		registry.declare(declaration, pack="accounting")
@@ -301,6 +313,82 @@ class ValidateTest(TestCase):
 				("template_unknown", "unknown"),
 			],
 		)
+
+	def test_a_model_step_needs_a_template_with_an_answer(self):
+		rule = fee_rule(
+			trigger="journal_entry.submitted",
+			conditions=Conditions((Group((Row("remark", "contains", "fee"),)),)),
+			checks=(),
+			model_step=ModelStep("remark_kind", 1, "kind"),
+		)
+		with self.assertRaises(InvalidRule) as raised:
+			validate_rule(rule, registry())
+		self.assertEqual(
+			[(detail.code, detail.subject) for detail in raised.exception.details],
+			[("template_without_answer", "remark_kind")],
+		)
+
+	def test_a_choice_from_a_parameter_needs_the_parameter_as_a_list_of_values(self):
+		for parameters in ({}, {"accounts": "4970"}, {"accounts": []}, {"accounts": ["4970", "4970"]}):
+			rule = fee_rule(parameters=parameters, model_step=ModelStep("account_pick", 1, "account"))
+			with self.subTest(parameters=parameters), self.assertRaises(InvalidRule) as raised:
+				validate_rule(rule, registry())
+			self.assertEqual(
+				[(detail.code, detail.subject) for detail in raised.exception.details],
+				[("choice_parameter_invalid", "accounts")],
+			)
+		rule = fee_rule(
+			parameters={"accounts": ["4970", "4980"]}, model_step=ModelStep("account_pick", 1, "account")
+		)
+		self.assertTrue(validate_rule(rule, registry()))
+
+	def test_the_answer_takes_no_name_of_a_fact_the_trigger_declares(self):
+		with self.assertRaises(InvalidRule) as raised:
+			validate_rule(fee_rule(model_step=ModelStep("account_choice", 2, "amount")), registry())
+		self.assertEqual(
+			[(detail.code, detail.subject) for detail in raised.exception.details],
+			[("answer_as_taken", "amount")],
+		)
+
+	def test_conditions_may_test_the_facts_a_valid_answer_adds(self):
+		rows = (Row("description", "contains", "fee"), Row("account", "equals", "bank_fee"))
+		rule = fee_rule(
+			conditions=Conditions((Group(rows),)), model_step=ModelStep("account_choice", 2, "account")
+		)
+		self.assertEqual(validate_rule(rule, registry()).facts, {"description", "account"})
+		extraction = fee_rule(
+			conditions=Conditions((Group((Row("invoice.amount", "greater_than", Decimal(10)),)),)),
+			model_step=ModelStep("invoice_fields", 1, "invoice"),
+		)
+		self.assertEqual(validate_rule(extraction, registry()).facts, {"invoice.amount"})
+		with self.assertRaises(InvalidRule) as raised:
+			validate_rule(fee_rule(conditions=Conditions((Group(rows),))), registry())
+		self.assertEqual([detail.subject for detail in raised.exception.details], ["account"])
+
+	def test_the_facts_a_condition_may_test(self):
+		trigger = "bank_transaction.submitted"
+		declared = {
+			"amount": FactType.NUMBER,
+			"counterparty_iban": FactType.CODE,
+			"description": FactType.TEXT,
+		}
+		self.assertEqual(condition_fact_types(registry(), trigger, None), declared)
+		self.assertEqual(
+			condition_fact_types(registry(), trigger, ModelStep("account_choice", 2, "account")),
+			declared | {"account": FactType.CODE},
+		)
+		self.assertEqual(
+			condition_fact_types(registry(), trigger, ModelStep("invoice_fields", 1, "invoice")),
+			declared | {"invoice.number": FactType.CODE, "invoice.amount": FactType.NUMBER},
+		)
+		for step in (
+			ModelStep("unknown", 1, "account"),
+			ModelStep("remark_kind", 1, "account"),
+			ModelStep("account_choice", 2, "amount"),
+		):
+			with self.subTest(step=step):
+				self.assertEqual(condition_fact_types(registry(), trigger, step), declared)
+		self.assertEqual(condition_fact_types(registry(), "unknown.trigger", None), {})
 
 	def test_a_rule_that_is_not_well_formed_has_no_details(self):
 		with self.assertRaises(InvalidRule) as raised:

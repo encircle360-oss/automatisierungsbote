@@ -15,7 +15,9 @@ from enum import StrEnum
 from types import ModuleType
 from typing import Any
 
+from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.names import NAME, is_name
+from automatisierungsbote.core.questions import ANSWER_TYPES, Answer, Choice
 from automatisierungsbote.core.results import CheckResult, Comparison
 
 __all__ = [
@@ -53,23 +55,6 @@ class Kind(StrEnum):
 	CHECK = "check"
 	PROMPT_TEMPLATE = "prompt template"
 	COMPARER = "comparer"
-
-
-class FactType(StrEnum):
-	"""The closed set of types a fact can have; the type decides which operators a condition may use on it.
-
-	- text: a string, compared without regard to case, with runs of whitespace taken as one space;
-	- code: a string such as an IBAN, a reference or a code of the bank, compared without regard to case and
-	  without any whitespace;
-	- number: a `Decimal` (an `int` is taken as a Decimal; a float never);
-	- date: a `datetime.date` that is not a datetime;
-	- boolean: `True` or `False`."""
-
-	TEXT = "text"
-	CODE = "code"
-	NUMBER = "number"
-	DATE = "date"
-	BOOLEAN = "boolean"
 
 
 class RegistryError(Exception):
@@ -201,17 +186,24 @@ class Action:
 
 	- `build(facts, parameters)` is pure and returns the preview: exactly what would be done, as canonical values.
 	- `execute(preview)` does it and returns a reference to what it created.
-	- `undo(reference, reason)` takes it back."""
+	- `undo(reference, reason)` takes it back.
+
+	`compared` says whether the shadow decisions of the action are compared with what was done: an action that only
+	shows something on its proposal and never does anything has nothing a person's work could agree with, so it
+	declares `compared=False`, and the engine never asks a comparer about its decisions."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
 	execute: Callable[[Preview], Any]
 	undo: Callable[[Any, str], Any]
+	compared: bool = True
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
 		for label in ("build", "execute", "undo"):
 			_check_callable(Kind.ACTION, self.name, label, getattr(self, label))
+		if not isinstance(self.compared, bool):
+			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is compared")
 
 
 @dataclass(frozen=True)
@@ -236,21 +228,42 @@ class Check:
 
 @dataclass(frozen=True)
 class PromptTemplate:
-	"""A prompt for a model step: its id, its version and the facts it may send, and how it renders them.
+	"""A prompt for a model step: its id, its version, the facts it may send, how it renders them, and the only
+	answers it accepts (`answer`, see `questions.py`).
 
-	A template sends nothing but the facts it names; `render(facts)` receives only those."""
+	A template sends nothing but the facts it names. `required` names those without which the question is not asked
+	at all. `redact(facts)`, when given, receives the facts the template names and returns what is sent instead,
+	such as a derived fact in place of a raw one; `render(facts)` then receives only what is sent, and the decision
+	records exactly that. A template without an answer cannot be used by a rule."""
 
 	name: str
 	version: int
 	facts: tuple[str, ...]
 	render: Callable[[Facts], str]
+	answer: Answer | None = None
+	required: tuple[str, ...] = ()
+	redact: Callable[[Facts], Facts] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
+		owner = f"the prompt template {self.name!r}"
 		if not isinstance(self.version, int) or isinstance(self.version, bool) or self.version < 1:
-			raise InvalidEntry(f"the prompt template {self.name!r} has no version from 1 up")
-		object.__setattr__(self, "facts", _names(f"the prompt template {self.name!r}", "facts", self.facts))
+			raise InvalidEntry(f"{owner} has no version from 1 up")
+		object.__setattr__(self, "facts", _names(owner, "facts", self.facts))
 		_check_callable(Kind.PROMPT_TEMPLATE, self.name, "render function", self.render)
+		if self.answer is not None and not isinstance(self.answer, ANSWER_TYPES):
+			raise InvalidEntry(f"{owner} declares an answer that is no choice, classification or extraction")
+		object.__setattr__(self, "required", _names(owner, "required facts", self.required))
+		if not set(self.required) <= set(self.facts):
+			raise InvalidEntry(f"{owner} requires a fact it does not send")
+		if (
+			isinstance(self.answer, Choice)
+			and self.answer.fact is not None
+			and self.answer.fact not in self.facts
+		):
+			raise InvalidEntry(f"{owner} takes its allowed values from a fact it does not send")
+		if self.redact is not None:
+			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "redaction", self.redact)
 
 
 @dataclass(frozen=True)

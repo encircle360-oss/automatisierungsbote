@@ -70,6 +70,15 @@ def _model_step(fields: Mapping[str, object]) -> ModelStep | None:
 		raise ValueError("model_step_incomplete") from None
 
 
+def model_step_of(fields: Mapping[str, object]) -> ModelStep | None:
+	"""The model step of the fields of a rule document, or None when it has none or is incomplete; what the
+	conditions may test depends on it before the rule is read as a whole."""
+	try:
+		return _model_step(fields)
+	except ValueError:
+		return None
+
+
 def rule_from_fields(fields: Mapping[str, object], conditions: Conditions) -> Rule:
 	"""The rule version of the fields of a document with its conditions; raises `InvalidFields` with every field
 	that is not well formed."""

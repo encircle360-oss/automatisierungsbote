@@ -1,6 +1,7 @@
-// The form of a decision: nothing in it can be edited. It shows the facts and the proposed action as a table, and
-// the manager handles an open proposal, undoes an executed decision or has the document evaluated again with the
-// buttons. Every reader can verify it against its canonical form and digest.
+// The form of a decision: nothing in it can be edited. It shows the facts and the proposed action as a table, for a
+// model step the model, the facts sent and the raw answer as it came, escaped, and the manager handles an open
+// proposal, undoes an executed decision or has the document evaluated again with the buttons. Every reader can
+// verify it against its canonical form and digest.
 const DECISIONS = "automatisierungsbote.decisions";
 
 function as_rows(text) {
@@ -26,6 +27,22 @@ function as_rows(text) {
 				`<tr><td>${frappe.utils.escape_html(key)}</td><td>${frappe.utils.escape_html(show(item))}</td></tr>`
 		)
 		.join("");
+}
+
+function model_step(frm) {
+	if (!frm.doc.prompt_template) {
+		return "";
+	}
+	const escape = frappe.utils.escape_html;
+	const rows = as_rows(frm.doc.facts_sent);
+	return [
+		`<h6>${__("Model Step")}</h6>`,
+		`<p>${escape(frm.doc.prompt_template)} v${escape(String(frm.doc.template_version || ""))}, ${escape(frm.doc.model || "")}: ${escape(__(frm.doc.model_answer || ""))}</p>`,
+		`<h6>${__("Facts Sent")}</h6>`,
+		rows ? `<table class="table table-bordered table-sm"><tbody>${rows}</tbody></table>` : "",
+		`<h6>${__("Raw Answer")}</h6>`,
+		`<pre>${escape(frm.doc.raw_answer || "")}</pre>`,
+	].join("");
 }
 
 function call(frm, method, args) {
@@ -57,6 +74,10 @@ frappe.ui.form.on("Automation Decision", {
 			.join("");
 		if (tables) {
 			frm.dashboard.add_section(tables, __("Facts and Proposed Action"));
+		}
+		const asked = model_step(frm);
+		if (asked) {
+			frm.dashboard.add_section(asked, __("Model Step"));
 		}
 		frm.add_custom_button(__("Verify"), () =>
 			frappe.call(`${DECISIONS}.verify`, { decision: frm.doc.name }).then(({ message }) => {

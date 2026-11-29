@@ -321,3 +321,15 @@ def comparison_problem(
 	if recorded == asked:
 		return "unchanged"
 	return None if previous_gone else "already_compared"
+
+
+def withdrawal_problem(fields: Mapping[str, object], *, previous_gone: bool) -> str | None:
+	"""Why the comparison of a shadow decision cannot be withdrawn, "unchanged" when it has none, or None. It is
+	withdrawn, so that the decision is compared again, only once the document it was compared with is gone."""
+	if fields.get("mode") != MODES[Mode.SHADOW]:
+		return "not_in_shadow"
+	if fields.get("executed"):
+		return "already_executed"
+	if fields.get("shadow_agreement") in (None, "", AGREEMENTS[None]):
+		return "unchanged"
+	return None if previous_gone else "already_compared"

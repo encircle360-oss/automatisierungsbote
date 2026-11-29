@@ -28,6 +28,15 @@ from automatisierungsbote.core.evaluation import (
 )
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
+from automatisierungsbote.core.questions import (
+	Choice,
+	Classification,
+	Extraction,
+	Field,
+	Question,
+	QuestionKind,
+	RawAnswer,
+)
 from automatisierungsbote.core.registry import (
 	Action,
 	Check,
@@ -105,6 +114,7 @@ def make_registry(
 	check=described,
 	extra_check=None,
 	comparer=None,
+	template=None,
 ) -> Registry:
 	registry = Registry()
 	registry.declare(
@@ -131,7 +141,11 @@ def make_registry(
 	registry.declare(Check(CHECK, check, (ACTION,)), pack="test")
 	if extra_check is not None:
 		registry.declare(Check("amount.small", extra_check), pack="test")
-	registry.declare(PromptTemplate("party.kind", 1, (PARTY,), render), pack="test")
+	registry.declare(
+		template
+		or PromptTemplate("party.kind", 1, (PARTY,), render, answer=Classification(("supplier", "other"))),
+		pack="test",
+	)
 	if comparer is not None:
 		registry.declare(Comparer("bank.compared", TRIGGER, comparer), pack="test")
 	return registry
@@ -154,7 +168,16 @@ def released(made: Rule, mode=Mode.AUTOMATIC, *, hash=None) -> ReleasedRule:
 	return ReleasedRule(RuleRef(made.key, made.version, hash or rule_hash(made)), mode, made)
 
 
-def case(registry: Registry, document=None, *, automatic_allowed=True, model="", company="") -> Case:
+def case(
+	registry: Registry,
+	document=None,
+	*,
+	automatic_allowed=True,
+	model="",
+	company="",
+	ask=None,
+	model_steps_allowed=False,
+) -> Case:
 	return Case(
 		subject=SUBJECT,
 		generation=1,
@@ -163,6 +186,8 @@ def case(registry: Registry, document=None, *, automatic_allowed=True, model="",
 		automatic_allowed=automatic_allowed,
 		model=model,
 		company=company,
+		ask=ask,
+		model_steps_allowed=model_steps_allowed,
 	)
 
 
@@ -448,6 +473,325 @@ class ModelStepTest(TestCase):
 
 	def test_a_rule_without_a_model_step_has_no_model_call(self):
 		self.assertIsNone(run([released(rule())]).decision.model_call)
+
+
+MODEL = "example-model (custom/example-model-1)"
+STEP = ModelStep("party.kind", 1, "party_kind")
+
+
+class Stub:
+	"""Stands in for the model adapter: records each question and answers with the given text or failure."""
+
+	def __init__(self, text: str = '{"answer": "supplier"}', failure: str = "", duration: int = 120):
+		self.questions: list[Question] = []
+		self.text, self.failure, self.duration = text, failure, duration
+
+	def __call__(self, question: Question) -> RawAnswer:
+		self.questions.append(question)
+		return RawAnswer(self.text, MODEL, self.duration, self.failure)
+
+
+def answering(builder=build):
+	"""A registry whose action shows the kind of party the model answered in its preview."""
+
+	def build_with_kind(facts, parameters):
+		return {**builder(facts, parameters), "kind": str(facts.get("party_kind", ""))}
+
+	return make_registry(build=build_with_kind)
+
+
+def ask(rules, stub=None, *, registry=None, **options):
+	stub = stub if stub is not None else Stub()
+	options = {"model": "example-model", "ask": stub, "model_steps_allowed": True} | options
+	return run(rules, registry=registry or answering(), **options), stub
+
+
+class ModelQuestionTest(TestCase):
+	def test_a_valid_label_becomes_a_fact_the_action_and_the_checks_read(self):
+		evaluated, stub = ask([released(rule(model_step=STEP))])
+		decision = evaluated.decision
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.execute), (Outcome.CERTAIN, Mode.AUTOMATIC, True)
+		)
+		self.assertEqual(codes(decision), ["certain"])
+		self.assertEqual(decision.facts["party_kind"], "supplier")
+		self.assertEqual(decision.preview["kind"], "supplier")
+		(question,) = stub.questions
+		self.assertEqual(
+			(question.template, question.template_version, question.kind, question.allowed, question.prompt),
+			("party.kind", 1, QuestionKind.CLASSIFICATION, ("supplier", "other"), "prompt"),
+		)
+		self.assertEqual(dict(question.facts_sent), {PARTY: "Example Supplies Ltd"})
+		call = decision.model_call
+		self.assertEqual(
+			(
+				call.template,
+				call.template_version,
+				call.model,
+				call.answer,
+				call.raw_answer,
+				call.duration_ms,
+			),
+			("party.kind", 1, MODEL, ModelAnswer.VALID, '{"answer": "supplier"}', 120),
+		)
+		self.assertEqual(dict(call.facts_sent), {PARTY: "Example Supplies Ltd"})
+		self.assertEqual(dict(call.answer_facts), {"party_kind": "supplier"})
+		self.assertEqual(
+			decision.content()["model_call"]["question"], question.form() | {"allowed": ("supplier", "other")}
+		)
+
+	def test_only_the_facts_the_template_names_are_sent(self):
+		evaluated, stub = ask([released(rule(model_step=STEP))], document=Document(reference="RE-1001"))
+		self.assertEqual(set(stub.questions[0].facts_sent), {PARTY})
+		self.assertIn(REFERENCE, evaluated.decision.facts)
+
+	def test_a_shadow_rule_asks_the_model_and_records_what_it_would_do(self):
+		evaluated, stub = ask([released(rule(model_step=STEP), Mode.SHADOW)])
+		self.assertEqual(len(stub.questions), 1)
+		self.assertEqual((evaluated.decision.outcome, evaluated.decision.execute), (Outcome.CERTAIN, False))
+		self.assertEqual(codes(evaluated.decision), ["shadow"])
+
+	def test_an_answer_outside_the_allowed_set_is_no_answer_and_a_proposal(self):
+		evaluated, _stub = ask([released(rule(model_step=STEP))], Stub('{"answer": "<b>customer</b>"}'))
+		decision = evaluated.decision
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.execute), (Outcome.PROPOSAL, Mode.PROPOSAL, False)
+		)
+		self.assertEqual(codes(decision), ["model_no_answer", "model_answer_invalid"])
+		self.assertEqual(decision.reasons[1].detail, "answer_not_allowed")
+		self.assertNotIn("party_kind", decision.facts)
+		call = decision.model_call
+		self.assertEqual(
+			(call.answer, call.raw_answer), (ModelAnswer.NO_ANSWER, '{"answer": "<b>customer</b>"}')
+		)
+		self.assertEqual(dict(call.answer_facts), {})
+		self.assertEqual(decision.preview["kind"], "")
+
+	def test_a_failure_of_the_adapter_is_no_answer_with_its_reason(self):
+		for failure in ("model_timeout", "model_provider_error", "model_disabled", "flow_missing"):
+			with self.subTest(failure=failure):
+				evaluated, _stub = ask([released(rule(model_step=STEP))], Stub("", failure, 30000))
+				decision = evaluated.decision
+				self.assertEqual(codes(decision), ["model_no_answer", failure])
+				self.assertEqual(
+					(
+						decision.model_call.raw_answer,
+						decision.model_call.duration_ms,
+						decision.model_call.model,
+					),
+					("", 30000, MODEL),
+				)
+				self.assertEqual(dict(decision.model_call.facts_sent), {PARTY: "Example Supplies Ltd"})
+
+	def test_an_adapter_that_raises_or_answers_with_something_else_is_no_answer(self):
+		for adapter in (failing, lambda question: '{"answer": "supplier"}'):
+			with self.subTest(adapter=adapter):
+				evaluated, _stub = ask([released(rule(model_step=STEP))], adapter)
+				self.assertEqual(codes(evaluated.decision), ["model_no_answer", "model_call_failed"])
+				call = evaluated.decision.model_call
+				self.assertEqual((call.model, call.raw_answer, call.duration_ms), ("example-model", "", 0))
+				self.assertEqual(dict(call.facts_sent), {PARTY: "Example Supplies Ltd"})
+
+	def test_without_the_company_allowing_model_steps_the_model_is_not_asked(self):
+		evaluated, stub = ask([released(rule(model_step=STEP))], model_steps_allowed=False)
+		self.assertEqual(stub.questions, [])
+		self.assertEqual(codes(evaluated.decision), ["model_no_answer", "model_steps_not_allowed"])
+		self.assertEqual(evaluated.decision.model_call.model, "example-model")
+
+	def test_the_model_is_not_asked_for_a_rule_that_does_not_match_or_could_only_match(self):
+		for rows in ((Row(DESCRIPTION, "starts_with", "Interest"),), (Row(REFERENCE, "equals", "RE-1001"),)):
+			with self.subTest(rows=rows):
+				evaluated, stub = ask([released(rule(rows=rows, model_step=STEP))])
+				self.assertEqual(stub.questions, [])
+				self.assertIsNone(evaluated.decision.model_call)
+
+	def test_the_model_is_not_asked_when_several_rules_match(self):
+		evaluated, stub = ask(
+			[released(rule("bank.fees", model_step=STEP)), released(rule("bank.kinds", model_step=STEP))]
+		)
+		self.assertEqual(stub.questions, [])
+		self.assertEqual(codes(evaluated.decision), ["several_rules_match"])
+
+	def test_a_rule_with_a_model_step_yields_to_a_deterministic_rule_that_matches(self):
+		deterministic = rule("bank.fees")
+		asking = rule("bank.kinds", model_step=STEP)
+		evaluated, stub = ask([released(deterministic), released(asking)])
+		self.assertEqual(stub.questions, [])
+		decision = evaluated.decision
+		self.assertEqual(
+			(decision.outcome, decision.rules, decision.execute),
+			(Outcome.CERTAIN, (deterministic.ref,), True),
+		)
+		self.assertEqual(decision.reasons, (Reason("certain"), Reason("model_step_yields", "bank.kinds v1")))
+		self.assertIsNone(decision.model_call)
+		pending = rule("bank.kinds", rows=(Row("party_kind", "equals", "supplier"),), model_step=STEP)
+		evaluated, stub = ask([released(deterministic), released(pending)])
+		self.assertEqual((stub.questions, evaluated.decision.rules), ([], (deterministic.ref,)))
+		self.assertEqual(codes(evaluated.decision), ["certain", "model_step_yields"])
+
+	def test_a_required_fact_that_is_unknown_or_empty_keeps_the_question_from_being_asked(self):
+		template = PromptTemplate(
+			"party.kind",
+			1,
+			(PARTY, REFERENCE),
+			render,
+			answer=Classification(("supplier", "other")),
+			required=(PARTY, REFERENCE),
+		)
+		registry = make_registry(template=template)
+		evaluated, stub = ask([released(rule(model_step=STEP))], registry=registry)
+		self.assertEqual(stub.questions, [])
+		self.assertEqual(evaluated.decision.reasons[-1], Reason("model_facts_missing", REFERENCE))
+		registry = make_registry(template=template, party=lambda document: {PARTY: None})
+		evaluated, stub = ask(
+			[released(rule(model_step=STEP))], registry=registry, document=Document(reference="RE-1")
+		)
+		self.assertEqual(stub.questions, [])
+		self.assertEqual(evaluated.decision.reasons[-1], Reason("model_facts_missing", PARTY))
+		evaluated, stub = ask(
+			[released(rule(model_step=STEP))],
+			registry=make_registry(template=template),
+			document=Document(reference="RE-1"),
+		)
+		self.assertEqual(len(stub.questions), 1)
+
+	def test_a_redaction_sends_a_derived_fact_in_place_of_the_raw_one(self):
+		rendered = []
+
+		def redact(facts):
+			return {"party.initial": facts[PARTY][:1]}
+
+		def render_sent(facts):
+			rendered.append(dict(facts))
+			return f"Party starting with {facts['party.initial']}"
+
+		template = PromptTemplate(
+			"party.kind",
+			1,
+			(PARTY,),
+			render_sent,
+			answer=Classification(("supplier", "other")),
+			redact=redact,
+		)
+		evaluated, stub = ask([released(rule(model_step=STEP))], registry=make_registry(template=template))
+		self.assertEqual(rendered, [{"party.initial": "E"}])
+		self.assertEqual(dict(stub.questions[0].facts_sent), {"party.initial": "E"})
+		self.assertEqual(stub.questions[0].prompt, "Party starting with E")
+		self.assertEqual(dict(evaluated.decision.model_call.facts_sent), {"party.initial": "E"})
+		self.assertEqual(evaluated.decision.facts[PARTY], "Example Supplies Ltd")
+
+	def test_a_redaction_or_a_rendering_that_fails_asks_nothing(self):
+		answer = Classification(("supplier", "other"))
+		for template, detail in (
+			(PromptTemplate("party.kind", 1, (PARTY,), render, answer=answer, redact=failing), "redact"),
+			(
+				PromptTemplate("party.kind", 1, (PARTY,), render, answer=answer, redact=lambda facts: ["x"]),
+				"redact",
+			),
+			(
+				PromptTemplate(
+					"party.kind", 1, (PARTY,), render, answer=answer, redact=lambda facts: {"a": 1.5}
+				),
+				"redact",
+			),
+			(PromptTemplate("party.kind", 1, (PARTY,), failing, answer=answer), "render"),
+			(PromptTemplate("party.kind", 1, (PARTY,), lambda facts: " ", answer=answer), "render"),
+			(PromptTemplate("party.kind", 1, (PARTY,), lambda facts: 7, answer=answer), "render"),
+		):
+			with self.subTest(detail=detail):
+				evaluated, stub = ask(
+					[released(rule(model_step=STEP))], registry=make_registry(template=template)
+				)
+				self.assertEqual(stub.questions, [])
+				self.assertEqual(evaluated.decision.reasons[-1], Reason("model_prompt_failed", detail))
+				self.assertEqual(dict(evaluated.decision.model_call.facts_sent), {})
+
+	def test_a_choice_offers_the_values_of_a_parameter_or_of_a_fact(self):
+		by_parameter = PromptTemplate("party.kind", 1, (PARTY,), render, answer=Choice(parameter="accounts"))
+		made = rule(parameters={"title": "Book", "accounts": ["4970", "4980"]}, model_step=STEP)
+		evaluated, stub = ask(
+			[released(made)], Stub('{"answer": "4980"}'), registry=make_registry(template=by_parameter)
+		)
+		self.assertEqual(stub.questions[0].allowed, ("4970", "4980"))
+		self.assertEqual(evaluated.decision.facts["party_kind"], "4980")
+		by_fact = PromptTemplate("party.kind", 1, (PARTY, REFERENCE), render, answer=Choice(fact=REFERENCE))
+		registry = make_registry(
+			template=by_fact,
+			bank=lambda document: {DESCRIPTION: document.description, REFERENCE: ("RE-1", "RE-2")},
+		)
+		evaluated, stub = ask(
+			[released(rule(model_step=STEP))], Stub('{"answer": "RE-2"}'), registry=registry
+		)
+		self.assertEqual(stub.questions[0].allowed, ("RE-1", "RE-2"))
+		self.assertEqual(evaluated.decision.model_call.answer, ModelAnswer.VALID)
+		evaluated, stub = ask(
+			[released(rule(model_step=STEP))],
+			registry=make_registry(template=by_fact),
+			document=Document(reference="RE-1"),
+		)
+		self.assertEqual(stub.questions, [])
+		self.assertEqual(evaluated.decision.reasons[-1], Reason("model_choices_unknown", REFERENCE))
+
+	def test_an_extraction_adds_one_fact_per_field(self):
+		template = PromptTemplate(
+			"party.kind",
+			1,
+			(PARTY,),
+			render,
+			answer=Extraction((Field("number", FactType.CODE), Field("amount", FactType.NUMBER, places=2))),
+		)
+		evaluated, stub = ask(
+			[released(rule(model_step=STEP))],
+			Stub('{"number": "RE-7", "amount": 12.50}'),
+			registry=make_registry(template=template),
+		)
+		self.assertEqual(stub.questions[0].kind, QuestionKind.EXTRACTION)
+		self.assertEqual(
+			{key: evaluated.decision.facts[key] for key in ("party_kind.number", "party_kind.amount")},
+			{"party_kind.number": "RE-7", "party_kind.amount": Decimal("12.50")},
+		)
+
+	def test_conditions_on_the_answer_are_tested_once_it_is_given(self):
+		rows = (Row(DESCRIPTION, "starts_with", "Account fee"), Row("party_kind", "equals", "supplier"))
+		made = rule(rows=rows, model_step=STEP)
+		evaluated, stub = ask([released(made)])
+		self.assertEqual(len(stub.questions), 1)
+		self.assertEqual((evaluated.decision.outcome, evaluated.decision.execute), (Outcome.CERTAIN, True))
+		evaluated, stub = ask([released(made)], Stub('{"answer": "other"}'))
+		self.assertEqual(len(stub.questions), 1)
+		decision = evaluated.decision
+		self.assertEqual((decision.outcome, decision.preview, decision.checks), (Outcome.NONE, None, ()))
+		self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
+		evaluated, stub = ask([released(made)], Stub("I think it is a supplier."))
+		decision = evaluated.decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CANDIDATE, False))
+		self.assertEqual(codes(decision), ["facts_unknown", "model_answer_invalid"])
+		other = rule(
+			rows=(
+				Row(DESCRIPTION, "starts_with", "Account fee"),
+				Row(REFERENCE, "equals", "x"),
+				Row("party_kind", "equals", "supplier"),
+			),
+			model_step=STEP,
+		)
+		evaluated, stub = ask([released(other)])
+		self.assertEqual(stub.questions, [])
+
+	def test_the_action_is_given_the_name_of_the_answer(self):
+		seen = []
+
+		def build_and_look(facts, parameters):
+			seen.append(dict(parameters["rule"]))
+			return {"description": "x"}
+
+		ask(
+			[released(rule(model_step=STEP))],
+			registry=make_registry(build=build_and_look),
+			company="Example GmbH",
+		)
+		self.assertEqual(
+			seen, [{"key": "bank.fees", "version": 1, "company": "Example GmbH", "answer_as": "party_kind"}]
+		)
 
 
 class WithheldTest(TestCase):

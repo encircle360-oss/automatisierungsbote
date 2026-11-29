@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 4113a47aa74864afc564868bae921b2992f05f64c0648ac317db77a089df4fc0 -->
+<!-- translated from docs/en/accounting.md sha256 252655dfab4d4694e8b7c77c9f7cc1e65bbf81193e9744e1032b68d03a4f4172 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -112,6 +112,8 @@ Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns 
 | Aktion | `bank.fee` | Eine Bankgebühr. |
 | Aktion | `bank.interest` | Zinsen, immer nur vorgeschlagen. |
 | Aktion | `bank.liability_payment` | Die Zahlung gebuchter Verbindlichkeiten. |
+| Prompt-Vorlage | `bank.row_kind` | Das Beispiel eines Modellschritts: die Art einer Zeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode ([Modellschritte](model-steps.md#wie-ein-paket-eine-vorlage-hinzufügt)). |
+| Aktion | `bank.label` | Zeigt die Art der Zeile an ihrem Vorschlag und bucht nichts; ihr Ausführen wird verweigert, und ihre Schattenentscheidungen werden nicht verglichen. |
 | Prüfung | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); jede gilt für die fünf Aktionen. |
 | Prüfung | `bank.counterparty_of_party` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); sie gilt nur für `bank.invoice_payment`. |
 | Vergleicher | `bank.reconciliation` | Was ein Mensch mit der Zeile einer Schattenentscheidung getan hat, siehe [Schattenvergleich](#schattenvergleich). |

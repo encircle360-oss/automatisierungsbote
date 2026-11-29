@@ -21,7 +21,9 @@ from automatisierungsbote.core.conditions import (
 	Row,
 	compile_conditions,
 )
+from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.names import is_name
+from automatisierungsbote.core.questions import Choice, allowed_values, answer_fact_types
 from automatisierungsbote.core.registry import Registry, RegistryError
 
 CONTENT_FORMAT = 1
@@ -56,8 +58,8 @@ def _is_version(value: object) -> bool:
 
 @dataclass(frozen=True)
 class ModelStep:
-	"""The one model step of a rule: the prompt template and its version, and the name the valid answer takes, as a
-	fact or as a parameter of the action."""
+	"""The one model step of a rule: the prompt template and its version, and the name the valid answer takes as a
+	fact (see `questions.answer_fact_types`), which conditions, the action and the checks read like any other."""
 
 	template: str
 	template_version: int
@@ -189,11 +191,33 @@ def amend(rule: Rule, **changes: object) -> Rule:
 	return dataclasses.replace(rule, version=rule.version + 1, **changes)  # type: ignore[arg-type]
 
 
+def answer_facts(step: ModelStep | None, registry: Registry, trigger: str) -> dict[str, FactType]:
+	"""The facts a valid answer of a model step adds, with their types; empty without a step, for a template that is
+	not declared or declares no answer, and when the answer would take the name of a fact the trigger declares."""
+	if step is None:
+		return {}
+	try:
+		template = registry.prompt_template(step.template)
+	except RegistryError:
+		return {}
+	if template.answer is None:
+		return {}
+	added = answer_fact_types(template.answer, step.answer_as)
+	return {} if added.keys() & registry.fact_types(trigger).keys() else added
+
+
+def condition_fact_types(registry: Registry, trigger: str, step: ModelStep | None) -> dict[str, FactType]:
+	"""The facts the conditions of a rule may test, by key: those the trigger declares and those a valid answer of
+	its model step adds."""
+	return registry.fact_types(trigger) | answer_facts(step, registry, trigger)
+
+
 def validate_rule(rule: Rule, registry: Registry) -> CompiledConditions:
 	"""Checks a rule against the registry before release and returns its compiled conditions. Raises `InvalidRule`
 	with every problem: a trigger, action, check or prompt template that is not declared, a check that does not apply
-	to the action, a template of another version or that sends facts the trigger lacks, and every problem of the
-	conditions."""
+	to the action, a template of another version, without an answer or that sends facts the trigger lacks, a choice
+	without its allowed values among the parameters, an answer that takes the name of a fact, and every problem of
+	the conditions, which may test the facts the answer adds."""
 	problems: list[RuleProblem] = []
 	fact_types = {}
 	try:
@@ -220,10 +244,12 @@ def validate_rule(rule: Rule, registry: Registry) -> CompiledConditions:
 				)
 			)
 	if rule.model_step is not None:
-		problems += _model_step_problems(rule.model_step, registry, fact_types)
+		problems += _model_step_problems(rule, registry, fact_types)
 	compiled = None
 	try:
-		compiled = compile_conditions(rule.conditions, fact_types)
+		compiled = compile_conditions(
+			rule.conditions, fact_types | answer_facts(rule.model_step, registry, rule.trigger)
+		)
 	except InvalidConditions as error:
 		problems += [
 			RuleProblem(problem.code, problem.message, problem.subject, problem.group, problem.row)
@@ -235,8 +261,9 @@ def validate_rule(rule: Rule, registry: Registry) -> CompiledConditions:
 
 
 def _model_step_problems(
-	step: ModelStep, registry: Registry, fact_types: Mapping[str, object]
+	rule: Rule, registry: Registry, fact_types: Mapping[str, object]
 ) -> list[RuleProblem]:
+	step: ModelStep = rule.model_step  # type: ignore[assignment]
 	try:
 		template = registry.prompt_template(step.template)
 	except RegistryError as error:
@@ -259,4 +286,32 @@ def _model_step_problems(
 		for fact in template.facts
 		if fact not in fact_types
 	]
+	answer = template.answer
+	if answer is None:
+		return [
+			*problems,
+			RuleProblem(
+				"template_without_answer",
+				f"the prompt template {step.template!r} declares no answer",
+				step.template,
+			),
+		]
+	parameter = answer.parameter if isinstance(answer, Choice) else None
+	if parameter is not None and allowed_values(rule.parameters.get(parameter)) is None:
+		problems.append(
+			RuleProblem(
+				"choice_parameter_invalid",
+				f"the parameter {parameter!r} is not a list of the values the model may choose",
+				parameter,
+			)
+		)
+	taken = sorted(answer_fact_types(answer, step.answer_as).keys() & fact_types.keys())
+	if taken:
+		problems.append(
+			RuleProblem(
+				"answer_as_taken",
+				f"the answer takes the name of the fact {taken[0]!r}, which the trigger declares",
+				step.answer_as,
+			)
+		)
 	return problems

@@ -109,6 +109,46 @@ def make_rule(key: str, *, release: bool = False, **changes):
 	return rule
 
 
+def make_flow_model(
+	title: str | None = None,
+	*,
+	model_id: str = "custom/example-model-1",
+	enabled: int = 1,
+	embedding: int = 0,
+	roles: tuple[str, ...] = (),
+	extra_params: str | None = None,
+) -> str:
+	"""A Flow Model of Frappe's Flow module with an invented title, written without its controller: the controller
+	looks the model up and the Assistant would be set up with it, which no test may cause."""
+	title = title or f"Example Model {frappe.generate_hash(length=8)}"
+	model = frappe.get_doc(
+		{
+			"doctype": "Flow Model",
+			"title": title,
+			"enabled": enabled,
+			"embedding": embedding,
+			"model_id": model_id,
+			"extra_params": extra_params,
+		}
+	)
+	model.name = title
+	model.db_insert()
+	for index, role in enumerate(roles, start=1):
+		row = frappe.get_doc(
+			{
+				"doctype": "Has Role",
+				"role": role,
+				"parent": title,
+				"parenttype": "Flow Model",
+				"parentfield": "roles",
+				"idx": index,
+			}
+		)
+		row.name = frappe.generate_hash(length=10)
+		row.db_insert()
+	return title
+
+
 @contextmanager
 def as_user(email: str):
 	before = frappe.session.user

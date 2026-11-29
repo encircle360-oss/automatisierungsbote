@@ -1,0 +1,289 @@
+"""The engine on a site with a rule whose model step asks a bounded question: the model is asked once, through the
+adapter, only for a rule that matches and only when the company allows model steps; the question, the raw answer,
+the model and the duration are recorded with the decision, which verifies; no valid answer leaves a proposal with
+the reason; the log holds none of it; shadow decisions feed the hit-rate gate with the defaults of a model step,
+which a change of the model or the rule starts from zero; and handling a proposal never asks the model again.
+
+A local stub transport stands in for the model: no test reaches a model or any other service."""
+
+import json
+import logging
+import os
+from unittest import mock
+
+import frappe
+
+from automatisierungsbote import decisions, engine, flow_adapter, rules, site_registry
+from automatisierungsbote.tests import pack
+from automatisierungsbote.tests.helpers import COMPANY, as_user, make_flow_model, user
+from automatisierungsbote.tests.test_engine import (
+	DECISION,
+	MARKER,
+	EngineTestCase,
+	codes,
+	decisions_about,
+	fee_text,
+	transaction,
+	transaction_rule,
+)
+from automatisierungsbote.tests.test_flow_adapter import StubTransport
+
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
+# Invented values that must never reach the log.
+INVENTED_DESCRIPTION = "Kontofuehrung Quorvex Musterbank"
+INVENTED_ANSWER = '{"answer": "Quorvex Zinsen"}'
+MARKUP = '<img src=x onerror=alert(1)>{"answer": "fee"}'
+
+
+class ModelStepTestCase(EngineTestCase):
+	def setUp(self):
+		super().setUp()
+		if not frappe.db.exists("DocType", flow_adapter.FLOW_MODEL):
+			self.skipTest("this Frappe has no Flow module")
+		self.model = make_flow_model()
+		self.identity = f"{self.model} (custom/example-model-1)"
+		self.settings(model_steps_allowed=1, model=self.model)
+		self.transport = self.stub(StubTransport('{"answer": "fee"}'))
+		patcher = mock.patch.object(flow_adapter, "_logger", return_value=engine._logger())
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def stub(self, transport: StubTransport) -> StubTransport:
+		patcher = mock.patch.object(flow_adapter, "completion", side_effect=transport)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		return transport
+
+	def model_rule(self, mode: str = "Proposal", **changes):
+		values = {"prompt_template": pack.TRANSACTION_TEMPLATE, "template_version": 1, "answer_as": "kind"}
+		return transaction_rule(mode, **(values | changes))
+
+	def evaluate(self, name: str, generation: int = 1) -> str | None:
+		return engine.evaluate("Bank Transaction", name, generation)
+
+	def decision(self, record: str):
+		return frappe.get_doc(DECISION, record)
+
+
+class AskTest(ModelStepTestCase):
+	def test_a_valid_answer_is_recorded_with_the_question_and_becomes_a_fact(self):
+		self.model_rule("Proposal")
+		name = transaction()
+		record = self.evaluate(name)
+		doc = self.decision(record)
+		self.assertEqual((doc.outcome, doc.mode, doc.executed), ("Proposal", "Proposal", 0))
+		self.assertEqual([reason["code"] for reason in json.loads(doc.reasons)], ["mode_proposal"])
+		description = frappe.db.get_value("Bank Transaction", name, "description")
+		self.assertEqual(
+			(doc.prompt_template, doc.template_version, doc.model, doc.model_answer, doc.raw_answer),
+			(pack.TRANSACTION_TEMPLATE, 1, self.identity, "Valid", '{"answer": "fee"}'),
+		)
+		self.assertGreaterEqual(doc.duration_ms, 0)
+		self.assertEqual(json.loads(doc.facts_sent), {pack.DESCRIPTION: description})
+		self.assertEqual(json.loads(doc.facts)["kind"], "fee")
+		self.assertEqual(json.loads(doc.preview)["kind"], "fee")
+		call = json.loads(doc.canonical_json)["model_call"]
+		self.assertEqual(call["question"], {"kind": "classification", "allowed": list(pack.KINDS)})
+		self.assertEqual(call["answer_facts"], {"kind": "fee"})
+		self.assertTrue(decisions.verify(record)["valid"])
+		(request,) = self.transport.requests
+		self.assertIn(description, request["messages"][1]["content"])
+		self.assertIn('"fee", "other"', request["messages"][0]["content"])
+		self.assertIn(record, [row.name for row in decisions.open_proposals(COMPANY, limit=1000)])
+
+	def test_the_model_is_asked_once_per_decision_and_never_for_a_rule_that_does_not_match(self):
+		self.model_rule("Proposal")
+		name = transaction()
+		self.evaluate(name)
+		self.assertIsNone(self.evaluate(name))
+		self.assertEqual(len(self.transport.requests), 1)
+		other = transaction(description=f"Interest {MARKER['value']}")
+		self.evaluate(other)
+		self.assertEqual(len(self.transport.requests), 1)
+		(row,) = decisions_about(other)
+		self.assertEqual(row.outcome, "None")
+
+	def test_each_invalid_answer_is_no_answer_and_a_proposal_with_the_reason(self):
+		self.model_rule("Proposal")
+		for text, problem in (
+			('{"answer": "interest"}', "answer_not_allowed"),
+			("fee", "answer_not_json"),
+			('{"answer": "fee", "why": "the text"}', "answer_keys"),
+			("", "answer_empty"),
+			(MARKUP, "answer_not_json"),
+		):
+			with self.subTest(text=text):
+				self.stub(StubTransport(text))
+				record = self.evaluate(transaction())
+				doc = self.decision(record)
+				self.assertEqual(
+					(doc.outcome, doc.mode, doc.model_answer), ("Proposal", "Proposal", "No Answer")
+				)
+				reasons = json.loads(doc.reasons)
+				self.assertEqual(
+					[reason["code"] for reason in reasons], ["model_no_answer", "model_answer_invalid"]
+				)
+				self.assertEqual(reasons[1]["detail"], problem)
+				self.assertEqual(doc.raw_answer or "", text)
+				self.assertNotIn("kind", json.loads(doc.facts))
+				self.assertTrue(decisions.verify(record)["valid"])
+
+	def test_markup_in_an_answer_is_stored_verbatim(self):
+		self.model_rule("Proposal")
+		self.stub(StubTransport(MARKUP))
+		record = self.evaluate(transaction())
+		self.assertEqual(frappe.db.get_value(DECISION, record, "raw_answer"), MARKUP)
+		self.assertEqual(json.loads(self.decision(record).canonical_json)["model_call"]["raw_answer"], MARKUP)
+		self.assertTrue(decisions.verify(record)["valid"])
+
+	def test_a_timeout_or_an_error_of_the_provider_is_no_answer_with_the_reason(self):
+		self.model_rule("Proposal")
+		for error, failure in (
+			(flow_adapter.ModelTimeout(), "model_timeout"),
+			(RuntimeError(INVENTED_DESCRIPTION), "model_provider_error"),
+		):
+			with self.subTest(failure=failure):
+				self.stub(StubTransport(error=error))
+				doc = self.decision(self.evaluate(transaction()))
+				self.assertEqual(codes(doc), ["model_no_answer", failure])
+				self.assertEqual(
+					(doc.model_answer, doc.raw_answer or "", doc.model), ("No Answer", "", self.identity)
+				)
+				self.assertNotIn(INVENTED_DESCRIPTION, doc.reasons)
+
+	def test_a_disabled_model_is_not_asked(self):
+		self.model_rule("Proposal")
+		frappe.db.set_value("Flow Model", self.model, "enabled", 0)
+		doc = self.decision(self.evaluate(transaction()))
+		self.assertEqual(codes(doc), ["model_no_answer", "model_disabled"])
+		self.assertEqual(self.transport.requests, [])
+
+	def test_without_the_company_allowing_model_steps_the_model_is_not_asked(self):
+		self.model_rule("Proposal")
+		self.settings(model_steps_allowed=0)
+		doc = self.decision(self.evaluate(transaction()))
+		self.assertEqual(codes(doc), ["model_no_answer", "model_steps_not_allowed"])
+		self.assertEqual(self.transport.requests, [])
+
+	def test_without_the_flow_module_model_steps_get_no_answer_and_everything_else_works(self):
+		self.model_rule("Proposal")
+		interest = f"Interest {MARKER['value']}"
+		transaction_rule(
+			"Shadow",
+			conditions=[
+				{"condition_group": 1, "fact": pack.DESCRIPTION, "operator": "starts with", "value": interest}
+			],
+		)
+		with mock.patch.object(flow_adapter, "available", return_value=False):
+			asking = self.decision(self.evaluate(transaction()))
+			other = transaction(description=interest)
+			self.evaluate(other)
+		(plain,) = decisions_about(other)
+		self.assertEqual(codes(asking), ["model_no_answer", "flow_missing"])
+		self.assertEqual(asking.model, self.model)
+		self.assertEqual((plain.outcome, plain.mode), ("Certain", "Shadow"))
+		self.assertEqual(self.transport.requests, [])
+
+	def test_a_rule_with_a_model_step_yields_to_a_deterministic_rule(self):
+		self.model_rule("Proposal")
+		deterministic = transaction_rule("Shadow")
+		doc = self.decision(self.evaluate(transaction()))
+		self.assertEqual((doc.outcome, doc.rule), ("Certain", deterministic.name))
+		self.assertEqual(codes(doc), ["shadow", "model_step_yields"])
+		self.assertFalse(doc.prompt_template)
+		self.assertEqual(self.transport.requests, [])
+
+	def test_the_log_holds_no_prompt_fact_or_answer(self):
+		root = logging.getLogger()
+		root.addHandler(self.log)
+		self.addCleanup(root.removeHandler, self.log)
+		self.model_rule("Proposal")
+		self.evaluate(transaction(description=f"{fee_text()} {INVENTED_DESCRIPTION}"))
+		self.stub(StubTransport(INVENTED_ANSWER))
+		self.evaluate(transaction(description=f"{fee_text()} {INVENTED_DESCRIPTION}"))
+		self.assertIn("model_asked", self.log.events())
+		self.assertIn("decided", self.log.events())
+		for line in self.log.lines:
+			for value in (INVENTED_DESCRIPTION, "Quorvex", "Zinsen", "What kind", '"answer"'):
+				with self.subTest(line=line, value=value):
+					self.assertNotIn(value, line)
+
+
+class HandlingTest(ModelStepTestCase):
+	def test_confirm_and_change_use_the_stored_answer_and_never_ask_the_model(self):
+		self.model_rule("Proposal")
+		first, second = self.evaluate(transaction()), self.evaluate(transaction())
+		asked = len(self.transport.requests)
+		with (
+			mock.patch.object(flow_adapter, "ask", side_effect=AssertionError("the model was asked")) as ask,
+			mock.patch.object(pack, "build", wraps=pack.build) as build,
+		):
+			self.use_registry(pack.engine_registry())
+			with as_user(user("manager")):
+				decisions.confirm(first)
+				decisions.change(second, '{"priority": "High"}')
+		self.assertEqual((ask.call_count, len(self.transport.requests)), (0, asked))
+		self.assertEqual(frappe.db.get_value(DECISION, first, "executed"), 1)
+		self.assertEqual(frappe.db.get_value(DECISION, second, "executed"), 1)
+		(call,) = build.call_args_list
+		self.assertEqual(call.args[0]["kind"], "fee")
+		self.assertEqual(call.args[1]["rule"]["answer_as"], "kind")
+
+
+class GateTest(ModelStepTestCase):
+	def shadow_decisions(self, count: int) -> list[str]:
+		"""Shadow decisions that a person agreed with: each with the ToDo the comparer compares it with."""
+		records = []
+		for _index in range(count):
+			name = transaction()
+			record = self.evaluate(name)
+			preview = json.loads(frappe.db.get_value(DECISION, record, "preview"))
+			frappe.get_doc(
+				{
+					"doctype": "ToDo",
+					"description": f"{preview['description']}: {preview['note']}",
+					"reference_type": "Bank Transaction",
+					"reference_name": name,
+				}
+			).insert(ignore_permissions=True)
+			records.append(record)
+		engine._compare_pending(site_registry.registry(), 1000)
+		for record in records:
+			self.assertEqual(frappe.db.get_value(DECISION, record, "shadow_agreement"), "Agreed")
+		return records
+
+	def test_shadow_decisions_feed_the_gate_with_the_defaults_of_a_model_step(self):
+		rule = self.model_rule("Shadow")
+		self.shadow_decisions(3)
+		self.stub(StubTransport('{"answer": "interest"}'))
+		self.shadow_decisions(1)
+		verdict = rules.gate_verdict(rule)
+		self.assertEqual((verdict.counted, verdict.agreed, verdict.ignored, verdict.passed), (3, 3, 0, False))
+		reasons = {reason.code: reason.detail for reason in verdict.reasons}
+		self.assertEqual(reasons["too_few_decisions"], "3 of 50")
+		subject = rules.gate_subject(rule)
+		self.assertEqual(
+			(subject.template, subject.template_version, subject.model),
+			(pack.TRANSACTION_TEMPLATE, 1, self.identity),
+		)
+
+	def test_another_model_or_another_rule_version_starts_from_zero(self):
+		rule = self.model_rule("Shadow")
+		self.shadow_decisions(2)
+		self.assertEqual(rules.gate_verdict(rule).counted, 2)
+		self.settings(model=make_flow_model())
+		verdict = rules.gate_verdict(rule)
+		self.assertEqual((verdict.counted, verdict.ignored), (0, 2))
+		self.settings(model=self.model)
+		frappe.db.set_value("Flow Model", self.model, "model_id", "custom/example-model-2")
+		self.assertEqual(rules.gate_verdict(rule).counted, 0)
+		frappe.db.set_value("Flow Model", self.model, "model_id", "custom/example-model-1")
+		self.assertEqual(rules.gate_verdict(rule).counted, 2)
+		with as_user(user("manager")):
+			amended = frappe.get_doc("Automation Rule", rules.amend(rule.name))
+			amended.parameters = json.dumps({"description": "Book the fee again", "priority": "Medium"})
+			amended.save()
+			amended.submit()
+		self.assertNotEqual(amended.content_hash, rule.content_hash)
+		self.assertEqual(rules.gate_verdict(frappe.get_doc("Automation Rule", amended.name)).counted, 0)

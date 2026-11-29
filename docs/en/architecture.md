@@ -21,9 +21,9 @@ The registry (`automatisierungsbote/core/registry.py`) holds what the packs decl
 - A pack declares an entry with `registry.declare(declaration, pack=...)`. There are six declarations:
   - `Trigger(name, document_type, event, applies, company_field, date_field)`: a document type, such as `Bank Transaction`, an event, such as `on_submit`, `applies(document)`, a cheap filter that reads only the document, and the fields of the company and the date of the document, by default `company` and `posting_date`.
   - `FactProvider(name, triggers, facts, provide)`: the triggers whose documents it reads, the facts it may return, and `provide(document)`, which returns the facts by key. Each fact is a `Fact(key, type, label)` with a type of the closed set text, code, number, date and boolean, and an English label that the user interface translates. A fact key is unique across all fact providers.
-  - `Action(name, build, execute, undo)`: `build(facts, parameters)` returns the preview of what would be done, `execute(preview)` does it and returns a reference to what it created, `undo(reference, reason)` takes it back.
+  - `Action(name, build, execute, undo, compared)`: `build(facts, parameters)` returns the preview of what would be done, `execute(preview)` does it and returns a reference to what it created, `undo(reference, reason)` takes it back; `compared=False` keeps the shadow decisions of an action that never does anything from being compared ([Engine](engine.md#shadow-comparisons)).
   - `Check(name, evaluate, actions)`: `evaluate(facts, preview)` returns a check result that says passed or failed with a reason; `actions` names the actions it applies to, and an empty list means every action.
-  - `PromptTemplate(name, version, facts, render)`: the id and version of a prompt, the facts it may send, and `render(facts)`.
+  - `PromptTemplate(name, version, facts, render, answer, required, redact)`: the id and version of a prompt, the facts it may send, `render(facts)`, the only answers it accepts (a choice, a classification or an extraction), the facts without which it is not asked, and a redaction of what it sends ([Model steps](model-steps.md)).
   - `Comparer(name, trigger, compare)`: for the shadow decisions of a trigger, `compare(document, preview)` says whether what was done since agrees with the preview; at most one per trigger ([Engine](engine.md#what-a-pack-declares)).
 - An entry has a kind (trigger, fact provider, action, check, prompt template or comparer), a name, the name of its pack, a callable target and its declaration. `registry.register(kind, name, target, pack=...)` adds an entry without a declaration.
 - A name is plain: lower case words joined by `_`, in groups joined by `.`, such as `bank.fees`. Within a kind, a name is unique; registering it a second time is an error, whichever pack tries it.
@@ -43,6 +43,7 @@ The core describes a rule and its evaluation as values, without storing anything
 - **Decision record** (`core/decision.py`): the immutable value of one evaluation, with its canonical form, its duplicate key and the fields that may be logged.
 - **Hit-rate gate** (`core/gate.py`): whether a rule may go from shadow to automatic.
 - **Canonical form** (`core/canonical.py`): the JSON text and SHA-256 of a value, independent of the order of its keys, with exact decimals.
+- **Questions** (`core/questions.py`): the bounded question of a model step, its canonical form and the strict reading of its answer ([Model steps](model-steps.md)).
 - **Evaluation** (`core/evaluation.py`): the evaluation of one case from the facts of its providers to the decision, the decision withheld from execution, the comparison of a shadow decision, and the line of the engine's log ([Engine](engine.md)).
 
 ## Frappe side
@@ -55,6 +56,7 @@ The DocTypes of the core are in `automatisierungsbote/automatisierungsbote/docty
 - **`rules.py`** checks a rule when it is saved and when it is released, and holds the actions of a rule: the changes of state and mode through the transition tables of the core, the new version of a key, and the hit-rate gate.
 - **`decisions.py`** is the one place that writes the decision log, with its queries for the review queue and the gate, the check of a decision against its canonical form, the shadow comparison for the engine and the packs, and the actions of a person on a decision: confirm, change, reject and undo, which call the action a pack registered.
 - **`engine.py`** is the engine: the wildcard hook on the submit, the evaluation job, the sweep with the shadow comparisons, and the manager's methods to evaluate a document again, to sweep a company now and to read the health ([Engine](engine.md)).
+- **`flow_adapter.py`** is the one module that touches Frappe's Flow module and the library Frappe calls models with: it resolves the Flow Model of a company and asks it the question of a model step ([Model steps](model-steps.md#configuration)).
 - **`guard.py`** is the guard of what only the app writes: decisions, and the state and mode of a rule.
 - **`site_registry.py`** builds the registry of the site from the packs once; the tests replace it with a pack of their own.
 - **`messages.py`** holds the messages of the server as English source texts.

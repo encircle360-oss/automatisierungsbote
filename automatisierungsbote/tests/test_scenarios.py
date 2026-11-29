@@ -703,3 +703,26 @@ class GateScenarioTest(ScenarioTestCase):
 		self.assertIn("agreement_too_low", [reason["code"] for reason in verdict["reasons"]])
 		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
 			rules.change_mode(rule, "Automatic", "The shadow decisions agree")
+
+	def test_a_comparison_is_asked_again_once_its_voucher_is_cancelled(self):
+		# The rows of this scenario must not reach the count of the gate in the scenario after it; only they are
+		# rolled back, because the company of the class is set up in the same transaction.
+		frappe.db.savepoint("cancelled_voucher")
+		self.addCleanup(frappe.db.rollback, save_point="cancelled_voucher")
+		rule = frappe.get_doc(RULE, self.rules["fee"])
+		name = self.row(GIRO, DAY, withdrawal=4.61, description="Kontoführungsentgelt")
+		self.by_hand(name, account("Bank fees"))
+		engine.sweep()
+		self.assertEqual(self.comparisons([name]), [("Agreed", "voucher_agrees")])
+		before = rules.gate_verdict(rule)
+		voucher = frappe.db.get_value(DECISION, self.decided(name).name, "compared_document")
+		frappe.get_doc("Journal Entry", voucher).cancel()
+		engine.sweep()
+		self.assertEqual(self.comparisons([name]), [("Unknown", "row_not_reconciled")])
+		after = rules.gate_verdict(rule)
+		self.assertEqual((after.counted, after.agreed), (before.counted - 1, before.agreed - 1))
+		self.by_hand(name, account("Wages"))
+		engine.sweep()
+		self.assertEqual(self.comparisons([name]), [("Disagreed", "other_accounts")])
+		last = rules.gate_verdict(rule)
+		self.assertEqual((last.counted, last.agreed), (before.counted, before.agreed - 1))

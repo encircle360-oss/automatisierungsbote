@@ -1,0 +1,131 @@
+# Model steps
+
+[Deutsch](../de/model-steps.md)
+
+This page describes the model step of a rule: the one bounded question a rule may ask a language model, how the answer is read, what is sent and recorded, when a rule with a model step may run automatically, how the models are configured through Frappe's Flow module, and how a pack adds a prompt template. The question and the reading of its answer are pure Python in `automatisierungsbote/core/questions.py`; the evaluation is in `core/evaluation.py`; the one module that talks to Frappe's Flow module is `automatisierungsbote/flow_adapter.py`.
+
+## What a rule may ask
+
+A rule has at most one model step: a prompt template of a pack, the version of the template, and the name its answer takes (Answer As). The template declares which of three kinds of question it asks, and with it the only answers it accepts:
+
+| Kind | Declaration | A valid answer | The facts it adds |
+|---|---|---|---|
+| choice | `Choice(parameter=...)` or `Choice(fact=...)` | exactly one of the allowed values, which a parameter of the rule or a fact of the case gives as a list of texts, such as the account roles a rule allows or the numbers of the open invoices | `<answer as>`, of the type code |
+| classification | `Classification(labels)` | exactly one of the labels the template declares, each a plain name | `<answer as>`, of the type code |
+| extraction | `Extraction(fields)` | the fields the template declares, each `Field(name, type, required, ...)` of a fact type with its bounds: a text or code at most `max_length` characters, a number between `minimum` and `maximum` with at most `places` decimal places, a date between `earliest` and `latest`, a boolean | `<answer as>.<field>` for each field given, of the field's type |
+
+The facts a valid answer adds can be used like any other fact: by the conditions of the rule, by its action, which also gets the name of the answer under `rule` in its parameters as `answer_as`, and by the checks. An answer never widens what the rule may do: it only selects within what the rule, its conditions and its checks allow, and the checks run on the preview built with it as on any other.
+
+The release of a rule with a model step checks, besides the template and its version: that the template declares an answer, that a choice from a parameter finds the parameter as a list of distinct texts, and that the answer takes no name of a fact the trigger declares. Its conditions may test the facts the answer adds.
+
+## How an answer is read
+
+The model is asked to answer with one JSON object and nothing else. The answer is read strictly:
+
+- The whole text is the object; text before or after it makes it no valid answer. A single fenced code block around the whole object is taken off.
+- A key that comes twice, `NaN` or `Infinity` make it no valid answer; numbers are read as exact decimals, never as floats.
+- A choice or a classification is the object `{"answer": "<value>"}`: no other key, and the value exactly one of the allowed values, with the same case and without added spaces.
+- An extraction has no key it does not declare; every required field is given; a field that is optional may be missing or `null` and then adds no fact. A text or code is a string that is not blank and not longer than its bound; a number is a JSON number within its bounds and places, not a string; a date is a string `YYYY-MM-DD` within its bounds; a boolean is `true` or `false`.
+
+Anything else is no valid answer, and the decision names the problem (such as `answer_not_allowed` or `field_out_of_bounds.amount`) in the detail of the reason `model_answer_invalid`.
+
+## When the model is asked
+
+In the evaluation job, after the conditions of every released rule:
+
+- A rule with a model step yields to every rule without one whose conditions match: it takes no part in the case, and the decision names it with the reason `model_step_yields`. So a rule with a model step is a fallback for what no deterministic rule takes.
+- The model is asked for exactly one rule with a model step: the one whose conditions match on known facts, or, when none matches, the one whose conditions are unknown only because they test the facts its answer adds. It is never asked for a rule that does not match, when several rules match, or more than once for one decision. A job for an evaluation that has a decision already records nothing and asks nothing.
+- It is not asked when the settings of the company do not allow model steps, nor while a fact the template requires is unknown or empty.
+- It is asked in the mode Shadow too, because shadow decisions measure what a rule with its model step would do.
+
+With a valid answer the conditions of a rule that test the answer are evaluated again; then the action builds its preview and the checks run. Without a valid answer the case is at most a proposal with the reason, or a candidate when the conditions test the answer.
+
+## What is sent
+
+A template sends nothing but the facts it names. It may give a redaction, `redact(facts)`, which receives those facts and returns what is sent instead, such as a derived fact in place of a raw one; the template then renders only what is sent. The request holds fixed instructions of the core, which say how to answer and name the allowed values or fields, and the prompt the template renders. Nothing else of the case leaves the site.
+
+The operator chooses the model, and with it where the facts go. The facts a template names, which can include bank data such as the text and the counterparty of a bank row, are sent to the provider of that model. A local model can be used through the base URL of its Flow Provider or Flow Model, so that the data stays on the operator's own infrastructure. Which provider or local model is used, and whether sending these facts there is allowed, is the operator's choice and responsibility.
+
+## What is recorded
+
+Every call is recorded with the decision, in its fields and in its canonical form:
+
+| Field | What it holds |
+|---|---|
+| Prompt Template, Template Version | the template and its version |
+| Model | the Flow Model as `<title> (<model id>)` |
+| Facts Sent | exactly the facts that were sent, as canonical JSON |
+| Raw Answer | the text the model answered, verbatim, also when it holds markup; the form shows it escaped |
+| Model Answer | Valid or No Answer |
+| Duration in Milliseconds | the duration of the call |
+
+The canonical form of the decision also holds the kind of the question with its allowed values or fields, and the facts a valid answer added; the facts used of the decision hold those facts too. Verify checks all of it against the digest.
+
+The stored answer is authoritative and is never asked again or read again. Confirm runs the checks again on the stored facts with the stored answer; Change builds the action anew from the stored facts with the person's own values; neither asks the model. A new answer needs a new evaluation, which is a new decision.
+
+## Automatic execution
+
+A rule with a model step is executed without a person only in the mode Automatic, which it reaches only from Shadow through the hit-rate gate with the defaults of a model step: at least 50 shadow decisions whose checks passed and which a person has handled, over at least one calendar month, at least 98 % of them agreeing, and none of the last 50 disagreeing ([Rule model](rules.md#hit-rate-gate)). The gate counts the decisions of exactly the rule version, the template version and the model as it is recorded, by title and model id: another rule version, another template version, another Flow Model or another model id behind the same Flow Model starts from zero. A shadow decision without a valid answer is not counted, because such a case is never executed. In Automatic too, a case without a valid answer stays a proposal.
+
+## Configuration
+
+Models are configured in Frappe's Flow module, with its DocTypes Flow Provider and Flow Model; the app adds no DocType for them. In Automation Company Settings, Allow Model Steps turns model steps on for the company and Model names the Flow Model they use ([Operation](operation.md#the-settings-of-a-company)).
+
+When the model is asked, the adapter checks the Flow Model again: it must exist, be enabled and not be meant for embeddings, and when it names roles, the acting user of the company must hold one of them; unlike in Flow itself, the role System Manager opens no model. It takes the key and the base URL of the model, or of its provider, as Flow resolves them, and calls the model in-process with the library Frappe calls models with, as Frappe's own test of a model's connection does. Flow's daemon is not needed, so the call runs inside the background job of the engine. The call has a timeout of 30 seconds, at most 512 tokens and no retry; it asks for the temperature 0 unless the Flow Model's extra params set one, and for a structured output, as a JSON schema where the model takes one and otherwise as a JSON object; the library drops what a model does not take. The extra params of the Flow Model are passed on, but never the model, the messages, the token limit, the timeout, the retries, the key, the base URL or the output format.
+
+## Without the Flow module
+
+On a site whose Frappe has no Flow module, the app installs and works as before. Model steps cannot be allowed in the settings, a rule with a model step cannot be released, and a released one that is evaluated gets no answer, with the reason `flow_missing`; everything else is evaluated as usual. A site whose Flow module lacks the library it calls models with gives the same reason.
+
+## Reasons
+
+A decision without a valid answer names the reason `model_no_answer` and one of these:
+
+| Reason | Meaning |
+|---|---|
+| `model_steps_not_allowed` | the settings of the company do not allow model steps |
+| `model_facts_missing` | a fact the template requires is unknown or empty; the detail names it |
+| `model_choices_unknown` | the parameter or fact of a choice is no list of allowed values |
+| `model_prompt_failed` | the redaction or the rendering of the template failed |
+| `flow_missing` | the site has no Flow module |
+| `model_not_configured` | the company names no model, the Flow Model does not exist, is meant for embeddings or cannot be resolved |
+| `model_disabled` | the Flow Model is disabled |
+| `model_not_permitted` | the acting user holds none of the roles of the Flow Model |
+| `model_timeout` | the model did not answer within the timeout |
+| `model_provider_error` | the call failed, or the model answered without text |
+| `model_call_failed` | the adapter itself failed |
+| `model_answer_invalid` | the answer is no valid answer; the detail names the problem |
+
+## How a pack adds a template
+
+A pack declares a template like any other entry, in its `register(registry)`:
+
+```python
+from automatisierungsbote.core.questions import Classification
+from automatisierungsbote.core.registry import PromptTemplate
+
+
+def render(facts):
+	return f"What kind of row is this? {facts.get('description', '')}"
+
+
+registry.declare(
+	PromptTemplate(
+		"example.row_kind",
+		1,
+		("description",),
+		render,
+		answer=Classification(("fee", "other")),
+		required=("description",),
+	),
+	pack="example",
+)
+```
+
+The facts it names must be facts of the trigger the rule is on, and `required` and the fact of a choice must be among them. A change of the prompt, the facts or the answer is a new version of the template, which a rule names anew and which starts the hit-rate gate from zero.
+
+The accounting pack declares one template as an example: `bank.row_kind` (version 1) classifies a bank row as `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` or `other` from its text, counterparty name and bank transaction code, and asks nothing without a text. Its action `bank.label` only shows the label in its preview, with the reason `row_kind_classified` or `row_kind_unknown`, and posts nothing: executing it is refused, and the person who handles the row rejects the proposal. It is declared `compared=False`, so its shadow decisions are never compared with what a person posted and never count for the hit-rate gate. A rule that uses both, for example in the mode Proposal with the condition that the description is set and Answer As `row_kind`, labels the rows that no deterministic rule takes. Nothing uses the template until a manager releases such a rule for a company whose settings allow model steps ([Accounting pack](accounting.md#declarations)).
+
+## The log
+
+The adapter logs one line per call, `automatisierungsbote event=model_asked`, with the template and its version, the model, the duration and, when it failed, the reason and the class of the error. The log never holds the prompt, the facts or the answer; they are in the decision ([Engine](engine.md#what-the-log-contains)).

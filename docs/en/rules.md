@@ -67,7 +67,7 @@ A rule has a stable key, such as `bank.fees`, that it keeps across amendments, a
 - The **hash** of a rule is the SHA-256 of that form. It is the same for the same content, whatever the order of the keys of the parameters.
 - A change of the content is a **new version**: an amendment keeps the key and takes the next version. A change of the state or the mode is not a new version, because neither is part of the content.
 - Every problem of conditions and of a rule against the registry carries a plain code and what it is about, besides its English message, so that the user interface words it in the language of the user.
-- Before release a rule is checked against the registry: its trigger, action, checks and prompt template must be declared, every check must apply to the action, the template must be at the version the rule names and send only facts the trigger declares, and the conditions must compile.
+- Before release a rule is checked against the registry: its trigger, action, checks and prompt template must be declared, every check must apply to the action, the template must be at the version the rule names, send only facts the trigger declares and declare an answer, a choice from a parameter must find the parameter as a list of values, the answer must take no name of a fact the trigger declares, and the conditions must compile, where they may test the facts the answer adds ([Model steps](model-steps.md)).
 
 ## States and modes
 
@@ -94,11 +94,13 @@ For one case, the engine evaluates each rule of the trigger and hands the result
 - **candidate**: no rule matches on known facts, but at least one could: its conditions are unknown.
 - **none**: no rule matches.
 
+A rule with a model step yields to every rule without one that matches: it then takes no part, and the reason `model_step_yields` names it.
+
 The effective mode is the mode of the matching rule. The master switch caps automatic at proposal, and a case that is not certain is capped at proposal. Only a certain case in the effective mode automatic is executed. In shadow nothing is executed or shown as a proposal, and the class is the one the rule reaches on its own, without the cap of the master switch, so that shadow decisions measure what automatic execution would do. Each verdict names its reasons by code.
 
 ## Decision record
 
-A decision is the immutable value of one evaluation of one case. It holds the subject (document type and name), the generation of the evaluation, the outcome, the effective mode and whether it is executed, the rules it rests on with key, version and hash, the facts used, the check results with their reasons, the preview of the action, and for a model step the call as it happened: template and version, model, facts sent, raw answer, whether the answer was valid, and the duration.
+A decision is the immutable value of one evaluation of one case. It holds the subject (document type and name), the generation of the evaluation, the outcome, the effective mode and whether it is executed, the rules it rests on with key, version and hash, the facts used, the check results with their reasons, the preview of the action, and for a model step the call as it happened: template and version, model, facts sent, raw answer, whether the answer was valid, the duration, the kind of the question with its allowed answers, and the facts a valid answer added.
 
 - Its canonical JSON is what is stored, and its SHA-256 identifies it.
 - Its duplicate key `<document type>:<name>:<generation>` allows one decision per subject and generation.

@@ -4,14 +4,15 @@ an action creates.
 It declares a trigger on Note, three facts of a note, the action that makes a ToDo and cancels it again, a check of
 that action and a prompt template, so that a rule can be saved, released and confirmed on a real site and its ToDo
 undone by an explicit cancel. For the engine it declares a trigger on the submit of a Bank Transaction with three
-facts of the transaction, and a comparer that agrees with a ToDo a person made about the transaction when it says
-what the action would have said. Nothing of it touches the books: the transactions have no bank account and are
+facts of the transaction, a comparer that agrees with a ToDo a person made about the transaction when it says
+what the action would have said, and a prompt template that classifies the transaction by its description. Nothing of it touches the books: the transactions have no bank account and are
 never reconciled."""
 
 from decimal import Decimal
 
 import frappe
 
+from automatisierungsbote.core.questions import Classification
 from automatisierungsbote.core.registry import (
 	Action,
 	Check,
@@ -40,6 +41,10 @@ DESCRIPTION = "transaction.description"
 AMOUNT = "transaction.amount"
 REFERENCE = "transaction.reference"
 COMPARER = "transaction.compared"
+TRANSACTION_TEMPLATE = "transaction.kind"
+NOTE_ACTION = "todo.note"
+"""An action whose shadow decisions are not compared, as one that posts nothing declares it."""
+KINDS = ("fee", "other")
 
 
 def applies(document) -> bool:
@@ -70,11 +75,16 @@ def provide_transaction(document) -> dict:
 
 
 def build(facts, parameters) -> dict:
-	return {
+	"""The ToDo to make; for a rule with a model step it names the answer, so that a check can read it."""
+	preview = {
 		"description": str(parameters.get("description") or ""),
 		"note": str(facts.get(TITLE) or facts.get(DESCRIPTION) or ""),
 		"priority": parameters.get("priority", "Medium"),
 	}
+	answer_as = parameters.get("rule", {}).get("answer_as")
+	if answer_as:
+		preview["kind"] = str(facts.get(answer_as) or "")
+	return preview
 
 
 def execute(preview) -> dict:
@@ -103,6 +113,10 @@ def described(facts, preview) -> CheckResult:
 
 def render(facts) -> str:
 	return f"Summarise the note {facts.get(TITLE, '')}"
+
+
+def render_transaction(facts) -> str:
+	return f"What kind of bank transaction is this? {facts.get(DESCRIPTION, '')}"
 
 
 def compare(document, preview) -> Comparison:
@@ -137,7 +151,9 @@ def register(registry: Registry, *, execute=execute) -> None:
 	)
 	registry.declare(Action(ACTION, build, execute, undo), pack=NAME)
 	registry.declare(Check(CHECK, described, (ACTION,)), pack=NAME)
-	registry.declare(PromptTemplate(TEMPLATE, 2, (TITLE,), render), pack=NAME)
+	registry.declare(
+		PromptTemplate(TEMPLATE, 2, (TITLE,), render, answer=Classification(("invoice", "other"))), pack=NAME
+	)
 
 
 def register_transactions(
@@ -174,6 +190,18 @@ def register_transactions(
 		pack=NAME,
 	)
 	registry.declare(Comparer(COMPARER, TRANSACTION_TRIGGER, compare), pack=NAME)
+	registry.declare(Action(NOTE_ACTION, build, execute, undo, compared=False), pack=NAME)
+	registry.declare(
+		PromptTemplate(
+			TRANSACTION_TEMPLATE,
+			1,
+			(DESCRIPTION,),
+			render_transaction,
+			answer=Classification(KINDS),
+			required=(DESCRIPTION,),
+		),
+		pack=NAME,
+	)
 
 
 def registry(**replacements) -> Registry:

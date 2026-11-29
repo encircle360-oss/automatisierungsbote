@@ -5,6 +5,7 @@ together."""
 from types import ModuleType
 from unittest import TestCase
 
+from automatisierungsbote.core.questions import Choice, Classification, Extraction, Field
 from automatisierungsbote.core.registry import (
 	Action,
 	Check,
@@ -239,6 +240,11 @@ class ValidationTest(TestCase):
 				self.assertRefused(Action, "journal_entry", *arguments)
 		self.assertRefused(Action, "Journal Entry", build_preview, execute, undo)
 
+	def test_an_action_says_whether_its_shadow_decisions_are_compared(self):
+		self.assertTrue(ACTION.compared)
+		self.assertFalse(Action("label", build_preview, execute, undo, compared=False).compared)
+		self.assertRefused(Action, "label", build_preview, execute, undo, compared=0)
+
 	def test_a_check_has_an_evaluate_function_and_action_names(self):
 		self.assertEqual(Check("check", evaluate, ["journal_entry"]).actions, ("journal_entry",))
 		self.assertRefused(Check, "check", None)
@@ -251,6 +257,41 @@ class ValidationTest(TestCase):
 				self.assertRefused(PromptTemplate, "template", version, (), render)
 		self.assertRefused(PromptTemplate, "template", 1, ("Description",), render)
 		self.assertRefused(PromptTemplate, "template", 1, (), None)
+
+	def test_a_prompt_template_declares_its_answer_its_required_facts_and_a_redaction(self):
+		def redact(facts):
+			return {"description": "masked"}
+
+		template = PromptTemplate(
+			"row_kind",
+			1,
+			["description", "counterparty_iban"],
+			render,
+			answer=Classification(("fee", "other")),
+			required=["description"],
+			redact=redact,
+		)
+		self.assertEqual((template.required, template.redact), (("description",), redact))
+		self.assertIsNone(PromptTemplate("plain", 1, (), render).answer)
+		self.assertEqual(PromptTemplate("plain", 1, (), render).required, ())
+		for answer in (
+			Choice(fact="description"),
+			Choice(parameter="accounts"),
+			Extraction((Field("number", FactType.CODE),)),
+		):
+			with self.subTest(answer=answer):
+				self.assertIs(PromptTemplate("t", 1, ("description",), render, answer=answer).answer, answer)
+		wrong = (
+			{"answer": "classification"},
+			{"answer": ("fee", "other")},
+			{"required": ("amount",)},
+			{"required": "description"},
+			{"redact": "mask"},
+			{"answer": Choice(fact="amount")},
+		)
+		for changes in wrong:
+			with self.subTest(changes=changes):
+				self.assertRefused(PromptTemplate, "t", 1, ("description",), render, **changes)
 
 
 class ResultTest(TestCase):
