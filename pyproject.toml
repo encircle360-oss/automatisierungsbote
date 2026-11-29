@@ -60,6 +60,7 @@ docstring-code-format = true
 # Only the modules without Frappe run without a bench; the Frappe tests run with `bench run-tests`.
 testpaths = [
     "automatisierungsbote/tests/test_registry.py",
+    "automatisierungsbote/tests/test_canonical.py",
     "automatisierungsbote/tests/test_packs.py",
     "automatisierungsbote/tests/test_layout.py",
     "automatisierungsbote/tests/test_about_files.py",
