@@ -65,6 +65,7 @@ testpaths = [
     "automatisierungsbote/tests/test_pattern.py",
     "automatisierungsbote/tests/test_conditions.py",
     "automatisierungsbote/tests/test_rules.py",
+    "automatisierungsbote/tests/test_lifecycle.py",
     "automatisierungsbote/tests/test_packs.py",
     "automatisierungsbote/tests/test_layout.py",
     "automatisierungsbote/tests/test_about_files.py",
