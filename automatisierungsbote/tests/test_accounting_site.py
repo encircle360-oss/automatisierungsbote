@@ -660,6 +660,7 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 				"bank.decision_certain": "partial_payment",
 				"bank.voucher_balances": "field_unknown",
 				"bank.no_tax_line": "field_unknown",
+				"bank.counterparty_of_party": "counterparty_iban_not_checked",
 			},
 		)
 		with acting_as(ACTOR), self.assertRaises(site.Refused):
