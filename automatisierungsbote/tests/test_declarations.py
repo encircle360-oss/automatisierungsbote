@@ -240,6 +240,11 @@ class ValidationTest(TestCase):
 				self.assertRefused(Action, "journal_entry", *arguments)
 		self.assertRefused(Action, "Journal Entry", build_preview, execute, undo)
 
+	def test_an_action_says_whether_its_shadow_decisions_are_compared(self):
+		self.assertTrue(ACTION.compared)
+		self.assertFalse(Action("label", build_preview, execute, undo, compared=False).compared)
+		self.assertRefused(Action, "label", build_preview, execute, undo, compared=0)
+
 	def test_a_check_has_an_evaluate_function_and_action_names(self):
 		self.assertEqual(Check("check", evaluate, ["journal_entry"]).actions, ("journal_entry",))
 		self.assertRefused(Check, "check", None)

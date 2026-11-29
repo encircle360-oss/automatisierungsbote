@@ -106,6 +106,10 @@ class DeclarationTest(TestCase):
 			(action.build, action.execute, action.undo), (labels.build, labels.execute, labels.undo)
 		)
 		self.assertEqual(registry.checks_for(labels.LABEL), ())
+		self.assertFalse(action.compared)
+		self.assertTrue(
+			all(registry.action(name).compared for name in registry.names("action") if name != labels.LABEL)
+		)
 
 	def test_a_rule_may_put_the_label_on_the_proposal_of_any_bank_row(self):
 		from automatisierungsbote.core.conditions import Conditions, Group, Row

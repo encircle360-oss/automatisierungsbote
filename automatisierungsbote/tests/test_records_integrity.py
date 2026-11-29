@@ -21,6 +21,7 @@ from automatisierungsbote.records.decisions import (
 	decision_fields,
 	shadow_record,
 	verify_stored,
+	withdrawal_problem,
 )
 from automatisierungsbote.records.values import AGREEMENTS, from_stored, to_stored
 
@@ -194,3 +195,35 @@ class ComparisonTest(TestCase):
 			with self.subTest(agreed=agreed, basis=basis, compared=compared):
 				self.assertEqual(comparison_problem(done, agreed, basis, compared), "already_compared")
 				self.assertIsNone(comparison_problem(done, agreed, basis, compared, previous_gone=True))
+
+
+class WithdrawalTest(TestCase):
+	def compared(self, **changes):
+		return shadow(
+			shadow_agreement="Agreed",
+			comparison_basis="booked_alike",
+			compared_type="ToDo",
+			compared_document="a",
+			**changes,
+		)
+
+	def test_a_comparison_is_withdrawn_only_once_its_compared_document_is_gone(self):
+		self.assertIsNone(withdrawal_problem(self.compared(), previous_gone=True))
+		self.assertIsNone(withdrawal_problem(self.compared(shadow_agreement="Disagreed"), previous_gone=True))
+		self.assertEqual(withdrawal_problem(self.compared(), previous_gone=False), "already_compared")
+
+	def test_a_decision_without_a_comparison_has_nothing_to_withdraw(self):
+		for agreement in (None, "", "Unknown"):
+			with self.subTest(agreement=agreement):
+				self.assertEqual(
+					withdrawal_problem(self.compared(shadow_agreement=agreement), previous_gone=True),
+					"unchanged",
+				)
+
+	def test_only_a_shadow_decision_that_was_not_executed(self):
+		self.assertEqual(
+			withdrawal_problem(self.compared(mode="Proposal"), previous_gone=True), "not_in_shadow"
+		)
+		self.assertEqual(
+			withdrawal_problem(self.compared(executed=1), previous_gone=True), "already_executed"
+		)

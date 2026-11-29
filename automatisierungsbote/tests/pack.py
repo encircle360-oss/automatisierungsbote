@@ -42,6 +42,8 @@ AMOUNT = "transaction.amount"
 REFERENCE = "transaction.reference"
 COMPARER = "transaction.compared"
 TRANSACTION_TEMPLATE = "transaction.kind"
+NOTE_ACTION = "todo.note"
+"""An action whose shadow decisions are not compared, as one that posts nothing declares it."""
 KINDS = ("fee", "other")
 
 
@@ -188,6 +190,7 @@ def register_transactions(
 		pack=NAME,
 	)
 	registry.declare(Comparer(COMPARER, TRANSACTION_TRIGGER, compare), pack=NAME)
+	registry.declare(Action(NOTE_ACTION, build, execute, undo, compared=False), pack=NAME)
 	registry.declare(
 		PromptTemplate(
 			TRANSACTION_TEMPLATE,
