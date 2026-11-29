@@ -69,6 +69,7 @@ class HooksTest(TestCase):
 					"after_install",
 					"after_migrate",
 					"after_uninstall",
+					"doc_events",
 				}
 			),
 			[],
@@ -80,6 +81,35 @@ class HooksTest(TestCase):
 		self.assertEqual(hooks.after_install, ["automatisierungsbote.install.after_install"])
 		self.assertEqual(hooks.after_migrate, ["automatisierungsbote.install.after_migrate"])
 		self.assertEqual(hooks.after_uninstall, ["automatisierungsbote.install.after_uninstall"])
+
+	def test_a_decision_with_a_result_links_the_voucher_of_the_accounting_pack(self):
+		link = "automatisierungsbote.packs.accounting.site.link_decision"
+		self.assertEqual(
+			hooks.doc_events, {"Automation Decision": {"after_insert": [link], "on_update": [link]}}
+		)
+
+	def test_the_approved_custom_fields_of_the_accounting_pack(self):
+		"""F1 and F2: the decision a voucher was posted for, on Journal Entry and Payment Entry, read only and not
+		copied; install.py makes them, so they are no file of the app."""
+		from automatisierungsbote.packs.accounting import site
+
+		self.assertEqual(sorted(site.CUSTOM_FIELDS), ["Journal Entry", "Payment Entry"])
+		for doctype, after in (("Journal Entry", "user_remark"), ("Payment Entry", "remarks")):
+			with self.subTest(doctype=doctype):
+				(field,) = site.CUSTOM_FIELDS[doctype]
+				self.assertEqual(
+					field,
+					{
+						"fieldname": "automation_decision",
+						"label": "Automation Decision",
+						"fieldtype": "Link",
+						"options": "Automation Decision",
+						"read_only": 1,
+						"no_copy": 1,
+						"print_hide": 1,
+						"insert_after": after,
+					},
+				)
 
 	def test_the_app_brings_its_doctypes_and_no_custom_field_property_setter_or_role_file(self):
 		"""The DocTypes of the core are approved by the maintainer (AGENTS.md); custom fields and property setters on

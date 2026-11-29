@@ -367,9 +367,13 @@ class AccountingSiteTestCase(IntegrationTestCase):
 		return preview, reference
 
 	def undo(self, action: str, reference: dict, amount: Decimal) -> dict:
+		"""Undoes as the core does: with the doctype and name of the voucher only."""
 		with acting_as(ACTOR):
-			result = self.registry.action(action).undo(reference, "wrong rule")
+			result = self.registry.action(action).undo(
+				{"doctype": reference["doctype"], "name": reference["name"]}, "wrong rule"
+			)
 		self.assertEqual(frappe.db.get_value(reference["doctype"], reference["name"], "docstatus"), 2)
+		self.assertEqual(result["bank_transaction"], reference["bank_transaction"])
 		self.assertEqual(transaction_state(reference["bank_transaction"]), ("Unreconciled", amount))
 		self.assertEqual((result["cancelled"], result["bank_transaction_status"]), (True, "Unreconciled"))
 		self.assertEqual(result["unallocated"], amount)
@@ -860,6 +864,47 @@ class CheckTest(AccountingSiteTestCase):
 		self.assertEqual(
 			self.checks("bank.fee", preview)["bank.account_currency"], (True, "currency_of_account")
 		)
+
+
+class DecisionLinkTest(AccountingSiteTestCase):
+	def test_the_custom_fields_are_installed(self):
+		for doctype in ("Journal Entry", "Payment Entry"):
+			with self.subTest(doctype=doctype):
+				field = frappe.get_meta(doctype).get_field("automation_decision")
+				self.assertEqual(
+					(field.fieldtype, field.options, field.read_only, field.no_copy),
+					("Link", "Automation Decision", 1, 1),
+				)
+
+	def test_the_decision_that_records_the_voucher_is_linked_from_it(self):
+		from automatisierungsbote import decisions
+		from automatisierungsbote.core.decision import Decision, Subject
+		from automatisierungsbote.core.outcome import derive_outcome
+		from automatisierungsbote.guard import writing
+
+		name = transaction(GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee")
+		_preview, out = self.run_action("bank.fee", name, **FEE)
+		self.assertFalse(frappe.db.get_value("Journal Entry", out["name"], "automation_decision"))
+		decision = decisions.record(
+			Decision.from_verdict(
+				Subject("Bank Transaction", name), 1, derive_outcome([], automatic_allowed=False), facts={}
+			),
+			company=COMPANY,
+		)
+		document = frappe.get_doc("Automation Decision", decision)
+		with writing():
+			document.update({"executed": 1, "result_type": out["doctype"], "result_document": out["name"]})
+			document.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Journal Entry", out["name"], "automation_decision"), decision)
+		copy = frappe.copy_doc(frappe.get_doc("Journal Entry", out["name"]))
+		self.assertFalse(copy.get("automation_decision"))
+		self.undo("bank.fee", out, Decimal("7.5"))
+
+	def test_an_undo_needs_a_voucher_of_the_pack(self):
+		with acting_as(ACTOR), self.assertRaises(site.Refused):
+			self.registry.action("bank.fee").undo({"doctype": "Sales Invoice", "name": "x"}, "wrong rule")
+		with acting_as(ACTOR), self.assertRaises(site.Refused):
+			self.registry.action("bank.fee").undo({"doctype": "Journal Entry", "name": "x"}, " ")
 
 
 class PermissionTest(AccountingSiteTestCase):
