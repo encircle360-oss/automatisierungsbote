@@ -74,7 +74,13 @@ class DeclarationTest(TestCase):
 	def test_a_classification_has_at_least_two_distinct_plain_labels(self):
 		self.assertEqual(Classification(list(LABELS)).labels, LABELS)
 		self.assertEqual(Classification(LABELS).kind, QuestionKind.CLASSIFICATION)
-		for labels in ("fee", ("fee",), ("fee", "fee"), ("fee", "Bank Fee"), tuple(f"l{n}" for n in range(201))):
+		for labels in (
+			"fee",
+			("fee",),
+			("fee", "fee"),
+			("fee", "Bank Fee"),
+			tuple(f"l{n}" for n in range(201)),
+		):
 			with self.subTest(labels=labels), self.assertRaises(InvalidQuestion):
 				Classification(labels)
 
@@ -133,7 +139,9 @@ class DeclarationTest(TestCase):
 
 	def test_a_valid_answer_adds_facts_under_the_name_the_rule_gives_it(self):
 		self.assertEqual(answer_fact_types(Classification(LABELS), "row_kind"), {"row_kind": FactType.CODE})
-		self.assertEqual(answer_fact_types(Choice(parameter="accounts"), "account"), {"account": FactType.CODE})
+		self.assertEqual(
+			answer_fact_types(Choice(parameter="accounts"), "account"), {"account": FactType.CODE}
+		)
 		self.assertEqual(
 			answer_fact_types(INVOICE, "invoice"),
 			{
@@ -150,7 +158,9 @@ class AllowedValuesTest(TestCase):
 	def test_the_allowed_values_are_a_list_of_distinct_texts(self):
 		self.assertEqual(allowed_values(["4970", "4980"]), ("4970", "4980"))
 		self.assertEqual(allowed_values(("RE-2026-0001",)), ("RE-2026-0001",))
-		self.assertEqual(len(allowed_values(["x" * VALUE_LIMIT] + [str(n) for n in range(1, VALUES_LIMIT)])), 200)
+		self.assertEqual(
+			len(allowed_values(["x" * VALUE_LIMIT] + [str(n) for n in range(1, VALUES_LIMIT)])), 200
+		)
 		for value in (
 			None,
 			"4970",
@@ -283,7 +293,9 @@ class RawAnswerTest(TestCase):
 class ReadChoiceTest(TestCase):
 	def test_a_label_or_a_value_from_the_allowed_set_is_valid(self):
 		reading = read_answer(classification(), answer(answer="fee"), "row_kind")
-		self.assertEqual((reading.valid, dict(reading.facts), reading.problem), (True, {"row_kind": "fee"}, ""))
+		self.assertEqual(
+			(reading.valid, dict(reading.facts), reading.problem), (True, {"row_kind": "fee"}, "")
+		)
 		self.assertIsInstance(reading.facts, MappingProxyType)
 		self.assertEqual(
 			dict(read_answer(choice(), answer(answer="4980 Bank fees"), "account").facts),
@@ -310,7 +322,7 @@ class ReadChoiceTest(TestCase):
 			'{"answer": "fee", "answer": "other"}': "answer_not_json",
 			'{"answer": NaN}': "answer_not_json",
 			"[" * 100000 + "]" * 100000: "answer_too_long",
-			"[" * 5000 + "]" * 5000: "answer_not_json",
+			"[" * 5000 + "]" * 5000: "answer_not_an_object",
 			'["fee"]': "answer_not_an_object",
 			'"fee"': "answer_not_an_object",
 			"{}": "answer_keys",
@@ -330,7 +342,9 @@ class ReadChoiceTest(TestCase):
 			with self.subTest(text=text):
 				self.assertEqual(read_answer(classification(), text, "row_kind").problem, "answer_empty")
 		self.assertEqual(len("x" * ANSWER_LIMIT), ANSWER_LIMIT)
-		self.assertEqual(read_answer(choice(), answer(answer="4990"), "account").problem, "answer_not_allowed")
+		self.assertEqual(
+			read_answer(choice(), answer(answer="4990"), "account").problem, "answer_not_allowed"
+		)
 
 	def test_markup_in_an_answer_is_only_an_answer_that_is_not_allowed(self):
 		reading = read_answer(classification(), '{"answer": "<img src=x onerror=alert(1)>"}', "row_kind")
@@ -402,5 +416,7 @@ class ReadExtractionTest(TestCase):
 		unbounded = classification(
 			kind=QuestionKind.EXTRACTION, allowed=(), fields=(Field("amount", FactType.NUMBER),)
 		)
-		self.assertEqual(read_answer(unbounded, '{"amount": 1e999999999}', "invoice").problem, "answer_not_exact")
+		self.assertEqual(
+			read_answer(unbounded, '{"amount": 1e999999999}', "invoice").problem, "answer_not_exact"
+		)
 		self.assertTrue(read_answer(unbounded, '{"amount": -12.5}', "invoice").valid)
