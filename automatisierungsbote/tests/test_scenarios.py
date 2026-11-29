@@ -1,0 +1,705 @@
+"""The scenario suite of stage 1: invented but realistic bank rows of one test company, each from the row to the
+verdict, the voucher and its undo, through the real engine with the starter rules of the accounting pack.
+
+The rows are submitted as a transport would: the hook schedules the evaluation, and the job runs at once in the
+test, through the engine's own enqueue, as the acting user. The rules are the starter rules, loaded and released by
+the manager; a test sets the mode it needs (Shadow, Proposal with a person who confirms, or Automatic with the
+company's master switch on). The near misses must never be posted automatically and end as a proposal or a
+candidate with their reasons. The last scenario takes one rule from Shadow to the hit-rate gate through the real
+comparer and sweep. Every amount, number and reference is invented and unique to its scenario, so that no row pairs
+with or pays for a row of another one."""
+
+import json
+from datetime import timedelta
+from decimal import Decimal
+from unittest import mock
+
+import frappe
+from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
+	create_journal_entry_bts,
+)
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, getdate, now_datetime
+
+from automatisierungsbote import decisions, engine, rules
+from automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings import (
+	load_starter_rules,
+)
+from automatisierungsbote.guard import writing
+from automatisierungsbote.packs.accounting import starter
+from automatisierungsbote.tests import helpers
+from automatisierungsbote.tests.helpers import as_user, user
+from automatisierungsbote.tests.test_accounting_site import (
+	ACTOR,
+	BANK,
+	COMPANY,
+	CUSTOMER,
+	CUSTOMER_IBAN,
+	DAY,
+	EMPLOYEE_IBAN,
+	GIRO,
+	GIRO_IBAN,
+	HOLDING_IBAN,
+	ITEM,
+	PRICE_LIST,
+	SAVINGS,
+	SAVINGS_IBAN,
+	SERVICE,
+	SERVICE_IBAN,
+	SUPPLIER,
+	SUPPLIER_IBAN,
+	TAX_OFFICE_IBAN,
+	account,
+	balance,
+	employee,
+	exact,
+	ledger,
+	make_account,
+	save_settings,
+	set_up_the_company,
+	transaction,
+	transaction_state,
+)
+
+DECISION = "Automation Decision"
+RULE = "Automation Rule"
+SETTINGS = "Automation Company Settings"
+INSURER_IBAN = "DE38123456780000000011"
+STRANGER_IBAN = "DE65123456780000000010"
+BANK_REFERENCE_FIELD = "bankbote_paypal_bank_reference_id"
+EVALUATE_FROM = add_days(DAY, -60)
+START = add_days(DAY, -30)
+
+
+def liabilities(person: str) -> str:
+	return json.dumps(
+		{
+			"accounts": [
+				{"role": "wage_tax", "account": account("Wage tax payable")},
+				{"role": "social_security", "account": account("Social security payable")},
+				{"role": "net_wages", "account": account("Net wages payable")},
+			],
+			"payees": [
+				{"roles": ["wage_tax"], "ibans": [TAX_OFFICE_IBAN]},
+				{"roles": ["social_security"], "ibans": [INSURER_IBAN]},
+				{"roles": ["net_wages"], "ibans": [EMPLOYEE_IBAN], "party": person},
+			],
+		}
+	)
+
+
+def scenario_settings(person: str, **changes) -> None:
+	"""The Bank Posting Settings of the scenarios: those of the site tests with the start date, a pattern of the
+	suppliers' invoice numbers, and the three liabilities of payroll with their payees."""
+	save_settings(
+		start_date=START,
+		purchase_invoice_pattern=r"INV-\d{4}-\d+",
+		liabilities=liabilities(person),
+		**changes,
+	)
+
+
+def sales_invoice(amount) -> str:
+	document = frappe.get_doc(
+		{
+			"doctype": "Sales Invoice",
+			"company": COMPANY,
+			"customer": CUSTOMER,
+			"posting_date": add_days(DAY, -10),
+			"set_posting_time": 1,
+			"due_date": add_days(DAY, 20),
+			"currency": "EUR",
+			"selling_price_list": PRICE_LIST,
+			"items": [{"item_code": ITEM, "qty": 1, "rate": amount, "income_account": account("Sales")}],
+		}
+	).insert()
+	document.submit()
+	return document.name
+
+
+def purchase_invoice(amount, number: str) -> str:
+	document = frappe.get_doc(
+		{
+			"doctype": "Purchase Invoice",
+			"company": COMPANY,
+			"supplier": SUPPLIER,
+			"bill_no": number,
+			"bill_date": add_days(DAY, -10),
+			"posting_date": add_days(DAY, -10),
+			"set_posting_time": 1,
+			"due_date": add_days(DAY, 20),
+			"currency": "EUR",
+			"items": [
+				{
+					"item_code": ITEM,
+					"qty": 1,
+					"rate": amount,
+					"expense_account": account("Administrative Expenses"),
+				}
+			],
+		}
+	).insert()
+	document.submit()
+	return document.name
+
+
+def post_liability(liability: str, amount, party_type=None, party=None) -> None:
+	"""The payroll's Journal Entry that leaves a liability open, two days before the rows."""
+	document = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"company": COMPANY,
+			"posting_date": add_days(DAY, -2),
+			"accounts": [
+				{
+					"account": account("Wages"),
+					"debit_in_account_currency": amount,
+					"cost_center": frappe.db.get_value("Company", COMPANY, "cost_center"),
+				},
+				{
+					"account": liability,
+					"credit_in_account_currency": amount,
+					"party_type": party_type,
+					"party": party,
+				},
+			],
+		}
+	).insert()
+	document.submit()
+
+
+def reasons(decision) -> list[tuple[str, str]]:
+	return [(item["code"], item["detail"]) for item in json.loads(decision.reasons)]
+
+
+def failed_checks(decision) -> set[str]:
+	return {detail for code, detail in reasons(decision) if code == "check_failed"}
+
+
+def preview_codes(decision) -> list[str]:
+	preview = json.loads(decision.preview or "{}")
+	return [item["code"] for item in preview.get("reasons") or ()]
+
+
+class ScenarioTestCase(IntegrationTestCase):
+	"""The company, its settings and the starter rules, released, once for all scenarios of a class."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		helpers.make_data()
+		set_up_the_company()
+		make_account("Social security payable", "Current Liabilities", "Liability")
+		cls.person = employee()
+		scenario_settings(cls.person)
+		values = {
+			"evaluation_enabled": 1,
+			"evaluate_from": EVALUATE_FROM,
+			"automatic_allowed": 0,
+			"acting_user": ACTOR,
+		}
+		if frappe.db.exists(SETTINGS, COMPANY):
+			frappe.db.set_value(SETTINGS, COMPANY, values)
+		else:
+			frappe.get_doc({"doctype": SETTINGS, "company": COMPANY, **values}).insert(
+				ignore_permissions=True
+			)
+		with as_user(user("manager")):
+			result = load_starter_rules(COMPANY)
+			cls.rules = {}
+			for case in starter.CASES:
+				name = frappe.db.get_value(
+					RULE, {"rule_key": f"bank.{case}.ext"}, "name", order_by="version desc"
+				)
+				rule = frappe.get_doc(RULE, name)
+				if rule.docstatus == 0:
+					rule.submit()
+				cls.rules[case] = rule.name
+		assert result["missing"] == [], result["missing"]
+
+	def setUp(self):
+		self.scheduled: list[tuple] = []
+		for patcher in (
+			mock.patch.object(engine, "_enqueue_after_commit", side_effect=self.schedule),
+			mock.patch("frappe.enqueue", side_effect=self.run_job),
+		):
+			patcher.start()
+			self.addCleanup(patcher.stop)
+		self.use("Shadow")
+
+	def schedule(self, *job) -> None:
+		self.scheduled.append(job)
+
+	def run_job(self, method=None, *args, **kwargs):
+		"""The queue of the test: the engine's job runs at once; Frappe's and ERPNext's own jobs do not run."""
+		if method == engine.JOB:
+			engine.evaluate(kwargs["subject_type"], kwargs["subject"], kwargs["generation"])
+
+	def drain(self) -> None:
+		"""Runs what the hook and the sweep scheduled for after the commit, through the engine's own enqueue."""
+		while self.scheduled:
+			engine._enqueue(*self.scheduled.pop(0))
+
+	def use(self, mode: str, *, automatic: bool = False) -> None:
+		"""Every starter rule in one mode, and the master switch of the company. The hit-rate gate guards the switch
+		to automatic; the last scenario takes that path, and its own tests are elsewhere."""
+		with writing():
+			for name in self.rules.values():
+				frappe.db.set_value(RULE, name, "mode", mode)
+		frappe.db.set_value(SETTINGS, COMPANY, "automatic_allowed", int(automatic))
+
+	def row(self, bank_account: str, day, **fields) -> str:
+		"""A row the transport submits, evaluated at once."""
+		name = transaction(bank_account, day, **fields)
+		self.drain()
+		return name
+
+	def decided(self, name: str):
+		"""The latest decision about a row."""
+		(found,) = frappe.get_all(
+			DECISION,
+			filters={"subject_type": "Bank Transaction", "subject": name},
+			pluck="name",
+			order_by="generation desc",
+			limit=1,
+		)
+		return frappe.get_doc(DECISION, found)
+
+	def assert_executed(self, name: str, case: str, doctype: str = "Journal Entry"):
+		decision = self.decided(name)
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.executed, decision.rule_key),
+			("Certain", "Automatic", 1, f"bank.{case}.ext"),
+			reasons(decision),
+		)
+		self.assertEqual(decision.result_type, doctype)
+		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
+		self.assertEqual(frappe.db.get_value(doctype, decision.result_document, "owner"), ACTOR)
+		return decision
+
+	def confirm(self, name: str, case: str):
+		decision = self.decided(name)
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.executed, decision.rule_key),
+			("Proposal", "Proposal", 0, f"bank.{case}.ext"),
+			reasons(decision),
+		)
+		self.assertIn(decision.name, [item.name for item in decisions.open_proposals(COMPANY, limit=1000)])
+		self.assertEqual(transaction_state(name)[0], "Unreconciled")
+		with as_user(user("manager")):
+			decisions.confirm(decision.name)
+		decision.reload()
+		self.assertEqual((decision.executed, decision.review), (1, "Confirmed"))
+		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
+		return decision
+
+	def undo(self, decision, amount) -> None:
+		with as_user(user("manager")):
+			decisions.undo(decision.name, "Booked by hand instead")
+		self.assertEqual(frappe.db.get_value(decision.result_type, decision.result_document, "docstatus"), 2)
+		self.assertEqual(transaction_state(decision.subject), ("Unreconciled", Decimal(str(amount))))
+
+	def assert_not_booked(self, name: str, *, checks: set[str] = frozenset(), codes: set[str] = frozenset()):
+		"""A near miss: a proposal or a candidate, nothing executed, the row untouched, with the reasons named."""
+		decision = self.decided(name)
+		self.assertIn(decision.outcome, ("Proposal", "Candidate"), reasons(decision))
+		self.assertEqual((decision.executed, decision.result_document), (0, None))
+		self.assertEqual(transaction_state(name)[0], "Unreconciled")
+		self.assertLessEqual(set(checks), failed_checks(decision), reasons(decision))
+		self.assertLessEqual(
+			set(codes), set(preview_codes(decision)) | {code for code, _ in reasons(decision)}
+		)
+		return decision
+
+
+class PositiveScenarioTest(ScenarioTestCase):
+	def test_a_transfer_between_own_accounts_with_its_legs_on_two_days(self):
+		self.use("Automatic", automatic=True)
+		transit = account("Money in transit")
+		before = balance(transit)
+		out = self.row(
+			GIRO, DAY, withdrawal=1234, bank_party_iban=SAVINGS_IBAN, description="Umbuchung Tagesgeld"
+		)
+		first = self.assert_executed(out, "transfer")
+		self.assertEqual(balance(transit) - before, Decimal(1234))
+		back = self.row(
+			SAVINGS,
+			add_days(DAY, 2),
+			deposit=1234,
+			bank_party_iban=GIRO_IBAN,
+			description="Umbuchung von Giro",
+		)
+		second = self.assert_executed(back, "transfer")
+		self.assertEqual(balance(transit), before)
+		self.assertEqual(
+			ledger("Journal Entry", second.result_document),
+			[
+				(transit, Decimal(0), Decimal(1234), None, getdate(add_days(DAY, 2))),
+				(account("Savings"), Decimal(1234), Decimal(0), None, getdate(add_days(DAY, 2))),
+			],
+		)
+		self.undo(first, 1234)
+		self.undo(second, 1234)
+		self.assertEqual(balance(transit), before)
+
+	def test_a_payment_service_transfer_paired_by_the_line_of_its_description(self):
+		self.use("Proposal")
+		transit = account("Money in transit")
+		before = balance(transit)
+		record = self.row(
+			SERVICE,
+			DAY,
+			withdrawal=245,
+			transaction_type="T0400",
+			description="Withdrawal to the bank\nBank reference: 3PL77QX",
+		)
+		bank = self.row(
+			GIRO, add_days(DAY, 1), deposit=245, bank_party_iban=SERVICE_IBAN, description="Transfer 3PL77QX"
+		)
+		first = self.confirm(record, "service_transfer")
+		second = self.confirm(bank, "service_transfer_bank")
+		self.assertEqual(json.loads(second.preview)["voucher"]["mirror"], record)
+		self.assertEqual(balance(transit), before)
+		self.undo(second, 245)
+		self.undo(first, 245)
+
+	def test_a_sales_invoice_paid_exactly_and_confirmed(self):
+		self.use("Proposal")
+		invoice = sales_invoice(1428)
+		name = self.row(
+			GIRO, DAY, deposit=1428, bank_party_iban=CUSTOMER_IBAN, description=f"Zahlung {invoice}"
+		)
+		decision = self.confirm(name, "sales_invoice")
+		self.assertEqual(decision.result_type, "Payment Entry")
+		self.assertEqual(
+			exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(0)
+		)
+		self.undo(decision, 1428)
+		self.assertEqual(
+			exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(1428)
+		)
+
+	def test_a_purchase_invoice_paid_exactly_by_the_suppliers_number(self):
+		self.use("Automatic", automatic=True)
+		invoice = purchase_invoice(357, "INV-2026-0815")
+		name = self.row(
+			GIRO, DAY, withdrawal=357, bank_party_iban=SUPPLIER_IBAN, description="Rechnung INV-2026-0815"
+		)
+		decision = self.assert_executed(name, "purchase_invoice", "Payment Entry")
+		entry = frappe.get_doc("Payment Entry", decision.result_document)
+		self.assertEqual(
+			(entry.payment_type, entry.party, entry.references[0].reference_name), ("Pay", SUPPLIER, invoice)
+		)
+		self.undo(decision, 357)
+		self.assertEqual(
+			exact(frappe.db.get_value("Purchase Invoice", invoice, "outstanding_amount")), Decimal(357)
+		)
+
+	def test_a_bank_fee(self):
+		self.use("Automatic", automatic=True)
+		name = self.row(GIRO, DAY, withdrawal=9.9, description="Kontoführungsentgelt 11/2026")
+		decision = self.assert_executed(name, "fee")
+		self.assertEqual(
+			ledger("Journal Entry", decision.result_document),
+			[
+				(account("Bank fees"), Decimal("9.9"), Decimal(0), None, DAY),
+				(account("Giro"), Decimal(0), Decimal("9.9"), None, DAY),
+			],
+		)
+		self.undo(decision, "9.9")
+
+	def test_interest_stays_a_proposal_in_automatic_mode(self):
+		self.use("Automatic", automatic=True)
+		name = self.row(GIRO, DAY, deposit=3.21, bank_party_name=BANK, description="Habenzinsen 3. Quartal")
+		decision = self.assert_not_booked(name, checks={"bank.automatic_allowed"}, codes={"interest"})
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.rule_key),
+			("Proposal", "Proposal", "bank.interest.ext"),
+		)
+		self.assertEqual(failed_checks(decision), {"bank.automatic_allowed"})
+
+	def test_wage_tax_and_social_security_against_their_posted_liabilities(self):
+		self.use("Automatic", automatic=True)
+		for case, liability, iban, amount in (
+			("wage_tax", account("Wage tax payable"), TAX_OFFICE_IBAN, 512.34),
+			("social_security", account("Social security payable"), INSURER_IBAN, 843.21),
+		):
+			with self.subTest(case=case):
+				before = balance(liability)
+				post_liability(liability, amount)
+				name = self.row(
+					GIRO, DAY, withdrawal=amount, bank_party_iban=iban, description="Lohnsteuer und Beiträge"
+				)
+				decision = self.assert_executed(name, case)
+				self.assertEqual(balance(liability), before)
+				self.undo(decision, amount)
+				self.assertEqual(balance(liability) - before, -Decimal(str(amount)))
+
+	def test_net_wages_with_the_employee_as_party(self):
+		self.use("Automatic", automatic=True)
+		wages = account("Net wages payable")
+		post_liability(wages, 2345.67, "Employee", self.person)
+		name = self.row(GIRO, DAY, withdrawal=2345.67, bank_party_iban=EMPLOYEE_IBAN, description="Gehalt")
+		decision = self.assert_executed(name, "net_wages")
+		self.assertIn(
+			(wages, Decimal("2345.67"), Decimal(0), self.person, DAY),
+			ledger("Journal Entry", decision.result_document),
+		)
+		self.undo(decision, "2345.67")
+
+
+class NearMissScenarioTest(ScenarioTestCase):
+	"""In the mode Automatic with the master switch on, each of these rows must reach a person."""
+
+	def setUp(self):
+		super().setUp()
+		self.use("Automatic", automatic=True)
+
+	def test_two_invoices_named(self):
+		first, second = sales_invoice(611), sales_invoice(612)
+		name = self.row(
+			GIRO, DAY, deposit=611, bank_party_iban=CUSTOMER_IBAN, description=f"{first} {second}"
+		)
+		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"several_invoices_named"})
+
+	def test_an_amount_off_by_one_cent(self):
+		invoice = sales_invoice(622)
+		name = self.row(
+			GIRO, DAY, deposit=621.99, bank_party_iban=CUSTOMER_IBAN, description=f"Zahlung {invoice}"
+		)
+		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"partial_payment"})
+
+	def test_a_partial_payment(self):
+		invoice = sales_invoice(633)
+		name = self.row(
+			GIRO, DAY, deposit=300, bank_party_iban=CUSTOMER_IBAN, description=f"Teilzahlung {invoice}"
+		)
+		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"partial_payment"})
+
+	def test_an_overpayment(self):
+		invoice = sales_invoice(644)
+		name = self.row(
+			GIRO, DAY, deposit=700, bank_party_iban=CUSTOMER_IBAN, description=f"Zahlung {invoice}"
+		)
+		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"overpayment"})
+
+	def test_an_iban_unknown_to_the_party_and_no_iban_at_all(self):
+		invoice = sales_invoice(655)
+		name = self.row(
+			GIRO, DAY, deposit=655, bank_party_iban=STRANGER_IBAN, description=f"Zahlung {invoice}"
+		)
+		self.assert_not_booked(
+			name, checks={"bank.decision_certain"}, codes={"counterparty_iban_not_of_party"}
+		)
+		invoice = sales_invoice(656)
+		name = self.row(GIRO, DAY, deposit=656, description=f"Zahlung {invoice}")
+		decision = self.assert_not_booked(
+			name, checks={"bank.counterparty_of_party"}, codes={"counterparty_iban_not_checked"}
+		)
+		self.assertEqual(failed_checks(decision), {"bank.counterparty_of_party"})
+
+	def test_a_counterparty_on_the_stop_list(self):
+		scenario_settings(
+			self.person,
+			stopped_counterparties=[
+				{"iban": HOLDING_IBAN, "reason": "Intercompany"},
+				{"iban": SUPPLIER_IBAN, "reason": "Other"},
+			],
+		)
+		self.addCleanup(scenario_settings, self.person)
+		purchase_invoice(666, "INV-2026-0666")
+		name = self.row(GIRO, DAY, withdrawal=666, bank_party_iban=SUPPLIER_IBAN, description="INV-2026-0666")
+		decision = self.assert_not_booked(name, checks={"bank.stop_list"})
+		self.assertEqual(failed_checks(decision), {"bank.stop_list"})
+
+	def test_an_amount_above_the_cap(self):
+		post_liability(account("Wage tax payable"), 6177)
+		name = self.row(GIRO, DAY, withdrawal=6177, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer")
+		decision = self.assert_not_booked(name, checks={"bank.amount_cap"})
+		self.assertEqual(failed_checks(decision), {"bank.amount_cap"})
+
+	def test_a_row_before_the_start_date(self):
+		name = self.row(GIRO, add_days(START, -10), withdrawal=6.88, description="Kontoführungsentgelt")
+		decision = self.assert_not_booked(name, checks={"bank.start_date"})
+		self.assertEqual(failed_checks(decision), {"bank.start_date"})
+
+	def test_a_row_in_a_closed_period(self):
+		frappe.db.set_value("Company", COMPANY, "accounts_frozen_till_date", add_days(DAY, -20))
+		self.addCleanup(frappe.db.set_value, "Company", COMPANY, "accounts_frozen_till_date", None)
+		name = self.row(GIRO, add_days(DAY, -25), withdrawal=6.99, description="Kontoführungsentgelt")
+		decision = self.assert_not_booked(name, checks={"bank.period_open"})
+		self.assertEqual(failed_checks(decision), {"bank.period_open"})
+
+	def test_a_row_a_person_has_reconciled_already(self):
+		name = transaction(GIRO, DAY, withdrawal=7.11, description="Kontoführungsentgelt")
+		create_journal_entry_bts(
+			name,
+			reference_number=name,
+			reference_date=DAY,
+			posting_date=DAY,
+			entry_type="Bank Entry",
+			second_account=account("Bank fees"),
+		)
+		self.drain()
+		decision = self.decided(name)
+		self.assertEqual((decision.outcome, decision.executed), ("Proposal", 0))
+		self.assertLessEqual({"bank.not_allocated", "bank.not_reconciled_elsewhere"}, failed_checks(decision))
+
+	def test_two_rules_matching(self):
+		name = self.row(
+			GIRO, DAY, withdrawal=777, bank_party_iban=SAVINGS_IBAN, description="Entgelt Umbuchung"
+		)
+		self.assert_not_booked(name, codes={"several_rules_match"})
+
+	def test_a_second_mirror_of_a_transfer(self):
+		for day in (add_days(DAY, 1), add_days(DAY, 2)):
+			transaction(SAVINGS, day, deposit=888, bank_party_iban=GIRO_IBAN, description="Umbuchung")
+		self.scheduled.clear()
+		name = self.row(GIRO, DAY, withdrawal=888, bank_party_iban=SAVINGS_IBAN, description="Umbuchung")
+		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"several_mirrors"})
+
+	def test_a_row_in_another_currency_than_its_account(self):
+		"""ERPNext refuses such a row; where a site took it, the pack would not post it."""
+		try:
+			name = transaction(GIRO, DAY, withdrawal=99, currency="USD", description="Kontoführungsentgelt")
+		except frappe.ValidationError:
+			return
+		self.drain()
+		self.assert_not_booked(name, checks={"bank.account_currency"})
+
+
+class StructuredFieldScenarioTest(ScenarioTestCase):
+	"""A payment service transfer paired by the transport's structured field of the bank reference. The field is a
+	Custom Field that the test makes before anything else and removes after rolling everything else back, because
+	changing a table commits."""
+
+	@classmethod
+	def setUpClass(cls):
+		from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+
+		frappe.db.rollback()
+		create_custom_field(
+			"Bank Transaction",
+			{
+				"fieldname": BANK_REFERENCE_FIELD,
+				"fieldtype": "Data",
+				"label": "Bank reference of the service",
+			},
+		)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the field is made before the data of the test
+		super().setUpClass()
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		name = f"Bank Transaction-{BANK_REFERENCE_FIELD}"
+		if frappe.db.exists("Custom Field", name):
+			frappe.delete_doc("Custom Field", name, force=True, ignore_permissions=True)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the field is removed after the data is rolled back
+		frappe.clear_cache(doctype="Bank Transaction")
+		super().tearDownClass()
+
+	def test_a_payment_service_transfer_paired_by_the_structured_field(self):
+		self.use("Automatic", automatic=True)
+		transit = account("Money in transit")
+		before = balance(transit)
+		record = self.row(
+			SERVICE,
+			DAY,
+			withdrawal=275,
+			transaction_type="T0400",
+			description="Withdrawal to the bank",
+			**{BANK_REFERENCE_FIELD: "9QZ81KD"},
+		)
+		bank = self.row(
+			GIRO, add_days(DAY, 1), deposit=275, bank_party_iban=SERVICE_IBAN, description="Transfer 9QZ81KD"
+		)
+		first = self.assert_executed(record, "service_transfer")
+		second = self.assert_executed(bank, "service_transfer_bank")
+		self.assertEqual(json.loads(second.preview)["voucher"]["mirror"], record)
+		self.assertEqual(balance(transit), before)
+		self.undo(second, 275)
+		self.undo(first, 275)
+
+
+class GateScenarioTest(ScenarioTestCase):
+	"""One rule from Shadow to the hit-rate gate: a person reconciles fifteen fee rows the way the shadow decisions
+	said, over more than a month, and the real comparer and sweep tell the gate; one row reconciled otherwise fails
+	it. The sweep and the jobs run twice and change nothing the second time."""
+
+	def by_hand(self, name: str, second_account: str) -> None:
+		create_journal_entry_bts(
+			name,
+			reference_number=name,
+			reference_date=DAY,
+			posting_date=DAY,
+			entry_type="Bank Entry",
+			second_account=second_account,
+		)
+
+	def comparisons(self, names: list[str]) -> list[tuple]:
+		return [
+			tuple(
+				frappe.db.get_value(
+					DECISION, self.decided(name).name, ["shadow_agreement", "comparison_basis"]
+				)
+			)
+			for name in names
+		]
+
+	def test_fifteen_agreeing_shadow_decisions_pass_the_gate_and_one_that_disagrees_fails_it(self):
+		rule = self.rules["fee"]
+		names = []
+		for index in range(15):
+			name = self.row(
+				GIRO, DAY, withdrawal=float(f"4.{10 + index}"), description="Kontoführungsentgelt"
+			)
+			decision = self.decided(name)
+			self.assertEqual((decision.outcome, decision.mode, decision.executed), ("Certain", "Shadow", 0))
+			self.assertEqual(failed_checks(decision), set())
+			self.assertEqual(transaction_state(name)[0], "Unreconciled")
+			# The decisions are spread over six weeks, as a month of real rows would be.
+			frappe.db.set_value(
+				DECISION,
+				decision.name,
+				"creation",
+				now_datetime() - timedelta(days=45 - 3 * index),
+				update_modified=False,
+			)
+			names.append(name)
+		engine.sweep()
+		self.assertEqual(
+			{agreement or "Unknown" for agreement, _basis in self.comparisons(names)}, {"Unknown"}
+		)
+
+		for name in names:
+			self.by_hand(name, account("Bank fees"))
+		engine.sweep()
+		self.assertEqual(set(self.comparisons(names)), {("Agreed", "voucher_agrees")})
+		with as_user(user("manager")):
+			verdict = rules.gate(rule)
+		self.assertEqual((verdict["passed"], verdict["counted"], verdict["agreed"]), (True, 15, 15), verdict)
+		frappe.db.savepoint("gate")
+		with as_user(user("manager")):
+			self.assertEqual(rules.change_mode(rule, "Automatic", "The shadow decisions agree"), "Automatic")
+		frappe.db.rollback(save_point="gate")
+		self.assertEqual(frappe.db.get_value(RULE, rule, "mode"), "Shadow")
+
+		decided = frappe.db.count(DECISION)
+		stored = self.comparisons(names)
+		engine.sweep()
+		self.drain()
+		for name in names:
+			engine._enqueue("Bank Transaction", name, 1)
+		self.assertEqual((frappe.db.count(DECISION), self.comparisons(names)), (decided, stored))
+
+		other = self.row(GIRO, DAY, withdrawal=4.99, description="Kontoführungsentgelt")
+		self.by_hand(other, account("Wages"))
+		engine.sweep()
+		self.assertEqual(self.comparisons([other]), [("Disagreed", "other_accounts")])
+		with as_user(user("manager")):
+			verdict = rules.gate(rule)
+		self.assertEqual((verdict["passed"], verdict["counted"], verdict["agreed"]), (False, 16, 15), verdict)
+		self.assertIn("agreement_too_low", [reason["code"] for reason in verdict["reasons"]])
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			rules.change_mode(rule, "Automatic", "The shadow decisions agree")

@@ -155,7 +155,9 @@ def open_proposal_count(filters: object = None) -> dict:
 	frappe.has_permission(DECISION, "read", throw=True)
 	decision = frappe.qb.DocType(DECISION)
 	names = _open_proposals().select(decision.name).run(pluck=True)
-	visible = frappe.get_list(DECISION, filters={"name": ["in", names]}, pluck="name", limit=0) if names else []
+	visible = (
+		frappe.get_list(DECISION, filters={"name": ["in", names]}, pluck="name", limit=0) if names else []
+	)
 	return {
 		"value": len(visible),
 		"fieldtype": "Int",
