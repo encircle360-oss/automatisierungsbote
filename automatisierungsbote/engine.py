@@ -31,7 +31,6 @@ from functools import partial
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Count
 from frappe.utils import add_to_date, getdate, now_datetime, strip_html
 
 from automatisierungsbote import decisions, messages, site_registry
@@ -84,6 +83,8 @@ SCAN_FACTOR = 5
 """How many more documents the sweep reads than it schedules, for those the trigger's filter rejects."""
 COMPARISON_BATCH = 100
 """How many shadow decisions the sweep compares at most each time."""
+HEALTH_LIMIT = 10000
+"""Up to how many documents without a decision the health counts per company and trigger."""
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
 SETTINGS_FIELDS = ("evaluation_enabled", "evaluate_from", "automatic_allowed")
@@ -695,7 +696,7 @@ def health(company: str | None = None) -> dict:
 			query = _missed_query(trigger, name, start)
 			if query is not None:
 				table = frappe.qb.DocType(trigger.document_type)
-				unevaluated += query.select(Count(table.name)).run()[0][0]
+				unevaluated += len(query.select(table.name).limit(HEALTH_LIMIT).run(pluck=True))
 	failed = frappe.get_all(
 		DECISION,
 		filters={"company": ["in", companies or [""]], "creation": [">", since]},

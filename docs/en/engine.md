@@ -72,7 +72,7 @@ For each shadow decision on one rule with a preview that is not compared yet, ol
 - **Start:** Evaluate From. Documents dated before it are never evaluated, by the hook or the sweep.
 - **Evaluate again:** the button Evaluate Again on a decision, or `automatisierungsbote.engine.reevaluate(subject_type, subject)` (POST, manager only), schedules the next generation. It is refused while an executed decision about the document is not undone, and for a document no trigger applies to.
 - **Sweep now:** `automatisierungsbote.engine.run_sweep(company)` (POST, manager only) schedules the missed documents of one company and compares its shadow decisions; it returns the counts.
-- **Health:** `automatisierungsbote.engine.health(company=None)` (manager only) returns the documents in scope without a decision (counted before the triggers' own filters), the decisions of the last day that name `fact_provider_failed`, `rule_invalid` or `execution_failed`, and the Error Log entries of the engine of the last day.
+- **Health:** `automatisierungsbote.engine.health(company=None)` (manager only) returns the documents in scope without a decision (counted before the triggers' own filters, up to 10,000 per company and trigger), the decisions of the last day that name `fact_provider_failed`, `rule_invalid` or `execution_failed`, and the Error Log entries of the engine of the last day.
 
 ### What the log contains
 

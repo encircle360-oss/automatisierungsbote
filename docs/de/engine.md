@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 375b13e52d586dcfc2c0979cc53e27a67e657d7b7b389743f696320839020cbd -->
+<!-- translated from docs/en/engine.md sha256 e7897d2b75fb6d678be171b92ded865a51056277cd9bef4ac1f2e563358d71f2 -->
 # Engine
 
 [English](../en/engine.md)
@@ -73,7 +73,7 @@ Für jede Schattenentscheidung auf einer Regel mit einer Vorschau, die noch nich
 - **Beginn:** Auswerten ab. Dokumente mit einem Datum davor werden nie ausgewertet, weder vom Hook noch vom Durchlauf.
 - **Erneut auswerten:** Die Schaltfläche Erneut auswerten an einer Entscheidung oder `automatisierungsbote.engine.reevaluate(subject_type, subject)` (POST, nur Manager) plant die nächste Generation ein. Abgelehnt wird es, solange eine ausgeführte Entscheidung zu dem Dokument nicht rückgängig gemacht ist, und für ein Dokument, für das kein Auslöser gilt.
 - **Sofort durchgehen:** `automatisierungsbote.engine.run_sweep(company)` (POST, nur Manager) plant die verpassten Dokumente eines Unternehmens ein und vergleicht seine Schattenentscheidungen; es liefert die Anzahlen.
-- **Zustand:** `automatisierungsbote.engine.health(company=None)` (nur Manager) liefert die Dokumente im Rahmen ohne Entscheidung (gezählt vor den eigenen Filtern der Auslöser), die Entscheidungen des letzten Tages, die `fact_provider_failed`, `rule_invalid` oder `execution_failed` nennen, und die Einträge der Engine im Error Log des letzten Tages.
+- **Zustand:** `automatisierungsbote.engine.health(company=None)` (nur Manager) liefert die Dokumente im Rahmen ohne Entscheidung (gezählt vor den eigenen Filtern der Auslöser, bis zu 10.000 je Unternehmen und Auslöser), die Entscheidungen des letzten Tages, die `fact_provider_failed`, `rule_invalid` oder `execution_failed` nennen, und die Einträge der Engine im Error Log des letzten Tages.
 
 ### Was das Protokoll enthält
 
