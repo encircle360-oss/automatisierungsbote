@@ -41,6 +41,7 @@ SERVICE = f"Balance - {SERVICE_BANK}"
 CUSTOMER = "Example Customer"
 SUPPLIER = "Example Supplies Ltd"
 ITEM = "EXAMPLE-SERVICE"
+PRICE_LIST = "Example Selling"
 ACTOR = "automatisierungsbote-actor@example.com"
 CLERK = "automatisierungsbote-clerk@example.com"
 OUTSIDER = "automatisierungsbote-outsider@example.com"
@@ -197,6 +198,11 @@ def set_up_the_company() -> None:
 		"Item",
 		ITEM,
 		{"item_code": ITEM, "item_group": leaf("Item Group"), "stock_uom": "Nos", "is_stock_item": 0},
+	)
+	make(
+		"Price List",
+		PRICE_LIST,
+		{"price_list_name": PRICE_LIST, "currency": "EUR", "selling": 1, "buying": 0, "enabled": 1},
 	)
 	if not frappe.db.exists("Role", site.ENGINE_ROLE):
 		frappe.get_doc({"doctype": "Role", "role_name": site.ENGINE_ROLE, "desk_access": 1}).insert()
@@ -517,6 +523,7 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 				"set_posting_time": 1,
 				"due_date": add_days(DAY, 20),
 				"currency": "EUR",
+				"selling_price_list": PRICE_LIST,
 				"items": [{"item_code": ITEM, "qty": 1, "rate": amount, "income_account": account("Sales")}],
 			}
 		).insert()
@@ -761,7 +768,7 @@ class CheckTest(AccountingSiteTestCase):
 		return transaction(GIRO, values.pop("day", DAY), **values)
 
 	def test_every_check_passes_on_a_clear_row(self):
-		preview = self.preview("bank.fee", self.fee_row())
+		preview = self.preview("bank.fee", self.fee_row(), **FEE)
 		self.assertTrue(all(passed for passed, _code in self.checks("bank.fee", preview).values()))
 		self.assertEqual(len(self.checks("bank.fee", preview)), 13)
 
