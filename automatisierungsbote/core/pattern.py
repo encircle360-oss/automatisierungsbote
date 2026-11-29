@@ -1,0 +1,311 @@
+"""A safe subset of regular expressions for conditions, matched in time linear in the length of the text.
+
+Patterns come from rules that people write, and a pattern that backtracks without end would stop the evaluation of
+every case. This module therefore does not hand patterns to a backtracking engine. It understands a small subset,
+compiles it into a sequence of steps and runs all paths through the steps at once, one character at a time, so that
+no pattern takes longer than (length of the text) x (number of steps).
+
+The subset:
+
+- a literal character; the characters `. ^ $ * + ? { } [ ] ( ) | \\` are escaped with `\\` to be literal;
+- `.` for any character, `\\d \\D \\w \\W \\s \\S` as in Python, and a class such as `[a-z0-9_]` or `[^0-9]`;
+- `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}` after a character, `.`, or a class, with n and m at most `MAX_REPEAT`;
+- `^` at the start and `$` at the end of an alternative, and `|` between alternatives.
+
+Groups, back references, look-arounds, lazy or possessive quantifiers and flags are refused when the pattern is
+compiled, never silently read in another way. Matching is a search (the pattern may match anywhere unless it is
+anchored) and ignores case."""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+MAX_PATTERN_LENGTH = 200
+MAX_REPEAT = 50
+MAX_STEPS = 400
+# A text longer than this is not searched; the condition is then unknown, not false.
+MAX_TEXT_LENGTH = 10_000
+
+ESCAPABLE = frozenset(".^$*+?{}[]()|\\-/")
+QUANTIFIERS = frozenset("*+?{")
+
+
+class PatternError(ValueError):
+	"""A pattern outside the safe subset, or not well formed."""
+
+
+def _variants(char: str) -> tuple[str, ...]:
+	return (char, char.lower(), char.upper())
+
+
+@dataclass(frozen=True)
+class Literal:
+	char: str
+
+	def matches(self, char: str) -> bool:
+		return char.casefold() == self.char.casefold()
+
+
+@dataclass(frozen=True)
+class AnyChar:
+	def matches(self, char: str) -> bool:
+		return True
+
+
+@dataclass(frozen=True)
+class Named:
+	"""One of `\\d \\w \\s`, or its complement when negated."""
+
+	letter: str
+	negated: bool = False
+
+	def matches(self, char: str) -> bool:
+		if self.letter == "d":
+			inside = char.isdecimal()
+		elif self.letter == "w":
+			inside = char.isalnum() or char == "_"
+		else:
+			inside = char.isspace()
+		return inside != self.negated
+
+
+@dataclass(frozen=True)
+class CharClass:
+	"""A class `[...]`: ranges of characters and named classes, or their complement when negated."""
+
+	ranges: tuple[tuple[str, str], ...]
+	named: tuple[Named, ...]
+	negated: bool
+
+	def matches(self, char: str) -> bool:
+		inside = any(
+			any(low <= variant <= high for low, high in self.ranges)
+			or any(item.matches(variant) for item in self.named)
+			for variant in _variants(char)
+		)
+		return inside != self.negated
+
+
+type Atom = Literal | AnyChar | Named | CharClass
+
+
+@dataclass(frozen=True)
+class Step:
+	"""One position of the compiled pattern: an atom, whether it may be skipped and whether it may repeat."""
+
+	atom: Atom
+	optional: bool = False
+	repeats: bool = False
+
+
+@dataclass(frozen=True)
+class Alternative:
+	steps: tuple[Step, ...]
+	anchored_start: bool
+	anchored_end: bool
+
+	def _closure(self, states: Iterable[int]) -> frozenset[int]:
+		reached = set(states)
+		pending = list(reached)
+		while pending:
+			index = pending.pop()
+			if index < len(self.steps) and self.steps[index].optional and index + 1 not in reached:
+				reached.add(index + 1)
+				pending.append(index + 1)
+		return frozenset(reached)
+
+	def search(self, text: str) -> bool:
+		final = len(self.steps)
+		states = self._closure((0,))
+		for char in text:
+			if final in states and not self.anchored_end:
+				return True
+			following = {
+				index if self.steps[index].repeats else index + 1
+				for index in states
+				if index < final and self.steps[index].atom.matches(char)
+			}
+			if not self.anchored_start:
+				following.add(0)
+			states = self._closure(following)
+		return final in states
+
+
+@dataclass(frozen=True)
+class Pattern:
+	"""A compiled pattern; `search(text)` says whether it matches anywhere in the text."""
+
+	source: str
+	alternatives: tuple[Alternative, ...]
+
+	def search(self, text: str) -> bool | None:
+		"""True or False, or None for a text longer than `MAX_TEXT_LENGTH`, which is not searched."""
+		if len(text) > MAX_TEXT_LENGTH:
+			return None
+		return any(alternative.search(text) for alternative in self.alternatives)
+
+
+class _Reader:
+	def __init__(self, source: str) -> None:
+		self.source = source
+		self.index = 0
+
+	def peek(self) -> str | None:
+		return self.source[self.index] if self.index < len(self.source) else None
+
+	def take(self) -> str:
+		char = self.peek()
+		if char is None:
+			raise PatternError("the pattern ends too early")
+		self.index += 1
+		return char
+
+
+def compile_pattern(source: object) -> Pattern:
+	"""Compiles a pattern of the safe subset; anything outside it raises `PatternError`."""
+	if not isinstance(source, str) or not source:
+		raise PatternError("a pattern is a non-empty string")
+	if len(source) > MAX_PATTERN_LENGTH:
+		raise PatternError(f"a pattern has at most {MAX_PATTERN_LENGTH} characters")
+	reader = _Reader(source)
+	alternatives = [_alternative(reader)]
+	while reader.peek() == "|":
+		reader.take()
+		alternatives.append(_alternative(reader))
+	if sum(len(alternative.steps) for alternative in alternatives) > MAX_STEPS:
+		raise PatternError(f"the pattern repeats too much; it may have at most {MAX_STEPS} steps")
+	return Pattern(source, tuple(alternatives))
+
+
+def _alternative(reader: _Reader) -> Alternative:
+	anchored_start = reader.peek() == "^"
+	if anchored_start:
+		reader.take()
+	steps: list[Step] = []
+	anchored_end = False
+	while (char := reader.peek()) is not None and char != "|":
+		if char == "$":
+			reader.take()
+			if reader.peek() not in (None, "|"):
+				raise PatternError(
+					"'$' may only end an alternative; escape it as '\\$' to match a dollar sign"
+				)
+			anchored_end = True
+			break
+		atom = _atom(reader)
+		minimum, maximum = _quantifier(reader)
+		steps += [Step(atom)] * minimum
+		if maximum is None:
+			steps.append(Step(atom, optional=True, repeats=True))
+		else:
+			steps += [Step(atom, optional=True)] * (maximum - minimum)
+		if len(steps) > MAX_STEPS:
+			raise PatternError(f"the pattern repeats too much; it may have at most {MAX_STEPS} steps")
+	if not steps:
+		raise PatternError("an empty alternative would match every text")
+	return Alternative(tuple(steps), anchored_start, anchored_end)
+
+
+def _atom(reader: _Reader) -> Atom:
+	char = reader.take()
+	if char == ".":
+		return AnyChar()
+	if char == "\\":
+		return _escape(reader)
+	if char == "[":
+		return _class(reader)
+	if char in "()":
+		raise PatternError(
+			"groups are not supported; use '|' between whole alternatives, or several groups of rows"
+		)
+	if char in QUANTIFIERS:
+		raise PatternError(f"{char!r} must follow something to repeat; escape it to match it")
+	if char == "^":
+		raise PatternError("'^' may only start an alternative; escape it as '\\^' to match it")
+	if char in "]}":
+		raise PatternError(f"{char!r} must be escaped")
+	return Literal(char)
+
+
+def _escape(reader: _Reader) -> Literal | Named:
+	char = reader.take()
+	if char in "dws":
+		return Named(char)
+	if char in "DWS":
+		return Named(char.lower(), negated=True)
+	if char in ESCAPABLE:
+		return Literal(char)
+	raise PatternError(f"'\\{char}' is not supported")
+
+
+def _class(reader: _Reader) -> CharClass:
+	negated = reader.peek() == "^"
+	if negated:
+		reader.take()
+	ranges: list[tuple[str, str]] = []
+	named: list[Named] = []
+	while (char := reader.take()) != "]":
+		if char == "[":
+			raise PatternError("'[' must be escaped inside a class")
+		item = _escape(reader) if char == "\\" else Literal(char)
+		if isinstance(item, Named):
+			named.append(item)
+			continue
+		low = item.char
+		if reader.peek() == "-" and reader.source[reader.index + 1 : reader.index + 2] not in ("", "]"):
+			reader.take()
+			end = reader.take()
+			high = _escape(reader) if end == "\\" else Literal(end)
+			if not isinstance(high, Literal):
+				raise PatternError("a range ends with a single character")
+			if high.char < low:
+				raise PatternError(f"the range {low}-{high.char} runs backwards")
+			ranges.append((low, high.char))
+		else:
+			ranges.append((low, low))
+	if not ranges and not named:
+		raise PatternError("an empty class matches nothing")
+	return CharClass(tuple(ranges), tuple(named), negated)
+
+
+def _number(reader: _Reader) -> int | None:
+	digits = ""
+	while (char := reader.peek()) is not None and char.isascii() and char.isdigit():
+		digits += reader.take()
+	return int(digits) if digits else None
+
+
+def _quantifier(reader: _Reader) -> tuple[int, int | None]:
+	"""The bounds of the quantifier after an atom: (1, 1) without one, None as the maximum for no bound."""
+	char = reader.peek()
+	if char is None or char not in QUANTIFIERS:
+		return 1, 1
+	reader.take()
+	if char == "*":
+		bounds: tuple[int, int | None] = (0, None)
+	elif char == "+":
+		bounds = (1, None)
+	elif char == "?":
+		bounds = (0, 1)
+	else:
+		bounds = _braces(reader)
+	following = reader.peek()
+	if following is not None and following in QUANTIFIERS:
+		raise PatternError("a quantifier may not follow a quantifier")
+	return bounds
+
+
+def _braces(reader: _Reader) -> tuple[int, int | None]:
+	minimum = _number(reader)
+	if minimum is None:
+		raise PatternError("'{' starts a repetition such as {2} or {1,3}; escape it to match it")
+	maximum: int | None = minimum
+	if reader.peek() == ",":
+		reader.take()
+		maximum = _number(reader)
+	if reader.take() != "}":
+		raise PatternError("a repetition such as {1,3} is not closed")
+	if minimum > MAX_REPEAT or (maximum is not None and maximum > MAX_REPEAT):
+		raise PatternError(f"a repetition is at most {MAX_REPEAT}")
+	if maximum is not None and maximum < minimum:
+		raise PatternError(f"the repetition {{{minimum},{maximum}}} runs backwards")
+	return minimum, maximum
