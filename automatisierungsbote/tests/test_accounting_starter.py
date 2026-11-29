@@ -282,7 +282,7 @@ class MissingSettingsTest(TestCase):
 
 	def test_a_liability_role_needs_its_account_and_a_payee_with_an_iban(self):
 		no_payee = replace(
-			FULL, payees=tuple(item for item in FULL.payees if "social_security" not in item.roles)
+			FULL, payees=tuple(item for item in FULL.payees if "social_security" not in item.account_roles)
 		)
 		self.assertEqual(self.missing(no_payee), {"social_security": (("liabilities",), "social_security")})
 		no_iban = replace(
