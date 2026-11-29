@@ -97,6 +97,7 @@ class Code(StrEnum):
 	VOUCHER_UNBALANCED = "voucher_unbalanced"
 	NO_TAX_LINE = "no_tax_line"
 	TAX_LINE = "tax_line"
+	TAX_LIABILITY_DEBITED = "tax_liability_debited"
 	# The shadow comparison
 	ROW_NOT_RECONCILED = "row_not_reconciled"
 	ROW_PARTLY_RECONCILED = "row_partly_reconciled"

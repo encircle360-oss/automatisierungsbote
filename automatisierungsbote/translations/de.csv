@@ -348,7 +348,7 @@ Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen
 {0} names a Bank Account that is not a Bank Account of the company.,"{0} nennt ein Bankkonto, das kein Bankkonto des Unternehmens ist."
 {0} names a disabled account.,{0} nennt ein deaktiviertes Konto.
 {0} names a group account.,{0} nennt ein Gruppenkonto.
-"{0} names a tax account, and no voucher of this pack has tax lines.","{0} nennt ein Steuerkonto, und kein Beleg dieses Pakets hat Steuerzeilen."
+"{0} names a tax account, which only a liability account may be.","{0} nennt ein Steuerkonto, und ein Steuerkonto darf nur ein Verbindlichkeitskonto sein."
 {0} names an account of another company.,{0} nennt ein Konto eines anderen Unternehmens.
 {0} names an account of the wrong root type.,{0} nennt ein Konto der falschen Kontenart.
 {0} names an account that does not exist.,"{0} nennt ein Konto, das es nicht gibt."

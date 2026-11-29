@@ -71,11 +71,11 @@ EVALUATE_FROM = add_days(DAY, -60)
 START = add_days(DAY, -30)
 
 
-def liabilities(person: str) -> str:
+def liabilities(person: str, wage_tax: str | None = None) -> str:
 	return json.dumps(
 		{
 			"accounts": [
-				{"role": "wage_tax", "account": account("Wage tax payable")},
+				{"role": "wage_tax", "account": wage_tax or account("Wage tax payable")},
 				{"role": "social_security", "account": account("Social security payable")},
 				{"role": "net_wages", "account": account("Net wages payable")},
 			],
@@ -88,13 +88,13 @@ def liabilities(person: str) -> str:
 	)
 
 
-def scenario_settings(person: str, **changes) -> None:
+def scenario_settings(person: str, wage_tax: str | None = None, **changes) -> None:
 	"""The Bank Posting Settings of the scenarios: those of the site tests with the start date, a pattern of the
 	suppliers' invoice numbers, and the three liabilities of payroll with their payees."""
 	save_settings(
 		start_date=START,
 		purchase_invoice_pattern=r"INV-\d{4}-\d+",
-		liabilities=liabilities(person),
+		liabilities=liabilities(person, wage_tax),
 		**changes,
 	)
 
@@ -434,6 +434,38 @@ class PositiveScenarioTest(ScenarioTestCase):
 				self.assertEqual(balance(liability), before)
 				self.undo(decision, amount)
 				self.assertEqual(balance(liability) - before, -Decimal(str(amount)))
+
+	def test_wage_tax_against_a_liability_account_of_type_tax(self):
+		"""The wage tax liability typed Tax, as a company may type it: from the settings through the starter rule to
+		the voucher and its undo."""
+		self.use("Automatic", automatic=True)
+		liability = account("Wage and church tax payable")
+		scenario_settings(self.person, wage_tax=liability)
+		try:
+			before = balance(liability)
+			post_liability(liability, 733.45)
+			name = self.row(
+				GIRO,
+				DAY,
+				withdrawal=733.45,
+				bank_party_iban=TAX_OFFICE_IBAN,
+				description="Lohnsteuer Kirchensteuer",
+			)
+			decision = self.assert_executed(name, "wage_tax")
+			self.assertEqual(
+				ledger("Journal Entry", decision.result_document),
+				[
+					(account("Giro"), Decimal(0), Decimal("733.45"), None, DAY),
+					(liability, Decimal("733.45"), Decimal(0), None, DAY),
+				],
+			)
+			lines = json.loads(decision.preview)["voucher"]["lines"]
+			self.assertEqual([line["account_type"] for line in lines], ["Tax", "Bank"])
+			self.assertEqual(balance(liability), before)
+			self.undo(decision, "733.45")
+			self.assertEqual(balance(liability) - before, -Decimal("733.45"))
+		finally:
+			scenario_settings(self.person)
 
 	def test_net_wages_with_the_employee_as_party(self):
 		self.use("Automatic", automatic=True)

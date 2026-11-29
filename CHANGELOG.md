@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- The accounting pack refused every account of type Tax, so a liability account typed Tax could not be named in the Bank Posting Settings and its payment could not be configured. A liability account of the settings may now be of type Tax when its root type is Liability, and only the debit of a liability payment may post to it; the settings, the check `bank.no_tax_line` (with the new reason `tax_liability_debited`) and `execute` before and after posting, with the account types and settings of the site, apply the same rule. Every other tax line stays refused, and the starter rules still ship no rule for the VAT prepayment.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

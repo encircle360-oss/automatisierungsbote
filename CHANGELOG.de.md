@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 b5dd6744ea7ba547a716d9ae0c2402c197e0a548a173863dd641985ef2973515 -->
+<!-- translated from CHANGELOG.md sha256 3a9a7f5e6acbb57cd32c67401d2450030950c908d7badf0f27830e1106f5c012 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Das Paket Buchhaltung lehnte jedes Konto vom Typ Tax ab, sodass ein Verbindlichkeitskonto vom Typ Tax in den Einstellungen für Bankbuchungen nicht genannt und seine Zahlung nicht eingerichtet werden konnte. Ein Verbindlichkeitskonto der Einstellungen darf jetzt vom Typ Tax sein, wenn seine Kontenart Passiva ist, und nur die Sollbuchung einer Verbindlichkeitszahlung darf es bebuchen; die Einstellungen, die Prüfung `bank.no_tax_line` (mit dem neuen Grund `tax_liability_debited`) und `execute` vor und nach dem Buchen, mit den Kontotypen und Einstellungen der Site, wenden dieselbe Regel an. Jede andere Steuerzeile bleibt abgelehnt, und die Startregeln enthalten weiterhin keine Regel für die Umsatzsteuer-Vorauszahlung.
 
 ## [0.1.0] - 2026-11-29
 

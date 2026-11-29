@@ -14,7 +14,7 @@ from datetime import date
 from decimal import Decimal
 
 from automatisierungsbote.packs.accounting import comparison, reading
-from automatisierungsbote.packs.accounting.checks import CHECKS, REQUIRED_TO_EXECUTE
+from automatisierungsbote.packs.accounting.checks import CHECKS, REQUIRED_TO_EXECUTE, no_tax_line
 from automatisierungsbote.packs.accounting.plans import (
 	BUILDERS,
 	INVOICE_PAYMENT,
@@ -307,13 +307,22 @@ def load_context(name: str, action: str) -> Context:
 	ledgers = {account.ledger_account for account in accounts if account.ledger_account}
 	ledgers |= {settings.transit_account, settings.fee_expense_account, settings.interest_income_account}
 	ledgers |= {item.account for item in settings.liability_accounts}
-	account_types = {
-		account: frappe.get_cached_value("Account", account, "account_type") or ""
+	kinds = {
+		account: frappe.get_cached_value("Account", account, ["account_type", "root_type"])
 		for account in ledgers
 		if account and frappe.db.exists("Account", account)
 	}
 	return Context(
-		row, site, settings, accounts, candidates, invoices, liabilities, party_types, account_types
+		row,
+		site,
+		settings,
+		accounts,
+		candidates,
+		invoices,
+		liabilities,
+		party_types,
+		{account: kind[0] or "" for account, kind in kinds.items()},
+		{account: kind[1] or "" for account, kind in kinds.items()},
 	)
 
 
@@ -347,6 +356,35 @@ def _verify_preview(preview: Mapping[str, object]) -> Mapping[str, object]:
 	return preview["voucher"]
 
 
+def _verify_tax_lines(preview: Mapping[str, object], lines) -> None:
+	"""The check `bank.no_tax_line` once more with what the site holds now instead of what the preview says: the
+	account type of each line's account, and the liability accounts of the company's settings with root type
+	Liability. An account that became a tax account, or a liability account the settings no longer name, since the
+	preview was built is refused, and so is a tax line that the posted voucher has and the preview had not."""
+	import frappe
+
+	voucher = preview["voucher"]
+	settings = load_settings(voucher.get("company"))
+	named = {item.account for item in settings.liability_accounts} if settings else set()
+	bank = voucher.get("bank_ledger_account")
+	accounts = {line["account"] for line in lines} | named | ({bank} if bank else set())
+	kinds = {
+		account: frappe.db.get_value("Account", account, ["account_type", "root_type"]) or ("", "")
+		for account in accounts
+	}
+	current = {
+		**preview,
+		"liability_accounts": sorted(account for account in named if kinds[account][1] == "Liability"),
+		"voucher": {
+			**voucher,
+			"account_type": kinds[bank][0] if bank else None,
+			"lines": [{**line, "account_type": kinds[line["account"]][0] or ""} for line in lines],
+		},
+	}
+	if not no_tax_line({}, current).passed:
+		raise Refused("the voucher posts to a tax account that the settings do not allow")
+
+
 def _verify_row(name: str, amount: Decimal) -> None:
 	"""The row is still submitted, nothing of it is allocated and no voucher is linked to it."""
 	import frappe
@@ -366,7 +404,7 @@ def _exact(value: object) -> Decimal:
 	return reading.site_amount(value) or Decimal(0)
 
 
-def _execute_journal(voucher: Mapping[str, object]) -> str:
+def _execute_journal(voucher: Mapping[str, object]):
 	from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
 		create_bank_entry_and_reconcile,
 	)
@@ -410,7 +448,7 @@ def _execute_journal(voucher: Mapping[str, object]) -> str:
 	)
 	if posted != shown or str(entry.posting_date) != voucher["posting_date"].isoformat():
 		raise Refused("the Journal Entry is not the voucher of the preview")
-	return entry.name
+	return entry
 
 
 def _execute_payment(voucher: Mapping[str, object]) -> str:
@@ -455,14 +493,29 @@ def _execute_payment(voucher: Mapping[str, object]) -> str:
 
 def execute(preview: Mapping[str, object]) -> dict[str, object]:
 	"""Creates and submits the voucher of a preview and reconciles it with its Bank Transaction. The preview must
-	pass the checks that say the voucher is right (`REQUIRED_TO_EXECUTE`), and the row must still be submitted and
-	unallocated. Returns the reference of the voucher."""
+	pass the checks that say the voucher is right (`REQUIRED_TO_EXECUTE`), its tax lines and those of the posted
+	Journal Entry must pass `bank.no_tax_line` with the account types and settings of the site, and the row must
+	still be submitted and unallocated. Returns the reference of the voucher."""
 	import frappe
 
 	_require_engine_role()
 	voucher = _verify_preview(preview)
+	_verify_tax_lines(preview, voucher.get("lines") or ())
 	_verify_row(voucher["bank_transaction"], voucher["amount"])
-	name = _execute_journal(voucher) if voucher["doctype"] == JOURNAL_ENTRY else _execute_payment(voucher)
+	if voucher["doctype"] == JOURNAL_ENTRY:
+		entry = _execute_journal(voucher)
+		posted = [
+			{
+				"account": row.account,
+				"debit": _exact(row.debit_in_account_currency),
+				"credit": _exact(row.credit_in_account_currency),
+			}
+			for row in entry.accounts
+		]
+		_verify_tax_lines(preview, posted)
+		name = entry.name
+	else:
+		name = _execute_payment(voucher)
 	status, unallocated = frappe.db.get_value(
 		BANK_TRANSACTION, voucher["bank_transaction"], ["status", "unallocated_amount"]
 	)

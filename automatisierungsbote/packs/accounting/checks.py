@@ -3,13 +3,19 @@
 Each check reads the preview: the guards on the row, which the build has evaluated (`plans.guard_results`), the
 decision of the pack, and the voucher. A check whose input is missing from the preview fails."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from decimal import Decimal
 
 from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.registry import Check
 from automatisierungsbote.core.results import CheckResult, Reason
-from automatisierungsbote.packs.accounting.plans import ACTIONS, INVOICE_PAYMENT, JOURNAL_ENTRY, PAYMENT_ENTRY
+from automatisierungsbote.packs.accounting.plans import (
+	ACTIONS,
+	INVOICE_PAYMENT,
+	JOURNAL_ENTRY,
+	LIABILITY_PAYMENT,
+	PAYMENT_ENTRY,
+)
 from automatisierungsbote.packs.accounting.results import Code, Status
 
 GUARDS = (
@@ -126,18 +132,47 @@ def voucher_balances(facts: Mapping[str, object], preview: Mapping[str, object])
 	return _unknown(name, "doctype")
 
 
+def tax_line_allowed(action: object, line: Mapping[str, object], liability_accounts: Collection[str]) -> bool:
+	"""Whether a voucher line may stand as it is with respect to tax accounts. A line on an account of another type
+	may; a line on a tax account only when it is the debit of a liability payment to one of the liability accounts
+	the settings name with root type Liability. Paying a posted liability is no posting of value added tax, while a
+	tax line on any other voucher, or on the credit side, would be one."""
+	if line.get("account_type") != TAX:
+		return True
+	account, debit, credit = line.get("account"), _amount(line.get("debit")), _amount(line.get("credit"))
+	return (
+		action == LIABILITY_PAYMENT
+		and isinstance(account, str)
+		and account in liability_accounts
+		and debit is not None
+		and debit > 0
+		and credit == 0
+	)
+
+
+def _liability_accounts(preview: Mapping[str, object]) -> frozenset[str]:
+	"""The liability accounts a liability payment's preview names, or none for another action or another form."""
+	found = preview.get("liability_accounts")
+	if preview.get("action") != LIABILITY_PAYMENT or not isinstance(found, list | tuple):
+		return frozenset()
+	return frozenset(item for item in found if isinstance(item, str))
+
+
 def no_tax_line(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-	"""Fails when the voucher posts to a tax account: no voucher of this pack has tax lines."""
+	"""Fails when the voucher posts to a tax account, apart from the debit of a liability payment to a liability
+	account the settings name (`tax_line_allowed`)."""
 	name = "bank.no_tax_line"
 	voucher = preview.get("voucher")
 	if not isinstance(voucher, Mapping):
 		return _unknown(name, "voucher")
 	lines = voucher.get("lines")
-	lines = lines if isinstance(lines, list | tuple) else []
-	types = [line.get("account_type") for line in lines if isinstance(line, Mapping)]
-	types.append(voucher.get("account_type"))
-	if TAX in types:
+	lines = [line for line in lines if isinstance(line, Mapping)] if isinstance(lines, list | tuple) else []
+	action, named = preview.get("action"), _liability_accounts(preview)
+	if voucher.get("account_type") == TAX or not all(tax_line_allowed(action, line, named) for line in lines):
 		return _result(name, False, Code.TAX_LINE.value)
+	debited = sorted({line["account"] for line in lines if line.get("account_type") == TAX})
+	if debited:
+		return _result(name, True, Code.TAX_LIABILITY_DEBITED.value, {"accounts": ", ".join(debited)})
 	return _result(name, True, Code.NO_TAX_LINE.value)
 
 

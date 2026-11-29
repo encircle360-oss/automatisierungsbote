@@ -7,6 +7,7 @@ from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.canonical import canonical_json
+from automatisierungsbote.packs.accounting.checks import CHECKS, no_tax_line
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.plans import (
 	ACTIONS,
@@ -423,6 +424,33 @@ class LiabilityPaymentTest(TestCase):
 		payment = row(amount=Decimal("-400.00"), counterparty_iban=TAX_OFFICE_IBAN)
 		preview = build_liability_payment(context(payment), PARAMETERS)
 		self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
+
+	def test_the_liability_accounts_of_the_settings_go_into_the_preview(self):
+		payment = row(amount=Decimal("-400.00"), counterparty_iban=TAX_OFFICE_IBAN)
+		built = context(payment, root_types={"Wage tax": "Liability", "Net wages": "Asset"})
+		self.assertEqual(build_liability_payment(built, PARAMETERS)["liability_accounts"], ["Wage tax"])
+		self.assertEqual(build_liability_payment(context(payment), PARAMETERS)["liability_accounts"], [])
+		self.assertNotIn("liability_accounts", build_fee(built, FEE_PARAMETERS))
+
+	def test_a_wage_tax_liability_on_an_account_of_type_tax_passes_every_check(self):
+		payment = row(amount=Decimal("-500.00"), counterparty_iban=TAX_OFFICE_IBAN, text="Wage tax 12/2026")
+		liabilities = (OpenLiability("wage_tax", COMPANY, Decimal("500.00"), "2026-12"),)
+		types = {"Giro account": "Bank", "Wage tax": "Tax"}
+		built = context(
+			payment,
+			site=replace(SITE, unallocated=Decimal("500.00")),
+			liabilities=liabilities,
+			account_types=types,
+			root_types={"Wage tax": "Liability"},
+		)
+		preview = build_liability_payment(built, PARAMETERS)
+		self.assertEqual(preview["voucher"]["lines"][0]["account_type"], "Tax")
+		results = {check.name: check.evaluate({}, preview) for check in CHECKS}
+		self.assertEqual([name for name, result in results.items() if not result.passed], [])
+		self.assertEqual(results["bank.no_tax_line"].reason.code, "tax_liability_debited")
+		canonical_json(preview)
+		preview = build_liability_payment(replace(built, root_types={}), PARAMETERS)
+		self.assertEqual(no_tax_line({}, preview).reason.code, "tax_line")
 
 
 class GuardResultsTest(TestCase):

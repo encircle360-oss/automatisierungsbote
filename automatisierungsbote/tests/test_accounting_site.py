@@ -2,13 +2,16 @@
 with the vouchers and general ledger entries it leaves, the checks passing and failing, the settings checked before
 they are saved, and the permissions of the acting user.
 
-The test company uses ERPNext's standard chart of accounts with the accounts of the pack's roles created for it. All
-names are invented; every IBAN has bank code 12345678 and valid check digits."""
+The test company uses ERPNext's standard chart of accounts with the accounts of the pack's roles created for it,
+among them a wage tax liability of account type Tax; a second company uses ERPNext's chart "SKR03 mit Kontonummern"
+for the settings. All names are invented; every IBAN has bank code 12345678 and valid check digits."""
 
 import json
 from contextlib import contextmanager
+from copy import deepcopy
 from decimal import Decimal
 from types import MappingProxyType
+from unittest import mock
 
 import frappe
 from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
@@ -47,6 +50,8 @@ CLERK = "automatisierungsbote-clerk@example.com"
 OUTSIDER = "automatisierungsbote-outsider@example.com"
 RULE = {"key": "bank.example", "version": 1, "company": COMPANY}
 DAY = getdate(add_days(today(), -12))
+CHART_COMPANY = "Example Chart GmbH"
+CHART_ABBR = "EXC"
 
 
 def account(name: str) -> str:
@@ -145,6 +150,8 @@ def set_up_the_company() -> None:
 	make_account("Net wages payable", "Current Liabilities", "Liability", "Payable")
 	make_account("Wages", "Indirect Expenses", "Expense", "Expense Account")
 	make_account("Value added tax", "Duties and Taxes", "Liability", "Tax")
+	make_account("Wage and church tax payable", "Duties and Taxes", "Liability", "Tax")
+	make_account("Trade tax", "Indirect Expenses", "Expense", "Tax")
 	make("Bank", BANK, {"bank_name": BANK})
 	make("Bank", SERVICE_BANK, {"bank_name": SERVICE_BANK})
 	for name, ledger, iban, bank in (
@@ -233,14 +240,14 @@ def employee() -> str:
 	)
 
 
-def liabilities_setting(employee_name: str | None = None) -> str:
+def liabilities_setting(employee_name: str | None = None, wage_tax: str | None = None) -> str:
 	payees = [{"roles": ["wage_tax"], "ibans": [TAX_OFFICE_IBAN]}]
 	if employee_name:
 		payees.append({"roles": ["net_wages"], "ibans": [EMPLOYEE_IBAN], "party": employee_name})
 	return json.dumps(
 		{
 			"accounts": [
-				{"role": "wage_tax", "account": account("Wage tax payable")},
+				{"role": "wage_tax", "account": wage_tax or account("Wage tax payable")},
 				{"role": "net_wages", "account": account("Net wages payable")},
 			],
 			"payees": payees,
@@ -728,6 +735,12 @@ class LiabilityPaymentTest(AccountingSiteTestCase):
 			}
 		).insert()
 		document.submit()
+		return document
+
+	def post_tax_liability(self, amount):
+		"""A wage tax liability on the account of type Tax, cancelled after the test so that no other test of the class
+		finds it open."""
+		self.addCleanup(self.post_liability(account("Wage and church tax payable"), amount).cancel)
 
 	def test_a_liability_without_a_party(self):
 		wage_tax = account("Wage tax payable")
@@ -763,6 +776,77 @@ class LiabilityPaymentTest(AccountingSiteTestCase):
 			)
 			self.assertEqual(line[0].party_type, "Employee")
 			self.undo("bank.liability_payment", out, Decimal(2000))
+		finally:
+			save_settings()
+
+	def test_wage_tax_against_a_liability_account_of_type_tax(self):
+		"""A company may type its wage tax liability as Tax, as ERPNext's German charts type their tax liabilities;
+		paying it is no posting of value added tax."""
+		wage_tax = account("Wage and church tax payable")
+		self.assertEqual(frappe.db.get_value("Account", wage_tax, "account_type"), "Tax")
+		save_settings(liabilities=liabilities_setting(wage_tax=wage_tax))
+		try:
+			self.post_tax_liability(640)
+			before = balance(wage_tax)
+			name = transaction(
+				GIRO, DAY, withdrawal=640, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
+			)
+			preview, out = self.run_action("bank.liability_payment", name)
+			self.assertEqual(preview["liability_accounts"], [account("Net wages payable"), wage_tax])
+			self.assertEqual(
+				self.checks("bank.liability_payment", preview)["bank.no_tax_line"],
+				(True, "tax_liability_debited"),
+			)
+			self.assertEqual(
+				ledger("Journal Entry", out["name"]),
+				[
+					(account("Giro"), Decimal(0), Decimal(640), None, DAY),
+					(wage_tax, Decimal(640), Decimal(0), None, DAY),
+				],
+			)
+			self.assertEqual(balance(wage_tax) - before, Decimal(640))
+			self.undo("bank.liability_payment", out, Decimal(640))
+			self.assertEqual(balance(wage_tax), before)
+		finally:
+			save_settings()
+
+	def test_a_tax_account_the_settings_do_not_name_is_refused(self):
+		save_settings(liabilities=liabilities_setting(wage_tax=account("Wage and church tax payable")))
+		try:
+			self.post_tax_liability(655)
+			name = transaction(
+				GIRO, DAY, withdrawal=655, bank_party_iban=TAX_OFFICE_IBAN, description="Wage tax"
+			)
+			preview = self.preview("bank.liability_payment", name)
+			self.assertEqual(self.failed("bank.liability_payment", preview), {})
+			changed = deepcopy(preview)
+			(debit,) = [line for line in changed["voucher"]["lines"] if line["debit"]]
+			debit |= {"account": account("Value added tax"), "account_type": "Tax"}
+			self.assertEqual(self.failed("bank.liability_payment", changed), {"bank.no_tax_line": "tax_line"})
+			with acting_as(ACTOR), self.assertRaises(site.Refused):
+				self.registry.action("bank.liability_payment").execute(changed)
+			debit["account_type"] = ""
+			self.assertEqual(self.failed("bank.liability_payment", changed), {})
+			with acting_as(ACTOR), self.assertRaises(site.Refused):
+				self.registry.action("bank.liability_payment").execute(changed)
+			self.assertEqual(transaction_state(name), ("Unreconciled", Decimal(655)))
+		finally:
+			save_settings()
+
+	def test_a_tax_account_no_longer_named_when_the_preview_is_executed(self):
+		wage_tax = account("Wage and church tax payable")
+		save_settings(liabilities=liabilities_setting(wage_tax=wage_tax))
+		try:
+			self.post_tax_liability(671)
+			name = transaction(
+				GIRO, DAY, withdrawal=671, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
+			)
+			preview = self.preview("bank.liability_payment", name)
+			self.assertEqual(self.failed("bank.liability_payment", preview), {})
+			save_settings()
+			with acting_as(ACTOR), self.assertRaises(site.Refused):
+				self.registry.action("bank.liability_payment").execute(preview)
+			self.assertEqual(transaction_state(name), ("Unreconciled", Decimal(671)))
 		finally:
 			save_settings()
 
@@ -858,6 +942,47 @@ class CheckTest(AccountingSiteTestCase):
 		)
 		self.assertEqual(self.failed("bank.fee", preview), {"bank.company_of_rule": "company_mismatch"})
 
+	def test_a_fee_account_that_has_become_a_tax_account(self):
+		fees = account("Bank fees")
+		name = self.fee_row(withdrawal=7.25)
+		preview = self.preview("bank.fee", name, **FEE)
+		self.assertEqual(self.failed("bank.fee", preview), {})
+		frappe.db.set_value("Account", fees, "account_type", "Tax")
+		frappe.clear_document_cache("Account", fees)
+		try:
+			with acting_as(ACTOR), self.assertRaises(site.Refused):
+				self.registry.action("bank.fee").execute(preview)
+			again = self.preview("bank.fee", name, **FEE)
+			self.assertEqual(self.failed("bank.fee", again), {"bank.no_tax_line": "tax_line"})
+			with acting_as(ACTOR), self.assertRaises(site.Refused):
+				self.registry.action("bank.fee").execute(again)
+		finally:
+			frappe.db.set_value("Account", fees, "account_type", "Expense Account")
+			frappe.clear_document_cache("Account", fees)
+		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.25")))
+
+	def test_a_tax_line_that_appears_on_the_posted_voucher_is_refused(self):
+		"""The voucher read back after posting must be the preview's; a tax line the preview did not have is refused."""
+		from erpnext.accounts.doctype.bank_reconciliation_tool import bank_reconciliation_tool
+
+		post = bank_reconciliation_tool.create_bank_entry_and_reconcile
+
+		def with_a_tax_line(**values):
+			entries = values.pop("entries")
+			entries[0] = entries[0] | {"debit": entries[0]["debit"] - 1}
+			entries.append({"account": account("Value added tax"), "debit": 1.0, "credit": 0.0})
+			return post(entries=entries, **values)
+
+		name = self.fee_row(withdrawal=7.75)
+		preview = self.preview("bank.fee", name, **FEE)
+		self.assertEqual(self.failed("bank.fee", preview), {})
+		with (
+			mock.patch.object(bank_reconciliation_tool, "create_bank_entry_and_reconcile", with_a_tax_line),
+			acting_as(ACTOR),
+			self.assertRaises(site.Refused),
+		):
+			self.registry.action("bank.fee").execute(preview)
+
 	def test_the_currency_of_the_account(self):
 		"""ERPNext refuses a Bank Transaction in another currency than its account's, so the check can only pass
 		here; the pure tests show it failing."""
@@ -950,9 +1075,15 @@ class SettingsTest(AccountingSiteTestCase):
 		self.assertIn("group account", self.refused(fee_expense_account=group("Indirect Expenses")))
 		self.assertIn("wrong root type", self.refused(interest_income_account=account("Bank fees")))
 
-	def test_a_tax_account_as_a_liability(self):
-		liabilities = json.dumps({"accounts": [{"role": "vat", "account": account("Value added tax")}]})
-		self.assertIn("tax account", self.refused(liabilities=liabilities))
+	def test_a_tax_account_only_as_a_liability_account(self):
+		for liability in (account("Wage and church tax payable"), account("Value added tax")):
+			with self.subTest(liability=liability):
+				try:
+					save_settings(liabilities=liabilities_setting(wage_tax=liability))
+				finally:
+					save_settings()
+		self.assertIn("tax account", self.refused(fee_expense_account=account("Trade tax")))
+		self.assertIn("tax account", self.refused(transit_account=account("Value added tax")))
 
 	def test_patterns_ibans_and_bank_accounts(self):
 		self.assertIn("safe subset", self.refused(sales_invoice_pattern="(ACC)-\\d+"))
@@ -1029,6 +1160,23 @@ class ComparisonTest(AccountingSiteTestCase):
 		voucher = self.by_hand(name, account("Bank fees"), posting_date=add_days(DAY, 1))
 		self.assertEqual(self.compare(name, preview), ("disagreed", "other_date", ("Journal Entry", voucher)))
 
+	def test_wage_tax_on_a_tax_account_posted_by_hand(self):
+		wage_tax = account("Wage and church tax payable")
+		save_settings(liabilities=liabilities_setting(wage_tax=wage_tax))
+		try:
+			LiabilityPaymentTest.post_liability(self, wage_tax, 688)
+			name = transaction(
+				GIRO, DAY, withdrawal=688, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
+			)
+			preview = self.preview("bank.liability_payment", name)
+			self.assertEqual(preview["status"], "certain", preview["reasons"])
+			voucher = self.by_hand(name, wage_tax)
+			self.assertEqual(
+				self.compare(name, preview), ("agreed", "voucher_agrees", ("Journal Entry", voucher))
+			)
+		finally:
+			save_settings()
+
 	def test_net_wages_posted_by_hand_with_the_employee(self):
 		person = employee()
 		save_settings(liabilities=liabilities_setting(person))
@@ -1079,3 +1227,80 @@ class ComparisonTest(AccountingSiteTestCase):
 		self.assertEqual(
 			self.compare(name, preview), ("disagreed", "row_cancelled", ("Bank Transaction", name))
 		)
+
+
+def chart_account(number: str) -> str | None:
+	return frappe.db.get_value("Account", {"company": CHART_COMPANY, "account_number": number}, "name")
+
+
+class GermanChartTest(AccountingSiteTestCase):
+	"""ERPNext's chart "SKR03 mit Kontonummern" types the value added tax accounts, among them the VAT prepayment,
+	as Tax and has no wage tax liability; a company adds one, here typed Tax as well. The settings take both as
+	liability accounts and refuse a tax account in any other field."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		if not frappe.db.exists("Company", CHART_COMPANY):
+			frappe.get_doc(
+				{
+					"doctype": "Company",
+					"company_name": CHART_COMPANY,
+					"abbr": CHART_ABBR,
+					"default_currency": "EUR",
+					"country": "Germany",
+					"create_chart_of_accounts_based_on": "Standard Template",
+					"chart_of_accounts": "SKR03 mit Kontonummern",
+				}
+			).insert()
+		if not chart_account("1741"):
+			frappe.get_doc(
+				{
+					"doctype": "Account",
+					"account_name": "Verbindlichkeiten aus Lohn- und Kirchensteuer",
+					"account_number": "1741",
+					"parent_account": frappe.db.get_value("Account", chart_account("1740"), "parent_account"),
+					"company": CHART_COMPANY,
+					"root_type": "Liability",
+					"account_type": "Tax",
+					"account_currency": "EUR",
+				}
+			).insert()
+
+	def settings(self, **values) -> None:
+		if frappe.db.exists("Bank Posting Settings", CHART_COMPANY):
+			frappe.delete_doc("Bank Posting Settings", CHART_COMPANY, force=True)
+		frappe.get_doc({"doctype": "Bank Posting Settings", "company": CHART_COMPANY, **values}).insert()
+
+	def test_the_tax_accounts_of_the_chart(self):
+		for number, kind in (("1780", "Liability"), ("1776", "Liability"), ("1576", "Asset")):
+			with self.subTest(number=number):
+				values = frappe.db.get_value("Account", chart_account(number), ["account_type", "root_type"])
+				self.assertEqual(tuple(values), ("Tax", kind))
+		self.assertEqual(frappe.db.get_value("Account", chart_account("1740"), "account_type"), "Payable")
+
+	def test_tax_liabilities_are_liability_accounts_and_nothing_else(self):
+		accounts = [
+			{"role": "wage_tax", "account": chart_account("1741")},
+			{"role": "net_wages", "account": chart_account("1740")},
+			{"role": "vat_prepayment", "account": chart_account("1780")},
+		]
+		self.settings(liabilities=json.dumps({"accounts": accounts}))
+		read = site.load_settings(CHART_COMPANY)
+		self.assertEqual(
+			[item.account for item in read.liability_accounts], [item["account"] for item in accounts]
+		)
+		for values, text in (
+			({"transit_account": chart_account("1776")}, "tax account"),
+			(
+				{
+					"liabilities": json.dumps(
+						{"accounts": [{"role": "input_tax", "account": chart_account("1576")}]}
+					)
+				},
+				"wrong root type",
+			),
+		):
+			with self.subTest(values=values), self.assertRaises(frappe.ValidationError) as caught:
+				self.settings(**values)
+			self.assertIn(text, str(caught.exception))
