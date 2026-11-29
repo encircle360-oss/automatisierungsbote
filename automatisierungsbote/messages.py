@@ -81,6 +81,9 @@ RELEASE_PROBLEMS = {
 	"template_unknown": "No pack declares the prompt template {0}.",
 	"template_version": "The prompt template is at version {0}, not at the version the rule names.",
 	"template_fact_unknown": "The prompt template sends the fact {0}, which the trigger does not declare.",
+	"template_without_answer": "The prompt template {0} declares no answer, so no rule can ask it.",
+	"choice_parameter_invalid": "The parameter {0} is not a list of the values the model may choose from.",
+	"answer_as_taken": "The answer cannot take the name {0}, because the trigger declares a fact of that name.",
 	"conditions_empty": "A rule needs at least one group of conditions.",
 	"group_empty": "Condition group {0} has no rows.",
 	"not_a_row": "this is not a row of conditions.",
@@ -126,6 +129,7 @@ CANNOT_DELETE = "Only a draft rule can be deleted."
 TRIGGER_UNKNOWN = "No pack declares the trigger {0}."
 RELEASE_REFUSED = "The rule cannot be released: {0}"
 MODEL_STEPS_NOT_ALLOWED = "The settings of the company {0} do not allow model steps."
+ANSWER_FACT = "Answer of the model step: {0}"
 CHANGE_UNKNOWN = "{0} is not an action of a rule."
 STATE_CHANGED = "Rule state changed from {0} to {1}: {2}"
 MODE_CHANGED = "Rule mode changed from {0} to {1}: {2}"

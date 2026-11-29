@@ -359,3 +359,7 @@ No trigger of a pack applies to the document {0} {1}.,Kein Auslöser eines Paket
 Evaluate Again,Erneut auswerten
 Evaluate the document again with the rules released now?,Das Dokument mit den jetzt freigegebenen Regeln erneut auswerten?
 The document will be evaluated again shortly.,Das Dokument wird in Kürze erneut ausgewertet.
+"The prompt template {0} declares no answer, so no rule can ask it.","Die Prompt-Vorlage {0} legt keine Antwort fest, daher kann keine Regel sie fragen."
+The parameter {0} is not a list of the values the model may choose from.,"Der Parameter {0} ist keine Liste der Werte, aus denen das Modell wählen darf."
+"The answer cannot take the name {0}, because the trigger declares a fact of that name.","Die Antwort kann nicht {0} heißen, weil der Auslöser einen Fakt dieses Namens kennt."
+Answer of the model step: {0},Antwort des Modellschritts: {0}

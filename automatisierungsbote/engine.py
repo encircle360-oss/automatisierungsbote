@@ -6,8 +6,8 @@ and automatic, an executed action.
   document is in scope, schedules the job for after the commit. It never raises and never writes: whatever fails,
   the submit that runs it goes on, and a transport service that inserts and submits in one request gets its answer.
 - `evaluate` is the job. It runs as the acting user of the company, locks the document, evaluates it with the core
-  (`core.evaluation`), records the decision through `decisions.record` and executes the action when the verdict
-  says so. Every call into a pack runs in a savepoint of its own; the decision and the execution share one, so that
+  (`core.evaluation`), with the model adapter (`flow_adapter`) for a rule with a model step, records the decision
+  through `decisions.record` and executes the action when the verdict says so. Every call into a pack runs in a savepoint of its own; the decision and the execution share one, so that
   a failed execution leaves no half of it behind and the decision becomes a proposal with the error as its reason.
   The job never raises: an error of the engine itself rolls back what the job did and leaves an Error Log entry
   with ids only.
@@ -33,7 +33,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_to_date, getdate, now_datetime, strip_html
 
-from automatisierungsbote import decisions, messages, site_registry
+from automatisierungsbote import decisions, flow_adapter, messages, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	acting_user,
 	model_of,
@@ -56,10 +56,10 @@ from automatisierungsbote.core.evaluation import (
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
 from automatisierungsbote.core.registry import Kind, Registry, Trigger
 from automatisierungsbote.core.results import Reason
-from automatisierungsbote.core.rules import RuleRef
+from automatisierungsbote.core.rules import RuleRef, condition_fact_types
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 from automatisierungsbote.records.decisions import next_generation, reevaluation_problem
-from automatisierungsbote.records.rules import rule_from_fields
+from automatisierungsbote.records.rules import model_step_of, rule_from_fields
 from automatisierungsbote.records.settings import scope_problem
 from automatisierungsbote.records.values import (
 	AGREEMENTS,
@@ -87,7 +87,7 @@ HEALTH_LIMIT = 10000
 """Up to how many documents without a decision the health counts per company and trigger."""
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
-SETTINGS_FIELDS = ("evaluation_enabled", "evaluate_from", "automatic_allowed")
+SETTINGS_FIELDS = ("evaluation_enabled", "evaluate_from", "automatic_allowed", "model_steps_allowed")
 
 # Savepoints of the steps of the job, the hook and the sweep.
 HOOK = "automatisierungsbote_hook"
@@ -295,6 +295,7 @@ def _evaluate(subject_type: str, subject: str, generation: int) -> str | None:
 		_drop_messages(count)
 		_log("acting_user_invalid", subject=key, generation=generation, company=company)
 		return None
+	model = model_of(company) or ""
 	with _as(user):
 		case = Case(
 			subject=Subject(subject_type, subject),
@@ -302,8 +303,10 @@ def _evaluate(subject_type: str, subject: str, generation: int) -> str | None:
 			triggers=triggers,
 			document=document,
 			automatic_allowed=bool(settings.automatic_allowed),
-			model=model_of(company) or "",
+			model=flow_adapter.identity(model),
 			company=company,
+			ask=partial(flow_adapter.ask, model, user),
+			model_steps_allowed=bool(settings.model_steps_allowed),
 		)
 		evaluated = evaluate_case(
 			case, registry, _released_rules(registry, company, triggers), partial(_step, key)
@@ -357,7 +360,8 @@ def _released(registry: Registry, doc) -> ReleasedRule:
 			for row in doc.conditions
 		]
 		fields = {name: doc.get(name) for name in CONTENT_FIELDS} | {"trigger": doc.rule_trigger}
-		rule = rule_from_fields(fields, to_conditions(rows, registry.fact_types(doc.rule_trigger)))
+		types = condition_fact_types(registry, doc.rule_trigger, model_step_of(fields))
+		rule = rule_from_fields(fields, to_conditions(rows, types))
 	except Exception:
 		rule = None
 	return ReleasedRule(ref, mode, rule)

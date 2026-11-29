@@ -33,7 +33,7 @@ from automatisierungsbote.core.decision import Decision
 from automatisierungsbote.core.evaluation import with_rule
 from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
-from automatisierungsbote.core.outcome import Outcome
+from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.registry import RegistryError
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
@@ -53,6 +53,7 @@ from automatisierungsbote.records.decisions import (
 from automatisierungsbote.records.rules import parse_checks, rule_name
 from automatisierungsbote.records.values import (
 	AGREEMENTS,
+	ANSWERS,
 	MODES,
 	OUTCOMES,
 	REVIEWS,
@@ -139,7 +140,8 @@ def decisions_of(subject_type: str, subject: str) -> list[dict]:
 def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 	"""The shadow decisions with this rule hash as the hit-rate gate reads them, each with the key of its rule, so
 	that the gate counts only those of the rule it judges, and with its shadow comparison as `agreed` (None while it
-	is unknown)."""
+	is unknown). A model step without a valid answer counts as checks that did not pass: such a case is never
+	executed, so it is no evidence for what a valid answer leads to."""
 	rows = frappe.get_all(
 		DECISION,
 		filters={"rule_hash": rule_hash, "mode": MODES[Mode.SHADOW]},
@@ -152,6 +154,7 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 			"model",
 			"creation",
 			"shadow_agreement",
+			"model_answer",
 		],
 		order_by="creation asc",
 	)
@@ -167,7 +170,13 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 		)
 	)
 	timezone = get_system_timezone()
-	return [shadow_record(row, checks_passed=row.name not in failed, timezone=timezone) for row in rows]
+	no_answer = ANSWERS[ModelAnswer.NO_ANSWER]
+	return [
+		shadow_record(
+			row, checks_passed=row.name not in failed and row.model_answer != no_answer, timezone=timezone
+		)
+		for row in rows
+	]
 
 
 @contextmanager
@@ -300,6 +309,7 @@ def change(decision: str, values: str) -> None:
 			parse_object(rule.parameters) | own,
 			RuleRef(rule.rule_key, rule.version, rule.content_hash),
 			doc.company,
+			rule.answer_as if rule.prompt_template else None,
 		)
 		preview = action.build(freeze(facts), parameters)
 		canonical_json(preview)
