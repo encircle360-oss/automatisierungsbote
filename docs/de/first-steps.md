@@ -1,4 +1,4 @@
-<!-- translated from docs/en/first-steps.md sha256 ad2ced07eb7ecd61d476099afa78d6be3d859483ed192050c2c622d7368a97ed -->
+<!-- translated from docs/en/first-steps.md sha256 6294f5185e06ff2b486af17ffadd76815b80ef6464851240bdbaef373a7356d9 -->
 # Erste Schritte für die Buchhaltung
 
 [English](../en/first-steps.md)
@@ -12,7 +12,7 @@ Diese Seite führt die Buchhaltung von einem leeren Unternehmen bis zu den erste
 
 ## 2. Startregeln laden
 
-In den Einstellungen für Bankbuchungen lädt **Startregeln laden** je eine Regel für jeden Fall der Stufe 1 als Entwurf im Modus Schatten: Umbuchungen zwischen eigenen Konten und mit dem Zahlungsdienst, die Zahlung einer Ausgangs- oder Eingangsrechnung, Bankgebühren, Zinsen, Lohnsteuer, Sozialversicherung und Nettolöhne. Die Antwort nennt die geladenen Regeln, die schon vorhandenen und die nicht geladenen mit der Einstellung, die jede braucht. Füllen Sie die Einstellung aus und laden Sie erneut; was vorhanden ist, wird nicht geändert.
+In den Einstellungen für Bankbuchungen lädt **Startregeln laden** je eine Regel für jeden Fall, den das Paket bucht als Entwurf im Modus Schatten: Umbuchungen zwischen eigenen Konten und mit dem Zahlungsdienst, die Zahlung einer Ausgangs- oder Eingangsrechnung, Bankgebühren, Zinsen, Lohnsteuer, Sozialversicherung und Nettolöhne. Die Antwort nennt die geladenen Regeln, die schon vorhandenen und die nicht geladenen mit der Einstellung, die jede braucht. Füllen Sie die Einstellung aus und laden Sie erneut; was vorhanden ist, wird nicht geändert.
 
 ## 3. Prüfen und im Schatten freigeben
 

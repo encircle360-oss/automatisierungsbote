@@ -1,4 +1,4 @@
-"""The scenario suite of stage 1: invented but realistic bank rows of one test company, each from the row to the
+"""The scenario suite of the accounting pack: invented but realistic bank rows of one test company, each from the row to the
 verdict, the voucher and its undo, through the real engine with the starter rules of the accounting pack.
 
 The rows are submitted as a transport would: the hook schedules the evaluation, and the job runs at once in the

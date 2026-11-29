@@ -1,4 +1,4 @@
-"""The starter rules of the accounting pack: one rule for each case of stage 1, as data that a manager loads into a
+"""The starter rules of the accounting pack: one rule for each case the pack posts, as data that a manager loads into a
 company as drafts in the mode Shadow.
 
 A starter rule names no account: its action resolves every account from the Bank Posting Settings by its role when

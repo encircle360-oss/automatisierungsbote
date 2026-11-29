@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 69dbe6546ce4b74173216d4f627d814032a83f7a3246e84197dd2043698983f8 -->
+<!-- translated from docs/en/accounting.md sha256 4113a47aa74864afc564868bae921b2992f05f64c0648ac317db77a089df4fc0 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -248,7 +248,7 @@ Die Vorschauen des Pakets nennen keine Kostenstelle, eine Kostenstelle zählt he
 
 ## Startregeln
 
-Die Startregeln (`starter.py`) sind je eine Regel für jeden Fall der Stufe 1, als Daten. Ein Manager lädt sie mit der Schaltfläche **Startregeln laden** in den Einstellungen für Bankbuchungen in ein Unternehmen, oder mit `automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings.load_starter_rules(company)` (POST, nur für den Manager). Jede Regel kommt als Entwurf im Modus Schatten an, mit ihrem Titel und der Vorlage ihrer Bemerkung in der Sprache des Managers; nichts wird freigegeben. Der Schlüssel einer Regel ist `bank.<Fall>.<Unternehmen>`, mit dem Kürzel des Unternehmens als einfachem Namen, etwa `bank.fee.ext`. Ein Schlüssel, den es schon gibt, in welcher Version auch immer, bleibt, wie er ist; erneutes Laden ändert also nichts.
+Die Startregeln (`starter.py`) sind je eine Regel für jeden Fall, den das Paket bucht, als Daten. Ein Manager lädt sie mit der Schaltfläche **Startregeln laden** in den Einstellungen für Bankbuchungen in ein Unternehmen, oder mit `automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings.load_starter_rules(company)` (POST, nur für den Manager). Jede Regel kommt als Entwurf im Modus Schatten an, mit ihrem Titel und der Vorlage ihrer Bemerkung in der Sprache des Managers; nichts wird freigegeben. Der Schlüssel einer Regel ist `bank.<Fall>.<Unternehmen>`, mit dem Kürzel des Unternehmens als einfachem Namen, etwa `bank.fee.ext`. Ein Schlüssel, den es schon gibt, in welcher Version auch immer, bleibt, wie er ist; erneutes Laden ändert also nichts.
 
 Eine Startregel nennt kein Konto. Ihre Aktion nimmt jedes Konto nach seiner Rolle aus den Einstellungen für Bankbuchungen, wenn sie den Beleg baut; wo eine Bedingung einen Wert des Unternehmens braucht, etwa die Ereigniscodes des Zahlungsdienstes, die IBANs der Empfänger oder das Muster der Rechnungsnummern, wird der Wert beim Laden aus den Einstellungen genommen. Eine Regel, deren Einstellungen fehlen, wird nicht geladen; die Antwort nennt die Regel und die Einstellung, die sie braucht. Die Bedingungen lesen nur Fakten, die eine typische Zeile des Falls hat, weil eine Regel, die eine unbekannte Tatsache liest, höchstens ein Vorschlag ist, und sie halten die Fälle auseinander: Eine typische Zeile trifft genau eine Regel, und eine Zeile, die zwei trifft, geht an einen Menschen (`several_rules_match`).
 

@@ -1,4 +1,4 @@
-"""The starter rules of the accounting pack: data for the cases of stage 1 that a manager loads into a company as drafts
+"""The starter rules of the accounting pack: data for the cases the pack posts that a manager loads into a company as drafts
 in the mode Shadow. Every account comes from the Bank Posting Settings by its role; a rule whose settings are missing
 is not built, and the setting is named. Each rule is valid against the registry of the packs, and on the facts of a
 typical row exactly one of them matches, on known facts only."""
@@ -90,7 +90,7 @@ class StarterRulesTest(TestCase):
 		self.rules, self.missing = starter_rules(FULL, "ext")
 		self.by_case = {rule.case: rule for rule in self.rules}
 
-	def test_the_cases_of_stage_one(self):
+	def test_the_cases_the_pack_posts(self):
 		self.assertEqual(
 			CASES,
 			(
