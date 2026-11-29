@@ -4,7 +4,7 @@ The decisions, the previews and the checks are pure functions without Frappe; `s
 imports Frappe only inside its functions."""
 
 from automatisierungsbote.core.registry import Action, FactProvider, Registry, Trigger
-from automatisierungsbote.packs.accounting import site
+from automatisierungsbote.packs.accounting import labels, site
 from automatisierungsbote.packs.accounting.checks import CHECKS
 from automatisierungsbote.packs.accounting.plans import ACTIONS
 from automatisierungsbote.packs.accounting.reading import FACTS
@@ -21,7 +21,8 @@ def is_submitted_transaction(document: object) -> bool:
 
 
 def register(registry: Registry) -> None:
-	"""Adds the trigger on submitted Bank Transactions, their facts, the actions and the checks of the pack."""
+	"""Adds the trigger on submitted Bank Transactions, their facts, the actions and the checks of the pack, and the
+	example of a model step: the template that classifies a row and the action that only shows its label."""
 	registry.declare(
 		Trigger(TRIGGER, "Bank Transaction", "on_submit", is_submitted_transaction, date_field="date"),
 		pack=NAME,
@@ -31,3 +32,5 @@ def register(registry: Registry) -> None:
 		registry.declare(Action(name, site.Builder(name), site.execute, site.undo), pack=NAME)
 	for check in CHECKS:
 		registry.declare(check, pack=NAME)
+	registry.declare(labels.TEMPLATE, pack=NAME)
+	registry.declare(Action(labels.LABEL, labels.build, labels.execute, labels.undo), pack=NAME)
