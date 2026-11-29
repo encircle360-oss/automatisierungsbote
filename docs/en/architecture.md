@@ -22,7 +22,7 @@ The registry (`automatisierungsbote/core/registry.py`) is the one part of the co
 - A name is plain: lower case words joined by `_`, in groups joined by `.`, such as `bank.fees`. Within a kind, a name is unique; registering it a second time is an error, whichever pack tries it.
 - The listing is sorted by kind and then by name, so it does not depend on the order in which the packs register.
 
-The accounting pack registers nothing yet.
+The accounting pack registers nothing yet. It holds the decisions on bank data as pure functions over plain records, without Frappe, described in [Accounting pack](accounting.md).
 
 ## Frappe side
 

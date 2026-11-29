@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 49a38827f72ae224ec1cac29f55ca88efd6fe2dd4f33246feb25f53dce6a6ac9 -->
+<!-- translated from docs/en/architecture.md sha256 358c913679448ed752060f7979fb8d7ce47fde11869502c66de3534e3aeebe18 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -23,7 +23,7 @@ Das Register (`automatisierungsbote/core/registry.py`) ist der einzige Teil des 
 - Ein Name ist schlicht: Wörter in Kleinbuchstaben, verbunden mit `_`, in Gruppen verbunden mit `.`, etwa `bank.fees`. Innerhalb einer Art ist ein Name eindeutig; ihn ein zweites Mal einzutragen ist ein Fehler, gleich welches Paket es versucht.
 - Die Auflistung ist nach Art und dann nach Name sortiert und hängt so nicht von der Reihenfolge ab, in der die Pakete eintragen.
 
-Das Paket Buchhaltung trägt noch nichts ein.
+Das Paket Buchhaltung trägt noch nichts ein. Es enthält die Entscheidungen über Bankdaten als reine Funktionen über einfache Datensätze, ohne Frappe, beschrieben in [Paket Buchhaltung](accounting.md).
 
 ## Die Seite von Frappe
 
