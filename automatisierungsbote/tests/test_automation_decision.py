@@ -1,0 +1,387 @@
+"""The decision log on a site: only the app's own code writes a decision, nobody else, not even the Administrator,
+whether through the desk, REST, set_value or Data Import; a decision stays while its document or what it created
+exists; one decision per document and evaluation, also when two connections write at once; and what a person does
+with a proposal: confirm it, change it, reject it, and undo what was executed, with the test pack on a real site."""
+
+import json
+import threading
+
+import frappe
+from frappe.core.doctype.data_import.importer import Importer
+from frappe.tests import IntegrationTestCase
+
+from automatisierungsbote import decisions, rules, site_registry
+from automatisierungsbote.core.conditions import Truth
+from automatisierungsbote.core.decision import Decision, Subject
+from automatisierungsbote.core.lifecycle import Mode, RuleState
+from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
+from automatisierungsbote.core.rules import RuleRef
+from automatisierungsbote.tests import helpers, pack
+from automatisierungsbote.tests.helpers import COMPANY, as_user, make_rule, user
+
+DECISION = "Automation Decision"
+
+
+def make_note(title: str = "Invoice RE-1001") -> str:
+	"""A note as the subject of a decision; its title is invented."""
+	return (
+		frappe.get_doc({"doctype": "Note", "title": f"{title} {frappe.generate_hash(length=6)}", "public": 0})
+		.insert(ignore_permissions=True)
+		.name
+	)
+
+
+def released_rule(mode: str = "Proposal"):
+	rule = make_rule(f"test.d{frappe.generate_hash(length=10)}", release=True)
+	if mode != "Shadow":
+		with as_user(user("manager")):
+			rules.change_mode(rule.name, mode, "For the test")
+	return frappe.get_doc("Automation Rule", rule.name)
+
+
+def proposal(note: str, rule, generation: int = 1, *, facts=None) -> Decision:
+	"""The decision the engine would record for a note on which the rule matched in the mode proposal."""
+	facts = (
+		facts
+		if facts is not None
+		else {pack.TITLE: frappe.db.get_value("Note", note, "title"), pack.PUBLIC: False}
+	)
+	parameters = json.loads(rule.parameters)
+	preview = pack.build(facts, parameters)
+	check = pack.described(facts, preview)
+	verdict = derive_outcome(
+		[
+			RuleEvaluation(
+				RuleRef(rule.rule_key, rule.version, rule.content_hash),
+				RuleState.RELEASED,
+				Mode(rule.mode.lower()),
+				Truth.TRUE,
+				checks=(check,),
+			)
+		],
+		automatic_allowed=False,
+	)
+	return Decision.from_verdict(
+		Subject("Note", note), generation, verdict, facts=facts, checks=(check,), preview=preview
+	)
+
+
+def nothing(note: str, generation: int = 1) -> Decision:
+	verdict = derive_outcome([], automatic_allowed=False)
+	return Decision.from_verdict(Subject("Note", note), generation, verdict, facts={})
+
+
+class DecisionTestCase(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		helpers.make_data()
+
+	def setUp(self):
+		context = helpers.test_pack()
+		context.__enter__()
+		self.addCleanup(context.__exit__, None, None, None)
+
+
+class WriterTest(DecisionTestCase):
+	def test_records_the_decision_as_the_core_made_it(self):
+		rule = released_rule()
+		note = make_note()
+		name = decisions.record(proposal(note, rule), company=COMPANY)
+		stored = frappe.get_doc(DECISION, name)
+		self.assertEqual(
+			(stored.subject_type, stored.subject, stored.company, stored.generation),
+			("Note", note, COMPANY, 1),
+		)
+		self.assertEqual((stored.outcome, stored.mode, stored.executed), ("Proposal", "Proposal", 0))
+		self.assertEqual(
+			(stored.rule, stored.rule_key, stored.rule_version, stored.rule_hash),
+			(rule.name, rule.rule_key, 1, rule.content_hash),
+		)
+		self.assertEqual([(row.check_name, row.passed) for row in stored.checks], [(pack.CHECK, 1)])
+		self.assertEqual(json.loads(stored.reasons), [{"code": "mode_proposal", "detail": ""}])
+		self.assertIn("Check the invoice", stored.preview)
+
+	def test_refuses_a_decision_on_a_rule_whose_hash_differs(self):
+		rule = released_rule()
+		made = proposal(make_note(), rule)
+		forged = Decision.from_verdict(
+			made.subject,
+			1,
+			derive_outcome(
+				[
+					RuleEvaluation(
+						RuleRef(rule.rule_key, 1, "f" * 64), RuleState.RELEASED, Mode.PROPOSAL, Truth.TRUE
+					)
+				],
+				automatic_allowed=False,
+			),
+			facts={},
+		)
+		with self.assertRaises(frappe.ValidationError):
+			decisions.record(forged, company=COMPANY)
+
+	def test_refuses_a_subject_that_does_not_exist_and_a_company_that_does_not(self):
+		with self.assertRaises(frappe.ValidationError):
+			decisions.record(nothing("No such note"), company=COMPANY)
+		with self.assertRaises(frappe.ValidationError):
+			decisions.record(nothing(make_note()), company="No Such Company")
+
+	def test_one_decision_per_subject_and_generation(self):
+		note = make_note()
+		decisions.record(nothing(note, 1), company=COMPANY)
+		with self.assertRaises(decisions.DecisionExists):
+			decisions.record(nothing(note, 1), company=COMPANY)
+		decisions.record(nothing(note, 2), company=COMPANY)
+		self.assertEqual([row.generation for row in decisions.decisions_of("Note", note)], [1, 2])
+
+	def test_the_queries_of_the_queue_and_the_gate(self):
+		rule = released_rule()
+		open_one = decisions.record(proposal(make_note(), rule), company=COMPANY)
+		rejected = decisions.record(proposal(make_note(), rule), company=COMPANY)
+		with as_user(user("manager")):
+			decisions.reject(rejected, "Not an invoice")
+		names = [row.name for row in decisions.open_proposals(COMPANY)]
+		self.assertIn(open_one, names)
+		self.assertNotIn(rejected, names)
+		self.assertEqual(decisions.open_proposals(helpers.OTHER_COMPANY), [])
+		shadow = released_rule("Shadow")
+		decisions.record(proposal(make_note(), shadow), company=COMPANY)
+		(record,) = decisions.shadow_records(shadow.content_hash)
+		self.assertEqual(
+			(record.subject.rule_hash, record.checks_passed, record.agreed), (shadow.content_hash, True, None)
+		)
+		self.assertIsNotNone(record.decided_at.utcoffset())
+
+
+def _write_in_own_connection(site: str, sites_path: str, note: str, barrier, results: list, index: int):
+	frappe.init(site, sites_path=sites_path)
+	frappe.connect()
+	try:
+		frappe.set_user("Administrator")
+		barrier.wait(timeout=30)
+		try:
+			results[index] = decisions.record(nothing(note, 1), company=COMPANY)
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- each thread is a connection of its own
+		except decisions.DecisionExists:
+			frappe.db.rollback()
+			results[index] = "exists"
+	finally:
+		frappe.destroy()
+
+
+class ConcurrencyTest(DecisionTestCase):
+	def test_two_connections_writing_the_same_decision_at_once_record_it_once(self):
+		note = make_note()
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the threads read the note in their own connections
+		results: list = [None, None]
+		barrier = threading.Barrier(2)
+		threads = [
+			threading.Thread(
+				target=_write_in_own_connection,
+				args=(frappe.local.site, frappe.local.sites_path, note, barrier, results, index),
+			)
+			for index in range(2)
+		]
+		for thread in threads:
+			thread.start()
+		for thread in threads:
+			thread.join()
+		self.assertEqual(sorted(result == "exists" for result in results), [False, True], results)
+		self.assertEqual(frappe.db.count(DECISION, {"subject_type": "Note", "subject": note}), 1)
+
+
+class GuardTest(DecisionTestCase):
+	def setUp(self):
+		super().setUp()
+		self.note = make_note()
+		self.name = decisions.record(nothing(self.note), company=COMPANY)
+
+	def assert_unchanged(self):
+		stored = frappe.get_doc(DECISION, self.name)
+		self.assertEqual((stored.outcome, stored.executed, stored.review), ("None", 0, None))
+
+	def test_nobody_makes_a_decision_in_the_desk_not_even_the_administrator(self):
+		with as_user("Administrator"), self.assertRaises(frappe.ValidationError):
+			frappe.get_doc(
+				{
+					"doctype": DECISION,
+					"subject_type": "Note",
+					"subject": self.note,
+					"company": COMPANY,
+					"generation": 9,
+				}
+			).insert()
+
+	def test_nobody_changes_a_decision_in_the_desk_or_with_set_value(self):
+		with as_user("Administrator"):
+			stored = frappe.get_doc(DECISION, self.name)
+			stored.outcome = "Certain"
+			with self.assertRaises(frappe.ValidationError):
+				stored.save()
+			with self.assertRaises(frappe.ValidationError):
+				frappe.client.set_value(DECISION, self.name, "executed", 1)
+		self.assert_unchanged()
+
+	def test_rest_cannot_make_change_or_delete_a_decision_for_any_role(self):
+		for key in ("manager", "system_manager", "accounts_manager"):
+			token = helpers.api_token(user(key))
+			with self.subTest(user=key):
+				made = helpers.request(
+					"POST",
+					f"/api/resource/{DECISION}",
+					token,
+					json={"subject_type": "Note", "subject": self.note, "company": COMPANY, "generation": 7},
+				)
+				self.assertGreaterEqual(made.status, 400, made.text)
+				changed = helpers.request(
+					"PUT", f"/api/resource/{DECISION}/{self.name}", token, json={"executed": 1}
+				)
+				self.assertGreaterEqual(changed.status, 400, changed.text)
+				deleted = helpers.request("DELETE", f"/api/resource/{DECISION}/{self.name}", token)
+				self.assertGreaterEqual(deleted.status, 400, deleted.text)
+		self.assert_unchanged()
+		self.assertEqual(frappe.db.count(DECISION, {"subject": self.note}), 1)
+
+	def test_data_import_cannot_make_or_change_a_decision(self):
+		instance = object.__new__(Importer)
+		instance.doctype = DECISION
+		instance.data_import = frappe.get_doc({"doctype": "Data Import", "reference_doctype": DECISION})
+		instance._uses_tree_aliases = False
+		with as_user("Administrator"):
+			with self.assertRaises(frappe.ValidationError):
+				instance.insert_record(
+					frappe._dict(
+						{"subject_type": "Note", "subject": self.note, "company": COMPANY, "generation": 8}
+					)
+				)
+			with self.assertRaises(frappe.ValidationError):
+				instance.update_record(frappe._dict({"name": self.name, "outcome": "Certain"}))
+		self.assert_unchanged()
+
+	def test_a_decision_stays_while_its_document_exists(self):
+		with as_user("Administrator"), self.assertRaises(frappe.ValidationError):
+			frappe.delete_doc(DECISION, self.name)
+		with as_user("Administrator"), self.assertRaises(frappe.LinkExistsError):
+			frappe.delete_doc("Note", self.note)
+		self.assertTrue(frappe.db.exists(DECISION, self.name))
+
+	def test_the_readers_read_and_nobody_else(self):
+		for key in ("manager", "engine", "accounts_manager", "accounts_user", "auditor", "system_manager"):
+			with self.subTest(user=key):
+				self.assertTrue(frappe.has_permission(DECISION, "read", self.name, user=user(key)))
+		self.assertFalse(frappe.has_permission(DECISION, "read", self.name, user=user("plain")))
+
+
+class PersonActionsTest(DecisionTestCase):
+	def setUp(self):
+		super().setUp()
+		self.rule = released_rule()
+		self.note = make_note()
+		self.name = decisions.record(proposal(self.note, self.rule), company=COMPANY)
+
+	def stored(self):
+		return frappe.get_doc(DECISION, self.name)
+
+	def test_confirm_executes_the_preview_as_the_acting_user_and_undo_cancels_it(self):
+		with as_user(user("manager")):
+			decisions.confirm(self.name)
+		stored = self.stored()
+		self.assertEqual(
+			(stored.executed, stored.review, stored.reviewed_by), (1, "Confirmed", user("manager"))
+		)
+		self.assertEqual(stored.result_type, "ToDo")
+		todo = frappe.get_doc("ToDo", stored.result_document)
+		self.assertEqual((todo.owner, todo.status), (user("acting"), "Open"))
+		self.assertIn("Check the invoice", todo.description)
+		with as_user(user("manager")):
+			with self.assertRaises(frappe.ValidationError):
+				decisions.confirm(self.name)
+			with self.assertRaises(frappe.ValidationError):
+				decisions.undo(self.name, "")
+			decisions.undo(self.name, "Booked by hand")
+			with self.assertRaises(frappe.ValidationError):
+				decisions.undo(self.name, "Twice")
+		stored = self.stored()
+		self.assertEqual((stored.undone_by, stored.undo_reason), (user("manager"), "Booked by hand"))
+		self.assertIsNotNone(stored.undone_at)
+		self.assertEqual(frappe.db.get_value("ToDo", stored.result_document, "status"), "Cancelled")
+		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_change_executes_the_persons_values_and_records_them_beside_the_proposal(self):
+		with as_user(user("manager")):
+			decisions.change(self.name, '{"priority": "High"}')
+		stored = self.stored()
+		self.assertEqual((stored.executed, stored.review), (1, "Changed"))
+		self.assertEqual(json.loads(stored.review_values), {"priority": "High"})
+		self.assertIn('"Medium"', stored.preview)
+		self.assertEqual(frappe.db.get_value("ToDo", stored.result_document, "priority"), "High")
+
+	def test_change_refuses_values_the_checks_do_not_pass(self):
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			decisions.change(self.name, '{"description": ""}')
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			decisions.change(self.name, "[1]")
+		self.assertEqual(self.stored().executed, 0)
+
+	def test_reject_needs_a_reason_and_executes_nothing(self):
+		with as_user(user("manager")):
+			with self.assertRaises(frappe.ValidationError):
+				decisions.reject(self.name, " ")
+			decisions.reject(self.name, "Not an invoice")
+			with self.assertRaises(frappe.ValidationError):
+				decisions.confirm(self.name)
+		stored = self.stored()
+		self.assertEqual(
+			(stored.review, stored.review_reason, stored.executed), ("Rejected", "Not an invoice", 0)
+		)
+
+	def test_only_the_manager_handles_a_proposal(self):
+		for key in ("accounts_manager", "accounts_user", "auditor", "system_manager", "engine"):
+			with self.subTest(user=key), as_user(user(key)):
+				with self.assertRaises(frappe.PermissionError):
+					decisions.confirm(self.name)
+				with self.assertRaises(frappe.PermissionError):
+					decisions.reject(self.name, "A reason")
+		self.assertEqual(self.stored().executed, 0)
+
+	def test_confirm_refuses_when_a_check_fails_now_or_the_rule_was_suspended(self):
+		failing = decisions.record(
+			proposal(make_note(), self.rule, facts={pack.TITLE: "", pack.PUBLIC: False}), company=COMPANY
+		)
+		with as_user(user("manager")):
+			with self.assertRaises(frappe.ValidationError):
+				decisions.confirm(failing)
+			rules.change_state(self.rule.name, "suspend", "Checking")
+			with self.assertRaises(frappe.ValidationError):
+				decisions.confirm(self.name)
+		self.assertEqual(self.stored().executed, 0)
+
+	def test_confirm_refuses_without_a_valid_acting_user(self):
+		frappe.db.set_value("Automation Company Settings", COMPANY, "acting_user", None)
+		self.addCleanup(
+			frappe.db.set_value, "Automation Company Settings", COMPANY, "acting_user", user("acting")
+		)
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			decisions.confirm(self.name)
+		self.assertEqual(self.stored().executed, 0)
+
+	def test_a_failing_action_leaves_the_decision_and_the_user_as_they_were(self):
+		def refuse(preview):
+			frappe.throw("The test action refuses.")
+
+		with (
+			site_registry.using(pack.registry(execute=refuse)),
+			as_user(user("manager")),
+			self.assertRaises(frappe.ValidationError),
+		):
+			decisions.confirm(self.name)
+		self.assertEqual(self.stored().executed, 0)
+		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_a_decision_with_what_it_created_stays(self):
+		with as_user(user("manager")):
+			decisions.confirm(self.name)
+		todo = self.stored().result_document
+		with as_user("Administrator"), self.assertRaises(frappe.LinkExistsError):
+			frappe.delete_doc("ToDo", todo)

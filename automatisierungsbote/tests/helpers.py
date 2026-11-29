@@ -1,0 +1,164 @@
+"""Test data and an HTTP client for the Frappe tests.
+
+An invented company, users for each role of the app and of ERPNext, the acting user and its settings, and rules of
+the test pack. Requests run through Frappe's WSGI application in threads with a connection of their own, so the data
+they need is committed first; every name is looked up before it is made, so a second run finds it."""
+
+import threading
+from contextlib import contextmanager
+from unittest import mock
+
+import frappe
+from frappe.utils import get_test_client
+
+from automatisierungsbote import site_registry
+from automatisierungsbote.core.lifecycle import ENGINE, MANAGER
+from automatisierungsbote.tests import pack
+
+COMPANY = "Automatisierungsbote Test GmbH"
+OTHER_COMPANY = "Automatisierungsbote Zweite GmbH"
+USERS = {
+	"manager": ("automatisierungsbote-manager@example.com", [MANAGER]),
+	"engine": ("automatisierungsbote-engine@example.com", [ENGINE]),
+	"acting": ("automatisierungsbote-acting@example.com", [ENGINE]),
+	"accounts_manager": ("automatisierungsbote-accounts-manager@example.com", ["Accounts Manager"]),
+	"accounts_user": ("automatisierungsbote-accounts-user@example.com", ["Accounts User"]),
+	"auditor": ("automatisierungsbote-auditor@example.com", ["Auditor"]),
+	"system_manager": ("automatisierungsbote-system-manager@example.com", ["System Manager"]),
+	"plain": ("automatisierungsbote-plain@example.com", []),
+}
+
+
+def user(key: str) -> str:
+	return USERS[key][0]
+
+
+def make_company(name: str, abbr: str) -> str:
+	"""A company without ERPNext's chart of accounts: the core needs nothing of the ledger."""
+	if not frappe.db.exists("Company", name):
+		company = frappe.new_doc("Company")
+		company.update({"company_name": name, "abbr": abbr, "default_currency": "EUR", "country": "Germany"})
+		frappe.local.flags.ignore_chart_of_accounts = True
+		try:
+			company.insert(ignore_permissions=True)
+		finally:
+			frappe.local.flags.ignore_chart_of_accounts = False
+	return name
+
+
+def make_user(email: str, roles: list[str]) -> str:
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "Automatisierungsbote",
+				"send_welcome_email": 0,
+				"roles": [{"role": role} for role in roles],
+			}
+		).insert(ignore_permissions=True)
+	return email
+
+
+def make_data() -> None:
+	"""The companies, the users and the settings of the test company with the acting user; committed."""
+	make_company(COMPANY, "ABT")
+	make_company(OTHER_COMPANY, "ABZ")
+	for email, roles in USERS.values():
+		make_user(email, roles)
+	if not frappe.db.exists("Automation Company Settings", COMPANY):
+		frappe.get_doc(
+			{
+				"doctype": "Automation Company Settings",
+				"company": COMPANY,
+				"evaluation_enabled": 1,
+				"evaluate_from": "2026-01-01",
+				"automatic_allowed": 0,
+				"acting_user": user("acting"),
+			}
+		).insert(ignore_permissions=True)
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the requests of the tests run in their own connection
+
+
+def rule_values(key: str, **changes) -> dict:
+	"""A draft of the test pack: a ToDo for each note whose title starts with "Invoice"."""
+	values = {
+		"doctype": "Automation Rule",
+		"rule_key": key,
+		"title": "Notes about invoices",
+		"company": COMPANY,
+		"rule_trigger": pack.TRIGGER,
+		"action": pack.ACTION,
+		"parameters": '{"description": "Check the invoice", "priority": "Medium"}',
+		"checks": "",
+		"conditions": [
+			{"condition_group": 1, "fact": pack.TITLE, "operator": "starts with", "value": "Invoice"},
+			{"condition_group": 1, "fact": pack.PUBLIC, "operator": "equals", "value": "no"},
+		],
+	}
+	return values | changes
+
+
+def make_rule(key: str, *, release: bool = False, **changes):
+	"""A draft rule of the test pack, made and released by the manager when asked."""
+	with as_user(user("manager")):
+		rule = frappe.get_doc(rule_values(key, **changes)).insert()
+		if release:
+			rule.submit()
+	return rule
+
+
+@contextmanager
+def as_user(email: str):
+	before = frappe.session.user
+	frappe.set_user(email)
+	try:
+		yield
+	finally:
+		frappe.set_user(before)
+
+
+@contextmanager
+def test_pack():
+	"""The registry of the site with the test pack in place of the packs of the app."""
+	with site_registry.using(pack.registry()):
+		yield
+
+
+def api_token(email: str) -> str:
+	"""API key and secret of a user for the header Authorization, made anew for each call."""
+	account = frappe.get_doc("User", email)
+	account.api_key = account.api_key or frappe.generate_hash(length=15)
+	secret = frappe.generate_hash(length=15)
+	account.api_secret = secret
+	account.save(ignore_permissions=True)
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the requests of the tests run in their own connection
+	return f"token {account.api_key}:{secret}"
+
+
+class Response:
+	def __init__(self, status: int, json: dict | None, text: str):
+		self.status = status
+		self.json = json or {}
+		self.text = text
+
+
+def _open(method: str, path: str, token: str | None, kwargs: dict, results: list, index: int):
+	headers = {"Accept": "application/json", **({"Authorization": token} if token else {})}
+	response = get_test_client(use_cookies=False).open(path, method=method, headers=headers, **kwargs)
+	results[index] = Response(
+		response.status_code, response.get_json(silent=True), response.get_data(as_text=True)
+	)
+
+
+def request(method: str, path: str, token: str | None = None, **kwargs) -> Response:
+	"""One HTTP request through Frappe's WSGI application in a thread with its own connection and transaction. The
+	transaction of the test is committed before and started anew after, so each side sees what the other wrote."""
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the request runs in its own connection
+	results: list = [None]
+	with mock.patch("frappe.app.get_site_name", return_value=frappe.local.site):
+		thread = threading.Thread(target=_open, args=(method, path, token, kwargs, results, 0))
+		thread.start()
+		thread.join()
+	frappe.db.rollback()
+	return results[0]
