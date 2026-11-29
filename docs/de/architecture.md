@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 36ee4e151a470da258d6408462154f1eb3254fcbf14f2f16c0312ebf0979aae2 -->
+<!-- translated from docs/en/architecture.md sha256 cc6fbdf892d25ef5c2650e9c3bda893481668e0f5761bf353644e8ecc11d2a95 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -30,7 +30,7 @@ Das Register (`automatisierungsbote/core/registry.py`) hält, was die Pakete erk
 - Die Auflistung ist nach Art und dann nach Name sortiert und hängt so nicht von der Reihenfolge ab, in der die Pakete eintragen.
 - Das Register findet Erklärungen nach Namen und beantwortet, was die Engine und die Freigabe einer Regel brauchen: die Auslöser eines Dokumenttyps und Ereignisses, die Fakten und ihre Typen für einen Auslöser und die Prüfungen, die für eine Aktion gelten. `build` weist Erklärungen zurück, die nennen, was kein Paket erklärt: einen unbekannten Auslöser einer Faktenquelle, eine unbekannte Aktion einer Prüfung, einen unbekannten Fakt einer Prompt-Vorlage.
 
-Das Paket Buchhaltung trägt noch nichts ein.
+Das Paket Buchhaltung trägt noch nichts ein. Es enthält die Entscheidungen über Bankdaten als reine Funktionen über einfache Datensätze, ohne Frappe, beschrieben in [Paket Buchhaltung](accounting.md).
 
 ## Regeln, Ergebnisse und Entscheidungen
 

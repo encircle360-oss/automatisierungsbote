@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 dd4bf057ed1e81828d4dd1a325a21ec94c2984fe5cae26780907d2531aa476d6 -->
+<!-- translated from CHANGELOG.md sha256 5e38364afdfd7f566756d291cdd4d68800f369ba92d34f03191be98122143db7 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -17,4 +17,5 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Eine sichere Teilmenge regulärer Ausdrücke für Bedingungen, die in einer Zeit linear zur Länge des Textes prüft.
 - Regelversionen: ein fester Schlüssel, Versionen ab 1, ein kanonischer Inhalt und sein SHA-256 sowie die Prüfung einer Regel gegen das Register vor der Freigabe.
 - Zustände und Modi einer Regel mit ihren Übergängen und Rollen, die Ergebnisklassen sicher, Vorschlag, Kandidat und keine mit dem Hauptschalter des Unternehmens, der Entscheidungsdatensatz mit kanonischer Form, Duplikatschlüssel und protokollierbaren Feldern sowie die Trefferquoten-Schwelle vom Schatten- in den automatischen Modus.
+- Die Entscheidungen des Pakets Buchhaltung über Bankdaten, als reine Funktionen mit Grundcodes: Normalisierung von IBANs, Beträgen, Währungen, Referenzen, Rechnungsnummern und Zeiträumen; Umbuchungen zwischen eigenen Konten, Bank zu Bank und Zahlungsdienst zu Bank, mit der Buchung jedes Teils über das Geldtransitkonto und dem offenen Saldo des Geldtransits; die Zahlung genau einer offenen Rechnung; Bankgebühren und Zinsen; Zahlungen auf gebuchte Verbindlichkeiten; und die Sperren vor einer automatischen Buchung.
 - Dokumentation auf Englisch und Deutsch, mit einem Test, der beide Sprachen gleich hält.

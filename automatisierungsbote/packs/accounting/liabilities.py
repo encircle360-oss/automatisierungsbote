@@ -1,0 +1,167 @@
+"""Payments against posted liabilities, such as wage tax, social security, a VAT prepayment or net wages: the row
+pays a configured payee exactly what one liability, or one period's set of the payee's liabilities, leaves open."""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from automatisierungsbote.packs.accounting.normalise import (
+	is_unknown,
+	normalise_amount,
+	normalise_iban,
+	normalise_identifier,
+	normalise_period,
+	periods,
+	same,
+)
+from automatisierungsbote.packs.accounting.records import BankRow, OpenLiability
+from automatisierungsbote.packs.accounting.results import (
+	Code,
+	Posting,
+	PostingLine,
+	Reason,
+	Result,
+	Role,
+	Side,
+	certain,
+	not_applicable,
+	not_certain,
+	reason,
+)
+from automatisierungsbote.packs.accounting.shared import amount_of, booking_date_of, currency_of
+
+
+@dataclass(frozen=True)
+class LiabilityPayee:
+	"""Who is paid for which liabilities: an authority, a fund or an employee, recognised by an IBAN or a creditor
+	id, for the liabilities of the given account roles, and only those of `party` when it is set."""
+
+	account_roles: tuple[str, ...]
+	ibans: tuple[str, ...] = ()
+	creditor_ids: tuple[str, ...] = ()
+	party: str | None = None
+
+
+@dataclass(frozen=True)
+class LiabilityPayment:
+	liabilities: tuple[OpenLiability, ...]
+	posting: Posting
+
+
+def _payees(row: BankRow, payees: Iterable[LiabilityPayee]) -> list[LiabilityPayee] | Reason:
+	iban = normalise_iban(row.counterparty_iban)
+	if not is_unknown(row.counterparty_iban) and iban is None:
+		return reason(Code.FIELD_INVALID, field="counterparty_iban")
+	creditor = normalise_identifier(row.creditor_id)
+	if iban is None and creditor is None:
+		return reason(Code.FIELD_UNKNOWN, field="counterparty_iban,creditor_id")
+	return [
+		payee
+		for payee in payees
+		if (iban is not None and iban in {normalise_iban(item) for item in payee.ibans})
+		or (creditor is not None and creditor in {normalise_identifier(item) for item in payee.creditor_ids})
+	]
+
+
+def _explanations(row: BankRow, payee: LiabilityPayee, pool: list[OpenLiability]) -> list[tuple[int, ...]]:
+	"""Each open liability of the payee alone, and per period the set of all of them when it has more than one, by
+	their positions in the pool: two equal liabilities are still two."""
+	own = [
+		index
+		for index, liability in enumerate(pool)
+		if same(liability.company, row.company)
+		and any(same(liability.account_role, role) for role in payee.account_roles)
+		and (payee.party is None or same(liability.party, payee.party))
+		and (normalise_amount(liability.amount) or 0) > 0
+		and normalise_period(liability.period) is not None
+	]
+	found = [(index,) for index in own]
+	for period in sorted({normalise_period(pool[index].period) for index in own}):
+		group = tuple(index for index in own if normalise_period(pool[index].period) == period)
+		if len(group) > 1:
+			found.append(group)
+	return found
+
+
+def _total(explanation: tuple[OpenLiability, ...]) -> Decimal:
+	return sum((normalise_amount(liability.amount) for liability in explanation), Decimal(0))
+
+
+def _payment(row: BankRow, posting_date: date, currency: str, explanation) -> LiabilityPayment:
+	lines = [
+		PostingLine(
+			Role.LIABILITY,
+			Side.DEBIT,
+			normalise_amount(liability.amount),
+			qualifier=liability.account_role,
+			party=liability.party,
+		)
+		for liability in explanation
+	]
+	lines.append(PostingLine(Role.BANK, Side.CREDIT, _total(explanation), qualifier=row.account))
+	return LiabilityPayment(tuple(explanation), Posting(posting_date, currency, tuple(lines)))
+
+
+def match_liability_payment(
+	row: BankRow, liabilities: Iterable[OpenLiability], payees: Iterable[LiabilityPayee]
+) -> Result[LiabilityPayment]:
+	"""Whether a withdrawal pays exactly one posted liability, or one period's set of liabilities of one payee.
+
+	The payee is recognised by the counterparty IBAN or the creditor id. The explanations are each open liability of
+	the payee alone and, per period, the sum of all of the payee's open liabilities of that period. Certain when
+	exactly one explanation equals the amount exactly and, if the text or a reference quotes a period, its period
+	is one of them. The posting debits each liability account and credits the bank."""
+	amount = amount_of(row)
+	if isinstance(amount, Reason):
+		return not_certain(amount)
+	if amount > 0:
+		return not_applicable(reason(Code.DIRECTION_DOES_NOT_FIT, amount=amount))
+	currency = currency_of(row)
+	if isinstance(currency, Reason):
+		return not_certain(currency)
+	posting_date = booking_date_of(row)
+	if isinstance(posting_date, Reason):
+		return not_certain(posting_date)
+	matching = _payees(row, payees)
+	if isinstance(matching, Reason):
+		return not_certain(matching)
+	if not matching:
+		return not_applicable(reason(Code.COUNTERPARTY_NOT_A_PAYEE))
+	pool = list(liabilities)
+	positions: list[tuple[int, ...]] = []
+	for payee in matching:
+		positions += [item for item in _explanations(row, payee, pool) if item not in positions]
+	explanations = [tuple(pool[index] for index in item) for item in positions]
+	by_amount = [item for item in explanations if _total(item) == -amount]
+	quoted = periods(row.text, row.reference, row.end_to_end_reference)
+	fitting = [item for item in by_amount if not quoted or normalise_period(item[0].period) in quoted]
+	if by_amount and not fitting:
+		return not_certain(
+			reason(Code.PERIOD_MISMATCH, quoted=tuple(sorted(quoted))),
+			candidates=tuple(_payment(row, posting_date, currency, item) for item in by_amount),
+		)
+	if not fitting:
+		return not_certain(
+			reason(Code.NO_LIABILITY_MATCHES_AMOUNT, amount=-amount),
+			candidates=tuple(_payment(row, posting_date, currency, item) for item in explanations),
+		)
+	if len(fitting) > 1:
+		return not_certain(
+			reason(Code.SEVERAL_LIABILITIES_MATCH, count=len(fitting)),
+			candidates=tuple(_payment(row, posting_date, currency, item) for item in fitting),
+		)
+	explanation = fitting[0]
+	period = normalise_period(explanation[0].period)
+	return certain(
+		_payment(row, posting_date, currency, explanation),
+		reason(
+			Code.LIABILITY_MATCHED,
+			roles=tuple(liability.account_role for liability in explanation),
+			period=period,
+			amount=-amount,
+		),
+		reason(Code.PERIOD_MATCHES_REFERENCE, period=period)
+		if quoted
+		else reason(Code.PERIOD_NOT_IN_REFERENCE),
+	)
