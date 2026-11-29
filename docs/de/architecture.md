@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 358c913679448ed752060f7979fb8d7ce47fde11869502c66de3534e3aeebe18 -->
+<!-- translated from docs/en/architecture.md sha256 cc6fbdf892d25ef5c2650e9c3bda893481668e0f5761bf353644e8ecc11d2a95 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -10,21 +10,40 @@ Diese Seite beschreibt, wie die App geteilt ist. Sie beschreibt die Teile, die e
 Die App hat zwei Schichten:
 
 - **Der Kern** (`automatisierungsbote/core/`) kennt keine Fachlichkeit und importiert kein Frappe, so dass seine Tests ohne Bench laufen. Er soll alles enthalten, was nicht davon abhängt, was automatisiert wird: Regeln und ihre Bedingungen, Prüfungen, Entscheidungen, die Prüfliste, die Modi einer Regel, das Rückgängigmachen und die Nachvollziehbarkeit.
-- **Die Pakete** (`automatisierungsbote/packs/`) bringen eine Fachlichkeit. Ein Paket trägt ein, womit der Kern arbeitet: Faktenquellen, die sagen, was über einen Fall bekannt ist; Aktionen, die etwas in ERPNext tun; und Prüfungen, die bestehen müssen, bevor eine Aktion laufen darf. Das erste Paket ist die Buchhaltung (`automatisierungsbote/packs/accounting/`).
+- **Die Pakete** (`automatisierungsbote/packs/`) bringen eine Fachlichkeit. Ein Paket erklärt, womit der Kern arbeitet: Auslöser, die sagen, welche Dokumente eine Auswertung starten; Faktenquellen, die sagen, was über einen Fall bekannt ist; Aktionen, die etwas in ERPNext tun; Prüfungen, die bestehen müssen, bevor eine Aktion ohne einen Menschen laufen darf; und Prompt-Vorlagen für Modellschritte. Das erste Paket ist die Buchhaltung (`automatisierungsbote/packs/accounting/`).
 
 Der Kern kennt kein Paket. Ein Test hält beide Schichten an ihre Importe: Der Kern importiert weder Frappe noch ein Paket, und kein Paket importiert Frappe auf oberster Ebene.
 
 ## Das Register
 
-Das Register (`automatisierungsbote/core/registry.py`) ist der einzige Teil des Kerns, den es heute gibt.
+Das Register (`automatisierungsbote/core/registry.py`) hält, was die Pakete erklären.
 
 - Ein Paket ist ein Modul mit einer Funktion `register(registry)`. `automatisierungsbote/packs/__init__.py` listet die Pakete der App, und `registry.build(packs)` lässt jedes von ihnen eintragen.
-- Ein Eintrag hat eine Art (Faktenquelle, Aktion oder Prüfung), einen Namen, den Namen seines Pakets und ein aufrufbares Ziel.
+- Ein Paket erklärt einen Eintrag mit `registry.declare(declaration, pack=...)`. Es gibt fünf Erklärungen:
+  - `Trigger(name, document_type, event, applies)`: ein Dokumenttyp wie `Bank Transaction`, ein Ereignis wie `on_submit` und `applies(document)`, ein billiger Filter, der nur das Dokument liest.
+  - `FactProvider(name, triggers, facts, provide)`: die Auslöser, deren Dokumente sie liest, die Fakten, die sie liefern darf, und `provide(document)`, das die Fakten nach Schlüssel liefert. Jeder Fakt ist ein `Fact(key, type, label)` mit einem Typ aus der festen Menge Text, Code, Zahl, Datum und Wahrheitswert und einer englischen Bezeichnung, die die Oberfläche übersetzt. Ein Faktenschlüssel ist über alle Faktenquellen eindeutig.
+  - `Action(name, build, execute, undo)`: `build(facts, parameters)` liefert die Vorschau dessen, was getan würde, `execute(preview)` tut es und liefert einen Verweis auf das Erzeugte, `undo(reference, reason)` nimmt es zurück.
+  - `Check(name, evaluate, actions)`: `evaluate(facts, preview)` liefert ein Prüfergebnis, das bestanden oder nicht bestanden mit einem Grund sagt; `actions` nennt die Aktionen, für die die Prüfung gilt, und eine leere Liste heißt jede Aktion.
+  - `PromptTemplate(name, version, facts, render)`: Kennung und Version eines Prompts, die Fakten, die er senden darf, und `render(facts)`.
+- Ein Eintrag hat eine Art (Auslöser, Faktenquelle, Aktion, Prüfung oder Prompt-Vorlage), einen Namen, den Namen seines Pakets, ein aufrufbares Ziel und seine Erklärung. `registry.register(kind, name, target, pack=...)` trägt einen Eintrag ohne Erklärung ein.
 - Ein Name ist schlicht: Wörter in Kleinbuchstaben, verbunden mit `_`, in Gruppen verbunden mit `.`, etwa `bank.fees`. Innerhalb einer Art ist ein Name eindeutig; ihn ein zweites Mal einzutragen ist ein Fehler, gleich welches Paket es versucht.
 - Die Auflistung ist nach Art und dann nach Name sortiert und hängt so nicht von der Reihenfolge ab, in der die Pakete eintragen.
+- Das Register findet Erklärungen nach Namen und beantwortet, was die Engine und die Freigabe einer Regel brauchen: die Auslöser eines Dokumenttyps und Ereignisses, die Fakten und ihre Typen für einen Auslöser und die Prüfungen, die für eine Aktion gelten. `build` weist Erklärungen zurück, die nennen, was kein Paket erklärt: einen unbekannten Auslöser einer Faktenquelle, eine unbekannte Aktion einer Prüfung, einen unbekannten Fakt einer Prompt-Vorlage.
 
 Das Paket Buchhaltung trägt noch nichts ein. Es enthält die Entscheidungen über Bankdaten als reine Funktionen über einfache Datensätze, ohne Frappe, beschrieben in [Paket Buchhaltung](accounting.md).
 
+## Regeln, Ergebnisse und Entscheidungen
+
+Der Kern beschreibt eine Regel und ihre Auswertung als Werte, ohne etwas zu speichern; [Regelmodell](rules.md) beschreibt sie im Einzelnen.
+
+- **Bedingungen** (`core/conditions.py`, `core/pattern.py`): Gruppen von Zeilen, gegen die Typen der Fakten eines Auslösers übersetzt und mit drei Werten ausgewertet: wahr, falsch und unbekannt.
+- **Regelversionen** (`core/rules.py`): eine Regel mit festem Schlüssel und einer Version, ihr kanonischer Inhalt und dessen SHA-256 sowie die Prüfung einer Regel gegen das Register vor der Freigabe.
+- **Zustände und Modi** (`core/lifecycle.py`): die Zustände Entwurf, freigegeben, ausgesetzt und stillgelegt, die Modi aus, Schatten, Vorschlag und automatisch und die Wechsel zwischen ihnen mit den Rollen, die sie vornehmen dürfen.
+- **Ergebnis** (`core/outcome.py`): die Klasse eines Falls (sicher, Vorschlag, Kandidat oder keine), sein wirksamer Modus und ob etwas ausgeführt wird.
+- **Entscheidungsdatensatz** (`core/decision.py`): der unveränderliche Wert einer Auswertung mit seiner kanonischen Form, seinem Duplikatschlüssel und den Feldern, die protokolliert werden dürfen.
+- **Trefferquoten-Schwelle** (`core/gate.py`): ob eine Regel vom Schatten- in den automatischen Modus wechseln darf.
+- **Kanonische Form** (`core/canonical.py`): der JSON-Text und der SHA-256 eines Werts, unabhängig von der Reihenfolge seiner Schlüssel, mit exakten Dezimalzahlen.
+
 ## Die Seite von Frappe
 
-Die Teile, die Frappe brauchen, liegen außerhalb des Kerns: `hooks.py`, das Modul mit Arbeitsbereich und Seitenleiste, der Eintrag in der Leiste (`dock/`), der Kasten „Über Automatisierungsbote“ (`about.py` ohne Frappe, `about_block.py` für den Desk, `fixtures/`), die Übersetzungen (`translations/de.csv`) und das Aufräumen, wenn die App entfernt wird (`install.py`).
+Die Teile, die Frappe brauchen, liegen außerhalb des Kerns: `hooks.py`, das Modul mit Arbeitsbereich und Seitenleiste, der Eintrag in der Leiste (`dock/`), der Kasten „Über Automatisierungsbote“ (`about.py` ohne Frappe, `about_block.py` für den Desk, `fixtures/`), die Übersetzungen (`translations/de.csv`) und das Aufräumen, wenn die App entfernt wird (`install.py`). Noch nutzt nichts auf der Seite von Frappe das Regelmodell: Es gibt keinen DocType für Regeln oder Entscheidungen und keine Engine, die Dokumente auswertet.

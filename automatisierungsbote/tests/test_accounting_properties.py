@@ -209,7 +209,7 @@ def postings_of(result: Result) -> list[Posting]:
 
 class PropertyTest(TestCase):
 	def test_no_function_raises_and_every_result_keeps_its_shape(self):
-		generator = random.Random(20270101)
+		generator = random.Random(20270101)  # noqa: S311  invented data, not secrets
 		for _ in range(ROUNDS * 5):
 			for result in all_results(generator):
 				self.assertTrue(result.reasons)
@@ -224,7 +224,7 @@ class PropertyTest(TestCase):
 					self.assertTrue(all(isinstance(value, str) for _, value in reason.params))
 
 	def test_every_posting_balances_in_exact_amounts(self):
-		generator = random.Random(4711)
+		generator = random.Random(4711)  # noqa: S311  invented data, not secrets
 		for _ in range(ROUNDS * 5):
 			for result in all_results(generator):
 				for posting in postings_of(result):
@@ -284,7 +284,7 @@ def service_rows(generator: random.Random) -> list[BankRow]:
 
 class PairingTest(TestCase):
 	def assertSymmetric(self, pair, make_rows, seed):
-		generator = random.Random(seed)
+		generator = random.Random(seed)  # noqa: S311  invented data, not secrets
 		paired = 0
 		for _ in range(ROUNDS):
 			rows = make_rows(generator)
@@ -308,7 +308,7 @@ class PairingTest(TestCase):
 		)
 
 	def test_a_second_mirror_that_fits_as_well_is_never_certain(self):
-		generator = random.Random(3)
+		generator = random.Random(3)  # noqa: S311  invented data, not secrets
 		for make_rows, pair in (
 			(transfer_rows, lambda leg, rows: pair_own_transfer(leg, ACCOUNTS, rows, 5)),
 			(service_rows, lambda leg, rows: pair_service_transfer(leg, ACCOUNTS, rows, SERVICE_SETTINGS)),
@@ -323,7 +323,7 @@ class PairingTest(TestCase):
 						self.assertFalse(pair(twin, [*rows, twin]).certain)
 
 	def test_a_second_invoice_that_fits_as_well_is_never_certain(self):
-		generator = random.Random(4)
+		generator = random.Random(4)  # noqa: S311  invented data, not secrets
 		certain_found = 0
 		for _ in range(ROUNDS * 2):
 			subject, invoices = near_invoices(generator)
@@ -335,7 +335,7 @@ class PairingTest(TestCase):
 		self.assertGreater(certain_found, ROUNDS // 20)
 
 	def test_a_second_liability_that_fits_as_well_is_never_certain(self):
-		generator = random.Random(5)
+		generator = random.Random(5)  # noqa: S311  invented data, not secrets
 		certain_found = 0
 		for _ in range(ROUNDS * 2):
 			subject, liabilities = near_liabilities(generator)

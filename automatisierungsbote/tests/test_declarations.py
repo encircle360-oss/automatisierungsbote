@@ -1,0 +1,268 @@
+"""What a pack declares: triggers, fact providers with typed facts, actions, checks and prompt templates; each is
+validated when it is declared, found by name and kind, and the registry refuses declarations that do not fit
+together."""
+
+from types import ModuleType
+from unittest import TestCase
+
+from automatisierungsbote.core.registry import (
+	Action,
+	Check,
+	DuplicateName,
+	Entry,
+	Fact,
+	FactProvider,
+	FactType,
+	InvalidEntry,
+	Kind,
+	PromptTemplate,
+	Registry,
+	Trigger,
+	UnknownName,
+	build,
+)
+from automatisierungsbote.core.results import CheckResult, InvalidResult, Reason
+
+
+def applies(document):
+	return True
+
+
+def provide(document):
+	return {}
+
+
+def build_preview(facts, parameters):
+	return {}
+
+
+def execute(preview):
+	return "reference"
+
+
+def undo(reference, reason):
+	return None
+
+
+def evaluate(facts, preview):
+	return CheckResult("amount_matches", True, Reason("amount_matches"))
+
+
+def render(facts):
+	return "prompt"
+
+
+TRIGGER = Trigger("bank_transaction.submitted", "Bank Transaction", "on_submit", applies)
+FACTS = (
+	Fact("amount", FactType.NUMBER, "Amount"),
+	Fact("counterparty_iban", FactType.CODE, "Counterparty IBAN"),
+	Fact("description", "text", "Description"),
+)
+PROVIDER = FactProvider("bank_transaction", ("bank_transaction.submitted",), FACTS, provide)
+ACTION = Action("journal_entry", build_preview, execute, undo)
+CHECK = Check("amount_matches", evaluate, ("journal_entry",))
+TEMPLATE = PromptTemplate("counterparty_kind", 2, ("description",), render)
+
+
+def declared() -> Registry:
+	registry = Registry()
+	for declaration in (TEMPLATE, CHECK, ACTION, PROVIDER, TRIGGER):
+		registry.declare(declaration, pack="accounting")
+	return registry
+
+
+class DeclareTest(TestCase):
+	def test_each_declaration_is_an_entry_of_its_kind_with_its_main_function_as_target(self):
+		registry = declared()
+		self.assertEqual(
+			[(entry.kind, entry.name, entry.target) for entry in registry.entries()],
+			[
+				(Kind.TRIGGER, "bank_transaction.submitted", applies),
+				(Kind.FACT_PROVIDER, "bank_transaction", provide),
+				(Kind.ACTION, "journal_entry", build_preview),
+				(Kind.CHECK, "amount_matches", evaluate),
+				(Kind.PROMPT_TEMPLATE, "counterparty_kind", render),
+			],
+		)
+		self.assertEqual(
+			registry.get(Kind.ACTION, "journal_entry"),
+			Entry(Kind.ACTION, "journal_entry", "accounting", build_preview, ACTION),
+		)
+
+	def test_declarations_are_found_by_name(self):
+		registry = declared()
+		self.assertIs(registry.trigger("bank_transaction.submitted"), TRIGGER)
+		self.assertIs(registry.fact_provider("bank_transaction"), PROVIDER)
+		self.assertIs(registry.action("journal_entry"), ACTION)
+		self.assertIs(registry.check("amount_matches"), CHECK)
+		self.assertIs(registry.prompt_template("counterparty_kind"), TEMPLATE)
+		with self.assertRaises(UnknownName):
+			registry.action("payment_entry")
+
+	def test_a_bare_entry_has_no_declaration(self):
+		registry = Registry()
+		registry.register(Kind.ACTION, "journal_entry", build_preview, pack="accounting")
+		with self.assertRaises(InvalidEntry) as raised:
+			registry.action("journal_entry")
+		self.assertIn("without a declaration", str(raised.exception))
+		self.assertEqual(registry.checks_for("journal_entry"), ())
+
+	def test_something_that_is_not_a_declaration_is_refused(self):
+		with self.assertRaises(InvalidEntry):
+			Registry().declare(FACTS[0], pack="accounting")  # type: ignore[arg-type]
+
+	def test_a_name_its_kind_holds_is_refused(self):
+		registry = declared()
+		with self.assertRaises(DuplicateName):
+			registry.declare(Action("journal_entry", build_preview, execute, undo), pack="other_pack")
+
+	def test_a_fact_key_another_provider_declares_is_refused_and_nothing_is_added(self):
+		registry = declared()
+		other = FactProvider(
+			"card_transaction",
+			("bank_transaction.submitted",),
+			(
+				Fact("card_event_code", FactType.CODE, "Card event code"),
+				Fact("amount", FactType.NUMBER, "Amount"),
+			),
+			provide,
+		)
+		with self.assertRaises(DuplicateName) as raised:
+			registry.declare(other, pack="other_pack")
+		self.assertIn("'bank_transaction'", str(raised.exception))
+		self.assertEqual(registry.names(Kind.FACT_PROVIDER), ("bank_transaction",))
+		self.assertNotIn("card_event_code", [fact.key for fact in registry.facts()])
+
+
+class LookupTest(TestCase):
+	def test_triggers_by_document_type_and_event(self):
+		registry = declared()
+		later = Trigger("bank_transaction.updated", "Bank Transaction", "on_update_after_submit", applies)
+		registry.declare(later, pack="accounting")
+		self.assertEqual(registry.triggers_for("Bank Transaction", "on_submit"), (TRIGGER,))
+		self.assertEqual(registry.triggers_for("Bank Transaction", "on_cancel"), ())
+		self.assertEqual(registry.triggers_for("Journal Entry", "on_submit"), ())
+
+	def test_facts_and_their_types_by_trigger(self):
+		registry = declared()
+		self.assertEqual(
+			[fact.key for fact in registry.facts()], ["amount", "counterparty_iban", "description"]
+		)
+		self.assertEqual(registry.fact_providers_for("bank_transaction.submitted"), (PROVIDER,))
+		self.assertEqual(
+			registry.fact_types("bank_transaction.submitted"),
+			{"amount": FactType.NUMBER, "counterparty_iban": FactType.CODE, "description": FactType.TEXT},
+		)
+		self.assertEqual(registry.fact_types("other.trigger"), {})
+
+	def test_checks_by_action(self):
+		registry = declared()
+		every = Check("not_handled", evaluate)
+		registry.declare(every, pack="accounting")
+		self.assertEqual(registry.checks_for("journal_entry"), (CHECK, every))
+		self.assertEqual(registry.checks_for("payment_entry"), (every,))
+		self.assertTrue(every.applies_to("anything"))
+		self.assertFalse(CHECK.applies_to("payment_entry"))
+
+
+class ProblemsTest(TestCase):
+	def test_declarations_that_fit_together_have_no_problems(self):
+		self.assertEqual(declared().problems(), ())
+
+	def test_what_a_declaration_names_must_be_declared(self):
+		registry = Registry()
+		for declaration in (PROVIDER, CHECK, TEMPLATE):
+			registry.declare(declaration, pack="accounting")
+		registry.declare(PromptTemplate("other", 1, ("missing_fact",), render), pack="accounting")
+		self.assertEqual(
+			registry.problems(),
+			(
+				"the fact provider 'bank_transaction' names the unknown trigger 'bank_transaction.submitted'",
+				"the check 'amount_matches' names the unknown action 'journal_entry'",
+				"the prompt template 'other' names the unknown fact 'missing_fact'",
+			),
+		)
+
+	def test_build_refuses_declarations_that_do_not_fit_together(self):
+		pack = ModuleType("broken")
+		pack.register = lambda registry: registry.declare(CHECK, pack="broken")
+		with self.assertRaises(InvalidEntry) as raised:
+			build([pack])
+		self.assertIn("unknown action 'journal_entry'", str(raised.exception))
+
+	def test_build_accepts_declarations_that_fit_together(self):
+		pack = ModuleType("whole")
+
+		def register(registry):
+			for declaration in (TRIGGER, PROVIDER, ACTION, CHECK, TEMPLATE):
+				registry.declare(declaration, pack="whole")
+
+		pack.register = register
+		self.assertEqual(len(build([pack]).entries()), 5)
+
+
+class ValidationTest(TestCase):
+	def assertRefused(self, factory, *arguments, **keywords):
+		with self.assertRaises(InvalidEntry):
+			factory(*arguments, **keywords)
+
+	def test_a_fact_has_a_plain_key_a_known_type_and_a_label(self):
+		self.assertEqual(Fact("amount", "number", "Amount").type, FactType.NUMBER)
+		self.assertRefused(Fact, "Amount", FactType.NUMBER, "Amount")
+		self.assertRefused(Fact, "amount", "money", "Amount")
+		self.assertRefused(Fact, "amount", FactType.NUMBER, " ")
+		self.assertRefused(Fact, "amount", FactType.NUMBER, None)
+
+	def test_a_trigger_has_a_document_type_an_event_and_a_filter(self):
+		self.assertRefused(Trigger, "Bad Name", "Bank Transaction", "on_submit", applies)
+		for document_type in ("", " ", None, "Bank:Transaction"):
+			with self.subTest(document_type=document_type):
+				self.assertRefused(Trigger, "submitted", document_type, "on_submit", applies)
+		self.assertRefused(Trigger, "submitted", "Bank Transaction", "On Submit", applies)
+		self.assertRefused(Trigger, "submitted", "Bank Transaction", "on_submit", "applies")
+
+	def test_a_fact_provider_has_triggers_facts_and_a_provide_function(self):
+		fact = FACTS[0]
+		self.assertEqual(FactProvider("bank", ["trigger"], [fact], provide).facts, (fact,))
+		for triggers in ((), "trigger", None, ("Bad",), ("a", "a")):
+			with self.subTest(triggers=triggers):
+				self.assertRefused(FactProvider, "bank", triggers, (fact,), provide)
+		for facts in ((), "amount", None, ("amount",), (fact, fact)):
+			with self.subTest(facts=facts):
+				self.assertRefused(FactProvider, "bank", ("trigger",), facts, provide)
+		self.assertRefused(FactProvider, "bank", ("trigger",), (fact,), None)
+
+	def test_an_action_has_three_callables(self):
+		for arguments in ((None, execute, undo), (build_preview, None, undo), (build_preview, execute, None)):
+			with self.subTest(arguments=arguments):
+				self.assertRefused(Action, "journal_entry", *arguments)
+		self.assertRefused(Action, "Journal Entry", build_preview, execute, undo)
+
+	def test_a_check_has_an_evaluate_function_and_action_names(self):
+		self.assertEqual(Check("check", evaluate, ["journal_entry"]).actions, ("journal_entry",))
+		self.assertRefused(Check, "check", None)
+		self.assertRefused(Check, "check", evaluate, "journal_entry")
+		self.assertRefused(Check, "check", evaluate, ("Journal Entry",))
+
+	def test_a_prompt_template_has_a_version_from_1_and_fact_names(self):
+		for version in (0, -1, True, "1", 1.0):
+			with self.subTest(version=version):
+				self.assertRefused(PromptTemplate, "template", version, (), render)
+		self.assertRefused(PromptTemplate, "template", 1, ("Description",), render)
+		self.assertRefused(PromptTemplate, "template", 1, (), None)
+
+
+class ResultTest(TestCase):
+	def test_a_reason_has_a_plain_code_and_a_text_detail(self):
+		self.assertEqual(Reason("check_failed", "detail").detail, "detail")
+		self.assertNotIn("detail", repr(Reason("check_failed", "secret detail")))
+		for code, detail in (("Check Failed", ""), ("check_failed", None)):
+			with self.subTest(code=code), self.assertRaises(InvalidResult):
+				Reason(code, detail)
+
+	def test_a_check_result_names_its_check_says_passed_or_failed_and_gives_a_reason(self):
+		reason = Reason("amount_matches")
+		self.assertFalse(CheckResult("amount_matches", False, reason).passed)
+		for arguments in (("Amount", True, reason), ("amount", 1, reason), ("amount", True, "reason")):
+			with self.subTest(arguments=arguments), self.assertRaises(InvalidResult):
+				CheckResult(*arguments)

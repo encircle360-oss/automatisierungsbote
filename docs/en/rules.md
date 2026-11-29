@@ -1,0 +1,117 @@
+# Rule model
+
+[Deutsch](../de/rules.md)
+
+This page describes how the core models a rule, evaluates it and records the result. All of it is pure Python in `automatisierungsbote/core/` and covered by the tests without a bench. Nothing on this page is stored or run on a site yet: there is no DocType for rules or decisions and no engine.
+
+## Facts
+
+A fact is what is known about a case, such as the amount or the counterparty IBAN of a bank transaction. A fact provider of a pack declares its facts with a key, a type and a label, and returns them by key. The type is one of a closed set:
+
+| Type | Value | Compared |
+|---|---|---|
+| text | a string | without regard to case, each run of whitespace as one space |
+| code | a string, such as an IBAN or a reference | without regard to case and without any whitespace |
+| number | a `Decimal`, or an `int` | by its exact value; a float is never a number |
+| date | a `datetime.date`, not a datetime | by the day |
+| boolean | `True` or `False` | as it is |
+
+A provider leaves out a fact it cannot vouch for: a field the source might not fill is left out when it is empty. It passes `None` only when it knows that the value is empty.
+
+## Conditions
+
+The conditions of a rule are groups of rows. The rows of a group are joined by AND, the groups by OR. A row tests one fact with one operator and a value:
+
+| Operator | Value | Types |
+|---|---|---|
+| `equals` | one value | all |
+| `in` | a list of values | text, code, number, date |
+| `starts_with`, `ends_with`, `contains` | a string | text, code |
+| `regex` | a pattern of the safe subset | text, code |
+| `between` | the lowest and the highest value, both included | number, date |
+| `greater_than`, `less_than` | one value, strictly | number, date |
+| `is_set`, `is_not_set` | none | all |
+
+Conditions are compiled against the fact types that the fact providers declare for the rule's trigger. A fact the trigger does not declare, an operator that does not fit the type, or a value that does not fit the operator is an error when the rule is released, never when a case is evaluated. Evaluating compiled conditions never raises, whatever the facts of a case hold.
+
+## Patterns
+
+A `regex` row uses a safe subset of regular expressions (`core/pattern.py`), matched in time linear in the length of the text, so that no pattern can stop the evaluation:
+
+- literal characters, `.`, `\d \D \w \W \s \S`, and classes such as `[a-z0-9_]` or `[^0-9]`;
+- `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}` after a character, `.` or a class, with n and m at most 50;
+- `^` at the start and `$` at the end of an alternative, and `|` between alternatives.
+
+Groups, back references, look-arounds, lazy or possessive quantifiers and flags are refused when the rule is compiled. A pattern has at most 200 characters and at most 400 steps once its repetitions are written out. Matching is a search anywhere in the text unless the pattern is anchored, and it ignores case. A text longer than 10,000 characters is not searched; the row is then unknown.
+
+## Three values
+
+A row is true, false or unknown:
+
+- A row is **unknown** when its fact is missing from the facts of the case, when the value does not have the fact's type, when a text or code fact is an empty string, or when a text is too long to be searched by a pattern. Unknown is never read as "not set": `is_not_set` on a missing fact is unknown, not true.
+- A row is **not set** only when the provider passed `None`: then `is_set` is false, `is_not_set` is true, and every other operator is false.
+- Otherwise the operator decides between true and false.
+
+Groups and conditions combine the rows:
+
+- A group is false when one of its rows is false, otherwise unknown when one is unknown, otherwise true.
+- The conditions are true when one group is true, otherwise unknown when one group is unknown, otherwise false.
+
+A missing fact therefore never makes a positive condition true. Knowing more never turns a true or false result into its opposite; it can only turn an unknown result into true or false.
+
+## Rule versions
+
+A rule has a stable key, such as `bank.fees`, that it keeps across amendments, and a version from 1 up. Its content is what it does: the trigger, the conditions, the action and its parameters, the checks it adds to those of the action, and the model step if it has one. A model step names a prompt template, its version and the name its answer takes.
+
+- The content has one canonical JSON form: keys sorted, no whitespace, a `Decimal` as its exact value without trailing zeros, dates tagged, floats refused. The order of rows and groups is kept, because it is what the person wrote; the order of the added checks is not, because they all must pass.
+- The **hash** of a rule is the SHA-256 of that form. It is the same for the same content, whatever the order of the keys of the parameters.
+- A change of the content is a **new version**: an amendment keeps the key and takes the next version. A change of the state or the mode is not a new version, because neither is part of the content.
+- Before release a rule is checked against the registry: its trigger, action, checks and prompt template must be declared, every check must apply to the action, the template must be at the version the rule names and send only facts the trigger declares, and the conditions must compile.
+
+## States and modes
+
+A rule version has a state and a mode. The state says whether it takes part at all; the mode says how far it may go. The roles are names here and are checked against the person elsewhere: `Automatisierungsbote Manager` is the manager, and `Automatisierungsbote` is the acting user of the engine.
+
+| Change | From | To | Who | Reason |
+|---|---|---|---|---|
+| release | draft | released | manager | not needed |
+| discard | draft | retired | manager | not needed |
+| suspend | released | suspended | manager or engine | needed |
+| resume | suspended | released | manager | needed |
+| retire | released or suspended | retired | manager | needed |
+
+A retired version never comes back. The engine may only suspend, after an undo that names the rule wrong.
+
+The modes, from least to most, are off, shadow, proposal and automatic. The manager may change the mode of a draft, released or suspended version, always with a reason, from any mode to any other with one exception: a version reaches automatic only from shadow, only when the hit-rate gate has passed for it, and never as a draft.
+
+## Outcomes
+
+For one case, the engine evaluates each rule of the trigger and hands the results to `derive_outcome`, with the master switch of the company that says whether automatic execution is allowed at all. Only released rules that are not off take part.
+
+- **certain**: exactly one rule matches on known facts, every check passed, and its model step, if it has one, gave a valid answer.
+- **proposal**: a rule matches, but a check failed, a fact it read is unknown, its model step gave no valid answer, or several rules match; or its mode or the master switch caps it.
+- **candidate**: no rule matches on known facts, but at least one could: its conditions are unknown.
+- **none**: no rule matches.
+
+The effective mode is the mode of the matching rule. The master switch caps automatic at proposal, and a case that is not certain is capped at proposal. Only a certain case in the effective mode automatic is executed. In shadow nothing is executed or shown as a proposal, and the class is the one the rule reaches on its own, without the cap of the master switch, so that shadow decisions measure what automatic execution would do. Each verdict names its reasons by code.
+
+## Decision record
+
+A decision is the immutable value of one evaluation of one case. It holds the subject (document type and name), the generation of the evaluation, the outcome, the effective mode and whether it is executed, the rules it rests on with key, version and hash, the facts used, the check results with their reasons, the preview of the action, and for a model step the call as it happened: template and version, model, facts sent, raw answer, whether the answer was valid, and the duration.
+
+- Its canonical JSON is what is stored, and its SHA-256 identifies it.
+- Its duplicate key `<document type>:<name>:<generation>` allows one decision per subject and generation.
+- Facts, previews, the details of reasons and the model call can name people and accounts. They are stored with the decision and never logged: `log_fields()` gives only ids and classes, and the representation of a decision shows the same.
+
+## Hit-rate gate
+
+The gate decides whether a rule version may go from shadow to automatic. It reads plain records of shadow decisions: the subject they belong to (the rule hash, and for a model step the template, its version and the model), the time of the decision, whether the checks passed, and whether what the rule would have done agreed with what a person finally did. It counts only records of exactly that subject whose checks passed and which a person has handled; a change of the rule, the template or the model is another subject and starts from zero.
+
+| Parameter | Deterministic rule | Rule with a model step |
+|---|---|---|
+| decisions at least | 15 | 50 |
+| span from the first to the last decision at least | 1 calendar month | 1 calendar month |
+| agreement at least | 100 % | 98 % |
+| no disagreement among the last | – | 50 |
+
+The parameters can be given as arguments. The verdict names a reason for each condition that is not met, with the counts it rests on.

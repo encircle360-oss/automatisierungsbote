@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 46e1ebe4f4707989e7941a8da37b16bea1afcbbecfdebdc18fe3c56b7cc78388 -->
+<!-- translated from docs/en/development.md sha256 d2de632b715ff616239ad442e2d76c3eb5bc819e24a4714606488636dfafa1c9 -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -15,7 +15,7 @@ python3.14 -m venv .venv
 
 ## Tests
 
-- **Ohne Bench:** `pytest --cov` führt die Tests der Module ohne Frappe aus (Kern, Pakete und der Kasten „Über Automatisierungsbote“) und die Tests, die die Dateien der App, das Menü, die Übersetzungen und die Dokumentation lesen. Zeilen und Zweige der Module ohne Frappe sind zu 100 % abgedeckt, und darunter schlägt der Lauf fehl.
+- **Ohne Bench:** `pytest --cov` führt die Tests der Module ohne Frappe aus (Kern, Pakete und der Kasten „Über Automatisierungsbote“) und die Tests, die die Dateien der App, das Menü, die Übersetzungen und die Dokumentation lesen. Zeilen und Zweige der Module ohne Frappe sind zu 100 % abgedeckt, und darunter schlägt der Lauf fehl. Ohne Bench laufen nur die Testdateien, die unter `testpaths` in `pyproject.toml` stehen; eine neue Testdatei eines Moduls ohne Frappe wird deshalb dort eingetragen.
 - **Mit Bench:** `bench --site <site> run-tests --app automatisierungsbote` führt alle Tests aus, auch die des Desks in `automatisierungsbote/tests/test_desk.py`. Eine Bench braucht eine Datenbank und mehrere Gigabyte Speicher; der CI-Job „Frappe site (ERPNext v16)“ baut eine aus Frappe und ERPNext `version-16`, installiert die App auf einer frischen Site, migriert, führt die Tests aus, entfernt die App und prüft die Site ohne sie.
 
 ## Linter
