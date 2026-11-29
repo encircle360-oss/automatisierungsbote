@@ -7,15 +7,15 @@
 
 The model is called in-process, as Frappe's own test of a Flow Model's connection does, so it needs neither Flow's
 daemon nor a web worker: it runs inside the background job of the engine. The request takes the messages of the
-question, at most `MAX_TOKENS` tokens, a timeout of `TIMEOUT_SECONDS` and no retry, the temperature 0 where the model
-takes a temperature and the operator set none in the model's extra params, and a structured output where the model
-takes one (a JSON schema where it takes a schema, otherwise a JSON object); the answer is read strictly by the core
-either way.
+question, at most `MAX_TOKENS` tokens, a timeout of `TIMEOUT_SECONDS` and no retry, the temperature 0 unless the
+operator set one in the model's extra params, and a structured output: a JSON schema where the model takes one,
+otherwise a JSON object. The library drops what a model does not take; the answer is read strictly by the core either
+way.
 
 What this module relies on of Frappe, which `tests/test_flow_adapter.py` checks against the Frappe the CI installs:
 the DocType Flow Model with its fields title, enabled, embedding, model_id and roles; `model_config(model,
 check_permission=...)` and `litellm_route(model_id, api_base)` of `frappe.flow.lib.model`; and of the library
-`completion`, `Timeout`, `get_supported_openai_params` and `supports_response_schema`.
+`completion` with its option `drop_params`, `Timeout` and `supports_response_schema`.
 
 The log gets one line per call with the template and its version, the model, the duration and the class of a
 failure; never the prompt, the facts or the answer, which the decision holds."""
@@ -139,16 +139,6 @@ def _resolve(name: str | None, user: str) -> _Resolved:
 	return _Resolved(known, route, config.get("api_key"), api_base, dict(config.get("model_params") or {}))
 
 
-def _supported(route: str) -> list[str]:
-	"""The parameters the library says the model takes; none when it cannot tell."""
-	import litellm
-
-	try:
-		return list(litellm.get_supported_openai_params(model=route) or [])
-	except Exception:
-		return []
-
-
 def _schema_supported(route: str) -> bool:
 	import litellm
 
@@ -173,18 +163,16 @@ def request(resolved: _Resolved, question: Question) -> dict[str, object]:
 		kwargs["api_key"] = resolved.api_key
 	if resolved.api_base:
 		kwargs["api_base"] = resolved.api_base
-	supported = _supported(resolved.route)
-	if "temperature" in supported and "temperature" not in resolved.params:
+	if "temperature" not in resolved.params:
 		kwargs["temperature"] = 0
-	if "response_format" in supported:
-		kwargs["response_format"] = (
-			{
-				"type": "json_schema",
-				"json_schema": {"name": "answer", "schema": question.json_schema(), "strict": True},
-			}
-			if _schema_supported(resolved.route)
-			else {"type": "json_object"}
-		)
+	kwargs["response_format"] = (
+		{
+			"type": "json_schema",
+			"json_schema": {"name": "answer", "schema": question.json_schema(), "strict": True},
+		}
+		if _schema_supported(resolved.route)
+		else {"type": "json_object"}
+	)
 	return kwargs
 
 
