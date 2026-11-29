@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" role="img" aria-label="Automatisierungsbote">
+	<rect width="40" height="40" rx="9" fill="#1f5c4d"/>
+	<g fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="10" cy="20" r="3.5" fill="#8fd6bf"/>
+		<path d="M13.5 20h4c3 0 3.5-9 8-9M17.5 20c3 0 3.5 9 8 9"/>
+		<circle cx="29" cy="11" r="3.5"/>
+		<circle cx="29" cy="29" r="3.5"/>
+	</g>
+</svg>

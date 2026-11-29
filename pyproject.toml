@@ -1,0 +1,80 @@
+[project]
+name = "automatisierungsbote"
+authors = [{ name = "encircle360 GmbH", email = "oss@encircle360.com" }]
+description = "Rule-based automation of business transactions in ERPNext, with fixed checks, a review queue and a decision log"
+requires-python = ">=3.14"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+dynamic = ["version"]
+# frappe and erpnext are installed and managed by bench, see [tool.bench.frappe-dependencies]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/encircle360-oss/automatisierungsbote"
+Repository = "https://github.com/encircle360-oss/automatisierungsbote.git"
+"Bug Reports" = "https://github.com/encircle360-oss/automatisierungsbote/issues"
+
+[build-system]
+requires = ["flit_core >=3.12,<5"]
+build-backend = "flit_core.buildapi"
+
+[tool.bench.frappe-dependencies]
+frappe = ">=16.0.0,<17.0.0"
+erpnext = ">=16.0.0,<17.0.0"
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+
+[tool.ruff.lint]
+select = [
+    "F",   # pyflakes
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "I",   # import order
+    "UP",  # modern syntax
+    "B",   # bugbear
+    "RUF", # ruff's own rules
+    "S",   # bandit security checks
+    "SIM", # simplifications
+    "C4",  # comprehensions
+    "T20", # no print statements in library code
+]
+ignore = [
+    "E101", # indentation contains mixed spaces and tabs (Frappe uses tabs)
+    "W191", # indentation contains tabs
+    "E501", # line length is enforced by the formatter
+]
+typing-modules = ["frappe.types.DF"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**/*.py" = ["S101", "S314"] # assert is fine in tests, and they parse the app's own SVG
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "tab"
+docstring-code-format = true
+
+[tool.pytest.ini_options]
+# Only the modules without Frappe run without a bench; the Frappe tests run with `bench run-tests`.
+testpaths = [
+    "automatisierungsbote/tests/test_registry.py",
+    "automatisierungsbote/tests/test_packs.py",
+    "automatisierungsbote/tests/test_layout.py",
+    "automatisierungsbote/tests/test_about_files.py",
+    "automatisierungsbote/tests/test_app_files.py",
+    "automatisierungsbote/tests/test_menu.py",
+    "automatisierungsbote/tests/test_translations.py",
+    "automatisierungsbote/tests/test_docs.py",
+]
+addopts = "--strict-markers"
+
+[tool.coverage.run]
+# The modules without a Frappe import, which the tests without a bench reach completely.
+source = ["automatisierungsbote.core", "automatisierungsbote.packs", "automatisierungsbote.about"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true

@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# Editors
+.idea/
+*.iml
+.vscode/
+*.swp
+.DS_Store
+
+# Local configuration and secrets
+.env
+*.pem
+*.key
+*.p12
+secrets/

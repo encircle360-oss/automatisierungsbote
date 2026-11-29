@@ -1,0 +1,39 @@
+version: 2
+
+# zizmor and ruff are pinned twice, in requirements-dev.txt and as pre-commit hooks. One pull request for both
+# ecosystems moves them together.
+multi-ecosystem-groups:
+  development-tools:
+    schedule:
+      interval: weekly
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # A week gives a compromised release time to be noticed and pulled before it lands here.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+    labels: []
+
+  # requirements-dev.txt: pre-commit, zizmor and the test tools. The app itself has no dependency of its own;
+  # bench installs Frappe and ERPNext.
+  - package-ecosystem: pip
+    directory: /
+    multi-ecosystem-group: development-tools
+    patterns: ['*']
+    cooldown:
+      default-days: 7
+    labels: []
+
+  - package-ecosystem: pre-commit
+    directory: /
+    multi-ecosystem-group: development-tools
+    patterns: ['*']
+    cooldown:
+      default-days: 7
+    labels: []

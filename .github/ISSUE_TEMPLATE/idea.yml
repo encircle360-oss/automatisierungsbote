@@ -1,0 +1,26 @@
+name: Propose a feature
+description: A rule, a check, a pack or a function is missing.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem should be solved?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What could the solution look like? Which documentation of Frappe or ERPNext describes the behaviour it relies on?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Core (rules, checks, decisions, review)
+        - Accounting pack
+        - User interface and translations
+        - Documentation
+        - Security
+        - Other

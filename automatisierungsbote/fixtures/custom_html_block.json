@@ -1,0 +1,12 @@
+[
+ {
+  "doctype": "Custom HTML Block",
+  "name": "Über Automatisierungsbote",
+  "private": 0,
+  "roles": [],
+  "html": "<div class=\"automatisierungsbote-about-block\"></div>",
+  "script": "frappe.call({ method: \"automatisierungsbote.about_block.render\" }).then((response) => {\n\troot_element.querySelector(\".automatisierungsbote-about-block\").innerHTML = response.message;\n});",
+  "style": "",
+  "modified": "2026-11-29 12:00:00.000000"
+ }
+]

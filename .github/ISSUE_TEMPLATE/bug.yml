@@ -1,0 +1,31 @@
+name: Report a problem
+description: Something does not work as the documentation describes.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please paste no real names, companies, IBANs, amounts, references, credentials or host names. Invented data is fine as long as it shows the problem.
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happens?
+      description: Observed behaviour and error message.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: With invented data.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Automatisierungsbote, Frappe, ERPNext.

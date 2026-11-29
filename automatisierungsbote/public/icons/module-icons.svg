@@ -1,0 +1,15 @@
+<!-- The icon of the module on the rail of the desk and in the header of its sidebar: one case that branches into
+     two outcomes. The classes soft-icon, soft-body and soft-accent are Frappe's: they draw the icon in the tones
+     of the surface that holds it, like the module icons of ERPNext beside it. -->
+
+<svg id="automatisierungsbote-module-symbols" aria-hidden="true" style="display: none;" class="icon" xmlns="http://www.w3.org/2000/svg">
+	<symbol id="icon-automatisierungsbote-soft" viewBox="0 0 24 24" class="soft-icon">
+		<circle cx="5" cy="12" r="2.5" class="soft-accent"/>
+		<circle cx="19" cy="6" r="2.5" class="soft-body"/>
+		<circle cx="19" cy="18" r="2.5" class="soft-body"/>
+		<path d="M7.5 12h3c2 0 2.5-6 6-6M10.5 12c2 0 2.5 6 6 6"/>
+		<circle cx="5" cy="12" r="2.5"/>
+		<circle cx="19" cy="6" r="2.5"/>
+		<circle cx="19" cy="18" r="2.5"/>
+	</symbol>
+</svg>
