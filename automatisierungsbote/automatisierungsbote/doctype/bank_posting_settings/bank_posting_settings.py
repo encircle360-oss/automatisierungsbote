@@ -25,7 +25,9 @@ class BankPostingSettings(Document):
 			*pack_settings.bank_account_problems(self.company, self._bank_accounts(read)),
 		]
 		if found:
-			frappe.throw("<br>".join(self._message(problem) for problem in found), title=_("Bank Posting Settings"))
+			frappe.throw(
+				"<br>".join(self._message(problem) for problem in found), title=_("Bank Posting Settings")
+			)
 
 	def _accounts(self, read):
 		names = [(field, self.get(field)) for field in ACCOUNT_FIELDS if self.get(field)]
