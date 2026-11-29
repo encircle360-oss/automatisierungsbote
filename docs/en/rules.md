@@ -2,7 +2,7 @@
 
 [Deutsch](../de/rules.md)
 
-This page describes how the core models a rule, evaluates it and records the result. All of it is pure Python in `automatisierungsbote/core/` and covered by the tests without a bench. Nothing on this page is stored or run on a site yet: there is no DocType for rules or decisions and no engine.
+This page describes how the core models a rule, evaluates it and records the result. All of it is pure Python in `automatisierungsbote/core/` and covered by the tests without a bench. How a site stores rules and decisions is described in [Data model](data-model.md); no engine evaluates documents yet.
 
 ## Facts
 

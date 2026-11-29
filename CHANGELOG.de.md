@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 5e38364afdfd7f566756d291cdd4d68800f369ba92d34f03191be98122143db7 -->
+<!-- translated from CHANGELOG.md sha256 ef6377ad3d1edd1a114e1c46293b9d819c9c6580f482b3e6bda55118e11bc967 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -18,4 +18,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Regelversionen: ein fester Schlüssel, Versionen ab 1, ein kanonischer Inhalt und sein SHA-256 sowie die Prüfung einer Regel gegen das Register vor der Freigabe.
 - Zustände und Modi einer Regel mit ihren Übergängen und Rollen, die Ergebnisklassen sicher, Vorschlag, Kandidat und keine mit dem Hauptschalter des Unternehmens, der Entscheidungsdatensatz mit kanonischer Form, Duplikatschlüssel und protokollierbaren Feldern sowie die Trefferquoten-Schwelle vom Schatten- in den automatischen Modus.
 - Die Entscheidungen des Pakets Buchhaltung über Bankdaten, als reine Funktionen mit Grundcodes: Normalisierung von IBANs, Beträgen, Währungen, Referenzen, Rechnungsnummern und Zeiträumen; Umbuchungen zwischen eigenen Konten, Bank zu Bank und Zahlungsdienst zu Bank, mit der Buchung jedes Teils über das Geldtransitkonto und dem offenen Saldo des Geldtransits; die Zahlung genau einer offenen Rechnung; Bankgebühren und Zinsen; Zahlungen auf gebuchte Verbindlichkeiten; und die Sperren vor einer automatischen Buchung.
+- Die DocTypes des Kerns: Automation Rule (Regel) mit ihren Bedingungen, freigegeben durch Buchen und fortgeschrieben in die nächste Version ihres Schlüssels, deren Inhalt sich nach der Freigabe nicht ändern kann und deren Zustand und Modus sich nur über ihre Aktionen mit Begründung ändern; Automation Decision (Entscheidung) mit ihren Prüfungen, nur von der App geschrieben, eine je Dokument und Auswertung, aufbewahrt, solange ihr Dokument existiert; und Automation Company Settings (Automatisierungs-Einstellungen), eine je Unternehmen, mit Hauptschalter, handelndem Benutzer und Modellschritten.
+- Die Rollen Automatisierungsbote Manager und Automatisierungsbote mit ihren Rechten an den DocTypes des Kerns, angelegt bei Installation und Migration und mit der App entfernt.
+- Bestätigen, Ändern, Ablehnen und Rückgängigmachen einer Entscheidung durch den Manager, wobei die Aktion, die ein Paket eingetragen hat, als handelnder Benutzer des Unternehmens ausgeführt wird; die Trefferquoten-Schwelle im Formular einer Regel.
 - Dokumentation auf Englisch und Deutsch, mit einem Test, der beide Sprachen gleich hält.
