@@ -1,0 +1,176 @@
+"""The decision record: an immutable value with a canonical form and a duplicate key per subject and generation,
+whose logged form carries ids and classes only."""
+
+from datetime import date
+from decimal import Decimal
+from unittest import TestCase
+
+from automatisierungsbote.core.conditions import Truth
+from automatisierungsbote.core.decision import DECISION_FORMAT, Decision, InvalidDecision, ModelCall, Subject
+from automatisierungsbote.core.lifecycle import Mode, RuleState
+from automatisierungsbote.core.outcome import ModelAnswer, Outcome, RuleEvaluation, derive_outcome
+from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.rules import RuleRef
+
+FEES = RuleRef("bank.fees", 2, "a" * 64)
+SUBJECT = Subject("Bank Transaction", "ACC-BTN-2026-00001")
+# Invented values that stand for what must never reach a log.
+PERSONAL = ("Erika Mustermann", "DE00123456780000000001", "12.50", "Rechnung RE-1")
+FACTS = {"counterparty_name": PERSONAL[0], "counterparty_iban": PERSONAL[1], "amount": Decimal(PERSONAL[2])}
+CHECKS = (
+	CheckResult("amount_matches", True, Reason("amount_matches", f"{PERSONAL[2]} = {PERSONAL[2]}")),
+	CheckResult("not_stopped", False, Reason("counterparty_stopped", PERSONAL[0])),
+)
+CALL = ModelCall(
+	template="account_choice",
+	template_version=2,
+	model="local-model",
+	facts_sent={"description": PERSONAL[3]},
+	raw_answer=f'{{"account": "4970", "why": "{PERSONAL[3]}"}}',
+	answer="valid",
+	duration_ms=850,
+)
+
+
+def decision(**changes) -> Decision:
+	verdict = derive_outcome(
+		[RuleEvaluation(FEES, RuleState.RELEASED, Mode.AUTOMATIC, Truth.TRUE, checks=CHECKS)],
+		automatic_allowed=True,
+	)
+	values = {
+		"facts": FACTS,
+		"checks": CHECKS,
+		"preview": {
+			"lines": [{"account": "4970", "debit": Decimal("12.50")}],
+			"posting_date": date(2026, 1, 31),
+		},
+		"model_call": CALL,
+	}
+	return Decision.from_verdict(SUBJECT, 1, verdict, **(values | changes))
+
+
+class DecisionTest(TestCase):
+	def test_a_decision_records_the_verdict_and_what_it_rests_on(self):
+		recorded = decision()
+		self.assertEqual(
+			(recorded.outcome, recorded.mode, recorded.execute), (Outcome.PROPOSAL, Mode.PROPOSAL, False)
+		)
+		self.assertEqual(recorded.rules, (FEES,))
+		self.assertEqual(recorded.reasons, (Reason("check_failed", "not_stopped"),))
+		self.assertEqual(recorded.facts["amount"], Decimal("12.50"))
+
+	def test_a_decision_is_immutable(self):
+		recorded = decision()
+		with self.assertRaises(AttributeError):
+			recorded.outcome = Outcome.CERTAIN  # type: ignore[misc]
+		with self.assertRaises(TypeError):
+			recorded.facts["amount"] = Decimal(0)  # type: ignore[index]
+		with self.assertRaises(TypeError):
+			recorded.model_call.facts_sent["description"] = ""  # type: ignore[index, union-attr]
+
+	def test_the_duplicate_key_is_per_subject_and_generation(self):
+		self.assertEqual(decision().duplicate_key, "Bank Transaction:ACC-BTN-2026-00001:1")
+		later = Decision.from_verdict(SUBJECT, 2, derive_outcome([], automatic_allowed=True), facts={})
+		self.assertEqual(later.duplicate_key, "Bank Transaction:ACC-BTN-2026-00001:2")
+		self.assertEqual(Subject("Bank Transaction", "a:b").key, "Bank Transaction:a:b")
+
+	def test_the_canonical_form_is_stable_and_complete(self):
+		recorded = decision()
+		self.assertEqual(recorded.canonical_json(), decision().canonical_json())
+		self.assertEqual(recorded.digest(), decision(facts=dict(reversed(FACTS.items()))).digest())
+		self.assertNotEqual(recorded.digest(), decision(model_call=None).digest())
+		content = recorded.content()
+		self.assertEqual(content["format"], DECISION_FORMAT)
+		self.assertEqual(content["rules"], [{"key": "bank.fees", "version": 2, "hash": "a" * 64}])
+		self.assertEqual(content["model_call"]["raw_answer"], CALL.raw_answer)
+		self.assertEqual(content["checks"][1]["detail"], PERSONAL[0])
+		self.assertIn('"$decimal":"12.5"', recorded.canonical_json())
+		self.assertIsNone(decision(model_call=None).content()["model_call"])
+
+	def test_nothing_personal_reaches_the_logged_form(self):
+		recorded = decision()
+		logged = recorded.log_fields()
+		self.assertEqual(
+			logged,
+			{
+				"decision": "Bank Transaction:ACC-BTN-2026-00001:1",
+				"outcome": "proposal",
+				"mode": "proposal",
+				"execute": "no",
+				"rules": "bank.fees@2",
+				"checks": "amount_matches=passed,not_stopped=failed",
+				"reasons": "check_failed",
+				"model_step": "account_choice@2",
+				"model_answer": "valid",
+			},
+		)
+		for text in (str(logged), repr(recorded), str(recorded), repr(CALL), repr(CHECKS)):
+			for value in PERSONAL:
+				with self.subTest(value=value):
+					self.assertNotIn(value, text)
+		without_model = decision(model_call=None).log_fields()
+		self.assertNotIn("model_step", without_model)
+		executed = Decision.from_verdict(
+			SUBJECT,
+			1,
+			derive_outcome([RuleEvaluation(FEES, "released", "automatic", "true")], automatic_allowed=True),
+			facts={},
+		)
+		self.assertEqual(executed.log_fields()["execute"], "yes")
+
+
+class InvalidTest(TestCase):
+	def test_a_subject_has_a_document_type_without_a_colon_and_a_name(self):
+		for arguments in (("", "x"), ("Bank:Transaction", "x"), ("Bank Transaction", " "), (None, "x")):
+			with self.subTest(arguments=arguments), self.assertRaises(InvalidDecision):
+				Subject(*arguments)
+
+	def test_a_malformed_decision_is_refused(self):
+		wrong = (
+			{"subject": "Bank Transaction"},
+			{"generation": 0},
+			{"generation": True},
+			{"execute": True},
+			{"execute": 1},
+			{"rules": [FEES]},
+			{"rules": ("bank.fees",)},
+			{"checks": ("passed",)},
+			{"reasons": (Reason("x"), "y")},
+			{"facts": None},
+			{"facts": {"amount": 12.5}},
+			{"preview": {"debit": 1.5}},
+			{"model_call": "account_choice"},
+		)
+		base = decision()
+		for changes in wrong:
+			fields = {name: getattr(base, name) for name in base.__dataclass_fields__} | changes
+			with self.subTest(changes=changes), self.assertRaises(InvalidDecision):
+				Decision(**fields)
+		with self.assertRaises(ValueError):
+			Decision(
+				**({name: getattr(base, name) for name in base.__dataclass_fields__} | {"outcome": "maybe"})
+			)
+
+	def test_a_malformed_model_call_is_refused(self):
+		base = {
+			"template": "account_choice",
+			"template_version": 1,
+			"model": "local-model",
+			"facts_sent": {},
+			"raw_answer": "",
+			"answer": ModelAnswer.NO_ANSWER,
+			"duration_ms": 0,
+		}
+		self.assertEqual(ModelCall(**base).answer, ModelAnswer.NO_ANSWER)
+		wrong = (
+			{"template": "Account"},
+			{"template_version": 0},
+			{"model": " "},
+			{"raw_answer": None},
+			{"duration_ms": -1},
+			{"duration_ms": 1.5},
+			{"facts_sent": [("a", 1)]},
+		)
+		for changes in wrong:
+			with self.subTest(changes=changes), self.assertRaises(InvalidDecision):
+				ModelCall(**(base | changes))
