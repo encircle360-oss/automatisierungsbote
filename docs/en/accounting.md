@@ -176,4 +176,4 @@ The pack names accounts only by their role and does not resolve them. For a comp
 | `liability` `vat_prepayment` | 1780 Umsatzsteuer-Vorauszahlungen |
 | `liability` `net_wages` | 1740 Verbindlichkeiten aus Lohn und Gehalt |
 
-For PayPal as a payment service, the event codes of a transfer to and from the bank are `T0300` and `T0400`.
+For PayPal as a payment service, a deposit from the bank carries the event code `T0300`, and a withdrawal to the bank `T0400` or `T0403`. The codes are settings, not part of the code, so a site lists the ones its records carry.

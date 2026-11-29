@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 fdd31d3a13156b9f1157ac5cb875c02e13d1789f0f054a76c32d580e48d1a210 -->
+<!-- translated from docs/en/accounting.md sha256 88d3bfcc3444f1dfe03459018c6a22de297db27db55afce1e52c778cb9650925 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -177,4 +177,4 @@ Das Paket nennt Konten nur nach ihrer Rolle und löst sie nicht auf. Für ein Un
 | `liability` `vat_prepayment` | 1780 Umsatzsteuer-Vorauszahlungen |
 | `liability` `net_wages` | 1740 Verbindlichkeiten aus Lohn und Gehalt |
 
-Für PayPal als Zahlungsdienst sind die Ereigniscodes einer Umbuchung von und zur Bank `T0300` und `T0400`.
+Für PayPal als Zahlungsdienst trägt eine Einzahlung von der Bank den Ereigniscode `T0300` und eine Auszahlung an die Bank `T0400` oder `T0403`. Die Codes sind Einstellungen, nicht Teil des Codes, so dass eine Site die einträgt, die ihre Datensätze tragen.
