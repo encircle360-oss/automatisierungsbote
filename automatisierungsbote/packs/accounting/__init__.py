@@ -22,7 +22,10 @@ def is_submitted_transaction(document: object) -> bool:
 
 def register(registry: Registry) -> None:
 	"""Adds the trigger on submitted Bank Transactions, their facts, the actions and the checks of the pack."""
-	registry.declare(Trigger(TRIGGER, "Bank Transaction", "on_submit", is_submitted_transaction), pack=NAME)
+	registry.declare(
+		Trigger(TRIGGER, "Bank Transaction", "on_submit", is_submitted_transaction, date_field="date"),
+		pack=NAME,
+	)
 	registry.declare(FactProvider("bank.transaction", (TRIGGER,), FACTS, site.provide), pack=NAME)
 	for name in ACTIONS:
 		registry.declare(Action(name, site.Builder(name), site.execute, site.undo), pack=NAME)
