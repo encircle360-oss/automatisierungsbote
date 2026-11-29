@@ -28,6 +28,7 @@ from automatisierungsbote.core.evaluation import (
 )
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
+from automatisierungsbote.core.questions import Classification
 from automatisierungsbote.core.registry import (
 	Action,
 	Check,
@@ -131,7 +132,10 @@ def make_registry(
 	registry.declare(Check(CHECK, check, (ACTION,)), pack="test")
 	if extra_check is not None:
 		registry.declare(Check("amount.small", extra_check), pack="test")
-	registry.declare(PromptTemplate("party.kind", 1, (PARTY,), render), pack="test")
+	registry.declare(
+		PromptTemplate("party.kind", 1, (PARTY,), render, answer=Classification(("supplier", "other"))),
+		pack="test",
+	)
 	if comparer is not None:
 		registry.declare(Comparer("bank.compared", TRIGGER, comparer), pack="test")
 	return registry
