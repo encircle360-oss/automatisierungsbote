@@ -11,7 +11,8 @@ Automatisierungsbote automates business transactions in ERPNext by rules. Every 
 ## What exists today
 
 - A Frappe app for Frappe 16 and ERPNext 16 with its module, a workspace, an entry in the sidebar and on the rail of the desk, and the block "About Automatisierungsbote" with the installed version.
-- The registry of the core, into which packs register named fact providers, actions and checks. It has no behaviour beyond holding and listing them.
+- The registry of the core, into which packs declare triggers, fact providers with typed facts, actions, checks and prompt templates.
+- The rule model of the core as pure Python, without storage and without an engine: conditions evaluated in three values, rule versions with a hash, states and modes, outcome classes, the decision record and the hit-rate gate from shadow to automatic.
 - The accounting pack as an empty package that registers nothing.
 
 What the app is meant to become is described in general words under [Architecture](docs/en/architecture.md).

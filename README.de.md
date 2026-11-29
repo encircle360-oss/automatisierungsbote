@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 93a747f1b55bf18eca4559ba08680925eeec8ccc274c609bb37544eb00522b43 -->
+<!-- translated from README.md sha256 a66443826e6644da6bfadb4653098f2ea606df7fc9659fcba593ce49b5a05462 -->
 # Automatisierungsbote
 
 [English](README.md)
@@ -10,7 +10,8 @@ Automatisierungsbote automatisiert Geschäftsvorfälle in ERPNext nach Regeln. J
 ## Was es heute gibt
 
 - Eine Frappe-App für Frappe 16 und ERPNext 16 mit ihrem Modul, einem Arbeitsbereich, einem Eintrag in der Seitenleiste und in der Leiste des Desks und dem Kasten „Über Automatisierungsbote“ mit der installierten Version.
-- Das Register des Kerns, in das Pakete benannte Faktenquellen, Aktionen und Prüfungen eintragen. Es kann nichts weiter, als sie zu halten und aufzulisten.
+- Das Register des Kerns, in das Pakete Auslöser, Faktenquellen mit typisierten Fakten, Aktionen, Prüfungen und Prompt-Vorlagen erklären.
+- Das Regelmodell des Kerns als reines Python, ohne Speicherung und ohne Engine: Bedingungen mit drei Werten, Regelversionen mit Hash, Zustände und Modi, Ergebnisklassen, der Entscheidungsdatensatz und die Trefferquoten-Schwelle vom Schatten- in den automatischen Modus.
 - Das Paket Buchhaltung als leeres Paket, das nichts einträgt.
 
 Was die App werden soll, beschreibt [Architektur](docs/de/architecture.md) in allgemeinen Worten.

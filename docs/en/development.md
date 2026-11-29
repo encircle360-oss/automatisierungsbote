@@ -14,7 +14,7 @@ python3.14 -m venv .venv
 
 ## Tests
 
-- **Without a bench:** `pytest --cov` runs the tests of the modules without Frappe (the core, the packs and the block "About Automatisierungsbote") and the tests that read the files of the app, the menu, the translations and the documentation. Lines and branches of the modules without Frappe are covered to 100 %, and the run fails below that.
+- **Without a bench:** `pytest --cov` runs the tests of the modules without Frappe (the core, the packs and the block "About Automatisierungsbote") and the tests that read the files of the app, the menu, the translations and the documentation. Lines and branches of the modules without Frappe are covered to 100 %, and the run fails below that. Only the test files listed under `testpaths` in `pyproject.toml` run without a bench, so a new test file of a module without Frappe is added there.
 - **With a bench:** `bench --site <site> run-tests --app automatisierungsbote` runs every test, including those of the desk in `automatisierungsbote/tests/test_desk.py`. A bench needs a database and several gigabytes of memory; the CI job "Frappe site (ERPNext v16)" builds one from Frappe and ERPNext `version-16`, installs the app on a fresh site, migrates, runs the tests, removes the app and checks the site without it.
 
 ## Linters
