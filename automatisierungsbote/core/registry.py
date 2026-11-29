@@ -15,6 +15,7 @@ from enum import StrEnum
 from types import ModuleType
 from typing import Any
 
+from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.names import NAME, is_name
 from automatisierungsbote.core.results import CheckResult, Comparison
 
@@ -53,23 +54,6 @@ class Kind(StrEnum):
 	CHECK = "check"
 	PROMPT_TEMPLATE = "prompt template"
 	COMPARER = "comparer"
-
-
-class FactType(StrEnum):
-	"""The closed set of types a fact can have; the type decides which operators a condition may use on it.
-
-	- text: a string, compared without regard to case, with runs of whitespace taken as one space;
-	- code: a string such as an IBAN, a reference or a code of the bank, compared without regard to case and
-	  without any whitespace;
-	- number: a `Decimal` (an `int` is taken as a Decimal; a float never);
-	- date: a `datetime.date` that is not a datetime;
-	- boolean: `True` or `False`."""
-
-	TEXT = "text"
-	CODE = "code"
-	NUMBER = "number"
-	DATE = "date"
-	BOOLEAN = "boolean"
 
 
 class RegistryError(Exception):
