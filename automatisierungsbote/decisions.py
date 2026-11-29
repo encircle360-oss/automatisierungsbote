@@ -27,11 +27,13 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 )
 from automatisierungsbote.core.canonical import CanonicalError, canonical_json, freeze
 from automatisierungsbote.core.decision import Decision
+from automatisierungsbote.core.evaluation import with_rule
 from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.registry import RegistryError
 from automatisierungsbote.core.results import CheckResult
+from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.decisions import (
 	check_rows,
@@ -278,7 +280,12 @@ def change(decision: str, values: str) -> None:
 	rule, action = _rule_and_action(doc, released=True)
 	facts = restore(json.loads(doc.facts or "{}"))
 	try:
-		preview = action.build(freeze(facts), freeze(parse_object(rule.parameters) | own))
+		parameters = with_rule(
+			parse_object(rule.parameters) | own,
+			RuleRef(rule.rule_key, rule.version, rule.content_hash),
+			doc.company,
+		)
+		preview = action.build(freeze(facts), parameters)
 		canonical_json(preview)
 	except CanonicalError, TypeError, ValueError:
 		frappe.throw(_(messages.PREVIEW_INVALID))

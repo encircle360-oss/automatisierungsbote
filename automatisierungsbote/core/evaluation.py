@@ -6,7 +6,8 @@
 2. Rules: each released rule that is not off is evaluated on the facts with its compiled conditions. A rule that
    cannot be read, does not fit the hash it was released with, or no longer fits the registry is invalid: it is
    taken as one that could match (unknown), named with `rule_invalid`, and nothing is executed beside it.
-3. Preview and checks: for exactly one matching rule its action builds the preview, and the checks of the action
+3. Preview and checks: for exactly one matching rule its action builds the preview from the rule's parameters and,
+   under `rule`, the key, version and company of the rule it runs for (`with_rule`), and the checks of the action
    and those the rule adds run on the facts and the preview. A check that raises or answers with something else
    than its own check result has failed (`check_error`); a preview that cannot be built fails the check
    `engine.preview` and leaves no preview.
@@ -105,6 +106,7 @@ class Case:
 	document: object
 	automatic_allowed: bool
 	model: str = ""
+	company: str = ""
 
 
 @dataclass(frozen=True)
@@ -177,11 +179,20 @@ def _compiled(released: ReleasedRule, registry: Registry, triggers: set[str]) ->
 		return None
 
 
+def with_rule(parameters: Mapping[str, object], ref: RuleRef, company: str) -> Mapping[str, object]:
+	"""The parameters an action is built with: those of the rule, and under `rule` the key, version and company of
+	the rule it runs for, read-only."""
+	rule = {"key": ref.key, "version": ref.version, "company": company}
+	return freeze({**parameters, "rule": rule})  # type: ignore[return-value]
+
+
 def _preview_and_checks(
-	registry: Registry, rule: Rule, facts: Mapping[str, object], guard: Guard
+	registry: Registry, released: ReleasedRule, facts: Mapping[str, object], guard: Guard, company: str
 ) -> tuple[Mapping[str, object] | None, tuple[CheckResult, ...]]:
+	rule: Rule = released.rule  # type: ignore[assignment]
 	action = registry.action(rule.action)
-	ok, built = _attempt(guard, "preview", partial(action.build, facts, rule.parameters))
+	parameters = with_rule(rule.parameters, released.ref, company)
+	ok, built = _attempt(guard, "preview", partial(action.build, facts, parameters))
 	preview = None
 	if ok and isinstance(built, Mapping):
 		try:
@@ -209,7 +220,7 @@ def evaluate_case(
 	reasons = [Reason("fact_provider_failed", name) for name in collected.failed]
 	names = {trigger.name for trigger in case.triggers}
 	evaluations: list[RuleEvaluation] = []
-	matching: list[tuple[Rule, int]] = []
+	matching: list[tuple[ReleasedRule, int]] = []
 	invalid = False
 	for released in sorted(rules, key=lambda item: (item.ref.key, item.ref.version)):
 		if released.mode == Mode.OFF:
@@ -226,7 +237,7 @@ def evaluate_case(
 			continue
 		result = compiled.evaluate(collected.facts)
 		if result.truth == Truth.TRUE:
-			matching.append((released.rule, len(evaluations)))  # type: ignore[arg-type]
+			matching.append((released, len(evaluations)))
 		evaluations.append(
 			RuleEvaluation(
 				released.ref,
@@ -240,8 +251,8 @@ def evaluate_case(
 	preview, checks, model_call = None, (), None
 	if single is not None:
 		index = matching[0][1]
-		preview, checks = _preview_and_checks(registry, single, collected.facts, guard)
-		step = single.model_step
+		preview, checks = _preview_and_checks(registry, single, collected.facts, guard, case.company)
+		step = single.rule.model_step  # type: ignore[union-attr]
 		evaluations[index] = replace(
 			evaluations[index],
 			checks=checks,
@@ -274,7 +285,7 @@ def evaluate_case(
 		decision = withheld(decision)
 	if not decision.execute:
 		return Evaluated(decision)
-	return Evaluated(decision, single.action, decision.preview)  # type: ignore[union-attr]
+	return Evaluated(decision, single.rule.action, decision.preview)  # type: ignore[union-attr]
 
 
 def withheld(decision: Decision, *reasons: Reason) -> Decision:

@@ -295,6 +295,7 @@ def _evaluate(subject_type: str, subject: str, generation: int) -> str | None:
 			document=document,
 			automatic_allowed=bool(settings.automatic_allowed),
 			model=model_of(company) or "",
+			company=company,
 		)
 		evaluated = evaluate_case(
 			case, registry, _released_rules(registry, company, triggers), partial(_step, key)
