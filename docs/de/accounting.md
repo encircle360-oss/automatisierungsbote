@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 63789b240365e86ea98340696360cb849dd485aa018b290596345c4b87486faf -->
+<!-- translated from docs/en/accounting.md sha256 c8ed8d9062dd6f11b3991bf4ae492bcae3c8ed07bd88eb32da951265e10fbbcc -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -180,7 +180,7 @@ Die Empfänger sind JSON und keine Tabelle, weil ein Empfänger eigene Listen ha
 
 ### Aktionen und ihre Belege
 
-Jede Aktion hat drei Schritte. `build(facts, parameters)` sammelt den Zusammenhang der Zeile, die der Fakt `bank_transaction` nennt, liest, schreibt aber nichts, und gibt die Vorschau zurück: die Entscheidung des Pakets mit ihren Gründen, den Beleg mit allen aufgelösten Konten und die Ergebnisse der Sperren. Einen Beleg gibt es nur, wenn die Entscheidung sicher ist und jedes Konto bekannt ist. `execute(preview)` legt den Beleg an, bucht und gleicht ihn ab und gibt seinen Verweis zurück. `undo(reference, reason)` storniert ihn.
+Jede Aktion hat drei Schritte. `build(facts, parameters)` sammelt den Zusammenhang der Zeile, die der Fakt `bank_transaction` nennt, liest, schreibt aber nichts, und gibt die Vorschau zurück: die Entscheidung des Pakets mit ihren Gründen, den Beleg mit allen aufgelösten Konten und die Ergebnisse der Sperren. Einen Beleg gibt es nur, wenn die Entscheidung sicher ist und jedes Konto bekannt ist. `execute(preview)` legt den Beleg an, bucht und gleicht ihn ab und gibt seinen Verweis zurück: `doctype` und `name`, dazu die Banktransaktion und das Buchungsdatum. `undo(reference, reason)` nimmt `doctype` und `name` des Belegs, wie der Kern sie übergibt, und storniert ihn.
 
 Die Parameter einer Aktion sind die der Regel. Die Engine fügt `rule` hinzu, mit `key`, `version` und `company` der Regel; ohne das wird nichts entschieden. `remark` ist eine freiwillige Vorlage für die Bemerkung des Belegs, mit den Platzhaltern `{rule_key}`, `{rule_version}`, `{bank_transaction}`, `{posting_date}`, `{amount}`, `{currency}` und `{invoice}`; vorgegeben ist `Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}`.
 
@@ -197,6 +197,10 @@ Jeder Beleg wird am Tag der Zeile gebucht, nie verschoben, trägt den Namen der 
 `bank.fee` und `bank.interest` nehmen die Parameter `codes` (Geschäftsvorfallcodes), `phrases` (Wendungen des Textes), `max_amount` und `accept_unknown_counterparty`; die eigene Bank kommt aus `own_banks`. Jeder Teil einer Umbuchung wird für sich gebucht, ob sein anderer Teil gefunden ist oder nicht; das Geldtransitkonto steht wieder auf null, wenn beide Teile gebucht sind. Bei einer Umbuchung des Zahlungsdienstes wird dessen Datensatz nur gebucht, wenn sein Ereigniscode einer der Einstellungen ist, und die Zeile der Bank erst, wenn der Datensatz des Zahlungsdienstes gefunden ist.
 
 Nach dem Anlegen liest `execute` den Beleg zurück und lehnt ihn ab, wenn seine Zeilen, Beträge und sein Datum nicht genau die der Vorschau sind oder die Banktransaktion danach nicht abgeglichen ist und noch etwas offen hat. Beträge gehen als Gleitkommazahlen an Frappe, so wie Frappe sie speichert.
+
+### Verknüpfung mit der Entscheidung
+
+Buchungssatz und Zahlung haben das Feld `automation_decision` (Automation Decision), schreibgeschützt und nicht kopiert, das die App bei Installation und Migration anlegt und mit der App entfernt. Wenn das Entscheidungsprotokoll einen Beleg des Pakets als Ergebnis einer Entscheidung festhält, füllt ein Hook an Automation Decision das Feld mit dieser Entscheidung; ein Beleg, der schon eine Entscheidung nennt, behält sie. Die Aktionen selbst kennen die Entscheidung nicht: Die Engine und der Kern schreiben das Ergebnis, nachdem `execute` zurückkehrt.
 
 ### Prüfungen auf einer Site
 

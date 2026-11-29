@@ -179,7 +179,7 @@ The payees are JSON, not a table, because a payee has lists of its own (roles, I
 
 ### Actions and their vouchers
 
-Each action has three steps. `build(facts, parameters)` gathers the context of the row named by the fact `bank_transaction`, reads but writes nothing, and returns the preview: the decision of the pack with its reasons, the voucher with every account resolved, and the results of the guards. A voucher is only there when the decision is certain and every account is known. `execute(preview)` creates, submits and reconciles the voucher and returns its reference. `undo(reference, reason)` cancels it.
+Each action has three steps. `build(facts, parameters)` gathers the context of the row named by the fact `bank_transaction`, reads but writes nothing, and returns the preview: the decision of the pack with its reasons, the voucher with every account resolved, and the results of the guards. A voucher is only there when the decision is certain and every account is known. `execute(preview)` creates, submits and reconciles the voucher and returns its reference: `doctype` and `name`, with the Bank Transaction and the posting date. `undo(reference, reason)` takes the `doctype` and `name` of the voucher, as the core passes them, and cancels it.
 
 The parameters of an action are those of the rule. The engine adds `rule`, with the rule's `key`, `version` and `company`; without it nothing is decided. `remark` is an optional template of the voucher's remark, with the placeholders `{rule_key}`, `{rule_version}`, `{bank_transaction}`, `{posting_date}`, `{amount}`, `{currency}` and `{invoice}`; by default it is `Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}`.
 
@@ -196,6 +196,10 @@ Every voucher is posted on the row's date, never moved, carries the row's name a
 `bank.fee` and `bank.interest` take the parameters `codes` (bank transaction codes), `phrases` (phrases of the text), `max_amount` and `accept_unknown_counterparty`; the own bank comes from `own_banks`. Each leg of a transfer is posted on its own, whether its other leg was found or not; the transit account comes back to zero once both legs are posted. A payment service transfer posts the service's record only when its event code is one of the settings', and the bank row only once the service's record is found.
 
 After creating a voucher, `execute` reads it back and refuses it unless its lines, amounts and date are exactly those of the preview, and unless the Bank Transaction is then reconciled with nothing left unallocated. Amounts go to Frappe as floats, which is how Frappe stores them.
+
+### Link to the decision
+
+Journal Entry and Payment Entry have the field `automation_decision` (Automation Decision), read only and not copied, which the app makes on install and migrate and removes with the app. When the decision log records a voucher of the pack as the result of a decision, a hook on Automation Decision fills the field with that decision; a voucher that names a decision already keeps it. The actions themselves do not know the decision: the engine and the core write the result after `execute` returns.
 
 ### Checks on a site
 
