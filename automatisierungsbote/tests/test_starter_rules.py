@@ -87,7 +87,22 @@ class StarterRulesTest(IntegrationTestCase):
 	def test_a_second_load_changes_nothing_and_an_existing_key_is_kept(self):
 		with as_user(user("manager")):
 			frappe.get_doc(
-				helpers.rule_values(key("fee"), company=COMPANY, title="Fees as the bookkeeper set them up")
+				helpers.rule_values(
+					key("fee"),
+					company=COMPANY,
+					title="Fees as the bookkeeper set them up",
+					rule_trigger="bank.transaction_submitted",
+					action="bank.fee",
+					parameters="{}",
+					conditions=[
+						{
+							"condition_group": 1,
+							"fact": "description",
+							"operator": "contains",
+							"value": "Entgelt",
+						}
+					],
+				)
 			).insert()
 		first = self.load()
 		self.assertEqual(first["existing"], [key("fee")])
