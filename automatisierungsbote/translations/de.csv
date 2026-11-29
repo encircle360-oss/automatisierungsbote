@@ -359,3 +359,30 @@ No trigger of a pack applies to the document {0} {1}.,Kein Auslöser eines Paket
 Evaluate Again,Erneut auswerten
 Evaluate the document again with the rules released now?,Das Dokument mit den jetzt freigegebenen Regeln erneut auswerten?
 The document will be evaluated again shortly.,Das Dokument wird in Kürze erneut ausgewertet.
+The company {0} has no Bank Posting Settings.,Das Unternehmen {0} hat keine Einstellungen für Bankbuchungen.
+The abbreviation of the company {0} gives no plain name for the keys of its rules.,Das Kürzel des Unternehmens {0} ergibt keinen einfachen Namen für die Schlüssel seiner Regeln.
+{0} ({1}),{0} ({1})
+Load Starter Rules,Startregeln laden
+Starter Rules,Startregeln
+Loaded as drafts in the mode Shadow: {0},Als Entwürfe im Modus Schatten geladen: {0}
+Already there and left as they are: {0},Schon vorhanden und unverändert gelassen: {0}
+"Not loaded, because a setting is missing:","Nicht geladen, weil eine Einstellung fehlt:"
+{0} needs {1},{0} braucht {1}
+Transfer between own bank accounts,Umbuchung zwischen eigenen Bankkonten
+Payment service transfer: the record of the service,Umbuchung mit dem Zahlungsdienst: der Datensatz des Dienstes
+Payment service transfer: the row of the bank,Umbuchung mit dem Zahlungsdienst: die Zeile der Bank
+Payment of one sales invoice,Zahlung einer Ausgangsrechnung
+Payment of one purchase invoice,Zahlung einer Eingangsrechnung
+Bank fees,Bankgebühren
+"Interest, proposed only","Zinsen, nur als Vorschlag"
+Wage tax,Lohnsteuer
+Social security contributions,Sozialversicherungsbeiträge
+Net wages,Nettolöhne
+"Transfer between own accounts, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Umbuchung zwischen eigenen Konten, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Payment service transfer, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Umbuchung mit dem Zahlungsdienst, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Payment of {invoice}, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Zahlung von {invoice}, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Bankgebühr, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Interest, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Zinsen, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Wage tax, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Lohnsteuer, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Social security contributions, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Sozialversicherungsbeiträge, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Net wages, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Nettolöhne, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
