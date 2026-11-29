@@ -78,6 +78,20 @@ def make(doctype: str, name: str, values: dict) -> str:
 	return name
 
 
+def leaf(doctype: str) -> str:
+	"""A group of the tree that is no group itself, as a party or an item needs one."""
+	found = frappe.db.get_value(doctype, {"is_group": 0}, "name", order_by="name")
+	if found:
+		return found
+	field = frappe.scrub(doctype) + "_name"
+	root = get_root_of(doctype)
+	return (
+		frappe.get_doc({"doctype": doctype, field: "Example", f"parent_{frappe.scrub(doctype)}": root})
+		.insert()
+		.name
+	)
+
+
 def make_user(email: str, roles: list[str]) -> str:
 	if not frappe.db.exists("User", email):
 		frappe.get_doc(
@@ -165,11 +179,11 @@ def set_up_the_company() -> None:
 		CUSTOMER,
 		{
 			"customer_name": CUSTOMER,
-			"customer_group": get_root_of("Customer Group"),
-			"territory": get_root_of("Territory"),
+			"customer_group": leaf("Customer Group"),
+			"territory": leaf("Territory"),
 		},
 	)
-	make("Supplier", SUPPLIER, {"supplier_name": SUPPLIER, "supplier_group": get_root_of("Supplier Group")})
+	make("Supplier", SUPPLIER, {"supplier_name": SUPPLIER, "supplier_group": leaf("Supplier Group")})
 	for party_type, party, iban in (
 		("Customer", CUSTOMER, CUSTOMER_IBAN),
 		("Supplier", SUPPLIER, SUPPLIER_IBAN),
@@ -182,7 +196,7 @@ def set_up_the_company() -> None:
 	make(
 		"Item",
 		ITEM,
-		{"item_code": ITEM, "item_group": get_root_of("Item Group"), "stock_uom": "Nos", "is_stock_item": 0},
+		{"item_code": ITEM, "item_group": leaf("Item Group"), "stock_uom": "Nos", "is_stock_item": 0},
 	)
 	if not frappe.db.exists("Role", site.ENGINE_ROLE):
 		frappe.get_doc({"doctype": "Role", "role_name": site.ENGINE_ROLE, "desk_access": 1}).insert()
