@@ -143,12 +143,14 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 
 @contextmanager
 def _as(user: str) -> Iterator[None]:
+	"""Runs an action as the acting user of the company, which acting_user() has just checked, so that what it
+	creates carries that user's name and permissions; the person who asked is restored whatever happens."""
 	before = frappe.session.user
-	frappe.set_user(user)
+	frappe.set_user(user)  # nosemgrep: frappe-setuser -- the checked acting user, restored below
 	try:
 		yield
 	finally:
-		frappe.set_user(before)
+		frappe.set_user(before)  # nosemgrep: frappe-setuser -- restores the person who asked
 
 
 def _locked(decision: str):
