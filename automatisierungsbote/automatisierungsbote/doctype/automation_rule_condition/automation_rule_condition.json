@@ -1,0 +1,76 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-11-29 12:00:00.000000",
+ "description": "One row of the conditions of a rule: a fact, how it is compared and with what.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "condition_group",
+  "fact",
+  "operator",
+  "value",
+  "second_value"
+ ],
+ "fields": [
+  {
+   "columns": 1,
+   "default": "1",
+   "fieldname": "condition_group",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Condition Group",
+   "reqd": 1
+  },
+  {
+   "columns": 3,
+   "fieldname": "fact",
+   "fieldtype": "Autocomplete",
+   "in_list_view": 1,
+   "label": "Fact",
+   "reqd": 1
+  },
+  {
+   "columns": 2,
+   "default": "equals",
+   "fieldname": "operator",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Comparison",
+   "options": "equals\nis one of\nstarts with\nends with\ncontains\nmatches pattern\nbetween\ngreater than\nless than\nis set\nis not set",
+   "reqd": 1
+  },
+  {
+   "columns": 3,
+   "description": "For is one of: one value per line. For between: the lowest value. A number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.",
+   "fieldname": "value",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Value"
+  },
+  {
+   "columns": 1,
+   "description": "For between: the highest value.",
+   "fieldname": "second_value",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Second Value"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Automatisierungsbote",
+ "name": "Automation Rule Condition",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

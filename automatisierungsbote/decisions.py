@@ -1,0 +1,295 @@
+"""The decision log (Automation Decision): the one place that writes it, the queries the engine and the review queue
+need, and what a person does with a proposal.
+
+- `record` turns the core's decision value into a decision and its check rows, inside the guard. One decision per
+  document and evaluation: a second one, also from another connection at the same moment, fails on the unique
+  index of the database and raises `DecisionExists`.
+- `open_proposals`, `decisions_of` and `shadow_records` read the log for the queue, for a document and for the
+  hit-rate gate.
+- `confirm`, `change`, `reject` and `undo` are what the manager does with a decision. Confirm and change run the
+  checks again on the stored facts and execute the action the pack registered, as the acting user of the company;
+  undo calls the action's undo, also as the acting user. Each records who did it, when, and why."""
+
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import frappe
+from frappe import _
+from frappe.utils import get_system_timezone, now_datetime
+
+from automatisierungsbote import messages, site_registry
+from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
+	acting_user,
+)
+from automatisierungsbote.core.canonical import CanonicalError, canonical_json, freeze
+from automatisierungsbote.core.decision import Decision
+from automatisierungsbote.core.gate import ShadowRecord
+from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
+from automatisierungsbote.core.outcome import Outcome
+from automatisierungsbote.core.registry import RegistryError
+from automatisierungsbote.core.results import CheckResult
+from automatisierungsbote.guard import writing
+from automatisierungsbote.records.decisions import (
+	check_rows,
+	confirm_problem,
+	decision_fields,
+	document_reference,
+	reject_problem,
+	shadow_record,
+	undo_problem,
+)
+from automatisierungsbote.records.rules import parse_checks, rule_name
+from automatisierungsbote.records.values import (
+	MODES,
+	OUTCOMES,
+	REVIEWS,
+	STATES,
+	Review,
+	StoredValueError,
+	parse_object,
+	restore,
+)
+
+DECISION = "Automation Decision"
+RULE = "Automation Rule"
+SAVEPOINT = "automatisierungsbote_decision"
+
+
+class DecisionExists(frappe.ValidationError):
+	"""The document has a decision for this evaluation already."""
+
+
+def record(decision: Decision, *, company: str) -> str:
+	"""Writes a decision of the core with its check rows and returns its name; refuses a document or company that
+	does not exist and a rule version whose hash differs from the released one."""
+	subject = decision.subject
+	if not frappe.db.exists("Company", company):
+		frappe.throw(_(messages.COMPANY_MISSING).format(company))
+	if not (
+		frappe.db.exists("DocType", subject.document_type)
+		and frappe.db.exists(subject.document_type, subject.name)
+	):
+		frappe.throw(_(messages.SUBJECT_MISSING).format(_(subject.document_type), subject.name))
+	fields = decision_fields(decision)
+	if fields["rule_key"]:
+		name = rule_name(fields["rule_key"], fields["rule_version"])
+		if frappe.db.get_value(RULE, name, "content_hash") != fields["rule_hash"]:
+			frappe.throw(_(messages.RULE_MISMATCH).format(fields["rule_key"], fields["rule_version"]))
+		fields["rule"] = name
+	doc = frappe.get_doc({"doctype": DECISION, **fields, "company": company, "checks": check_rows(decision)})
+	frappe.db.savepoint(SAVEPOINT)
+	try:
+		with writing():
+			doc.insert(ignore_permissions=True)
+	except frappe.UniqueValidationError, frappe.DuplicateEntryError:
+		frappe.db.rollback(save_point=SAVEPOINT)
+		if frappe.local.message_log:
+			frappe.local.message_log.pop()
+		raise DecisionExists(_(messages.DECISION_EXISTS)) from None
+	return doc.name
+
+
+def open_proposals(company: str, limit: int = 100) -> list[dict]:
+	"""The proposals of a company that wait for a person, the oldest first."""
+	return frappe.get_all(
+		DECISION,
+		filters={
+			"company": company,
+			"outcome": OUTCOMES[Outcome.PROPOSAL],
+			"mode": MODES[Mode.PROPOSAL],
+			"executed": 0,
+			"review": ["is", "not set"],
+		},
+		fields=["name", "subject_type", "subject", "rule", "creation"],
+		order_by="creation asc",
+		limit=limit,
+	)
+
+
+def decisions_of(subject_type: str, subject: str) -> list[dict]:
+	"""Every decision about a document, by evaluation."""
+	return frappe.get_all(
+		DECISION,
+		filters={"subject_type": subject_type, "subject": subject},
+		fields=["name", "generation", "outcome", "mode", "executed", "review", "undone_at"],
+		order_by="generation asc",
+	)
+
+
+def shadow_records(rule_hash: str) -> list[ShadowRecord]:
+	"""The shadow decisions of a rule version as the hit-rate gate reads them. Whether what the rule would have done
+	agreed with what the person did is not recorded yet, so each record says so (agreed is None)."""
+	rows = frappe.get_all(
+		DECISION,
+		filters={"rule_hash": rule_hash, "mode": MODES[Mode.SHADOW]},
+		fields=["name", "rule_hash", "prompt_template", "template_version", "model", "creation"],
+		order_by="creation asc",
+	)
+	failed = set(
+		frappe.get_all(
+			"Automation Decision Check",
+			filters={
+				"parenttype": DECISION,
+				"parent": ["in", [row.name for row in rows] or [""]],
+				"passed": 0,
+			},
+			pluck="parent",
+		)
+	)
+	timezone = get_system_timezone()
+	return [shadow_record(row, checks_passed=row.name not in failed, timezone=timezone) for row in rows]
+
+
+@contextmanager
+def _as(user: str) -> Iterator[None]:
+	before = frappe.session.user
+	frappe.set_user(user)
+	try:
+		yield
+	finally:
+		frappe.set_user(before)
+
+
+def _locked(decision: str):
+	"""The decision, locked for the length of the request so that two people cannot handle it at once."""
+	frappe.only_for(MANAGER)
+	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
+		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
+	return frappe.get_doc(DECISION, decision)
+
+
+def _refuse(problem: str | None) -> None:
+	if problem:
+		frappe.throw(_(messages.DECISION_PROBLEMS[problem]))
+
+
+def _reason(reason: object) -> str:
+	if not isinstance(reason, str) or not reason.strip():
+		frappe.throw(_(messages.REASON_NEEDED))
+	return reason.strip()
+
+
+def _write(doc, **values) -> None:
+	with writing():
+		doc.update(values)
+		doc.save(ignore_permissions=True)
+
+
+def _rule_and_action(doc, *, released: bool):
+	rule = frappe.get_doc(RULE, doc.rule)
+	if released and (rule.state != STATES[RuleState.RELEASED] or rule.content_hash != doc.rule_hash):
+		frappe.throw(_(messages.RULE_NOT_RELEASED).format(rule.name))
+	try:
+		action = site_registry.registry().action(rule.action)
+	except RegistryError:
+		frappe.throw(_(messages.ACTION_UNKNOWN).format(rule.action))
+	return rule, action
+
+
+def _check(rule, facts, preview) -> None:
+	"""Runs the checks of the action and those the rule adds on the stored facts and the preview; a check that
+	fails, raises or answers with something that is no check result refuses."""
+	registry = site_registry.registry()
+	names = set(parse_checks(rule.checks)) | {check.name for check in registry.checks_for(rule.action)}
+	failed = []
+	for name in sorted(names):
+		try:
+			check = registry.check(name)
+		except RegistryError:
+			frappe.throw(_(messages.CHECK_UNKNOWN).format(name))
+		try:
+			result = check.evaluate(facts, preview)
+		except Exception:
+			result = None
+		if not isinstance(result, CheckResult) or not result.passed:
+			failed.append(name)
+	if failed:
+		frappe.throw(_(messages.CHECKS_FAILED).format(", ".join(failed)))
+
+
+def _execute(doc, rule, action, preview, **review) -> None:
+	"""Executes a preview as the acting user and records it with the review of the person, all or nothing."""
+	person = frappe.session.user
+	_check(rule, restore(json.loads(doc.facts or "{}")), preview)
+	user = acting_user(doc.company)
+	frappe.db.savepoint(SAVEPOINT)
+	try:
+		with _as(user):
+			reference = action.execute(freeze(preview))
+		try:
+			result_type, result_document = document_reference(reference)
+		except ValueError:
+			frappe.throw(_(messages.REFERENCE_INVALID))
+		_write(
+			doc,
+			executed=1,
+			result_type=result_type,
+			result_document=result_document,
+			reviewed_by=person,
+			reviewed_at=now_datetime(),
+			**review,
+		)
+	except Exception:
+		frappe.db.rollback(save_point=SAVEPOINT)
+		raise
+
+
+@frappe.whitelist(methods=["POST"])
+def confirm(decision: str) -> None:
+	"""Executes the proposed action of an open proposal."""
+	doc = _locked(decision)
+	_refuse(confirm_problem(doc.as_dict()))
+	rule, action = _rule_and_action(doc, released=True)
+	_execute(doc, rule, action, restore(json.loads(doc.preview)), review=REVIEWS[Review.CONFIRMED])
+
+
+@frappe.whitelist(methods=["POST"])
+def change(decision: str, values: str) -> None:
+	"""Executes the action of an open proposal with the person's own values in place of the rule's parameters;
+	the proposed preview stays as it was, and the own values are recorded beside it."""
+	doc = _locked(decision)
+	_refuse(confirm_problem(doc.as_dict()))
+	try:
+		own = parse_object(values) if isinstance(values, str) else None
+	except StoredValueError:
+		own = None
+	if not own:
+		frappe.throw(_(messages.VALUES_INVALID))
+	rule, action = _rule_and_action(doc, released=True)
+	facts = restore(json.loads(doc.facts or "{}"))
+	try:
+		preview = action.build(freeze(facts), freeze(parse_object(rule.parameters) | own))
+		canonical_json(preview)
+	except CanonicalError, TypeError, ValueError:
+		frappe.throw(_(messages.PREVIEW_INVALID))
+	_execute(doc, rule, action, preview, review=REVIEWS[Review.CHANGED], review_values=canonical_json(own))
+
+
+@frappe.whitelist(methods=["POST"])
+def reject(decision: str, reason: str) -> None:
+	"""Rejects an open proposal or candidate with a reason; nothing is executed, and the document stays for a
+	person to handle."""
+	doc = _locked(decision)
+	_refuse(reject_problem(doc.as_dict()))
+	_write(
+		doc,
+		review=REVIEWS[Review.REJECTED],
+		reviewed_by=frappe.session.user,
+		reviewed_at=now_datetime(),
+		review_reason=_reason(reason),
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def undo(decision: str, reason: str) -> None:
+	"""Takes an executed decision back with the action's undo, as the acting user, and records who, when and why."""
+	doc = _locked(decision)
+	_refuse(undo_problem(doc.as_dict()))
+	why = _reason(reason)
+	person = frappe.session.user
+	_rule, action = _rule_and_action(doc, released=False)
+	user = acting_user(doc.company)
+	with _as(user):
+		action.undo({"doctype": doc.result_type, "name": doc.result_document}, why)
+	_write(doc, undone_by=person, undone_at=now_datetime(), undo_reason=why)

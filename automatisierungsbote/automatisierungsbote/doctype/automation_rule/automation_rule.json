@@ -1,0 +1,257 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-11-29 12:00:00.000000",
+ "description": "One version of a rule: what starts it, the conditions it tests, what it does and how far it may go. Released by submitting; a change of a released rule is a new version.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "rule_key",
+  "title",
+  "company",
+  "column_break_state",
+  "version",
+  "state",
+  "mode",
+  "content_hash",
+  "trigger_section",
+  "rule_trigger",
+  "conditions_section",
+  "conditions",
+  "action_section",
+  "action",
+  "parameters",
+  "checks",
+  "model_step_section",
+  "prompt_template",
+  "column_break_model_step",
+  "template_version",
+  "answer_as",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "description": "A plain name such as bank.fees: lower case words joined by _ and by dots. Every version of the rule keeps it.",
+   "fieldname": "rule_key",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Rule Key",
+   "length": 140,
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "remember_last_selected_value": 1,
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "column_break_state",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "version",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Version",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "Draft",
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Rule State",
+   "no_copy": 1,
+   "options": "Draft\nReleased\nSuspended\nRetired",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "Shadow",
+   "description": "How far the rule may go. After the rule is saved, the mode changes only by the button Change Mode, with a reason.",
+   "fieldname": "mode",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Rule Mode",
+   "options": "Off\nShadow\nProposal\nAutomatic"
+  },
+  {
+   "description": "The SHA-256 of the canonical content: the trigger, the conditions, the action with its parameters, the checks and the model step.",
+   "fieldname": "content_hash",
+   "fieldtype": "Data",
+   "label": "Content Hash",
+   "length": 64,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "trigger_section",
+   "fieldtype": "Section Break",
+   "label": "What Starts It"
+  },
+  {
+   "description": "The trigger a pack declares: which document type and event start an evaluation.",
+   "fieldname": "rule_trigger",
+   "fieldtype": "Autocomplete",
+   "label": "Trigger",
+   "reqd": 1
+  },
+  {
+   "description": "The rows of a group must all hold; one of the groups must hold.",
+   "fieldname": "conditions_section",
+   "fieldtype": "Section Break",
+   "label": "Conditions"
+  },
+  {
+   "fieldname": "conditions",
+   "fieldtype": "Table",
+   "label": "Conditions",
+   "options": "Automation Rule Condition"
+  },
+  {
+   "fieldname": "action_section",
+   "fieldtype": "Section Break",
+   "label": "What It Does"
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Autocomplete",
+   "label": "Action",
+   "reqd": 1
+  },
+  {
+   "description": "A JSON object for the action, such as {\"account\": \"4970\"}; numbers are read exactly.",
+   "fieldname": "parameters",
+   "fieldtype": "Code",
+   "label": "Parameters",
+   "options": "JSON"
+  },
+  {
+   "description": "One check per line. They must pass in addition to the checks that apply to the action.",
+   "fieldname": "checks",
+   "fieldtype": "Small Text",
+   "label": "Additional Checks"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "model_step_section",
+   "fieldtype": "Section Break",
+   "label": "Model Step"
+  },
+  {
+   "fieldname": "prompt_template",
+   "fieldtype": "Autocomplete",
+   "label": "Prompt Template"
+  },
+  {
+   "fieldname": "column_break_model_step",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "template_version",
+   "fieldtype": "Int",
+   "label": "Template Version"
+  },
+  {
+   "description": "The name the valid answer takes, as a fact or as a parameter of the action.",
+   "fieldname": "answer_as",
+   "fieldtype": "Data",
+   "label": "Answer As"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Automation Rule",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-11-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Automatisierungsbote",
+ "name": "Automation Rule",
+ "naming_rule": "By script",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Automatisierungsbote Manager",
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "permlevel": 0,
+   "read": 1,
+   "role": "Automatisierungsbote"
+  },
+  {
+   "export": 1,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "role": "Accounts User"
+  },
+  {
+   "export": 1,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Auditor"
+  },
+  {
+   "export": 1,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "rule_key,title,company",
+ "show_title_field_in_link": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}

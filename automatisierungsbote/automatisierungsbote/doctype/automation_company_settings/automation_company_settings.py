@@ -1,0 +1,113 @@
+"""Automatisierungs-Einstellungen: whether and how the app evaluates the documents of one company, and under whose
+name it acts there. One document per company, named by it.
+
+The model of the model steps is a Flow Model of Frappe's Flow module. The field is no Link, so that the app installs
+on a site whose Frappe has no Flow module; the controller checks it against the Flow Models of the site instead, and
+without the module model steps cannot be allowed at all."""
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+
+from automatisierungsbote import messages
+from automatisierungsbote.records.settings import AccountOfUser, acting_user_problem
+
+FLOW_MODEL = "Flow Model"
+
+
+class AutomationCompanySettings(Document):
+	# begin: auto-generated types
+	# This code is auto-generated. Do not modify anything in this block.
+
+	from typing import TYPE_CHECKING
+
+	if TYPE_CHECKING:
+		from frappe.types import DF
+
+		acting_user: DF.Link | None
+		automatic_allowed: DF.Check
+		company: DF.Link
+		evaluate_from: DF.Date | None
+		evaluation_enabled: DF.Check
+		model: DF.Autocomplete | None
+		model_steps_allowed: DF.Check
+	# end: auto-generated types
+
+	def validate(self) -> None:
+		if self.evaluation_enabled and not (self.acting_user and self.evaluate_from):
+			frappe.throw(_(messages.EVALUATION_NEEDS))
+		if self.acting_user:
+			check_acting_user(self.acting_user)
+		self.check_model()
+
+	def check_model(self) -> None:
+		if not self.model_steps_allowed and not self.model:
+			return
+		if not flow_available():
+			frappe.throw(_(messages.FLOW_MISSING))
+		if not self.model:
+			frappe.throw(_(messages.MODEL_MISSING))
+		if self.model not in enabled_models():
+			frappe.throw(_(messages.MODEL_UNKNOWN).format(self.model))
+
+
+def flow_available() -> bool:
+	return bool(frappe.db.exists("DocType", FLOW_MODEL))
+
+
+def enabled_models() -> list[str]:
+	"""The Flow Models a model step may use: enabled and not for embeddings."""
+	return frappe.get_all(FLOW_MODEL, filters={"enabled": 1, "embedding": 0}, pluck="name", order_by="name")
+
+
+@frappe.whitelist()
+def model_options() -> dict:
+	"""Whether the site has the Flow module, and its models for the field Model of the form."""
+	frappe.has_permission("Automation Company Settings", "read", throw=True)
+	if not flow_available():
+		return {"available": False, "models": []}
+	return {"available": True, "models": enabled_models()}
+
+
+def check_acting_user(name: str) -> None:
+	"""Refuses a user that may not act for the app, with the reason."""
+	values = frappe.db.get_value("User", name, ["name", "enabled", "user_type"], as_dict=True)
+	account = (
+		AccountOfUser(
+			name=values.name,
+			enabled=bool(values.enabled),
+			user_type=values.user_type,
+			roles=frappe.get_roles(values.name),
+		)
+		if values
+		else None
+	)
+	problem = acting_user_problem(account)
+	if problem:
+		frappe.throw(_(messages.ACTING_USER_PROBLEMS[problem]).format(name))
+
+
+def acting_user(company: str) -> str:
+	"""The acting user of a company, checked anew each time: a user that was disabled or lost its role since the
+	settings were saved acts no more."""
+	if not frappe.db.exists("Automation Company Settings", company):
+		frappe.throw(_(messages.NO_SETTINGS).format(company))
+	user = frappe.db.get_value("Automation Company Settings", company, "acting_user")
+	if not user:
+		frappe.throw(_(messages.NO_ACTING_USER).format(company))
+	check_acting_user(user)
+	return user
+
+
+def model_steps_allowed(company: str) -> bool:
+	"""Whether the company allows model steps with a model the site still has."""
+	values = frappe.db.get_value(
+		"Automation Company Settings", company, ["model_steps_allowed", "model"], as_dict=True
+	)
+	return bool(
+		values and values.model_steps_allowed and flow_available() and values.model in enabled_models()
+	)
+
+
+def model_of(company: str) -> str | None:
+	return frappe.db.get_value("Automation Company Settings", company, "model")

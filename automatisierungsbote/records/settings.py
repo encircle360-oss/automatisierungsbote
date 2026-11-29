@@ -1,4 +1,4 @@
-"""Who may be the acting user of a company in Automation Settings: the user under whose name the app creates
+"""Who may be the acting user of a company in Automation Company Settings: the user under whose name the app creates
 documents. It is an enabled system user with the role of the engine, and never the Administrator or the Guest, so
 that everything the app does is visibly done by a user of its own."""
 

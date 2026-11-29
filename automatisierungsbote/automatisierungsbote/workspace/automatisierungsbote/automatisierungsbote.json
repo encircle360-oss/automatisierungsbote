@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\": \"ababout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Automatisierungsbote\", \"col\": 12}}]",
+ "content": "[{\"id\": \"abshort001\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Open Proposals\", \"col\": 3}}, {\"id\": \"abshort002\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Decisions\", \"col\": 3}}, {\"id\": \"abshort003\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Rules\", \"col\": 3}}, {\"id\": \"abshort004\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Settings\", \"col\": 3}}, {\"id\": \"abspace001\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ababout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Automatisierungsbote\", \"col\": 12}}]",
  "creation": "2026-11-29 12:00:00.000000",
  "custom_blocks": [
   {
@@ -17,7 +17,7 @@
  "is_hidden": 0,
  "label": "Automatisierungsbote",
  "links": [],
- "modified": "2026-11-29 12:00:00.000000",
+ "modified": "2026-11-29 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automatisierungsbote",
@@ -35,11 +35,47 @@
    "role": "Accounts User"
   },
   {
+   "role": "Auditor"
+  },
+  {
+   "role": "Automatisierungsbote Manager"
+  },
+  {
    "role": "System Manager"
   }
  ],
  "sequence_id": 32.0,
- "shortcuts": [],
+ "shortcuts": [
+  {
+   "color": "Orange",
+   "doc_view": "List",
+   "label": "Open Proposals",
+   "link_to": "Automation Decision",
+   "stats_filter": "[[\"Automation Decision\", \"outcome\", \"=\", \"Proposal\"], [\"Automation Decision\", \"mode\", \"=\", \"Proposal\"], [\"Automation Decision\", \"executed\", \"=\", 0], [\"Automation Decision\", \"review\", \"is\", \"not set\"]]",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Decisions",
+   "link_to": "Automation Decision",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Rules",
+   "link_to": "Automation Rule",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Settings",
+   "link_to": "Automation Company Settings",
+   "type": "DocType"
+  }
+ ],
  "standard": 1,
  "title": "Automatisierungsbote",
  "type": "Workspace"
