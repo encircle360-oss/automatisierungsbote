@@ -22,3 +22,9 @@ fixtures = [{"dt": "Custom HTML Block", "filters": [["name", "=", "Über Automat
 after_install = ["automatisierungsbote.install.after_install"]
 after_migrate = ["automatisierungsbote.install.after_migrate"]
 after_uninstall = ["automatisierungsbote.install.after_uninstall"]
+
+# The engine: one wildcard hook on the events it evaluates (core.evaluation.ENGINE_EVENTS), which only looks up whether
+# a trigger of a pack applies and schedules the evaluation for after the commit, and the sweep every 15 minutes for
+# what the hook missed and for the comparison of shadow decisions.
+doc_events = {"*": {"on_submit": "automatisierungsbote.engine.on_document_event"}}
+scheduler_events = {"cron": {"*/15 * * * *": ["automatisierungsbote.engine.sweep"]}}

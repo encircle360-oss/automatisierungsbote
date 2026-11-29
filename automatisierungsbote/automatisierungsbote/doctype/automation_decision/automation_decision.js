@@ -1,5 +1,6 @@
 // The form of a decision: nothing in it can be edited. It shows the facts and the proposed action as a table, and
-// the manager handles an open proposal or undoes an executed decision with the buttons.
+// the manager handles an open proposal, undoes an executed decision or has the document evaluated again with the
+// buttons.
 const DECISIONS = "automatisierungsbote.decisions";
 
 function as_rows(text) {
@@ -88,6 +89,18 @@ frappe.ui.form.on("Automation Decision", {
 		}
 		if (frm.doc.executed && frm.doc.result_document && !frm.doc.undone_at) {
 			frm.add_custom_button(__("Undo"), () => ask(frm, "undo", __("Undo")));
+		}
+		if (!frm.doc.executed || frm.doc.undone_at) {
+			frm.add_custom_button(__("Evaluate Again"), () =>
+				frappe.confirm(__("Evaluate the document again with the rules released now?"), () =>
+					frappe
+						.call({
+							method: "automatisierungsbote.engine.reevaluate",
+							args: { subject_type: frm.doc.subject_type, subject: frm.doc.subject },
+						})
+						.then(() => frappe.show_alert(__("The document will be evaluated again shortly.")))
+				)
+			);
 		}
 	},
 });

@@ -228,3 +228,10 @@ starts with,beginnt mit
 {0} is not an enabled Flow Model of this site.,{0} ist kein aktives Flow Model dieser Site.
 "{0} shadow decisions counted, {1} of them agree with what the person did.","{0} Schattenentscheidungen gezählt, {1} davon stimmen mit dem überein, was die Person getan hat."
 {0}: {1} is not a plain name of lower case words joined by _ and by dots.,"{0}: {1} ist kein einfacher Name aus Wörtern in Kleinbuchstaben, verbunden durch _ und Punkte."
+A later evaluation of the document supersedes this decision.,Eine spätere Auswertung des Dokuments ersetzt diese Entscheidung.
+Another decision about the document was executed and is not undone.,Eine andere Entscheidung zu dem Dokument wurde ausgeführt und ist nicht rückgängig gemacht.
+The document has an executed decision that is not undone; undo it before the document is evaluated again.,"Das Dokument hat eine ausgeführte Entscheidung, die nicht rückgängig gemacht ist; machen Sie sie rückgängig, bevor das Dokument erneut ausgewertet wird."
+No trigger of a pack applies to the document {0} {1}.,Kein Auslöser eines Pakets gilt für das Dokument {0} {1}.
+Evaluate Again,Erneut auswerten
+Evaluate the document again with the rules released now?,Das Dokument mit den jetzt freigegebenen Regeln erneut auswerten?
+The document will be evaluated again shortly.,Das Dokument wird in Kürze erneut ausgewertet.

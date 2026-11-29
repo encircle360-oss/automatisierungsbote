@@ -56,6 +56,7 @@ LOG_FIELDS = (
 	"reasons",
 	"model_step",
 	"model_answer",
+	"agreement",
 	"reason",
 	"count",
 	"error",
