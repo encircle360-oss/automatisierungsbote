@@ -14,6 +14,7 @@
   "state",
   "mode",
   "content_hash",
+  "change_reason",
   "trigger_section",
   "rule_trigger",
   "conditions_section",
@@ -99,6 +100,15 @@
    "fieldtype": "Data",
    "label": "Content Hash",
    "length": 64,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "The reason given with the last change of state or mode; the history of the rule keeps every one with who gave it and when.",
+   "fieldname": "change_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason for the Last Change",
    "no_copy": 1,
    "read_only": 1
   },
@@ -191,7 +201,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-29 12:00:00.000000",
+ "modified": "2026-11-30 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Rule",

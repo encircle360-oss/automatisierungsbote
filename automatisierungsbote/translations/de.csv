@@ -25,7 +25,7 @@ Additional Checks,Zusätzliche Prüfungen
 Allow Automatic Execution,Automatische Ausführung erlauben
 Allow Model Steps,Modellschritte erlauben
 Allowing model steps needs a model.,"Um Modellschritte zu erlauben, braucht es ein Modell."
-Amended From,Abgeändert von
+Amended From,Berichtigung von
 Answer As,Antwort als
 Automatic,Automatisch
 Automation Decision,Entscheidung
@@ -132,7 +132,7 @@ Result Type,Typ des erzeugten Dokuments
 Resume,Fortsetzen
 Retire,Außer Kraft setzen
 Retired,Außer Kraft
-Review,Bearbeitung
+Handling,Bearbeitung
 Reviewed At,Bearbeitet am
 Reviewed By,Bearbeitet von
 Rule,Regel
@@ -228,3 +228,51 @@ starts with,beginnt mit
 {0} is not an enabled Flow Model of this site.,{0} ist kein aktives Flow Model dieser Site.
 "{0} shadow decisions counted, {1} of them agree with what the person did.","{0} Schattenentscheidungen gezählt, {1} davon stimmen mit dem überein, was die Person getan hat."
 {0}: {1} is not a plain name of lower case words joined by _ and by dots.,"{0}: {1} ist kein einfacher Name aus Wörtern in Kleinbuchstaben, verbunden durch _ und Punkte."
+A rule needs at least one group of conditions.,Eine Regel braucht mindestens eine Gruppe von Bedingungen.
+A shadow comparison says agreed or disagreed and gives its basis as a reason.,Ein Schattenvergleich sagt übereinstimmend oder abweichend und nennt seine Grundlage als Begründung.
+Agreed,Übereinstimmend
+An executed decision is not compared.,Eine ausgeführte Entscheidung wird nicht verglichen.
+Basis of the Comparison,Grundlage des Vergleichs
+Canonical Form,Kanonische Form
+Compared At,Verglichen am
+Compared Document,Verglichenes Dokument
+Compared Document Type,Typ des verglichenen Dokuments
+Condition group {0} has no rows.,Die Bedingungsgruppe {0} hat keine Zeilen.
+"Condition group {0}, row {1}: {2}","Bedingungsgruppe {0}, Zeile {1}: {2}"
+Digest,Prüfsumme
+Disagreed,Abweichend
+Integrity,Unversehrtheit
+No pack declares the prompt template {0}.,Kein Paket kennt die Prompt-Vorlage {0}.
+Only a decision in the mode Shadow is compared.,Nur eine Entscheidung im Modus Schatten wird verglichen.
+Reason for the Last Change,Begründung der letzten Änderung
+Shadow Agreement,Übereinstimmung im Schattenbetrieb
+Shadow Comparison,Schattenvergleich
+The SHA-256 of the canonical form; the button Verify checks the decision against it.,Der SHA-256 der kanonischen Form; die Schaltfläche Überprüfen vergleicht die Entscheidung damit.
+The canonical form and the digest of a decision are written once.,Die kanonische Form und die Prüfsumme einer Entscheidung werden einmal geschrieben.
+The canonical form is not a decision.,Die kanonische Form ist keine Entscheidung.
+The check {0} does not apply to the action of the rule.,Die Prüfung {0} gilt nicht für die Aktion der Regel.
+The compared document does not exist.,Das verglichene Dokument existiert nicht.
+"The decision as the core made it, with every rule it rests on; written once.","Die Entscheidung, wie der Kern sie getroffen hat, mit jeder Regel, auf der sie beruht; einmal geschrieben."
+The decision has no canonical form or no digest.,Die Entscheidung hat keine kanonische Form oder keine Prüfsumme.
+The decision is as it was made: its digest and its fields match its canonical form.,"Die Entscheidung ist so, wie sie getroffen wurde: Prüfsumme und Felder stimmen mit ihrer kanonischen Form überein."
+The digest does not match the canonical form.,Die Prüfsumme passt nicht zur kanonischen Form.
+The field {0} differs from the canonical form.,Das Feld {0} weicht von der kanonischen Form ab.
+"The prompt template is at version {0}, not at the version the rule names.","Die Prompt-Vorlage ist in Version {0}, nicht in der Version, die die Regel nennt."
+"The prompt template sends the fact {0}, which the trigger does not declare.","Die Prompt-Vorlage sendet den Fakt {0}, den der Auslöser nicht kennt."
+The reason given with the last change of state or mode; the history of the rule keeps every one with who gave it and when.,"Die Begründung der letzten Änderung von Zustand oder Modus; die Historie der Regel bewahrt jede mit dem, der sie gegeben hat, und wann."
+The rule is not well formed.,Die Regel ist nicht wohlgeformt.
+This decision has been compared already; another result needs the compared document to be cancelled or deleted.,"Diese Entscheidung wurde bereits verglichen; ein anderes Ergebnis setzt voraus, dass das verglichene Dokument storniert oder gelöscht ist."
+Unknown,Unbekannt
+Verify,Überprüfen
+Whether what the rule would have done agreed with what was done; the hit-rate gate counts only agreed and disagreed decisions.,"Ob das, was die Regel getan hätte, mit dem übereinstimmt, was getan wurde; die Trefferquoten-Schwelle zählt nur übereinstimmende und abweichende Entscheidungen."
+between takes the lowest value first.,zwischen nimmt zuerst den niedrigsten Wert.
+"between takes two values, the lowest and the highest.","zwischen nimmt zwei Werte, den niedrigsten und den höchsten."
+the comparison {0} does not fit the type of the fact.,der Vergleich {0} passt nicht zum Typ des Fakts.
+the comparison {0} takes a list of values.,der Vergleich {0} nimmt eine Liste von Werten.
+the comparison {0} takes no value.,der Vergleich {0} nimmt keinen Wert.
+the fact {0} has no known type.,der Fakt {0} hat keinen bekannten Typ.
+the pattern {0} cannot be used.,das Muster {0} ist nicht verwendbar.
+the trigger declares no fact {0}.,der Auslöser kennt keinen Fakt {0}.
+this is not a row of conditions.,dies ist keine Zeile von Bedingungen.
+{0} does not fit the type of the fact.,{0} passt nicht zum Typ des Fakts.
+{0} is not a comparison.,{0} ist kein Vergleich.

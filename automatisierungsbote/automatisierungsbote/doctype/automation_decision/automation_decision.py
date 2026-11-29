@@ -4,7 +4,8 @@ Only the app writes a decision (automatisierungsbote.decisions, inside automatis
 other insert or save is refused here, whoever makes it and however, through the desk, REST,
 frappe.client.set_value or Data Import, the Administrator included. A decision is not deleted while the document it
 is about or the document it created exists; Frappe in turn refuses to delete those while the decision links them.
-There is one decision per document and evaluation, held by a unique index of the database."""
+There is one decision per document and evaluation, held by a unique index of the database. Its canonical form and
+digest are written with it and never changed, so that automatisierungsbote.decisions.verify can check it."""
 
 import frappe
 from frappe import _
@@ -14,6 +15,8 @@ from automatisierungsbote import messages
 from automatisierungsbote.guard import is_writing
 
 UNIQUE = "unique_subject_generation"
+# The decision as the core made it: written by the insert and never again, not even by the app.
+WRITTEN_ONCE = ("canonical_json", "digest")
 
 
 class AutomationDecision(Document):
@@ -29,8 +32,14 @@ class AutomationDecision(Document):
 			AutomationDecisionCheck,
 		)
 
+		canonical_json: DF.Code | None
 		checks: DF.Table[AutomationDecisionCheck]
 		company: DF.Link | None
+		compared_at: DF.Datetime | None
+		compared_document: DF.Data | None
+		compared_type: DF.Link | None
+		comparison_basis: DF.Data | None
+		digest: DF.Data | None
 		duration_ms: DF.Int
 		executed: DF.Check
 		facts: DF.Code | None
@@ -55,6 +64,7 @@ class AutomationDecision(Document):
 		rule_hash: DF.Data | None
 		rule_key: DF.Data | None
 		rule_version: DF.Int
+		shadow_agreement: DF.Literal["Unknown", "Agreed", "Disagreed"]
 		subject: DF.DynamicLink | None
 		subject_type: DF.Link | None
 		template_version: DF.Int
@@ -68,6 +78,9 @@ class AutomationDecision(Document):
 
 	def validate(self) -> None:
 		self.refuse_unless_the_app_writes()
+		before = None if self.is_new() else self.get_doc_before_save()
+		if before is not None and any(before.get(name) != self.get(name) for name in WRITTEN_ONCE):
+			frappe.throw(_(messages.WRITTEN_ONCE))
 
 	def refuse_unless_the_app_writes(self) -> None:
 		if not is_writing():
