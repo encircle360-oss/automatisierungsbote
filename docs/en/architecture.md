@@ -29,7 +29,7 @@ The registry (`automatisierungsbote/core/registry.py`) holds what the packs decl
 - The listing is sorted by kind and then by name, so it does not depend on the order in which the packs register.
 - The registry finds declarations by name and answers what the engine and the release of a rule need: the triggers of a document type and event, the facts and their types for a trigger, and the checks that apply to an action. `build` refuses declarations that name what no pack declares: an unknown trigger of a fact provider, an unknown action of a check, an unknown fact of a prompt template.
 
-The accounting pack registers nothing yet.
+The accounting pack registers nothing yet. It holds the decisions on bank data as pure functions over plain records, without Frappe, described in [Accounting pack](accounting.md).
 
 ## Rules, outcomes and decisions
 
