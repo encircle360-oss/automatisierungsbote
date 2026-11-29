@@ -64,7 +64,7 @@ The sweep then asks the comparers about shadow decisions (see below). It suspend
 
 ### Shadow comparisons
 
-For each shadow decision on one rule with a preview that is not compared yet, oldest first and at most 100 each time, the sweep asks the comparer of the rule's trigger as the acting user. Pending is asked again next time; agreed or disagreed is stored once with the decision, with its reason and the document compared with, for the hit-rate gate. A comparer that fails is logged and asked again next time, as it only reads. The comparison is stored with `decisions.record_shadow_comparison`, which records a decision once.
+For each shadow decision on one rule with a preview that is not compared yet, oldest first and at most 100 each time, the sweep asks the comparer of the rule's trigger as the acting user. Pending is asked again next time; agreed or disagreed is stored once with the decision, with its reason and the document compared with, for the hit-rate gate. A comparer that fails is logged and asked again next time, as it only reads. The comparison is stored with `decisions.record_shadow_comparison`, which records a decision once. The comparer of the accounting pack is described in [Accounting pack](accounting.md#shadow-comparison).
 
 ## Operation
 

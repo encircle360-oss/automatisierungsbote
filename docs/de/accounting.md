@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 86cccd69959f1e86ae9eab4832231225f48df411b37562cd3b747f760c94a6c9 -->
+<!-- translated from docs/en/accounting.md sha256 69dbe6546ce4b74173216d4f627d814032a83f7a3246e84197dd2043698983f8 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -99,7 +99,7 @@ Ein unbekanntes Merkmal, Datum oder eine unbekannte Einstellung schlägt fehl.
 
 ## Auf einer Site
 
-Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns ein. Von sich aus ruft sie noch nichts auf: Es gibt keine Engine, die auf eine gebuchte Banktransaktion reagiert, und keine Prüfliste. Die Teile, die die Site lesen und schreiben, liegen in `site.py`, das Frappe nur innerhalb seiner Funktionen importiert; alles andere im Paket bleibt rein.
+Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns ein, und die [Engine](engine.md) ruft sie für jede gebuchte Banktransaktion auf. Die Teile, die die Site lesen und schreiben, liegen in `site.py`, das Frappe nur innerhalb seiner Funktionen importiert; alles andere im Paket bleibt rein.
 
 ### Deklarationen
 
@@ -113,6 +113,8 @@ Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns 
 | Aktion | `bank.interest` | Zinsen, immer nur vorgeschlagen. |
 | Aktion | `bank.liability_payment` | Die Zahlung gebuchter Verbindlichkeiten. |
 | Prüfung | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); jede gilt für die fünf Aktionen. |
+| Prüfung | `bank.counterparty_of_party` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); sie gilt nur für `bank.invoice_payment`. |
+| Vergleicher | `bank.reconciliation` | Was ein Mensch mit der Zeile einer Schattenentscheidung getan hat, siehe [Schattenvergleich](#schattenvergleich). |
 
 ### Was das Paket liest
 
@@ -206,6 +208,8 @@ Buchungssatz und Zahlung haben das Feld `automation_decision` (Automation Decisi
 
 Die Prüfungen lesen die Vorschau. `bank.decision_certain` besteht, wenn die Entscheidung des Pakets sicher ist, mit ihrem ersten Grund, und schlägt mit dem Grund dagegen fehl; `bank.automatic_allowed` schlägt bei Zinsen fehl, die nur vorgeschlagen werden; `bank.voucher_balances` schlägt bei einem Buchungssatz fehl, dessen Soll und Haben verschieden sind oder nicht dem Betrag der Zeile entsprechen, und bei einer Zahlung, die nichts zuordnet, mehr als sie zahlt oder mehr als offen ist; `bank.no_tax_line` schlägt bei einer Zeile auf einem Steuerkonto fehl. Die übrigen melden die Sperren auf der Zeile: die Sperrliste, den Höchstbetrag, das Startdatum, den offenen Zeitraum, nichts zugeordnet, die Währung des Sachkontos des Bankkontos, eine gebuchte Zeile, das Unternehmen der Regel (die Zeile, ihr Bankkonto und die Einstellungen) und kein Beleg, den etwas anderes mit der Zeile verknüpft oder für sie vorgemerkt hat.
 
+`bank.counterparty_of_party` gilt nur für die Zahlung einer Rechnung. Sie besteht, wenn die IBAN der Gegenseite eine IBAN der Partei der Rechnung ist (`counterparty_iban_of_party`), und schlägt fehl, wenn die Zeile oder die Partei keine IBAN hat (`counterparty_iban_not_checked`) oder wenn es eine andere IBAN ist (`counterparty_iban_not_of_party`). Ein Zahler, den die Bücher nicht kennen, wird also nie ohne einen Menschen für die Partei gehalten. Da eine Bestätigung jede Prüfung erneut ausführt, wird eine solche Zahlung von Hand gebucht, oder die IBAN des Zahlers wird zuerst als Bankkonto der Partei erfasst und die Zeile erneut bewertet.
+
 `execute` selbst lehnt eine Vorschau ab, die eine der Prüfungen nicht besteht, die sagen, ob der Beleg richtig ist: offener Zeitraum, nichts zugeordnet, die Währung, eine gebuchte Zeile, das Unternehmen, nichts anderswo abgeglichen, eine sichere Entscheidung, ein ausgeglichener Beleg und keine Steuerzeile. Sperrliste, Höchstbetrag, Startdatum und automatische Ausführung entscheiden, ob ein Mensch die Vorschau erst bestätigen muss; das ist Sache der Engine. Vor dem Buchen prüft `execute` die Zeile noch einmal auf der Site.
 
 `execute` und `undo` laufen als der Benutzer der Sitzung und wechseln nie den Benutzer. Sie lehnen einen Benutzer ohne die Rolle Automatisierungsbote ab, die Rolle des handelnden Benutzers der Engine; die Belege und der Abgleich brauchen dann die Rolle Accounts User, deren Berechtigungen ERPNext prüft.
@@ -213,6 +217,23 @@ Die Prüfungen lesen die Vorschau. `bank.decision_certain` besteht, wenn die Ent
 ### Rückgängig machen
 
 `undo` storniert den Beleg ausdrücklich; es verlässt sich nicht darauf, den Abgleich der Zeile aufzuheben, was nichts storniert, wenn bestimmte andere Apps installiert sind. ERPNext nimmt den Beleg dann aus der Banktransaktion, und `undo` lehnt das Ergebnis ab, wenn die Zeile danach nicht wieder Unreconciled ist mit ihrem ganzen Betrag offen. Ein Rückgängigmachen braucht einen Grund. Es gibt den Beleg zurück, den Status und den offenen Betrag der Zeile, das Buchungsdatum des Belegs und das Datum seiner Gegenbuchung im Hauptbuch: Mit dem unveränderlichen Hauptbuch von ERPNext (`enable_immutable_ledger` in den Buchhaltungseinstellungen) ist die Gegenbuchung auf den Tag der Stornierung datiert, sodass ein Rückgängigmachen in einem späteren Monat in diesem Monat landet; ohne es auf den Tag des Belegs.
+
+### Schattenvergleich
+
+Der Vergleicher `bank.reconciliation` sagt der Engine zu einer Schattenentscheidung über eine Zeile, was ein Mensch seitdem mit der Zeile getan hat, damit die [Trefferquoten-Schwelle](rules.md#trefferquoten-schwelle) sie zählen kann. Er liest die Zeile und die gebuchten Belege, die mit ihr abgeglichen sind (`site.compare`), und schreibt nichts; der Vergleich selbst ist rein (`comparison.py`):
+
+- **ausstehend**, solange kein Beleg mit der Zeile abgeglichen ist (`row_not_reconciled`) oder ein Teil von ihr noch nicht zugeordnet ist (`row_partly_reconciled`). Eine Zeile, deren Beleg storniert wurde, hat wieder keinen Beleg, weil ERPNext einen stornierten Beleg aus der Zeile nimmt; der Vergleicher sagt dann wieder ausstehend, ein Vergleich, den die Engine gespeichert hat, bleibt aber, wie er ist.
+- **übereinstimmend** (`voucher_agrees`), wenn die Zeile ganz mit genau einem Beleg abgeglichen ist, der in der Sache der Beleg der Vorschau ist.
+- **abweichend** mit dem ersten gefundenen Unterschied und dem verglichenen Beleg: mehrere Belege (`several_vouchers`, verglichen mit dem ersten nach Namen), eine andere Art von Beleg (`other_voucher_kind`), andere Konten (`other_accounts`), andere Beträge, Seiten oder Zeilen (`other_amounts`), eine andere Partei (`other_party`), eine andere Kostenstelle (`other_cost_center`), eine andere Rechnung oder mehrere (`other_invoice`), eine andere Zuordnung (`other_allocation`), ein anderes Buchungsdatum (`other_date`), eine Vorschau, die keinen Beleg vorschlug (`no_voucher_proposed`) oder deren Beleg sich nicht lesen lässt (`field_invalid`), und eine stornierte Zeile (`row_cancelled`, verglichen mit der Zeile).
+
+In der Sache heißt: was ins Hauptbuch und in die offenen Posten gelangt.
+
+| Beleg | Zählt | Zählt nicht |
+|---|---|---|
+| Buchungssatz (Journal Entry) | dass es ein Buchungssatz ist; seine Zeilen nach Konto, Seite und Betrag, jede Zeile für sich; die Partei einer Zeile, wo die Vorschau eine nennt; die Kostenstelle einer Zeile, wo die Vorschau eine nennt; das Buchungsdatum | die Belegart (Bank Entry oder Journal Entry), die Bemerkung, die Referenz und ihr Datum, eine Zeile über null, eine Partei oder Kostenstelle, die die Vorschau nicht nennt |
+| Zahlung (Payment Entry) | dass es eine Zahlung derselben Zahlungsart ist; das Sachkonto der Bank und kein Abzug; der gezahlte Betrag; die Partei; genau eine Rechnung mit einer Zuordnung, dieselbe wie in der Vorschau; der zugeordnete Betrag; das Buchungsdatum | die Bemerkungen, die Referenz und ihr Datum, eine Referenz, die nichts zuordnet, ein Abzug über null |
+
+Die Vorschauen des Pakets nennen keine Kostenstelle, eine Kostenstelle zählt heute also nie. Wer eine Gebühr in zwei Zeilen teilt, sie am nächsten Tag bucht oder zwei Rechnungen mit einer Zahlung begleicht, weicht ab, und ebenso eine Zahlung für eine Zeile, deren Vorschau ein Buchungssatz ist.
 
 ### Voraussetzungen
 
@@ -224,6 +245,37 @@ Die Prüfungen lesen die Vorschau. `bank.decision_certain` besteht, wenn die Ent
 
 - Richten Sie auf den Konten, für die das Paket bucht, keine automatischen Bankregeln anderer Werkzeuge ein: Sie buchen dieselben Zeilen, und eine Regel, die beim Buchen einer Zeile bucht, kann die Lieferung der Zeile scheitern lassen.
 - Die eigenen Banktransaktionsregeln von ERPNext markieren, sobald sie laufen, jede nicht abgeglichene Zeile jedes Unternehmens einer Site; legen Sie auf einer Site, auf der das Paket buchen soll, keine an.
+
+## Startregeln
+
+Die Startregeln (`starter.py`) sind je eine Regel für jeden Fall der Stufe 1, als Daten. Ein Manager lädt sie mit der Schaltfläche **Startregeln laden** in den Einstellungen für Bankbuchungen in ein Unternehmen, oder mit `automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings.load_starter_rules(company)` (POST, nur für den Manager). Jede Regel kommt als Entwurf im Modus Schatten an, mit ihrem Titel und der Vorlage ihrer Bemerkung in der Sprache des Managers; nichts wird freigegeben. Der Schlüssel einer Regel ist `bank.<Fall>.<Unternehmen>`, mit dem Kürzel des Unternehmens als einfachem Namen, etwa `bank.fee.ext`. Ein Schlüssel, den es schon gibt, in welcher Version auch immer, bleibt, wie er ist; erneutes Laden ändert also nichts.
+
+Eine Startregel nennt kein Konto. Ihre Aktion nimmt jedes Konto nach seiner Rolle aus den Einstellungen für Bankbuchungen, wenn sie den Beleg baut; wo eine Bedingung einen Wert des Unternehmens braucht, etwa die Ereigniscodes des Zahlungsdienstes, die IBANs der Empfänger oder das Muster der Rechnungsnummern, wird der Wert beim Laden aus den Einstellungen genommen. Eine Regel, deren Einstellungen fehlen, wird nicht geladen; die Antwort nennt die Regel und die Einstellung, die sie braucht. Die Bedingungen lesen nur Fakten, die eine typische Zeile des Falls hat, weil eine Regel, die eine unbekannte Tatsache liest, höchstens ein Vorschlag ist, und sie halten die Fälle auseinander: Eine typische Zeile trifft genau eine Regel, und eine Zeile, die zwei trifft, geht an einen Menschen (`several_rules_match`).
+
+| Schlüssel | Bedingungen | Aktion und Parameter | Nötige Einstellungen |
+|---|---|---|---|
+| `bank.transfer.<Unternehmen>` | `counterparty_is_own_account` ist gleich ja | `bank.transfer_leg` | Geldtransitkonto |
+| `bank.service_transfer.<Unternehmen>` | `service_event_code` ist einer der Ereigniscodes der Umbuchungen | `bank.transfer_leg`: der Datensatz des Zahlungsdienstes | Geldtransitkonto, Bankkonto des Zahlungsdienstes, Ereigniscodes der Umbuchungen |
+| `bank.service_transfer_bank.<Unternehmen>` | `counterparty_iban` ist eine der IBANs des Zahlungsdienstes | `bank.transfer_leg`: die Zeile der Bank, gebucht, sobald ihr Datensatz gefunden ist | Geldtransitkonto, Bankkonto des Zahlungsdienstes, IBANs des Zahlungsdienstes |
+| `bank.sales_invoice.<Unternehmen>` | `direction` ist gleich deposit; `description` passt auf das Muster der Ausgangsrechnungsnummern | `bank.invoice_payment` | Muster der Ausgangsrechnungsnummern |
+| `bank.purchase_invoice.<Unternehmen>` | `direction` ist gleich withdrawal; `description` passt auf das Muster der Eingangsrechnungsnummern | `bank.invoice_payment` | Muster der Eingangsrechnungsnummern |
+| `bank.fee.<Unternehmen>` | `direction` ist gleich withdrawal; `description` passt auf `kontoführung\|entgelt\|gebühr\|account fee` | `bank.fee` mit den Wendungen Kontoführung, Kontoführungsentgelt, Entgelt, Entgelte, Gebühr, Gebühren und Account fee, höchstens 100, eine Zeile ohne Gegenseite angenommen | Aufwandskonto für Gebühren |
+| `bank.interest.<Unternehmen>` | `direction` ist gleich deposit; `description` passt auf `zins\|interest` | `bank.interest` mit den Wendungen Zinsen, Habenzinsen, Zinsgutschrift und Interest, höchstens 1000, eine Zeile ohne Gegenseite angenommen; immer ein Vorschlag | Ertragskonto für Zinsen |
+| `bank.wage_tax.<Unternehmen>` | `direction` ist gleich withdrawal; `counterparty_iban` ist eine der IBANs der Empfänger von `wage_tax` | `bank.liability_payment` | Verbindlichkeitskonten und Empfänger: das Konto von `wage_tax` und ein Empfänger mit IBAN |
+| `bank.social_security.<Unternehmen>` | dasselbe mit `social_security` | `bank.liability_payment` | Verbindlichkeitskonten und Empfänger: das Konto von `social_security` und ein Empfänger mit IBAN |
+| `bank.net_wages.<Unternehmen>` | dasselbe mit `net_wages` | `bank.liability_payment`: der Mitarbeiter ist die Partei des Empfängers | Verbindlichkeitskonten und Empfänger: das Konto von `net_wages` und ein Empfänger mit IBAN und dem Mitarbeiter als Partei |
+
+Jede Regel hat den Parameter `remark`, eine Vorlage der Bemerkung ihres Belegs wie `Bankgebühr, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}`. Eine Regel fügt keine eigene Prüfung hinzu: Es gelten die Prüfungen ihrer Aktion, die dreizehn aus [Prüfungen auf einer Site](#prüfungen-auf-einer-site), und für eine Rechnung auch `bank.counterparty_of_party`. Die Wendungen, die Höchstbeträge und die Muster sind Parameter und Bedingungen eines Entwurfs: Ein Manager prüft sie vor der Freigabe und ändert sie, wo die Bank des Unternehmens anders schreibt.
+
+Vom Entwurf zur automatischen Buchung:
+
+1. **Prüfen** Sie jeden Entwurf: seine Bedingungen, seine Parameter, die Höchstbeträge und die Bemerkung; ändern Sie einen Entwurf nach Bedarf, oder verwerfen Sie ihn.
+2. **Freigeben** (Buchen). Die Regel bleibt im Modus Schatten: Jede Zeile, die sie trifft, bekommt eine Entscheidung, die nichts bucht.
+3. **Arbeiten wie bisher.** Die Buchhaltung gleicht die Zeilen von Hand ab; der Durchlauf vergleicht jede Schattenentscheidung mit dem, was gebucht wurde (siehe [Schattenvergleich](#schattenvergleich)).
+4. **Trefferquoten-Schwelle** an der Regel zeigt, ob ihre Schattenentscheidungen bestehen: mindestens 15, über mindestens einen Kalendermonat, alle übereinstimmend.
+5. **Modus ändern** auf Automatisch, mit einer Begründung, sobald die Schwelle besteht; und in den Automatisierungs-Einstellungen Automatische Ausführung erlauben. Bis dahin legt der Modus Vorschlag jede Entscheidung einem Menschen zur Bestätigung vor.
+
+Zinsen werden nie automatisch gebucht, in welchem Modus auch immer. Nicht unter den Startregeln sind die Umsatzsteuer-Vorauszahlung, weil die Einstellungen ein Steuerkonto als Verbindlichkeitskonto ablehnen und ihr Zahlungsempfänger oft dasselbe Finanzamt ist wie das der Lohnsteuer, sodass eine Regel nach der IBAN die beiden nicht unterscheiden könnte; die Kapitalertragsteuer auf Zinsen, die die Aktion nicht abspaltet; und Rechnungsnummern, die nur in der Referenz einer Zeile stehen, weil eine Bedingung auf die Referenz bei den meisten Zeilen unbekannt wäre.
 
 ## Grundcodes
 
