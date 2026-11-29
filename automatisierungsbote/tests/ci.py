@@ -10,6 +10,7 @@ import frappe
 
 MODULE = "Automatisierungsbote"
 BLOCK = "Über Automatisierungsbote"
+DOCTYPES = ("Bank Posting Settings", "Bank Posting Stop Counterparty")
 
 
 def check_the_site_with_the_app():
@@ -20,6 +21,8 @@ def check_the_site_with_the_app():
 	assert frappe.db.count("Sidebar", {"module": MODULE}) == 1
 	assert frappe.db.count("Dock", {"app": "automatisierungsbote"}) == 1
 	assert frappe.db.count("Custom HTML Block", {"name": BLOCK}) == 1
+	for doctype in DOCTYPES:
+		assert frappe.db.get_value("DocType", doctype, "module") == MODULE
 
 
 def check_the_site_without_the_app():
@@ -31,6 +34,8 @@ def check_the_site_without_the_app():
 	assert not frappe.db.exists("Custom HTML Block", BLOCK)
 	assert not frappe.db.exists("Dock Item", {"link_type": "Sidebar", "link_to": MODULE})
 	assert not frappe.db.exists("Dock", {"app": "automatisierungsbote"})
+	for doctype in DOCTYPES:
+		assert not frappe.db.exists("DocType", doctype)
 
 	from frappe.desk.doctype.dock.dock import resolve_app_dock
 

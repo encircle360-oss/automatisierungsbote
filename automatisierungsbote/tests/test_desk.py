@@ -61,17 +61,21 @@ class WorkspaceTest(IntegrationTestCase):
 		self.assertEqual(resolved.header_icon, "automatisierungsbote-soft")
 		self.assertEqual(
 			[(item["link_type"], item["link_to"], item["label"]) for item in resolved.items],
-			[("Workspace", MODULE, _(MODULE))],
+			[("Workspace", MODULE, _(MODULE)), ("DocType", "Bank Posting Settings", _("Bank Postings"))],
 		)
 
 	def test_the_rail_of_erpnext_leads_to_the_sidebar(self):
 		rail = resolve_app_dock("erpnext")
 		self.assertIn(("Sidebar", MODULE), [(item.get("link_type"), item.get("link_to")) for item in rail])
 
-	def test_the_app_brings_no_doctype_and_no_role(self):
-		self.assertEqual(frappe.get_all("DocType", filters={"module": MODULE}, pluck="name"), [])
+	def test_the_app_brings_only_the_approved_doctypes(self):
+		self.assertEqual(
+			sorted(frappe.get_all("DocType", filters={"module": MODULE}, pluck="name")),
+			["Bank Posting Settings", "Bank Posting Stop Counterparty"],
+		)
 		self.assertEqual(frappe.get_all("Custom Field", filters={"module": MODULE}, pluck="name"), [])
-		self.assertFalse(frappe.db.exists("Role", {"name": ["like", "Automatisierungsbote%"]}))
+		roles = set(frappe.get_all("Role", filters={"name": ["like", "Automatisierungsbote%"]}, pluck="name"))
+		self.assertLessEqual(roles, {"Automatisierungsbote Manager", "Automatisierungsbote"})
 
 
 class AboutBlockTest(IntegrationTestCase):

@@ -10,6 +10,7 @@ from automatisierungsbote.core.registry import Check
 from automatisierungsbote.packs.accounting.checks import (
 	CHECKS,
 	GUARDS,
+	REQUIRED_TO_EXECUTE,
 	automatic_allowed,
 	decision_certain,
 	guard,
@@ -71,10 +72,19 @@ class CheckListTest(TestCase):
 				self.assertIsInstance(check, Check)
 				self.assertEqual(check.actions, ACTIONS)
 
+	def test_the_checks_execute_requires(self):
+		self.assertLess(REQUIRED_TO_EXECUTE, {check.name for check in CHECKS})
+		self.assertEqual(
+			{check.name for check in CHECKS} - REQUIRED_TO_EXECUTE,
+			{"bank.stop_list", "bank.amount_cap", "bank.start_date", "bank.automatic_allowed"},
+		)
+
 	def test_a_built_fee_passes_every_check(self):
 		fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
 		site = replace(SITE, unallocated=Decimal("7.50"))
-		preview = build_fee(context(fee, site=site, account_types={"Bank charges": "Expense Account"}), FEE_PARAMETERS)
+		preview = build_fee(
+			context(fee, site=site, account_types={"Bank charges": "Expense Account"}), FEE_PARAMETERS
+		)
 		results = [check.evaluate({}, preview) for check in CHECKS]
 		self.assertEqual([result.check for result in results if not result.passed], [])
 		self.assertEqual(results[-4].reason.code, "bank_fee")
@@ -83,9 +93,15 @@ class CheckListTest(TestCase):
 
 class GuardCheckTest(TestCase):
 	def test_reads_the_guard_of_the_preview(self):
-		preview = {"checks": {"bank.stop_list": {"passed": False, "code": "counterparty_stopped", "params": {}}}}
+		preview = {
+			"checks": {"bank.stop_list": {"passed": False, "code": "counterparty_stopped", "params": {}}}
+		}
 		self.assertEqual(outcome(guard("bank.stop_list")({}, preview)), (False, "counterparty_stopped"))
-		preview = {"checks": {"bank.amount_cap": {"passed": True, "code": "amount_within_cap", "params": {"cap": "5"}}}}
+		preview = {
+			"checks": {
+				"bank.amount_cap": {"passed": True, "code": "amount_within_cap", "params": {"cap": "5"}}
+			}
+		}
 		result = guard("bank.amount_cap")({}, preview)
 		self.assertEqual((outcome(result), result.reason.detail), ((True, "amount_within_cap"), "cap=5"))
 
@@ -102,7 +118,11 @@ class GuardCheckTest(TestCase):
 
 class DecisionCertainTest(TestCase):
 	def test_certain_with_a_voucher(self):
-		preview = {"status": "certain", "voucher": {}, "reasons": [{"code": "bank_fee", "params": {"by": "code"}}]}
+		preview = {
+			"status": "certain",
+			"voucher": {},
+			"reasons": [{"code": "bank_fee", "params": {"by": "code"}}],
+		}
 		self.assertEqual(outcome(decision_certain({}, preview)), (True, "bank_fee"))
 
 	def test_not_certain_names_the_last_reason(self):
@@ -123,14 +143,19 @@ class DecisionCertainTest(TestCase):
 
 class AutomaticAllowedTest(TestCase):
 	def test_proposal_only(self):
-		self.assertEqual(outcome(automatic_allowed({}, {"proposal_only": False})), (True, "automatic_allowed"))
+		self.assertEqual(
+			outcome(automatic_allowed({}, {"proposal_only": False})), (True, "automatic_allowed")
+		)
 		self.assertEqual(outcome(automatic_allowed({}, {"proposal_only": True})), (False, "proposal_only"))
 		self.assertEqual(outcome(automatic_allowed({}, {})), (False, "proposal_only"))
 
 
 class VoucherBalancesTest(TestCase):
 	def test_a_journal_entry(self):
-		self.assertEqual(outcome(voucher_balances({}, journal(line(debit="10"), line(credit="10")))), (True, "voucher_balances"))
+		self.assertEqual(
+			outcome(voucher_balances({}, journal(line(debit="10"), line(credit="10")))),
+			(True, "voucher_balances"),
+		)
 		self.assertEqual(
 			outcome(voucher_balances({}, journal(line(debit="10"), line(credit="4"), line(credit="6")))),
 			(True, "voucher_balances"),
@@ -162,14 +187,23 @@ class VoucherBalancesTest(TestCase):
 				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "voucher_unbalanced"))
 
 	def test_without_a_voucher(self):
-		for preview in ({}, {"voucher": {"doctype": "Sales Invoice"}}, journal(), {"voucher": {"doctype": "Journal Entry", "lines": [1]}}):
+		for preview in (
+			{},
+			{"voucher": {"doctype": "Sales Invoice"}},
+			journal(),
+			{"voucher": {"doctype": "Journal Entry", "lines": [1]}},
+		):
 			with self.subTest(preview=preview):
 				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "field_unknown"))
 
 
 class NoTaxLineTest(TestCase):
 	def test_tax_lines(self):
-		self.assertEqual(outcome(no_tax_line({}, journal(line(), line(account_type="Bank")))), (True, "no_tax_line"))
+		self.assertEqual(
+			outcome(no_tax_line({}, journal(line(), line(account_type="Bank")))), (True, "no_tax_line")
+		)
 		self.assertEqual(outcome(no_tax_line({}, payment())), (True, "no_tax_line"))
-		self.assertEqual(outcome(no_tax_line({}, journal(line(account_type="Tax"), "x"))), (False, "tax_line"))
+		self.assertEqual(
+			outcome(no_tax_line({}, journal(line(account_type="Tax"), "x"))), (False, "tax_line")
+		)
 		self.assertEqual(outcome(no_tax_line({}, {})), (False, "field_unknown"))

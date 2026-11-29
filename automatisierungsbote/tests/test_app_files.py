@@ -75,10 +75,17 @@ class HooksTest(TestCase):
 			[{"dt": "Custom HTML Block", "filters": [["name", "=", "Über Automatisierungsbote"]]}],
 		)
 
-	def test_the_app_brings_no_doctype_and_no_custom_field(self):
-		"""New DocTypes and custom fields need the maintainer's approval first (AGENTS.md)."""
-		self.assertFalse((MODULE / "doctype").exists())
+	def test_the_app_brings_only_the_approved_doctypes_and_no_custom_field(self):
+		"""New DocTypes and custom fields need the maintainer's approval first (AGENTS.md): the settings of the
+		accounting pack per company and their stop list are approved."""
+		doctypes = {
+			json.loads(path.read_text(encoding="utf-8"))["name"]
+			for path in (MODULE / "doctype").glob("*/*.json")
+		}
+		self.assertEqual(doctypes, {"Bank Posting Settings", "Bank Posting Stop Counterparty"})
 		for path in APP.rglob("*.json"):
+			if path.parent.parent.name == "doctype":
+				continue
 			with self.subTest(file=str(path.relative_to(APP))):
 				content = json.loads(path.read_text(encoding="utf-8"))
 				for document in content if isinstance(content, list) else [content]:
