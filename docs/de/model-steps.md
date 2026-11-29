@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 1251066ce279ff070ee279f49873b515a4066330b0c8b40b1a6330155401a93d -->
+<!-- translated from docs/en/model-steps.md sha256 72363e0b2cf1c5a605b8f0d379d087e241f05f4d4d401c498f7eacfe964795d7 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -125,7 +125,7 @@ registry.declare(
 
 Die Fakten, die sie nennt, müssen Fakten des Auslösers sein, auf dem die Regel steht, und `required` und der Fakt einer Auswahl müssen darunter sein. Eine Änderung des Prompts, der Fakten oder der Antwort ist eine neue Version der Vorlage, die eine Regel neu nennt und mit der die Trefferquoten-Schwelle bei null beginnt.
 
-Das Paket Buchhaltung erklärt eine Vorlage als Beispiel: `bank.row_kind` (Version 1) ordnet eine Bankzeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode als `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` oder `other` ein und fragt ohne Text nichts. Ihre Aktion `bank.label` zeigt die Einordnung nur in ihrer Vorschau, mit dem Grund `row_kind_classified` oder `row_kind_unknown`, und bucht nichts: Ihr Ausführen wird verweigert, und wer die Zeile bearbeitet, lehnt den Vorschlag ab. Eine Regel, die beides verwendet, etwa im Modus Vorschlag mit der Bedingung, dass die Beschreibung gesetzt ist, und Antwort als `row_kind`, ordnet die Zeilen ein, die keine deterministische Regel nimmt. Nichts verwendet die Vorlage, bis ein Manager eine solche Regel für ein Unternehmen freigibt, dessen Einstellungen Modellschritte erlauben ([Paket Buchhaltung](accounting.md#deklarationen)).
+Das Paket Buchhaltung erklärt eine Vorlage als Beispiel: `bank.row_kind` (Version 1) ordnet eine Bankzeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode als `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` oder `other` ein und fragt ohne Text nichts. Ihre Aktion `bank.label` zeigt die Einordnung nur in ihrer Vorschau, mit dem Grund `row_kind_classified` oder `row_kind_unknown`, und bucht nichts: Ihr Ausführen wird verweigert, und wer die Zeile bearbeitet, lehnt den Vorschlag ab. Sie ist mit `compared=False` erklärt, so dass ihre Schattenentscheidungen nie mit dem verglichen werden, was ein Mensch gebucht hat, und nie für die Trefferquoten-Schwelle zählen. Eine Regel, die beides verwendet, etwa im Modus Vorschlag mit der Bedingung, dass die Beschreibung gesetzt ist, und Antwort als `row_kind`, ordnet die Zeilen ein, die keine deterministische Regel nimmt. Nichts verwendet die Vorlage, bis ein Manager eine solche Regel für ein Unternehmen freigibt, dessen Einstellungen Modellschritte erlauben ([Paket Buchhaltung](accounting.md#deklarationen)).
 
 ## Das Protokoll
 

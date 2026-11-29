@@ -112,7 +112,7 @@ The pack registers its parts in the registry of the core through `register(regis
 | action | `bank.interest` | Interest, only ever proposed. |
 | action | `bank.liability_payment` | The payment of posted liabilities. |
 | prompt template | `bank.row_kind` | The example of a model step: the kind of a row from its text, counterparty name and bank transaction code ([Model steps](model-steps.md#how-a-pack-adds-a-template)). |
-| action | `bank.label` | Shows the kind of the row on its proposal and posts nothing; executing it is refused. |
+| action | `bank.label` | Shows the kind of the row on its proposal and posts nothing; executing it is refused, and its shadow decisions are not compared. |
 | check | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | See [Checks on a site](#checks-on-a-site); each applies to the five actions. |
 | check | `bank.counterparty_of_party` | See [Checks on a site](#checks-on-a-site); it applies to `bank.invoice_payment` only. |
 | comparer | `bank.reconciliation` | What a person did with a row of a shadow decision, see [Shadow comparison](#shadow-comparison). |

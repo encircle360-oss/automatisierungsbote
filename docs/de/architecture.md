@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 e6d81fd17c75263d7e9c52451eed9ec80621f3981ce3a50bb787eac19e3dbd81 -->
+<!-- translated from docs/en/architecture.md sha256 2662a1648fa52c23bce503f32d53d6f743c70414e9a159d13ddecb5e9ecf0fd0 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -22,7 +22,7 @@ Das Register (`automatisierungsbote/core/registry.py`) hält, was die Pakete erk
 - Ein Paket erklärt einen Eintrag mit `registry.declare(declaration, pack=...)`. Es gibt sechs Erklärungen:
   - `Trigger(name, document_type, event, applies, company_field, date_field)`: ein Dokumenttyp wie `Bank Transaction`, ein Ereignis wie `on_submit`, `applies(document)`, ein billiger Filter, der nur das Dokument liest, und die Felder des Unternehmens und des Datums des Dokuments, vorgegeben `company` und `posting_date`.
   - `FactProvider(name, triggers, facts, provide)`: die Auslöser, deren Dokumente sie liest, die Fakten, die sie liefern darf, und `provide(document)`, das die Fakten nach Schlüssel liefert. Jeder Fakt ist ein `Fact(key, type, label)` mit einem Typ aus der festen Menge Text, Code, Zahl, Datum und Wahrheitswert und einer englischen Bezeichnung, die die Oberfläche übersetzt. Ein Faktenschlüssel ist über alle Faktenquellen eindeutig.
-  - `Action(name, build, execute, undo)`: `build(facts, parameters)` liefert die Vorschau dessen, was getan würde, `execute(preview)` tut es und liefert einen Verweis auf das Erzeugte, `undo(reference, reason)` nimmt es zurück.
+  - `Action(name, build, execute, undo, compared)`: `build(facts, parameters)` liefert die Vorschau dessen, was getan würde, `execute(preview)` tut es und liefert einen Verweis auf das Erzeugte, `undo(reference, reason)` nimmt es zurück; `compared=False` hält die Schattenentscheidungen einer Aktion, die nie etwas tut, vom Vergleich fern ([Engine](engine.md#schattenvergleiche)).
   - `Check(name, evaluate, actions)`: `evaluate(facts, preview)` liefert ein Prüfergebnis, das bestanden oder nicht bestanden mit einem Grund sagt; `actions` nennt die Aktionen, für die die Prüfung gilt, und eine leere Liste heißt jede Aktion.
   - `PromptTemplate(name, version, facts, render, answer, required, redact)`: Kennung und Version eines Prompts, die Fakten, die er senden darf, `render(facts)`, die einzigen Antworten, die er annimmt (eine Auswahl, eine Einordnung oder ein Auszug), die Fakten, ohne die er nicht gefragt wird, und eine Schwärzung dessen, was er sendet ([Modellschritte](model-steps.md)).
   - `Comparer(name, trigger, compare)`: für die Schattenentscheidungen eines Auslösers sagt `compare(document, preview)`, ob das, was seitdem getan wurde, mit der Vorschau übereinstimmt; höchstens einer je Auslöser ([Engine](engine.md#was-ein-paket-erklärt)).
