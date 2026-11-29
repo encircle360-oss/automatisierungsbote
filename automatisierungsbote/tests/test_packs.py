@@ -51,6 +51,7 @@ class AccountingDeclarationsTest(TestCase):
 		self.assertFalse(trigger.applies(SimpleNamespace(doctype="Bank Transaction", docstatus=0)))
 		self.assertFalse(trigger.applies(SimpleNamespace(doctype="Journal Entry", docstatus=1)))
 		self.assertFalse(trigger.applies(object()))
+		self.assertEqual((trigger.company_field, trigger.date_field), ("company", "date"))
 
 	def test_the_facts_of_the_trigger(self):
 		self.assertEqual(
