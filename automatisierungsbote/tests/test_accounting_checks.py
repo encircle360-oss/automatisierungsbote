@@ -1,0 +1,175 @@
+"""The checks of the accounting pack, read from the preview: the guards the build evaluated, the decision, whether
+the voucher may be posted automatically, whether it balances, and that it has no tax line. A check whose input is
+missing fails."""
+
+from dataclasses import replace
+from decimal import Decimal
+from unittest import TestCase
+
+from automatisierungsbote.core.registry import Check
+from automatisierungsbote.packs.accounting.checks import (
+	CHECKS,
+	GUARDS,
+	automatic_allowed,
+	decision_certain,
+	guard,
+	no_tax_line,
+	voucher_balances,
+)
+from automatisierungsbote.packs.accounting.plans import ACTIONS, build_fee
+from automatisierungsbote.tests.accounting_data import BANK_IBAN, row
+from automatisierungsbote.tests.test_accounting_plans import FEE_PARAMETERS, SITE, context
+
+
+def line(debit="0", credit="0", account_type="") -> dict:
+	return {"debit": Decimal(debit), "credit": Decimal(credit), "account_type": account_type}
+
+
+def journal(*lines, amount="10") -> dict:
+	return {"voucher": {"doctype": "Journal Entry", "amount": Decimal(amount), "lines": list(lines)}}
+
+
+def payment(paid="10", allocated="10", outstanding="10", amount="10") -> dict:
+	return {
+		"voucher": {
+			"doctype": "Payment Entry",
+			"amount": Decimal(amount),
+			"paid_amount": Decimal(paid),
+			"allocated_amount": Decimal(allocated),
+			"outstanding": Decimal(outstanding),
+			"account_type": "Bank",
+		}
+	}
+
+
+def outcome(result) -> tuple:
+	return (result.passed, result.reason.code)
+
+
+class CheckListTest(TestCase):
+	def test_the_checks_of_the_pack(self):
+		self.assertEqual(
+			[check.name for check in CHECKS],
+			[
+				"bank.stop_list",
+				"bank.amount_cap",
+				"bank.start_date",
+				"bank.period_open",
+				"bank.not_allocated",
+				"bank.account_currency",
+				"bank.transaction_submitted",
+				"bank.company_of_rule",
+				"bank.not_reconciled_elsewhere",
+				"bank.decision_certain",
+				"bank.automatic_allowed",
+				"bank.voucher_balances",
+				"bank.no_tax_line",
+			],
+		)
+		for check in CHECKS:
+			with self.subTest(check=check.name):
+				self.assertIsInstance(check, Check)
+				self.assertEqual(check.actions, ACTIONS)
+
+	def test_a_built_fee_passes_every_check(self):
+		fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
+		site = replace(SITE, unallocated=Decimal("7.50"))
+		preview = build_fee(context(fee, site=site, account_types={"Bank charges": "Expense Account"}), FEE_PARAMETERS)
+		results = [check.evaluate({}, preview) for check in CHECKS]
+		self.assertEqual([result.check for result in results if not result.passed], [])
+		self.assertEqual(results[-4].reason.code, "bank_fee")
+		self.assertEqual(results[0].reason.detail, "iban=known")
+
+
+class GuardCheckTest(TestCase):
+	def test_reads_the_guard_of_the_preview(self):
+		preview = {"checks": {"bank.stop_list": {"passed": False, "code": "counterparty_stopped", "params": {}}}}
+		self.assertEqual(outcome(guard("bank.stop_list")({}, preview)), (False, "counterparty_stopped"))
+		preview = {"checks": {"bank.amount_cap": {"passed": True, "code": "amount_within_cap", "params": {"cap": "5"}}}}
+		result = guard("bank.amount_cap")({}, preview)
+		self.assertEqual((outcome(result), result.reason.detail), ((True, "amount_within_cap"), "cap=5"))
+
+	def test_fails_without_it(self):
+		for preview in ({}, {"checks": []}, {"checks": {"bank.stop_list": {"passed": "yes", "code": "x"}}}):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(guard("bank.stop_list")({}, preview)), (False, "field_unknown"))
+		preview = {"checks": {"bank.stop_list": {"passed": True, "code": "Not A Code", "params": None}}}
+		self.assertEqual(outcome(guard("bank.stop_list")({}, preview)), (False, "field_invalid"))
+
+	def test_every_guard_has_its_check(self):
+		self.assertEqual(len(GUARDS), 9)
+
+
+class DecisionCertainTest(TestCase):
+	def test_certain_with_a_voucher(self):
+		preview = {"status": "certain", "voucher": {}, "reasons": [{"code": "bank_fee", "params": {"by": "code"}}]}
+		self.assertEqual(outcome(decision_certain({}, preview)), (True, "bank_fee"))
+
+	def test_not_certain_names_the_last_reason(self):
+		preview = {
+			"status": "not certain",
+			"voucher": None,
+			"reasons": [{"code": "invoice_number_found"}, {"code": "partial_payment"}],
+		}
+		self.assertEqual(outcome(decision_certain({}, preview)), (False, "partial_payment"))
+		preview = {"status": "certain", "voucher": None, "reasons": [{"code": "bank_fee"}]}
+		self.assertEqual(outcome(decision_certain({}, preview)), (False, "bank_fee"))
+
+	def test_without_reasons(self):
+		for preview in ({}, {"reasons": []}, {"reasons": ["x"]}):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(decision_certain({}, preview)), (False, "field_unknown"))
+
+
+class AutomaticAllowedTest(TestCase):
+	def test_proposal_only(self):
+		self.assertEqual(outcome(automatic_allowed({}, {"proposal_only": False})), (True, "automatic_allowed"))
+		self.assertEqual(outcome(automatic_allowed({}, {"proposal_only": True})), (False, "proposal_only"))
+		self.assertEqual(outcome(automatic_allowed({}, {})), (False, "proposal_only"))
+
+
+class VoucherBalancesTest(TestCase):
+	def test_a_journal_entry(self):
+		self.assertEqual(outcome(voucher_balances({}, journal(line(debit="10"), line(credit="10")))), (True, "voucher_balances"))
+		self.assertEqual(
+			outcome(voucher_balances({}, journal(line(debit="10"), line(credit="4"), line(credit="6")))),
+			(True, "voucher_balances"),
+		)
+
+	def test_an_unbalanced_journal_entry(self):
+		for preview in (
+			journal(line(debit="10"), line(credit="9")),
+			journal(line(debit="10", credit="10")),
+			journal(line(), line(debit="10"), line(credit="10")),
+			journal(line(debit="-10"), line(credit="-10")),
+			journal(line(debit="5"), line(credit="5"), amount="10"),
+			journal(line(debit="10"), line(credit="10"), amount="-1"),
+			journal({"debit": 10.0, "credit": Decimal(0)}, line(credit="10")),
+		):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "voucher_unbalanced"))
+
+	def test_a_payment_entry(self):
+		self.assertEqual(outcome(voucher_balances({}, payment())), (True, "voucher_balances"))
+		for preview in (
+			payment(allocated="11"),
+			payment(allocated="0"),
+			payment(outstanding="5"),
+			payment(paid="9"),
+			payment(amount="-10", paid="-10"),
+		):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "voucher_unbalanced"))
+
+	def test_without_a_voucher(self):
+		for preview in ({}, {"voucher": {"doctype": "Sales Invoice"}}, journal(), {"voucher": {"doctype": "Journal Entry", "lines": [1]}}):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "field_unknown"))
+
+
+class NoTaxLineTest(TestCase):
+	def test_tax_lines(self):
+		self.assertEqual(outcome(no_tax_line({}, journal(line(), line(account_type="Bank")))), (True, "no_tax_line"))
+		self.assertEqual(outcome(no_tax_line({}, payment())), (True, "no_tax_line"))
+		self.assertEqual(outcome(no_tax_line({}, journal(line(account_type="Tax"), "x"))), (False, "tax_line"))
+		self.assertEqual(outcome(no_tax_line({}, {})), (False, "field_unknown"))

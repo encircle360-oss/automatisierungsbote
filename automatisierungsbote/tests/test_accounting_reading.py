@@ -226,6 +226,11 @@ class FactsTest(TestCase):
 		)
 		self.assertNotIn("counterparty_stopped", found)
 
+	def test_without_settings_the_stop_list_is_unknown(self):
+		found = facts(transaction(), service_account=None, own_ibans=set(), stopped_ibans=None)
+		self.assertNotIn("counterparty_stopped", found)
+		self.assertIs(found["counterparty_is_own_account"], False)
+
 	def test_the_structured_and_service_facts(self):
 		found = facts(
 			transaction(
