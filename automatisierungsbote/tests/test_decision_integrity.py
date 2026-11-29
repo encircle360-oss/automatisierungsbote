@@ -129,7 +129,12 @@ class ShadowComparisonTest(IntegrityTestCase):
 			("Agreed", "booked_alike", "ToDo", compared["name"]),
 		)
 		self.assertIsNotNone(stored.compared_at)
-		(record,) = decisions.shadow_records(self.rule.content_hash)
+		# Other tests' rules have the same content and so the same hash; each record names the key of its rule.
+		(record,) = [
+			item
+			for item in decisions.shadow_records(self.rule.content_hash)
+			if item.subject.rule_key == self.rule.rule_key
+		]
 		self.assertIs(record.agreed, True)
 		self.assertTrue(decisions.verify(self.name)["valid"])
 
