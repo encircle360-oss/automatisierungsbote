@@ -208,7 +208,7 @@ def _journal_difference(proposed: Mapping[str, object], voucher: Voucher) -> Dif
 	wanted, posted = _posted(lines), _posted(voucher.lines)
 	if {line.account for line in wanted} != {line.account for line in posted}:
 		return Code.OTHER_ACCOUNTS, ", ".join(sorted({line.account for line in posted}))
-	if Counter(map(_amounts, wanted)) != Counter(map(_amounts, posted)):
+	if Counter(_amounts(line) for line in wanted) != Counter(_amounts(line) for line in posted):
 		return Code.OTHER_AMOUNTS, ""
 	if not _named_within(wanted, posted, _party):
 		return Code.OTHER_PARTY, ""
