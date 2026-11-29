@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import TestCase
 
 from automatisierungsbote import about, hooks, messages
-from automatisierungsbote.core.registry import build
+from automatisierungsbote.core.registry import Kind, build
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import starter
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
@@ -51,6 +51,17 @@ def script_texts() -> set[str]:
 
 def fact_labels() -> set[str]:
 	return {fact.label for fact in build(PACKS).facts()}
+
+
+def parameter_texts() -> set[str]:
+	"""The labels and help texts of the parameters the actions of the packs declare."""
+	registry = build(PACKS)
+	return {
+		text
+		for name in registry.names(Kind.ACTION)
+		for parameter in registry.action(name).parameters
+		for text in (parameter.label, parameter.help)
+	} - {""}
 
 
 def starter_texts() -> set[str]:
@@ -103,6 +114,10 @@ class TranslationsTest(TestCase):
 	def test_every_label_of_a_fact_the_packs_declare(self):
 		self.assertEqual(sorted(fact_labels() - self.german.keys()), [])
 
+	def test_every_label_and_help_of_a_parameter_the_packs_declare(self):
+		self.assertTrue(parameter_texts())
+		self.assertEqual(sorted(parameter_texts() - self.german.keys()), [])
+
 	def test_every_title_and_remark_of_a_starter_rule(self):
 		self.assertEqual(sorted(starter_texts() - self.german.keys()), [])
 
@@ -143,6 +158,7 @@ class TranslationsTest(TestCase):
 			| set(messages.TEXTS)
 			| {text.value for text in SETTINGS_TEXTS}
 			| fact_labels()
+			| parameter_texts()
 			| starter_texts()
 		)
 		self.assertEqual(sorted(self.german.keys() - known), [])
