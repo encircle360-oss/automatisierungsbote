@@ -13,6 +13,7 @@ from automatisierungsbote.records.rules import (
 	InvalidFields,
 	acting_role,
 	amended_mode,
+	model_step_of,
 	parse_checks,
 	rule_from_fields,
 	rule_name,
@@ -70,6 +71,12 @@ class RuleFromFieldsTest(TestCase):
 				self.assertEqual(
 					problems(**changes), (FieldProblem("prompt_template", "model_step_incomplete"),)
 				)
+
+	def test_the_model_step_of_the_fields_is_read_on_its_own_or_none(self):
+		step = {"prompt_template": "account_choice", "template_version": 3, "answer_as": "account"}
+		self.assertEqual(model_step_of(FIELDS | step), ModelStep("account_choice", 3, "account"))
+		self.assertIsNone(model_step_of(FIELDS))
+		self.assertIsNone(model_step_of(FIELDS | {"prompt_template": "account_choice"}))
 
 	def test_names_each_field_that_is_not_well_formed(self):
 		self.assertEqual(
