@@ -34,6 +34,23 @@ SETTINGS_DOCTYPE = "Bank Posting Settings"
 BANK_TRANSACTION = "Bank Transaction"
 # A field that an app may add to Bank Transaction to reserve a voucher for the row.
 RESERVATION_FIELD = "reserved_voucher"
+DECISION_FIELD = "automation_decision"
+CUSTOM_FIELDS = {
+	doctype: [
+		{
+			"fieldname": DECISION_FIELD,
+			"label": "Automation Decision",
+			"fieldtype": "Link",
+			"options": "Automation Decision",
+			"read_only": 1,
+			"no_copy": 1,
+			"print_hide": 1,
+			"insert_after": after,
+		}
+	]
+	for doctype, after in (("Journal Entry", "user_remark"), ("Payment Entry", "remarks"))
+}
+"""The decision a voucher was posted for, on Journal Entry and Payment Entry; made on install and migrate."""
 PARTY_DOCTYPES = {
 	InvoiceKind.SALES: ("Sales Invoice", "Customer"),
 	InvoiceKind.PURCHASE: ("Purchase Invoice", "Supplier"),
@@ -459,28 +476,72 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 	}
 
 
+def make_custom_fields() -> None:
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	create_custom_fields(CUSTOM_FIELDS, update=True)
+
+
+def remove_custom_fields() -> None:
+	import frappe
+
+	for doctype in CUSTOM_FIELDS:
+		name = f"{doctype}-{DECISION_FIELD}"
+		if frappe.db.exists("Custom Field", name):
+			frappe.delete_doc("Custom Field", name, ignore_permissions=True, force=True)
+
+
+def link_decision(document, method=None) -> None:
+	"""Links a voucher to the decision that records it as its result, once the decision names it: the engine and
+	the core write the result after `execute` returns. A voucher that already names a decision keeps it."""
+	import frappe
+
+	doctype, name = document.get("result_type"), document.get("result_document")
+	if doctype not in CUSTOM_FIELDS or not name or not frappe.get_meta(doctype).has_field(DECISION_FIELD):
+		return
+	current = frappe.db.get_value(doctype, name, DECISION_FIELD)
+	if current is None and not frappe.db.exists(doctype, name):
+		return
+	if not current:
+		frappe.db.set_value(doctype, name, DECISION_FIELD, document.name, update_modified=False)
+
+
+def _transaction_of(doctype: str, name: str) -> str:
+	"""The one Bank Transaction a voucher of the pack is reconciled with, which is also its reference."""
+	import frappe
+
+	document = frappe.get_doc(doctype, name)
+	reference = document.get("cheque_no" if doctype == JOURNAL_ENTRY else "reference_no")
+	linked = frappe.get_all(
+		"Bank Transaction Payments",
+		filters={"payment_document": doctype, "payment_entry": name, "parenttype": BANK_TRANSACTION},
+		pluck="parent",
+	)
+	if not reference or linked != [reference]:
+		raise Refused("the voucher is not reconciled with the Bank Transaction it names")
+	return reference
+
+
 def undo(reference: Mapping[str, object], reason: str) -> dict[str, object]:
-	"""Cancels the voucher of a reference explicitly and checks that its Bank Transaction is unreconciled again with
-	its full amount unallocated. Returns the date the ledger reverses the voucher on: with ERPNext's immutable
-	ledger the day of the cancellation, otherwise the voucher's own posting date."""
+	"""Cancels the voucher of a reference (its doctype and name, as the core passes it) explicitly and checks that its
+	Bank Transaction is unreconciled again with its full amount unallocated. Returns the date the ledger reverses the
+	voucher on: with ERPNext's immutable ledger the day of the cancellation, otherwise the voucher's own posting
+	date."""
 	import frappe
 	from erpnext.accounts.utils import is_immutable_ledger_enabled
 
 	_require_engine_role()
 	if not isinstance(reason, str) or not reason.strip():
 		raise Refused("an undo needs a reason")
-	doctype, name, transaction = (
-		reference.get("doctype"),
-		reference.get("name"),
-		reference.get("bank_transaction"),
-	)
-	if doctype not in (JOURNAL_ENTRY, PAYMENT_ENTRY) or not name or not transaction:
+	doctype, name = reference.get("doctype"), reference.get("name")
+	if doctype not in (JOURNAL_ENTRY, PAYMENT_ENTRY) or not isinstance(name, str) or not name:
 		raise Refused("the reference names no voucher of the pack")
+	if not frappe.db.exists(doctype, name):
+		raise Refused("the voucher does not exist")
 	document = frappe.get_doc(doctype, name)
 	if document.docstatus != 1:
 		raise Refused("the voucher is not submitted")
-	if document.get("cheque_no" if doctype == JOURNAL_ENTRY else "reference_no") != transaction:
-		raise Refused("the voucher does not belong to the Bank Transaction")
+	transaction = _transaction_of(doctype, name)
 	document.cancel()
 	values = transaction_values(transaction)
 	amount = _exact(values.get("deposit")) or _exact(values.get("withdrawal"))
@@ -496,9 +557,7 @@ def undo(reference: Mapping[str, object], reason: str) -> dict[str, object]:
 		"bank_transaction": transaction,
 		"bank_transaction_status": values["status"],
 		"unallocated": amount,
-		"posting_date": document.posting_date
-		if isinstance(document.posting_date, date)
-		else reading.site_date(document.posting_date),
+		"posting_date": reading.site_date(document.posting_date),
 		"reversal_date": max(reading.site_date(day) for day in dates),
 		"immutable_ledger": bool(is_immutable_ledger_enabled()),
 	}

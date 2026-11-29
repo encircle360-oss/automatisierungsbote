@@ -22,3 +22,11 @@ fixtures = [{"dt": "Custom HTML Block", "filters": [["name", "=", "Über Automat
 after_install = ["automatisierungsbote.install.after_install"]
 after_migrate = ["automatisierungsbote.install.after_migrate"]
 after_uninstall = ["automatisierungsbote.install.after_uninstall"]
+
+# A voucher of the accounting pack links the decision that records it as its result (packs/accounting/site.py).
+doc_events = {
+	"Automation Decision": {
+		"after_insert": ["automatisierungsbote.packs.accounting.site.link_decision"],
+		"on_update": ["automatisierungsbote.packs.accounting.site.link_decision"],
+	}
+}
