@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 f17121ec5c4c3fe6704fbe0df64e84d5a76e5f2e0f854ab7dd086246435fde91 -->
+<!-- translated from docs/en/rules.md sha256 1001a7a601eead5862ab446f3a5b89fce718b5f8aee626e199071ad23b161c6c -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -68,7 +68,7 @@ Eine Regel hat einen festen Schlüssel wie `bank.fees`, den sie über Änderunge
 - Der **Hash** einer Regel ist der SHA-256 dieser Form. Er ist für denselben Inhalt derselbe, gleich in welcher Reihenfolge die Schlüssel der Parameter stehen.
 - Eine Änderung des Inhalts ist eine **neue Version**: Eine Änderung behält den Schlüssel und bekommt die nächste Version. Eine Änderung des Zustands oder des Modus ist keine neue Version, weil keiner von beiden zum Inhalt gehört.
 - Jedes Problem von Bedingungen und einer Regel gegen das Register trägt neben seiner englischen Meldung einen einfachen Code und das, worum es geht, so dass die Benutzeroberfläche es in der Sprache des Benutzers formuliert.
-- Vor der Freigabe wird eine Regel gegen das Register geprüft: Ihr Auslöser, ihre Aktion, ihre Prüfungen und ihre Prompt-Vorlage müssen erklärt sein, jede Prüfung muss für die Aktion gelten, die Vorlage muss die Version haben, die die Regel nennt, und darf nur Fakten senden, die der Auslöser erklärt, und die Bedingungen müssen sich übersetzen lassen.
+- Vor der Freigabe wird eine Regel gegen das Register geprüft: Ihr Auslöser, ihre Aktion, ihre Prüfungen und ihre Prompt-Vorlage müssen erklärt sein, jede Prüfung muss für die Aktion gelten, die Vorlage muss die Version haben, die die Regel nennt, darf nur Fakten senden, die der Auslöser erklärt, und muss eine Antwort festlegen, eine Auswahl aus einem Parameter muss den Parameter als Liste von Werten finden, die Antwort darf keinen Namen eines Fakts erhalten, den der Auslöser erklärt, und die Bedingungen müssen sich übersetzen lassen, wobei sie die Fakten prüfen dürfen, die die Antwort hinzufügt ([Modellschritte](model-steps.md)).
 
 ## Zustände und Modi
 
@@ -95,11 +95,13 @@ Für einen Fall wertet die Engine jede Regel des Auslösers aus und gibt die Erg
 - **Kandidat** (`candidate`): Keine Regel trifft auf bekannten Fakten zu, aber mindestens eine könnte: Ihre Bedingungen sind unbekannt.
 - **keine** (`none`): Keine Regel trifft zu.
 
+Eine Regel mit Modellschritt tritt hinter jede zutreffende Regel ohne Modellschritt zurück: Sie nimmt dann nicht teil, und der Grund `model_step_yields` nennt sie.
+
 Der wirksame Modus ist der Modus der zutreffenden Regel. Der Hauptschalter begrenzt automatisch auf Vorschlag, und ein Fall, der nicht sicher ist, wird auf Vorschlag begrenzt. Nur ein sicherer Fall im wirksamen Modus automatisch wird ausgeführt. Im Schattenmodus wird nichts ausgeführt oder als Vorschlag gezeigt, und die Klasse ist die, die die Regel aus sich heraus erreicht, ohne die Begrenzung durch den Hauptschalter, so dass Schattenentscheidungen messen, was automatisches Ausführen täte. Jedes Urteil nennt seine Gründe mit Code.
 
 ## Entscheidungsdatensatz
 
-Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Sie enthält den Gegenstand (Dokumenttyp und Name), die Generation der Auswertung, das Ergebnis, den wirksamen Modus und ob ausgeführt wird, die Regeln, auf denen sie beruht, mit Schlüssel, Version und Hash, die verwendeten Fakten, die Prüfergebnisse mit ihren Gründen, die Vorschau der Aktion und für einen Modellschritt den Aufruf, wie er geschah: Vorlage und Version, Modell, gesendete Fakten, Rohantwort, ob die Antwort gültig war, und die Dauer.
+Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Sie enthält den Gegenstand (Dokumenttyp und Name), die Generation der Auswertung, das Ergebnis, den wirksamen Modus und ob ausgeführt wird, die Regeln, auf denen sie beruht, mit Schlüssel, Version und Hash, die verwendeten Fakten, die Prüfergebnisse mit ihren Gründen, die Vorschau der Aktion und für einen Modellschritt den Aufruf, wie er geschah: Vorlage und Version, Modell, gesendete Fakten, Rohantwort, ob die Antwort gültig war, die Dauer, die Art der Frage mit ihren erlaubten Antworten und die Fakten, die eine gültige Antwort hinzugefügt hat.
 
 - Ihr kanonisches JSON wird gespeichert, und ihr SHA-256 kennzeichnet sie.
 - Ihr Duplikatschlüssel `<Dokumenttyp>:<Name>:<Generation>` erlaubt eine Entscheidung je Gegenstand und Generation.

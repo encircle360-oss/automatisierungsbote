@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 c8ed8d9062dd6f11b3991bf4ae492bcae3c8ed07bd88eb32da951265e10fbbcc -->
+<!-- translated from docs/en/accounting.md sha256 276bda87b5c540becd605031f938be59629fe8481db1d0c4ff7ae57a9c18bc14 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -112,6 +112,8 @@ Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns 
 | Aktion | `bank.fee` | Eine Bankgebühr. |
 | Aktion | `bank.interest` | Zinsen, immer nur vorgeschlagen. |
 | Aktion | `bank.liability_payment` | Die Zahlung gebuchter Verbindlichkeiten. |
+| Prompt-Vorlage | `bank.row_kind` | Das Beispiel eines Modellschritts: die Art einer Zeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode ([Modellschritte](model-steps.md#wie-ein-paket-eine-vorlage-hinzufügt)). |
+| Aktion | `bank.label` | Zeigt die Art der Zeile an ihrem Vorschlag und bucht nichts; ihr Ausführen wird verweigert. |
 | Prüfung | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); jede gilt für die fünf Aktionen. |
 
 ### Was das Paket liest

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 385252cbf9c57c334098fc99d1de99ecf994f9f24490565a75338b5c24a30bd6 -->
+<!-- translated from docs/en/operation.md sha256 dbd193afc17e9b95a8ca2a6e2f7a9f01aceb2ca1a6f3f008fe5789f6d92e0294 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -21,7 +21,7 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 1. Einen handelnden Benutzer anlegen: einen Systembenutzer, aktiv, mit der Rolle Automatisierungsbote und den Rollen, die die Aktionen der Pakete brauchen, um ihre Dokumente zu erzeugen; das Paket Buchhaltung braucht Accounts User. Ihn benutzt allein die App; er ist nicht der Administrator.
 2. Den handelnden Benutzer und den Tag eintragen, ab dem Dokumente ausgewertet werden, und Dokumente auswerten einschalten.
 3. Automatische Ausführung erlauben ausgeschaltet lassen, bis sich Regeln im Schattenbetrieb bewährt haben. Solange es aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag.
-4. Modellschritte nur mit einem Flow Model des Flow-Moduls von Frappe erlauben. Eine Site ohne Flow-Modul bietet kein Modell an, und Modellschritte bleiben aus.
+4. Modellschritte nur mit einem Flow Model des Flow-Moduls von Frappe erlauben. Eine Site ohne Flow-Modul bietet kein Modell an, und Modellschritte bleiben aus. Welches Modell verwendet wird, und damit, wohin die Fakten gehen, die eine Vorlage sendet, wählt der Betreiber ([Modellschritte](model-steps.md#einrichtung)).
 
 ## Regeln
 

@@ -1,0 +1,132 @@
+<!-- translated from docs/en/model-steps.md sha256 1251066ce279ff070ee279f49873b515a4066330b0c8b40b1a6330155401a93d -->
+# Modellschritte
+
+[English](../en/model-steps.md)
+
+Diese Seite beschreibt den Modellschritt einer Regel: die eine begrenzte Frage, die eine Regel einem Sprachmodell stellen darf, wie die Antwort gelesen wird, was gesendet und festgehalten wird, wann eine Regel mit Modellschritt automatisch laufen darf, wie die Modelle über das Flow-Modul von Frappe eingerichtet werden und wie ein Paket eine Prompt-Vorlage hinzufügt. Die Frage und das Lesen ihrer Antwort sind reines Python in `automatisierungsbote/core/questions.py`; die Auswertung steht in `core/evaluation.py`; das eine Modul, das mit dem Flow-Modul von Frappe spricht, ist `automatisierungsbote/flow_adapter.py`.
+
+## Was eine Regel fragen darf
+
+Eine Regel hat höchstens einen Modellschritt: eine Prompt-Vorlage eines Pakets, die Version der Vorlage und den Namen, den ihre Antwort erhält (Antwort als). Die Vorlage legt fest, welche von drei Arten von Frage sie stellt, und damit die einzigen Antworten, die sie annimmt:
+
+| Art | Erklärung | Eine gültige Antwort | Die Fakten, die sie hinzufügt |
+|---|---|---|---|
+| Auswahl | `Choice(parameter=...)` oder `Choice(fact=...)` | genau einer der erlaubten Werte, die ein Parameter der Regel oder ein Fakt des Falls als Liste von Texten gibt, etwa die Kontorollen, die eine Regel erlaubt, oder die Nummern der offenen Rechnungen | `<Antwort als>`, vom Typ Code |
+| Einordnung | `Classification(labels)` | genau eine der Bezeichnungen, die die Vorlage festlegt, jede ein einfacher Name | `<Antwort als>`, vom Typ Code |
+| Auszug | `Extraction(fields)` | die Felder, die die Vorlage festlegt, jedes `Field(name, type, required, ...)` von einem Typ der Fakten mit seinen Grenzen: ein Text oder Code höchstens `max_length` Zeichen, eine Zahl zwischen `minimum` und `maximum` mit höchstens `places` Nachkommastellen, ein Datum zwischen `earliest` und `latest`, ein Wahrheitswert | `<Antwort als>.<Feld>` für jedes gegebene Feld, vom Typ des Felds |
+
+Die Fakten, die eine gültige Antwort hinzufügt, lassen sich wie jeder andere Fakt verwenden: von den Bedingungen der Regel, von ihrer Aktion, die den Namen der Antwort außerdem unter `rule` in ihren Parametern als `answer_as` bekommt, und von den Prüfungen. Eine Antwort erweitert nie, was die Regel tun darf: Sie wählt nur innerhalb dessen aus, was die Regel, ihre Bedingungen und ihre Prüfungen erlauben, und die Prüfungen laufen auf der damit gebauten Vorschau wie auf jeder anderen.
+
+Die Freigabe einer Regel mit Modellschritt prüft neben der Vorlage und ihrer Version: dass die Vorlage eine Antwort festlegt, dass eine Auswahl aus einem Parameter den Parameter als Liste verschiedener Texte findet und dass die Antwort keinen Namen eines Fakts erhält, den der Auslöser kennt. Ihre Bedingungen dürfen die Fakten prüfen, die die Antwort hinzufügt.
+
+## Wie eine Antwort gelesen wird
+
+Das Modell wird gebeten, mit einem JSON-Objekt und sonst nichts zu antworten. Die Antwort wird streng gelesen:
+
+- Der ganze Text ist das Objekt; Text davor oder danach macht sie zu keiner gültigen Antwort. Ein einzelner umzäunter Codeblock um das ganze Objekt wird abgenommen.
+- Ein Schlüssel, der zweimal vorkommt, `NaN` oder `Infinity` machen sie zu keiner gültigen Antwort; Zahlen werden als genaue Dezimalzahlen gelesen, nie als Gleitkommazahlen.
+- Eine Auswahl oder eine Einordnung ist das Objekt `{"answer": "<Wert>"}`: kein anderer Schlüssel, und der Wert genau einer der erlaubten Werte, in derselben Schreibung und ohne zusätzliche Leerzeichen.
+- Ein Auszug hat keinen Schlüssel, den er nicht festlegt; jedes Pflichtfeld ist gegeben; ein freiwilliges Feld darf fehlen oder `null` sein und fügt dann keinen Fakt hinzu. Ein Text oder Code ist eine Zeichenkette, die nicht leer und nicht länger als ihre Grenze ist; eine Zahl ist eine JSON-Zahl innerhalb ihrer Grenzen und Stellen, keine Zeichenkette; ein Datum ist eine Zeichenkette `YYYY-MM-DD` innerhalb seiner Grenzen; ein Wahrheitswert ist `true` oder `false`.
+
+Alles andere ist keine gültige Antwort, und die Entscheidung nennt das Problem (etwa `answer_not_allowed` oder `field_out_of_bounds.amount`) im Detail des Grundes `model_answer_invalid`.
+
+## Wann das Modell gefragt wird
+
+Im Auftrag der Auswertung, nach den Bedingungen jeder freigegebenen Regel:
+
+- Eine Regel mit Modellschritt tritt hinter jede Regel ohne Modellschritt zurück, deren Bedingungen zutreffen: Sie nimmt an dem Fall nicht teil, und die Entscheidung nennt sie mit dem Grund `model_step_yields`. Eine Regel mit Modellschritt ist also ein Rückfall für das, was keine deterministische Regel nimmt.
+- Das Modell wird für genau eine Regel mit Modellschritt gefragt: die, deren Bedingungen auf bekannten Fakten zutreffen, oder, wenn keine zutrifft, die, deren Bedingungen nur deshalb unbekannt sind, weil sie die Fakten prüfen, die ihre Antwort hinzufügt. Es wird nie für eine Regel gefragt, die nicht zutrifft, nicht, wenn mehrere Regeln zutreffen, und nicht mehr als einmal für eine Entscheidung. Ein Auftrag für eine Auswertung, die schon eine Entscheidung hat, hält nichts fest und fragt nichts.
+- Es wird nicht gefragt, wenn die Einstellungen des Unternehmens keine Modellschritte erlauben, und nicht, solange ein Fakt, den die Vorlage verlangt, unbekannt oder leer ist.
+- Es wird auch im Modus Schatten gefragt, weil Schattenentscheidungen messen, was eine Regel mit ihrem Modellschritt tun würde.
+
+Mit einer gültigen Antwort werden die Bedingungen einer Regel, die die Antwort prüfen, noch einmal ausgewertet; dann baut die Aktion ihre Vorschau, und die Prüfungen laufen. Ohne gültige Antwort ist der Fall höchstens ein Vorschlag mit dem Grund, oder ein Kandidat, wenn die Bedingungen die Antwort prüfen.
+
+## Was gesendet wird
+
+Eine Vorlage sendet nichts als die Fakten, die sie nennt. Sie kann eine Schwärzung angeben, `redact(facts)`, die diese Fakten bekommt und zurückgibt, was stattdessen gesendet wird, etwa einen abgeleiteten Fakt anstelle eines rohen; die Vorlage gibt dann nur das Gesendete wieder. Die Anfrage enthält feste Anweisungen des Kerns, die sagen, wie zu antworten ist, und die erlaubten Werte oder Felder nennen, und den Prompt, den die Vorlage erzeugt. Sonst verlässt nichts vom Fall die Site.
+
+Der Betreiber wählt das Modell und damit, wohin die Fakten gehen. Die Fakten, die eine Vorlage nennt, und die Bankdaten wie den Text und die Gegenseite einer Bankzeile enthalten können, werden an den Anbieter dieses Modells gesendet. Ein lokales Modell lässt sich über die Basis-URL seines Flow Providers oder Flow Models verwenden, so dass die Daten auf der eigenen Infrastruktur des Betreibers bleiben. Welcher Anbieter oder welches lokale Modell verwendet wird und ob diese Fakten dorthin gesendet werden dürfen, ist Wahl und Verantwortung des Betreibers.
+
+## Was festgehalten wird
+
+Jeder Aufruf wird mit der Entscheidung festgehalten, in ihren Feldern und in ihrer kanonischen Form:
+
+| Feld | Was es enthält |
+|---|---|
+| Prompt-Vorlage, Version der Vorlage | die Vorlage und ihre Version |
+| Modell | das Flow Model als `<Titel> (<Modellkennung>)` |
+| Gesendete Fakten | genau die Fakten, die gesendet wurden, als kanonisches JSON |
+| Rohantwort | der Text, den das Modell geantwortet hat, wörtlich, auch wenn er Markup enthält; das Formular zeigt ihn maskiert |
+| Antwort des Modells | Gültig oder Keine Antwort |
+| Dauer in Millisekunden | die Dauer des Aufrufs |
+
+Die kanonische Form der Entscheidung enthält außerdem die Art der Frage mit ihren erlaubten Werten oder Feldern und die Fakten, die eine gültige Antwort hinzugefügt hat; auch die verwendeten Fakten der Entscheidung enthalten diese Fakten. Überprüfen prüft all das gegen die Prüfsumme.
+
+Die gespeicherte Antwort ist maßgeblich und wird nie noch einmal erfragt oder gelesen. Bestätigen führt die Prüfungen noch einmal auf den gespeicherten Fakten mit der gespeicherten Antwort aus; Ändern baut die Aktion neu aus den gespeicherten Fakten mit den eigenen Werten der Person; keines von beiden fragt das Modell. Eine neue Antwort braucht eine neue Auswertung, also eine neue Entscheidung.
+
+## Automatische Ausführung
+
+Eine Regel mit Modellschritt wird ohne Menschen nur im Modus Automatisch ausgeführt, den sie nur aus dem Schatten über die Trefferquoten-Schwelle mit den Vorgaben eines Modellschritts erreicht: mindestens 50 Schattenentscheidungen, deren Prüfungen bestanden sind und die ein Mensch bearbeitet hat, über mindestens einen Kalendermonat, von denen mindestens 98 % übereinstimmen und keine der letzten 50 abweicht ([Regelmodell](rules.md#trefferquoten-schwelle)). Die Schwelle zählt die Entscheidungen genau der Regelversion, der Version der Vorlage und des Modells, wie es festgehalten wird, nach Titel und Modellkennung: eine andere Regelversion, eine andere Version der Vorlage, ein anderes Flow Model oder eine andere Modellkennung hinter demselben Flow Model beginnt bei null. Eine Schattenentscheidung ohne gültige Antwort wird nicht gezählt, weil ein solcher Fall nie ausgeführt wird. Auch im Modus Automatisch bleibt ein Fall ohne gültige Antwort ein Vorschlag.
+
+## Einrichtung
+
+Modelle werden im Flow-Modul von Frappe eingerichtet, mit dessen DocTypes Flow Provider und Flow Model; die App fügt dafür keinen DocType hinzu. In den Automatisierungs-Einstellungen schaltet Modellschritte erlauben die Modellschritte für das Unternehmen ein, und Modell nennt das Flow Model, das sie verwenden ([Betrieb](operation.md#die-einstellungen-eines-unternehmens)).
+
+Wenn das Modell gefragt wird, prüft der Adapter das Flow Model noch einmal: Es muss existieren, aktiv und nicht für Embeddings gedacht sein, und wenn es Rollen nennt, muss der handelnde Benutzer des Unternehmens eine davon haben; anders als in Flow selbst öffnet die Rolle System Manager kein Modell. Er nimmt den Schlüssel und die Basis-URL des Modells oder seines Anbieters, so wie Flow sie auflöst, und ruft das Modell im Prozess mit der Bibliothek auf, mit der Frappe Modelle aufruft, so wie Frappes eigener Test der Verbindung eines Modells. Der Daemon von Flow wird nicht gebraucht, also läuft der Aufruf im Hintergrundauftrag der Engine. Der Aufruf hat eine Zeitgrenze von 30 Sekunden, höchstens 512 Tokens und keine Wiederholung; er verlangt die Temperatur 0, sofern die zusätzlichen Parameter des Flow Models keine setzen, und eine strukturierte Ausgabe, als JSON-Schema, wo das Modell eines nimmt, sonst als JSON-Objekt; die Bibliothek lässt weg, was ein Modell nicht nimmt. Die zusätzlichen Parameter des Flow Models werden weitergegeben, nie aber das Modell, die Nachrichten, die Grenze der Tokens, die Zeitgrenze, die Wiederholungen, der Schlüssel, die Basis-URL oder das Format der Ausgabe.
+
+## Ohne das Flow-Modul
+
+Auf einer Site, deren Frappe kein Flow-Modul hat, lässt sich die App installieren und arbeitet wie sonst. Modellschritte lassen sich in den Einstellungen nicht erlauben, eine Regel mit Modellschritt lässt sich nicht freigeben, und eine freigegebene, die ausgewertet wird, bekommt keine Antwort, mit dem Grund `flow_missing`; alles andere wird wie gewohnt ausgewertet. Eine Site, deren Flow-Modul die Bibliothek fehlt, mit der es Modelle aufruft, gibt denselben Grund.
+
+## Gründe
+
+Eine Entscheidung ohne gültige Antwort nennt den Grund `model_no_answer` und einen von diesen:
+
+| Grund | Bedeutung |
+|---|---|
+| `model_steps_not_allowed` | die Einstellungen des Unternehmens erlauben keine Modellschritte |
+| `model_facts_missing` | ein Fakt, den die Vorlage verlangt, ist unbekannt oder leer; das Detail nennt ihn |
+| `model_choices_unknown` | der Parameter oder Fakt einer Auswahl ist keine Liste erlaubter Werte |
+| `model_prompt_failed` | die Schwärzung oder das Erzeugen des Prompts der Vorlage ist fehlgeschlagen |
+| `flow_missing` | die Site hat kein Flow-Modul |
+| `model_not_configured` | das Unternehmen nennt kein Modell, das Flow Model existiert nicht, ist für Embeddings gedacht oder lässt sich nicht auflösen |
+| `model_disabled` | das Flow Model ist deaktiviert |
+| `model_not_permitted` | der handelnde Benutzer hat keine der Rollen des Flow Models |
+| `model_timeout` | das Modell hat nicht innerhalb der Zeitgrenze geantwortet |
+| `model_provider_error` | der Aufruf ist fehlgeschlagen, oder das Modell hat ohne Text geantwortet |
+| `model_call_failed` | der Adapter selbst ist fehlgeschlagen |
+| `model_answer_invalid` | die Antwort ist keine gültige Antwort; das Detail nennt das Problem |
+
+## Wie ein Paket eine Vorlage hinzufügt
+
+Ein Paket erklärt eine Vorlage wie jeden anderen Eintrag, in seinem `register(registry)`:
+
+```python
+from automatisierungsbote.core.questions import Classification
+from automatisierungsbote.core.registry import PromptTemplate
+
+
+def render(facts):
+	return f"What kind of row is this? {facts.get('description', '')}"
+
+
+registry.declare(
+	PromptTemplate(
+		"example.row_kind",
+		1,
+		("description",),
+		render,
+		answer=Classification(("fee", "other")),
+		required=("description",),
+	),
+	pack="example",
+)
+```
+
+Die Fakten, die sie nennt, müssen Fakten des Auslösers sein, auf dem die Regel steht, und `required` und der Fakt einer Auswahl müssen darunter sein. Eine Änderung des Prompts, der Fakten oder der Antwort ist eine neue Version der Vorlage, die eine Regel neu nennt und mit der die Trefferquoten-Schwelle bei null beginnt.
+
+Das Paket Buchhaltung erklärt eine Vorlage als Beispiel: `bank.row_kind` (Version 1) ordnet eine Bankzeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode als `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` oder `other` ein und fragt ohne Text nichts. Ihre Aktion `bank.label` zeigt die Einordnung nur in ihrer Vorschau, mit dem Grund `row_kind_classified` oder `row_kind_unknown`, und bucht nichts: Ihr Ausführen wird verweigert, und wer die Zeile bearbeitet, lehnt den Vorschlag ab. Eine Regel, die beides verwendet, etwa im Modus Vorschlag mit der Bedingung, dass die Beschreibung gesetzt ist, und Antwort als `row_kind`, ordnet die Zeilen ein, die keine deterministische Regel nimmt. Nichts verwendet die Vorlage, bis ein Manager eine solche Regel für ein Unternehmen freigibt, dessen Einstellungen Modellschritte erlauben ([Paket Buchhaltung](accounting.md#deklarationen)).
+
+## Das Protokoll
+
+Der Adapter schreibt eine Zeile je Aufruf, `automatisierungsbote event=model_asked`, mit der Vorlage und ihrer Version, dem Modell, der Dauer und, wenn er fehlgeschlagen ist, dem Grund und der Klasse des Fehlers. Das Protokoll enthält nie den Prompt, die Fakten oder die Antwort; sie stehen in der Entscheidung ([Engine](engine.md#was-das-protokoll-enthält)).
