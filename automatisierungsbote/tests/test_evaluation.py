@@ -1,0 +1,516 @@
+"""The evaluation of one case without a site: facts from the providers of the triggers, where a provider that fails
+makes its facts unknown; every released rule that is not off evaluated on them; the preview and the checks of the
+one rule that matches; the verdict of the core; and the decision that records it. Nothing a pack does makes the
+evaluation raise. Also the decision withheld from execution, the comparison of a shadow decision and the log line."""
+
+from dataclasses import dataclass
+from decimal import Decimal
+from types import MappingProxyType
+from unittest import TestCase
+
+from automatisierungsbote.core.conditions import Conditions, Group, Row
+from automatisierungsbote.core.decision import Decision, Subject
+from automatisierungsbote.core.evaluation import (
+	ENGINE_EVENTS,
+	FAILURE_CODES,
+	LOG_FIELDS,
+	PREVIEW_CHECK,
+	Case,
+	ReleasedRule,
+	StepFailed,
+	collect_facts,
+	compare_shadow,
+	evaluate_case,
+	isolated,
+	log_line,
+	withheld,
+)
+from automatisierungsbote.core.lifecycle import Mode
+from automatisierungsbote.core.outcome import ModelAnswer, Outcome
+from automatisierungsbote.core.registry import (
+	Action,
+	Check,
+	Comparer,
+	Fact,
+	FactProvider,
+	FactType,
+	PromptTemplate,
+	Registry,
+	Trigger,
+)
+from automatisierungsbote.core.results import Agreement, CheckResult, Comparison, Reason
+from automatisierungsbote.core.rules import ModelStep, Rule, RuleRef, rule_hash
+
+TRIGGER = "bank.booked"
+DESCRIPTION = "bank.description"
+AMOUNT = "bank.amount"
+REFERENCE = "bank.reference"
+PARTY = "party.name"
+ACTION = "todo.create"
+CHECK = "todo.described"
+SUBJECT = Subject("Bank Transaction", "BT-0001")
+
+
+@dataclass
+class Document:
+	description: str = "Account fee November"
+	amount: Decimal = Decimal("7.50")
+	reference: str | None = None
+	party: str = "Example Supplies Ltd"
+
+
+def bank_facts(document):
+	facts = {DESCRIPTION: document.description, AMOUNT: document.amount}
+	if document.reference is not None:
+		facts[REFERENCE] = document.reference
+	return facts
+
+
+def party_facts(document):
+	return {PARTY: document.party}
+
+
+def build(facts, parameters):
+	return {"description": f"{parameters.get('title', '')} {facts.get(DESCRIPTION, '')}".strip()}
+
+
+def execute(preview):
+	return {"doctype": "ToDo", "name": "TODO-0001"}
+
+
+def undo(reference, reason):
+	return None
+
+
+def described(facts, preview):
+	if preview.get("description"):
+		return CheckResult(CHECK, True, Reason("description_given"))
+	return CheckResult(CHECK, False, Reason("description_missing"))
+
+
+def render(facts):
+	return "prompt"
+
+
+def agreeing(document, preview):
+	return Comparison(Agreement.AGREED, Reason("same_description"), ("ToDo", "TODO-0002"))
+
+
+def make_registry(
+	*,
+	bank=bank_facts,
+	party=party_facts,
+	build=build,
+	check=described,
+	extra_check=None,
+	comparer=None,
+) -> Registry:
+	registry = Registry()
+	registry.declare(
+		Trigger(TRIGGER, "Bank Transaction", "on_submit", lambda document: True, date_field="date"),
+		pack="test",
+	)
+	registry.declare(
+		FactProvider(
+			"bank.transaction",
+			(TRIGGER,),
+			(
+				Fact(DESCRIPTION, FactType.TEXT, "Description"),
+				Fact(AMOUNT, FactType.NUMBER, "Amount"),
+				Fact(REFERENCE, FactType.CODE, "Reference"),
+			),
+			bank,
+		),
+		pack="test",
+	)
+	registry.declare(
+		FactProvider("party", (TRIGGER,), (Fact(PARTY, FactType.TEXT, "Party"),), party), pack="test"
+	)
+	registry.declare(Action(ACTION, build, execute, undo), pack="test")
+	registry.declare(Check(CHECK, check, (ACTION,)), pack="test")
+	if extra_check is not None:
+		registry.declare(Check("amount.small", extra_check), pack="test")
+	registry.declare(PromptTemplate("party.kind", 1, (PARTY,), render), pack="test")
+	if comparer is not None:
+		registry.declare(Comparer("bank.compared", TRIGGER, comparer), pack="test")
+	return registry
+
+
+def rule(key="bank.fees", *, rows=None, version=1, **changes) -> Rule:
+	rows = rows or (Row(DESCRIPTION, "starts_with", "Account fee"),)
+	values = {
+		"key": key,
+		"version": version,
+		"trigger": TRIGGER,
+		"conditions": Conditions((Group(tuple(rows)),)),
+		"action": ACTION,
+		"parameters": {"title": "Book the fee"},
+	}
+	return Rule(**(values | changes))
+
+
+def released(made: Rule, mode=Mode.AUTOMATIC, *, hash=None) -> ReleasedRule:
+	return ReleasedRule(RuleRef(made.key, made.version, hash or rule_hash(made)), mode, made)
+
+
+def case(registry: Registry, document=None, *, automatic_allowed=True, model="") -> Case:
+	return Case(
+		subject=SUBJECT,
+		generation=1,
+		triggers=(registry.trigger(TRIGGER),),
+		document=document or Document(),
+		automatic_allowed=automatic_allowed,
+		model=model,
+	)
+
+
+def run(rules, *, registry=None, document=None, **options):
+	registry = registry or make_registry()
+	return evaluate_case(case(registry, document, **options), registry, rules)
+
+
+def codes(decision: Decision) -> list[str]:
+	return [reason.code for reason in decision.reasons]
+
+
+def failing(*arguments):
+	raise RuntimeError("Example Supplies Ltd DE89370400440532013000")
+
+
+class FactsTest(TestCase):
+	def test_collects_the_facts_of_every_provider_of_the_triggers(self):
+		registry = make_registry()
+		collected = collect_facts(registry, (registry.trigger(TRIGGER),), Document(reference="RE-1001"))
+		self.assertEqual(
+			dict(collected.facts),
+			{
+				DESCRIPTION: "Account fee November",
+				AMOUNT: Decimal("7.50"),
+				REFERENCE: "RE-1001",
+				PARTY: "Example Supplies Ltd",
+			},
+		)
+		self.assertIsInstance(collected.facts, MappingProxyType)
+		self.assertEqual((collected.unknown, collected.failed), (frozenset(), ()))
+
+	def test_a_provider_that_raises_makes_its_facts_unknown(self):
+		registry = make_registry(party=failing)
+		collected = collect_facts(registry, (registry.trigger(TRIGGER),), Document())
+		self.assertNotIn(PARTY, collected.facts)
+		self.assertIn(DESCRIPTION, collected.facts)
+		self.assertEqual((collected.unknown, collected.failed), (frozenset({PARTY}), ("party",)))
+
+	def test_a_provider_that_answers_with_something_unusable_fails_as_a_whole(self):
+		for answer in (["not", "a", "mapping"], {PARTY: 1.5}, {PARTY: object()}):
+			with self.subTest(answer=answer):
+				registry = make_registry(party=lambda document, answer=answer: answer)
+				collected = collect_facts(registry, (registry.trigger(TRIGGER),), Document())
+				self.assertEqual(collected.failed, ("party",))
+				self.assertNotIn(PARTY, collected.facts)
+
+	def test_keys_a_provider_does_not_declare_are_left_out(self):
+		registry = make_registry(party=lambda document: {PARTY: "Example", "other.key": "x", 3: "y"})
+		collected = collect_facts(registry, (registry.trigger(TRIGGER),), Document())
+		self.assertEqual(collected.facts[PARTY], "Example")
+		self.assertNotIn("other.key", collected.facts)
+
+	def test_a_provider_of_two_triggers_is_asked_once(self):
+		asked = []
+		registry = Registry()
+		for name in ("bank.booked", "bank.cleared"):
+			registry.declare(
+				Trigger(name, "Bank Transaction", "on_submit", lambda document: True), pack="test"
+			)
+		registry.declare(
+			FactProvider(
+				"bank.both",
+				("bank.booked", "bank.cleared"),
+				(Fact(DESCRIPTION, FactType.TEXT, "Description"),),
+				lambda document: asked.append(1) or {DESCRIPTION: "x"},
+			),
+			pack="test",
+		)
+		triggers = tuple(registry.entries())
+		collect_facts(registry, tuple(entry.declaration for entry in triggers[:2]), Document())
+		self.assertEqual(asked, [1])
+
+
+class OutcomeTest(TestCase):
+	def test_one_automatic_rule_that_matches_with_every_check_passed_is_executed(self):
+		made = rule()
+		evaluated = run([released(made)])
+		decision = evaluated.decision
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.execute), (Outcome.CERTAIN, Mode.AUTOMATIC, True)
+		)
+		self.assertEqual(decision.rules, (made.ref,))
+		self.assertEqual(dict(decision.preview), {"description": "Book the fee Account fee November"})
+		self.assertEqual(decision.checks, (CheckResult(CHECK, True, Reason("description_given")),))
+		self.assertEqual((evaluated.action, evaluated.preview), (ACTION, decision.preview))
+		self.assertEqual(codes(decision), ["certain"])
+		self.assertEqual((decision.subject, decision.generation), (SUBJECT, 1))
+
+	def test_the_master_switch_caps_automatic_at_proposal(self):
+		evaluated = run([released(rule())], automatic_allowed=False)
+		self.assertEqual(
+			(evaluated.decision.outcome, evaluated.decision.mode, evaluated.decision.execute),
+			(Outcome.PROPOSAL, Mode.PROPOSAL, False),
+		)
+		self.assertEqual(codes(evaluated.decision), ["automatic_not_allowed"])
+		self.assertEqual((evaluated.action, evaluated.preview), (None, None))
+		self.assertIsNotNone(evaluated.decision.preview)
+
+	def test_each_mode(self):
+		for mode, outcome, reason in (
+			(Mode.SHADOW, Outcome.CERTAIN, "shadow"),
+			(Mode.PROPOSAL, Outcome.PROPOSAL, "mode_proposal"),
+		):
+			with self.subTest(mode=mode):
+				decision = run([released(rule(), mode)]).decision
+				self.assertEqual((decision.outcome, decision.mode, decision.execute), (outcome, mode, False))
+				self.assertEqual(codes(decision), [reason])
+				self.assertIsNotNone(decision.preview)
+
+	def test_a_rule_that_is_off_is_ignored(self):
+		decision = run([released(rule(), Mode.OFF)]).decision
+		self.assertEqual((decision.outcome, decision.rules, decision.preview), (Outcome.NONE, (), None))
+		self.assertEqual(codes(decision), ["no_rule_matches"])
+
+	def test_no_rule_records_none(self):
+		decision = run([]).decision
+		self.assertEqual((decision.outcome, decision.mode, decision.execute), (Outcome.NONE, Mode.OFF, False))
+		self.assertEqual(decision.facts[DESCRIPTION], "Account fee November")
+
+	def test_a_rule_on_an_unknown_fact_is_a_candidate(self):
+		made = rule(rows=(Row(REFERENCE, "equals", "RE-1001"),))
+		decision = run([released(made, Mode.PROPOSAL)]).decision
+		self.assertEqual((decision.outcome, decision.mode), (Outcome.CANDIDATE, Mode.PROPOSAL))
+		self.assertEqual(decision.reasons, (Reason("facts_unknown", REFERENCE),))
+		self.assertEqual((decision.preview, decision.checks), (None, ()))
+
+	def test_a_matching_rule_while_a_provider_failed_is_a_proposal_whatever_it_reads(self):
+		decision = run([released(rule())], registry=make_registry(party=failing)).decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(
+			decision.reasons,
+			(Reason("facts_unknown", PARTY), Reason("fact_provider_failed", "party")),
+		)
+
+	def test_a_rule_that_does_not_match_stays_out_when_a_provider_failed(self):
+		made = rule(rows=(Row(DESCRIPTION, "starts_with", "Interest"),))
+		decision = run([released(made)], registry=make_registry(party=failing)).decision
+		self.assertEqual(decision.outcome, Outcome.NONE)
+		self.assertEqual(codes(decision), ["no_rule_matches", "fact_provider_failed"])
+
+	def test_several_matching_rules_are_a_proposal_without_a_preview(self):
+		first, second = rule("bank.fees"), rule("bank.charges")
+		decision = run([released(first), released(second, Mode.SHADOW)]).decision
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.execute), (Outcome.PROPOSAL, Mode.PROPOSAL, False)
+		)
+		self.assertEqual(decision.rules, (second.ref, first.ref))
+		self.assertEqual((decision.preview, decision.checks), (None, ()))
+		self.assertEqual(codes(decision), ["several_rules_match"])
+
+	def test_a_failing_check_makes_a_proposal_with_the_preview(self):
+		made = rule(parameters={"title": ""}, rows=(Row(AMOUNT, "less_than", Decimal(10)),))
+		decision = run([released(made)], document=Document(description="")).decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(decision.reasons, (Reason("check_failed", CHECK),))
+		self.assertEqual(decision.checks, (CheckResult(CHECK, False, Reason("description_missing")),))
+		self.assertEqual(dict(decision.preview), {"description": ""})
+
+	def test_the_rule_adds_its_checks_to_those_of_the_action(self):
+		small = lambda facts, preview: CheckResult(  # noqa: E731
+			"amount.small", facts[AMOUNT] < 10, Reason("amount_small")
+		)
+		made = rule(checks=("amount.small",))
+		decision = run([released(made)], registry=make_registry(extra_check=small)).decision
+		self.assertEqual([item.check for item in decision.checks], ["amount.small", CHECK])
+		self.assertTrue(decision.execute)
+
+	def test_a_check_that_raises_or_answers_wrongly_fails(self):
+		for check in (
+			failing,
+			lambda facts, preview: True,
+			lambda facts, preview: CheckResult("other.check", True, Reason("passed")),
+		):
+			with self.subTest(check=check):
+				decision = run([released(rule())], registry=make_registry(check=check)).decision
+				self.assertEqual(decision.checks, (CheckResult(CHECK, False, Reason("check_error")),))
+				self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+
+	def test_a_preview_that_cannot_be_built_fails_the_engine_check_and_keeps_no_preview(self):
+		for builder in (failing, lambda facts, parameters: ["not a mapping"], lambda f, p: {"amount": 1.5}):
+			with self.subTest(builder=builder):
+				decision = run([released(rule())], registry=make_registry(build=builder)).decision
+				self.assertEqual(
+					decision.checks, (CheckResult(PREVIEW_CHECK, False, Reason("preview_failed")),)
+				)
+				self.assertEqual(
+					(decision.outcome, decision.preview, decision.execute), (Outcome.PROPOSAL, None, False)
+				)
+
+	def test_the_facts_given_to_the_action_and_the_checks_are_read_only(self):
+		seen = []
+
+		def build_and_look(facts, parameters):
+			seen.append((type(facts), type(parameters)))
+			return {"description": "x"}
+
+		run([released(rule())], registry=make_registry(build=build_and_look))
+		self.assertEqual(seen, [(MappingProxyType, MappingProxyType)])
+
+
+class InvalidRuleTest(TestCase):
+	def test_a_rule_that_cannot_be_read_compiled_or_does_not_fit_its_hash_could_match(self):
+		made = rule()
+		for item in (
+			ReleasedRule(made.ref, Mode.AUTOMATIC, None),
+			released(made, hash="f" * 64),
+			released(rule(rows=(Row("no.such_fact", "equals", "x"),))),
+			released(rule(trigger="other.trigger")),
+			ReleasedRule(RuleRef("bank.other", 1, made.ref.hash), Mode.AUTOMATIC, made),
+		):
+			with self.subTest(item=item):
+				decision = run([item]).decision
+				self.assertEqual((decision.outcome, decision.execute), (Outcome.CANDIDATE, False))
+				self.assertEqual(codes(decision), ["facts_unknown", "rule_invalid"])
+				self.assertEqual(decision.reasons[1].detail, f"{item.ref.key} v{item.ref.version}")
+
+	def test_an_invalid_rule_beside_a_matching_one_withholds_the_execution(self):
+		lost = ReleasedRule(RuleRef("bank.lost", 1, "0" * 64), Mode.SHADOW)
+		decision = run([released(rule()), lost]).decision
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.execute), (Outcome.PROPOSAL, Mode.PROPOSAL, False)
+		)
+		self.assertEqual(decision.reasons, (Reason("rule_invalid", "bank.lost v1"),))
+		self.assertIsNotNone(decision.preview)
+
+	def test_in_shadow_an_invalid_rule_beside_leaves_the_class_the_rule_reaches(self):
+		lost = ReleasedRule(RuleRef("bank.lost", 1, "0" * 64), Mode.SHADOW)
+		decision = run([released(rule(), Mode.SHADOW), lost]).decision
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.execute), (Outcome.CERTAIN, Mode.SHADOW, False)
+		)
+		self.assertEqual(codes(decision), ["shadow", "rule_invalid"])
+
+
+class ModelStepTest(TestCase):
+	def test_a_rule_with_a_model_step_records_no_answer_and_becomes_a_proposal(self):
+		made = rule(model_step=ModelStep("party.kind", 1, "party_kind"))
+		decision = run([released(made)], model="example-model").decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(codes(decision), ["model_no_answer", "model_adapter_missing"])
+		call = decision.model_call
+		self.assertEqual(
+			(
+				call.template,
+				call.template_version,
+				call.model,
+				call.answer,
+				call.raw_answer,
+				call.duration_ms,
+			),
+			("party.kind", 1, "example-model", ModelAnswer.NO_ANSWER, "", 0),
+		)
+		self.assertEqual(dict(call.facts_sent), {})
+
+	def test_without_a_model_the_record_names_none(self):
+		made = rule(model_step=ModelStep("party.kind", 1, "party_kind"))
+		self.assertEqual(run([released(made, Mode.SHADOW)]).decision.model_call.model, "none")
+
+	def test_a_rule_without_a_model_step_has_no_model_call(self):
+		self.assertIsNone(run([released(rule())]).decision.model_call)
+
+
+class WithheldTest(TestCase):
+	def test_a_decision_withheld_from_execution_is_a_proposal_with_the_reason(self):
+		decision = run([released(rule())]).decision
+		failed = withheld(decision, Reason("execution_failed", "ValidationError: the account is disabled"))
+		self.assertEqual(withheld(decision).reasons, ())
+		self.assertEqual(
+			(failed.outcome, failed.mode, failed.execute), (Outcome.PROPOSAL, Mode.PROPOSAL, False)
+		)
+		self.assertEqual(
+			failed.reasons, (Reason("execution_failed", "ValidationError: the account is disabled"),)
+		)
+		self.assertEqual(
+			(failed.rules, failed.facts, failed.checks, failed.preview),
+			(decision.rules, decision.facts, decision.checks, decision.preview),
+		)
+		self.assertEqual(failed.duplicate_key, decision.duplicate_key)
+
+
+class ComparisonTest(TestCase):
+	def test_the_comparer_of_the_trigger_answers(self):
+		registry = make_registry(comparer=agreeing)
+		comparison = compare_shadow(registry, TRIGGER, Document(), {"description": "x"})
+		self.assertEqual(comparison.agreement, Agreement.AGREED)
+
+	def test_without_a_comparer_there_is_nothing_to_compare(self):
+		self.assertIsNone(compare_shadow(make_registry(), TRIGGER, Document(), {}))
+
+	def test_a_comparer_that_raises_or_answers_wrongly_fails_the_step(self):
+		for comparer in (failing, lambda document, preview: "agreed"):
+			with self.subTest(comparer=comparer), self.assertRaises(StepFailed) as raised:
+				compare_shadow(make_registry(comparer=comparer), TRIGGER, Document(), {})
+			self.assertEqual(raised.exception.step, "comparison")
+
+
+class GuardTest(TestCase):
+	def test_the_guard_without_a_database_names_the_step_and_the_class_of_the_error(self):
+		self.assertEqual(isolated("facts", lambda: 3), 3)
+		with self.assertRaises(StepFailed) as raised:
+			isolated("facts", lambda: failing())
+		self.assertEqual((raised.exception.step, raised.exception.error), ("facts", "RuntimeError"))
+		self.assertNotIn("Example", str(raised.exception))
+
+	def test_a_guard_of_the_site_decides_what_a_failure_is(self):
+		steps = []
+
+		def guard(step, call):
+			steps.append(step)
+			return call()
+
+		made = rule()
+		registry = make_registry()
+		evaluate_case(case(registry), registry, [released(made)], guard=guard)
+		self.assertEqual(steps, ["facts", "facts", "preview", "check"])
+
+
+class LogLineTest(TestCase):
+	def test_a_line_holds_the_event_and_the_fields_it_names_in_a_fixed_order(self):
+		line = log_line("decided", outcome="certain", subject="Bank Transaction:BT-0001", generation=2)
+		self.assertEqual(
+			line,
+			'automatisierungsbote event=decided subject="Bank Transaction:BT-0001" generation=2 outcome=certain',
+		)
+
+	def test_values_are_one_line_and_quoted_when_they_need_it(self):
+		line = log_line("failed", error='Bad "x"\nnext', subject="", count=None)
+		self.assertEqual(line, 'automatisierungsbote event=failed subject="" error="Bad \\"x\\" next"')
+
+	def test_a_field_that_is_not_an_id_or_a_class_is_refused(self):
+		for fields in ({"facts": "x"}, {"amount": "1"}, {"detail": "y"}):
+			with self.subTest(fields=fields), self.assertRaises(ValueError):
+				log_line("decided", **fields)
+		with self.assertRaises(ValueError):
+			log_line("Decided")
+
+	def test_the_fields_of_a_decision_fit_a_line(self):
+		made = rule(model_step=ModelStep("party.kind", 1, "party_kind"))
+		decision = run([released(made)]).decision
+		line = log_line("decided", **decision.log_fields())
+		self.assertIn("model_answer=no_answer", line)
+		self.assertNotIn("Account fee", line)
+		self.assertTrue(set(decision.log_fields()) <= set(LOG_FIELDS))
+
+
+class ConstantsTest(TestCase):
+	def test_the_engine_hooks_the_submit_and_names_its_failures(self):
+		self.assertEqual(ENGINE_EVENTS, ("on_submit",))
+		self.assertEqual(
+			FAILURE_CODES, frozenset({"fact_provider_failed", "rule_invalid", "execution_failed"})
+		)
+		self.assertEqual(PREVIEW_CHECK, "engine.preview")
