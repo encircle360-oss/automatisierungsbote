@@ -205,7 +205,9 @@ def _charge(action: str, field: str, direction: str, pattern: str, phrases: tupl
 
 def _liability(role: str):
 	def build(settings: BankPostingSettings) -> Built:
-		ibans = tuple(iban for payee in settings.payees if role in payee.account_roles for iban in payee.ibans)
+		ibans = tuple(
+			iban for payee in settings.payees if role in payee.account_roles for iban in payee.ibans
+		)
 		if settings.liability_account(role) is None or not ibans:
 			return ("liabilities",)
 		return _Content(

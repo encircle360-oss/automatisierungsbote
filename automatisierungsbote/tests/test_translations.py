@@ -13,6 +13,7 @@ from unittest import TestCase
 from automatisierungsbote import about, hooks, messages
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
+from automatisierungsbote.packs.accounting import starter
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
 
 APP = Path(__file__).resolve().parents[1]
@@ -49,6 +50,12 @@ def script_texts() -> set[str]:
 
 def fact_labels() -> set[str]:
 	return {fact.label for fact in build(PACKS).facts()}
+
+
+def starter_texts() -> set[str]:
+	"""The titles of the starter rules and the templates of their remarks, which the desk translates as it loads
+	them."""
+	return set(starter.TITLES.values()) | set(starter.REMARKS.values())
 
 
 def translations() -> dict[str, str]:
@@ -95,6 +102,17 @@ class TranslationsTest(TestCase):
 	def test_every_label_of_a_fact_the_packs_declare(self):
 		self.assertEqual(sorted(fact_labels() - self.german.keys()), [])
 
+	def test_every_title_and_remark_of_a_starter_rule(self):
+		self.assertEqual(sorted(starter_texts() - self.german.keys()), [])
+
+	def test_a_remark_keeps_its_placeholders_in_german(self):
+		for english in starter.REMARKS.values():
+			with self.subTest(text=english):
+				self.assertEqual(
+					sorted(re.findall(r"\{[a-z_]+\}", self.german.get(english, ""))),
+					sorted(re.findall(r"\{[a-z_]+\}", english)),
+				)
+
 	def test_the_names_of_the_doctypes_in_german(self):
 		self.assertEqual(
 			[
@@ -124,6 +142,7 @@ class TranslationsTest(TestCase):
 			| set(messages.TEXTS)
 			| {text.value for text in SETTINGS_TEXTS}
 			| fact_labels()
+			| starter_texts()
 		)
 		self.assertEqual(sorted(self.german.keys() - known), [])
 
