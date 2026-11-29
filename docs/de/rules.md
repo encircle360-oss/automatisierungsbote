@@ -1,9 +1,9 @@
-<!-- translated from docs/en/rules.md sha256 0b4548209c33c889d4ee3d8256539862eb62e7ade47feff3728046333d20baff -->
+<!-- translated from docs/en/rules.md sha256 4c0ed26ddc778ef34db357bec5275addcdae90cbd654c2cc8d4605ca9a661065 -->
 # Regelmodell
 
 [English](../en/rules.md)
 
-Diese Seite beschreibt, wie der Kern eine Regel abbildet, auswertet und das Ergebnis festhält. All das ist reines Python in `automatisierungsbote/core/` und durch die Tests ohne Bench abgedeckt. Wie eine Site Regeln und Entscheidungen speichert, beschreibt [Datenmodell](data-model.md); noch wertet keine Engine Dokumente aus.
+Diese Seite beschreibt, wie der Kern eine Regel abbildet, auswertet und das Ergebnis festhält. All das ist reines Python in `automatisierungsbote/core/` und durch die Tests ohne Bench abgedeckt. Wie eine Site Regeln und Entscheidungen speichert, beschreibt [Datenmodell](data-model.md), und wie die Engine damit Dokumente auswertet, [Engine](engine.md).
 
 ## Fakten
 

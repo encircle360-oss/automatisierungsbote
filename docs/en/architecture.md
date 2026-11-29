@@ -18,16 +18,17 @@ The core knows no pack. A test holds both layers to their imports: the core impo
 The registry (`automatisierungsbote/core/registry.py`) holds what the packs declare.
 
 - A pack is a module with a function `register(registry)`. `automatisierungsbote/packs/__init__.py` lists the packs of the app, and `registry.build(packs)` lets each of them register.
-- A pack declares an entry with `registry.declare(declaration, pack=...)`. There are five declarations:
-  - `Trigger(name, document_type, event, applies)`: a document type, such as `Bank Transaction`, an event, such as `on_submit`, and `applies(document)`, a cheap filter that reads only the document.
+- A pack declares an entry with `registry.declare(declaration, pack=...)`. There are six declarations:
+  - `Trigger(name, document_type, event, applies, company_field, date_field)`: a document type, such as `Bank Transaction`, an event, such as `on_submit`, `applies(document)`, a cheap filter that reads only the document, and the fields of the company and the date of the document, by default `company` and `posting_date`.
   - `FactProvider(name, triggers, facts, provide)`: the triggers whose documents it reads, the facts it may return, and `provide(document)`, which returns the facts by key. Each fact is a `Fact(key, type, label)` with a type of the closed set text, code, number, date and boolean, and an English label that the user interface translates. A fact key is unique across all fact providers.
   - `Action(name, build, execute, undo)`: `build(facts, parameters)` returns the preview of what would be done, `execute(preview)` does it and returns a reference to what it created, `undo(reference, reason)` takes it back.
   - `Check(name, evaluate, actions)`: `evaluate(facts, preview)` returns a check result that says passed or failed with a reason; `actions` names the actions it applies to, and an empty list means every action.
   - `PromptTemplate(name, version, facts, render)`: the id and version of a prompt, the facts it may send, and `render(facts)`.
-- An entry has a kind (trigger, fact provider, action, check or prompt template), a name, the name of its pack, a callable target and its declaration. `registry.register(kind, name, target, pack=...)` adds an entry without a declaration.
+  - `Comparer(name, trigger, compare)`: for the shadow decisions of a trigger, `compare(document, preview)` says whether what was done since agrees with the preview; at most one per trigger ([Engine](engine.md#what-a-pack-declares)).
+- An entry has a kind (trigger, fact provider, action, check, prompt template or comparer), a name, the name of its pack, a callable target and its declaration. `registry.register(kind, name, target, pack=...)` adds an entry without a declaration.
 - A name is plain: lower case words joined by `_`, in groups joined by `.`, such as `bank.fees`. Within a kind, a name is unique; registering it a second time is an error, whichever pack tries it.
 - The listing is sorted by kind and then by name, so it does not depend on the order in which the packs register.
-- The registry finds declarations by name and answers what the engine and the release of a rule need: the triggers of a document type and event, the facts and their types for a trigger, and the checks that apply to an action. `build` refuses declarations that name what no pack declares: an unknown trigger of a fact provider, an unknown action of a check, an unknown fact of a prompt template.
+- The registry finds declarations by name and answers what the engine and the release of a rule need: the triggers of a document type and event, the facts and their types for a trigger, and the checks that apply to an action. `build` refuses declarations that name what no pack declares: an unknown trigger of a fact provider, an unknown action of a check, an unknown fact of a prompt template, an unknown trigger of a comparer, and a second comparer of a trigger.
 
 The accounting pack registers a trigger on submitted Bank Transactions, their facts, five actions and their checks. Its decisions on bank data are pure functions over plain records, without Frappe; its adapter to the site (`packs/accounting/site.py`) imports Frappe only inside its functions. Both are described in [Accounting pack](accounting.md).
 
@@ -42,6 +43,7 @@ The core describes a rule and its evaluation as values, without storing anything
 - **Decision record** (`core/decision.py`): the immutable value of one evaluation, with its canonical form, its duplicate key and the fields that may be logged.
 - **Hit-rate gate** (`core/gate.py`): whether a rule may go from shadow to automatic.
 - **Canonical form** (`core/canonical.py`): the JSON text and SHA-256 of a value, independent of the order of its keys, with exact decimals.
+- **Evaluation** (`core/evaluation.py`): the evaluation of one case from the facts of its providers to the decision, the decision withheld from execution, the comparison of a shadow decision, and the line of the engine's log ([Engine](engine.md)).
 
 ## Frappe side
 
@@ -52,10 +54,11 @@ The DocTypes of the core are in `automatisierungsbote/automatisierungsbote/docty
 - **`records/`** holds, without Frappe, how the DocTypes store the values of the core and read them back: the condition table as conditions, the fields of a rule document as a rule version, a decision as the fields of the decision log, the acting user of a company. Its tests run without a bench and cover it completely.
 - **`rules.py`** checks a rule when it is saved and when it is released, and holds the actions of a rule: the changes of state and mode through the transition tables of the core, the new version of a key, and the hit-rate gate.
 - **`decisions.py`** is the one place that writes the decision log, with its queries for the review queue and the gate, and the actions of a person on a decision: confirm, change, reject and undo, which call the action a pack registered.
+- **`engine.py`** is the engine: the wildcard hook on the submit, the evaluation job, the sweep with the shadow comparisons, and the manager's methods to evaluate a document again, to sweep a company now and to read the health ([Engine](engine.md)).
 - **`guard.py`** is the guard of what only the app writes: decisions, and the state and mode of a rule.
 - **`site_registry.py`** builds the registry of the site from the packs once; the tests replace it with a pack of their own.
 - **`messages.py`** holds the messages of the server as English source texts.
 
 The accounting pack brings the DocTypes of its settings per company, Bank Posting Settings, and of their stop list, and the field `automation_decision` on Journal Entry and Payment Entry, which `install.py` makes and removes; a hook on the decision log links a voucher to the decision it was posted for.
 
-No engine evaluates documents yet: nothing reacts to document events, and there are no background jobs.
+The engine reacts to the submit of any document through one wildcard hook, evaluates in a background job and sweeps every 15 minutes; [Engine](engine.md) describes it.
