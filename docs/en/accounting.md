@@ -2,7 +2,7 @@
 
 [Deutsch](../de/accounting.md)
 
-The accounting pack (`automatisierungsbote/packs/accounting/`) holds the decisions on bank data: whether a row is a transfer between own accounts, pays exactly one open invoice, is a bank fee or interest, or pays a posted liability, and which guards it passes. They are pure functions over plain records: they import no Frappe, read and write nothing, and always return the same result for the same input. The pack does not register them yet, posts nothing and brings no DocType and no custom field.
+The accounting pack (`automatisierungsbote/packs/accounting/`) holds the decisions on bank data: whether a row is a transfer between own accounts, pays exactly one open invoice, is a bank fee or interest, or pays a posted liability, and which guards it passes. They are pure functions over plain records: they import no Frappe, read and write nothing, and always return the same result for the same input. On a site, the pack reads Bank Transactions and what belongs to them into these records, builds the vouchers of its actions from the decisions, and posts, reconciles and cancels them, as [On a site](#on-a-site) describes.
 
 ## Results
 
@@ -95,6 +95,130 @@ The explanations of a payment are each open liability of a payee alone and, per 
 - `check_account_currency(row, own_accounts)`: `currency_of_account` or `currency_mismatch`.
 
 An unknown flag, date or setting fails.
+
+## On a site
+
+The pack registers its parts in the registry of the core through `register(registry)`. Nothing calls them on its own yet: there is no engine that reacts to a submitted Bank Transaction, and no review queue. The parts that read and write the site are in `site.py`, which imports Frappe only inside its functions; everything else of the pack stays pure.
+
+### Declarations
+
+| Kind | Name | What it is |
+|---|---|---|
+| trigger | `bank.transaction_submitted` | `on_submit` of a Bank Transaction; its filter reads only the document. |
+| fact provider | `bank.transaction` | The facts of a Bank Transaction, see [Facts](#facts). |
+| action | `bank.transfer_leg` | One leg of a transfer between own accounts through the transit account. |
+| action | `bank.invoice_payment` | The payment of exactly one open Sales or Purchase Invoice. |
+| action | `bank.fee` | A bank fee. |
+| action | `bank.interest` | Interest, only ever proposed. |
+| action | `bank.liability_payment` | The payment of posted liabilities. |
+| check | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | See [Checks on a site](#checks-on-a-site); each applies to the five actions. |
+
+### What the pack reads
+
+**Bank Transaction** into a `BankRow` (`reading.py`), from the stock fields of ERPNext 16:
+
+| Field | `BankRow` |
+|---|---|
+| `name` | `key` |
+| `bank_account` | `account` |
+| `company` | `company` |
+| `date` | `booking_date` |
+| `deposit`, `withdrawal` | `deposit`, `withdrawal`, exactly: Frappe returns them as floats, and the pack takes the shortest decimal text of each float, which is the value the database holds |
+| `currency` | `currency` |
+| `bank_party_name`, `bank_party_iban` | `counterparty_name`, `counterparty_iban` |
+| `description` | `text` |
+| `reference_number` | `reference`; it holds the end-to-end reference or, without one, the customer reference, so it is never read as an end-to-end reference |
+
+The transport of the bank data may add structured fields to Bank Transaction. The pack reads each only where the site has it; a missing field or an empty value is unknown. The names are in one mapping, `reading.STRUCTURED_FIELDS`:
+
+| Field of the transport | `BankRow` or fact | Meaning |
+|---|---|---|
+| `bankbote_end_to_end_id` | `end_to_end_reference` | SEPA end-to-end reference |
+| `bankbote_mandate_reference` | `mandate_reference` | SEPA mandate reference of a direct debit |
+| `bankbote_creditor_id` | `creditor_id` | creditor id of a direct debit |
+| `bankbote_transaction_code` | `bank_transaction_code` | the bank's three-digit business transaction code |
+| `bankbote_transaction_code_addition` | fact `bank_transaction_code_addition` | addition to the code |
+| `bankbote_purpose_code` | fact `purpose_code` | ISO 20022 purpose code |
+| `bankbote_paypal_bank_reference_id` | `source_bank_reference` | PayPal's bank reference of a deposit or withdrawal record |
+| `bankbote_paypal_reference_id` | `related_source_record_id` | the related PayPal record |
+
+For the rows of the payment service's Bank Account (`service_bank_account` of the settings), the event code is the stock field `transaction_type`; a fee row carries the suffix `-fee`, so it never counts as a transfer. Where the structured field of the bank reference is missing or empty, the reference is read from the description, and only from a line that starts exactly with `Bank reference: `; two such lines with different values are no reference. The other service fields are read only for these rows.
+
+**Bank Accounts** of the company (`is_company_account`, not disabled) into `OwnAccount`: the name as `key`, the normalised IBAN, `bank_account_no` as the account number (a payment service account has no IBAN), the ledger account and its currency.
+
+**Open invoices** of the company into `OpenInvoice`: submitted Sales and Purchase Invoices that are no return and have an outstanding amount; a sales invoice is quoted by its name, a purchase invoice by the supplier's number (`bill_no`). The IBANs of a party are those of its own Bank Accounts, matched exactly; ERPNext's party matching, which is site-wide and fuzzy, is not used.
+
+**Open liabilities** from the general ledger of each liability account of the settings, up to the row's date: per party, the credits of each period, reduced by all debits of that party, oldest period first. The period is a month or a quarter, as the settings say.
+
+**The state of the row:** whether it is submitted, the company of its Bank Account, its unallocated amount, how many vouchers are linked to it, whether a voucher is reserved for it (where another app adds the field `reserved_voucher`), and whether the posting period is open: the date is after the company's `accounts_frozen_till_date`, after the end of the last submitted Period Closing Voucher, and in no enabled Accounting Period that closes the voucher type.
+
+### Facts
+
+The fact provider gives: `bank_transaction`, `bank_account`, `company`, `direction` (`deposit` or `withdrawal`), `amount` (without sign), `currency`, `booking_date`, `counterparty_name`, `counterparty_iban`, `counterparty_account_number`, `reference`, `description`, `transaction_type`, `end_to_end_reference`, `mandate_reference`, `creditor_id`, `bank_transaction_code`, `bank_transaction_code_addition`, `purpose_code`, `service_event_code`, `service_fee_row`, `service_bank_reference`, `service_related_record`, `counterparty_is_own_account` and `counterparty_stopped`. A fact whose field is empty or cannot be read is left out, so it is unknown; without settings for the company, `counterparty_stopped` is unknown.
+
+### Settings
+
+**Bank Posting Settings** (German "Einstellungen für Bankbuchungen") hold the settings of the pack, one document per company, named by the company:
+
+| Field | Meaning |
+|---|---|
+| `company` | the company |
+| `start_date` | rows booked before it are never posted automatically |
+| `transit_account` | the ledger account of money in transit, such as 1360 in SKR03 |
+| `transfer_window_days` | how many days the two legs of a transfer may be apart; 5 by default |
+| `max_automatic_amount` | a row above it is never posted automatically; without it, no row is |
+| `sales_invoice_pattern`, `purchase_invoice_pattern` | patterns of the safe subset of the rule model for the numbers of the own sales invoices and the suppliers' invoices; without a pattern, an invoice is named when its whole number appears |
+| `fee_expense_account`, `interest_income_account` | the accounts of the roles `fee_expense` and `interest_income` |
+| `own_banks` | JSON: per Bank Account, the names and IBANs of its own bank, `{"<Bank Account>": {"names": [...], "ibans": [...]}}` |
+| `service_bank_account` | the Bank Account that holds the payment service's balance |
+| `service_event_codes`, `service_counterparty_ibans` | the event codes of its transfers to and from the bank, and the IBANs it shows on bank rows, one per line |
+| `liabilities` | JSON: the liability accounts by role with the period of their liabilities, and their payees: `{"accounts": [{"role": "wage_tax", "account": "<Account>", "period": "month"}], "payees": [{"roles": ["wage_tax"], "ibans": [...], "creditor_ids": [...], "party": "<Party>"}]}` |
+| `stopped_counterparties` | the stop list, rows of **Bank Posting Stop Counterparty** (German "Gesperrte Gegenseite"): `iban`, `reason` (Intercompany, Managing Director or Other) and `note`; rows from or to these IBANs always go to review |
+
+The payees are JSON, not a table, because a payee has lists of its own (roles, IBANs, creditor ids), and a table would need a further DocType. Before saving, the settings are checked: patterns of the safe subset, valid IBANs, the documented form of both JSON fields, every account a ledger of the company that is enabled and of the right root type (transit: asset or liability; fee: expense; interest: income; liabilities: liability), no tax account, the transit account no Bank or Cash account, and every Bank Account named a company Bank Account of the company. The role Automatisierungsbote Manager edits the settings; Accounts Manager and Accounts User read them.
+
+### Actions and their vouchers
+
+Each action has three steps. `build(facts, parameters)` gathers the context of the row named by the fact `bank_transaction`, reads but writes nothing, and returns the preview: the decision of the pack with its reasons, the voucher with every account resolved, and the results of the guards. A voucher is only there when the decision is certain and every account is known. `execute(preview)` creates, submits and reconciles the voucher and returns its reference. `undo(reference, reason)` cancels it.
+
+The parameters of an action are those of the rule. The engine adds `rule`, with the rule's `key`, `version` and `company`; without it nothing is decided. `remark` is an optional template of the voucher's remark, with the placeholders `{rule_key}`, `{rule_version}`, `{bank_transaction}`, `{posting_date}`, `{amount}`, `{currency}` and `{invoice}`; by default it is `Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}`.
+
+Every voucher is posted on the row's date, never moved, carries the row's name as its reference (`cheque_no` of a Journal Entry, `reference_no` of a Payment Entry) and the row's date as the reference date, and has no tax line.
+
+| Action | Voucher | Lines | How it is posted |
+|---|---|---|---|
+| `bank.transfer_leg` | Bank Entry | a withdrawal: transit debit, bank credit; a deposit: bank debit, transit credit | ERPNext's `create_bank_entry_and_reconcile` |
+| `bank.invoice_payment` | Payment Entry, Receive for a sales invoice, Pay for a purchase invoice | bank against the party's receivable or payable account | ERPNext's `get_payment_entry`, then the pack sets date, reference, Bank Account and remark, caps the allocation at the outstanding amount, inserts and submits it, and reconciles it with `reconcile_vouchers` |
+| `bank.fee` | Bank Entry | fee expense debit, bank credit | `create_bank_entry_and_reconcile` |
+| `bank.interest` | Bank Entry | bank debit, interest income credit | `create_bank_entry_and_reconcile` |
+| `bank.liability_payment` | Bank Entry | each liability account debit, with its party where it has one, bank credit | `create_bank_entry_and_reconcile` |
+
+`bank.fee` and `bank.interest` take the parameters `codes` (bank transaction codes), `phrases` (phrases of the text), `max_amount` and `accept_unknown_counterparty`; the own bank comes from `own_banks`. Each leg of a transfer is posted on its own, whether its other leg was found or not; the transit account comes back to zero once both legs are posted. A payment service transfer posts the service's record only when its event code is one of the settings', and the bank row only once the service's record is found.
+
+After creating a voucher, `execute` reads it back and refuses it unless its lines, amounts and date are exactly those of the preview, and unless the Bank Transaction is then reconciled with nothing left unallocated. Amounts go to Frappe as floats, which is how Frappe stores them.
+
+### Checks on a site
+
+The checks read the preview. `bank.decision_certain` passes when the pack's decision is certain, with its first reason, and fails with the reason against it; `bank.automatic_allowed` fails for interest, which is only proposed; `bank.voucher_balances` fails for a Journal Entry whose debits and credits differ or are not the row's amount, and for a Payment Entry that allocates nothing, more than it pays or more than is outstanding; `bank.no_tax_line` fails for a line on a tax account. The others report the guards on the row: the stop list, the amount cap, the start date, the open period, nothing allocated, the currency of the Bank Account's ledger account, a submitted row, the company of the rule (the row, its Bank Account and the settings), and no voucher linked to or reserved for the row by anything else.
+
+`execute` itself refuses a preview that fails one of the checks that say whether the voucher is right: the open period, nothing allocated, the currency, a submitted row, the company, nothing reconciled elsewhere, a certain decision, a balanced voucher and no tax line. The stop list, the cap, the start date and automatic execution decide whether a person must confirm the preview first, which is the engine's part. Before posting, `execute` checks the row again on the site.
+
+`execute` and `undo` run as the session user and never switch users. They refuse a user without the role Automatisierungsbote, the role of the engine's acting user; the vouchers and the reconciliation then need the role Accounts User, whose permissions ERPNext checks.
+
+### Undo
+
+`undo` cancels the voucher explicitly; it does not rely on unreconciling the row, which cancels nothing when certain other apps are installed. ERPNext then removes the voucher from the Bank Transaction, and `undo` refuses the result unless the row is Unreconciled again with its full amount unallocated. An undo needs a reason. It returns the voucher, the row's status and unallocated amount, the voucher's posting date and the date of its reversal in the ledger: with ERPNext's immutable ledger (`enable_immutable_ledger` in Accounts Settings) the reversal is dated on the day of the cancellation, so an undo in a later month lands in that month; without it, on the voucher's own date.
+
+### Prerequisites
+
+- Bank Posting Settings for the company, with a transit account that is no Bank or Cash account, because ERPNext counts every line on a Bank-type account in the clearance of a voucher.
+- The Bank Accounts of the company with their ledger accounts in the currency of their rows.
+- The structured fields of the transport are optional: without them, the facts that come from them are unknown, and the bank reference of a payment service record comes from its description.
+
+### Operation notes
+
+- Do not configure automatic bank rules of other tools on the accounts the pack posts for: they book the same rows, and a rule that books when a row is submitted can make the delivery of the row fail.
+- ERPNext's own Bank Transaction Rules flag every unreconciled row of every company of a site once they run; create none on a site where the pack is to post.
 
 ## Reason codes
 

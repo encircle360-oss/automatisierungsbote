@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 cc6fbdf892d25ef5c2650e9c3bda893481668e0f5761bf353644e8ecc11d2a95 -->
+<!-- translated from docs/en/architecture.md sha256 aca1aeb8f4635a4043b23deb16d3f19a825a12f1e728c262464b8bee1476699b -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -30,7 +30,7 @@ Das Register (`automatisierungsbote/core/registry.py`) hält, was die Pakete erk
 - Die Auflistung ist nach Art und dann nach Name sortiert und hängt so nicht von der Reihenfolge ab, in der die Pakete eintragen.
 - Das Register findet Erklärungen nach Namen und beantwortet, was die Engine und die Freigabe einer Regel brauchen: die Auslöser eines Dokumenttyps und Ereignisses, die Fakten und ihre Typen für einen Auslöser und die Prüfungen, die für eine Aktion gelten. `build` weist Erklärungen zurück, die nennen, was kein Paket erklärt: einen unbekannten Auslöser einer Faktenquelle, eine unbekannte Aktion einer Prüfung, einen unbekannten Fakt einer Prompt-Vorlage.
 
-Das Paket Buchhaltung trägt noch nichts ein. Es enthält die Entscheidungen über Bankdaten als reine Funktionen über einfache Datensätze, ohne Frappe, beschrieben in [Paket Buchhaltung](accounting.md).
+Das Paket Buchhaltung trägt einen Auslöser auf gebuchte Banktransaktionen, deren Fakten, fünf Aktionen und ihre Prüfungen ein. Seine Entscheidungen über Bankdaten sind reine Funktionen über einfache Datensätze, ohne Frappe; sein Anschluss an die Site (`packs/accounting/site.py`) importiert Frappe nur innerhalb seiner Funktionen. Beides beschreibt [Paket Buchhaltung](accounting.md).
 
 ## Regeln, Ergebnisse und Entscheidungen
 
@@ -46,4 +46,4 @@ Der Kern beschreibt eine Regel und ihre Auswertung als Werte, ohne etwas zu spei
 
 ## Die Seite von Frappe
 
-Die Teile, die Frappe brauchen, liegen außerhalb des Kerns: `hooks.py`, das Modul mit Arbeitsbereich und Seitenleiste, der Eintrag in der Leiste (`dock/`), der Kasten „Über Automatisierungsbote“ (`about.py` ohne Frappe, `about_block.py` für den Desk, `fixtures/`), die Übersetzungen (`translations/de.csv`) und das Aufräumen, wenn die App entfernt wird (`install.py`). Noch nutzt nichts auf der Seite von Frappe das Regelmodell: Es gibt keinen DocType für Regeln oder Entscheidungen und keine Engine, die Dokumente auswertet.
+Die Teile, die Frappe brauchen, liegen außerhalb des Kerns: `hooks.py`, das Modul mit Arbeitsbereich und Seitenleiste, der Eintrag in der Leiste (`dock/`), der Kasten „Über Automatisierungsbote“ (`about.py` ohne Frappe, `about_block.py` für den Desk, `fixtures/`), die Übersetzungen (`translations/de.csv`) und das Aufräumen, wenn die App entfernt wird (`install.py`). Das Paket Buchhaltung bringt die DocTypes seiner Einstellungen je Unternehmen, Bank Posting Settings, und ihrer Sperrliste mit. Noch nutzt nichts auf der Seite von Frappe das Regelmodell: Es gibt keinen DocType für Regeln oder Entscheidungen und keine Engine, die Dokumente auswertet.
