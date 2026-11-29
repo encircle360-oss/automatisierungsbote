@@ -199,7 +199,7 @@ class GuardTest(DecisionTestCase):
 
 	def assert_unchanged(self):
 		stored = frappe.get_doc(DECISION, self.name)
-		self.assertEqual((stored.outcome, stored.executed, stored.review), ("None", 0, None))
+		self.assertEqual((stored.outcome, stored.executed, stored.review or ""), ("None", 0, ""))
 
 	def test_nobody_makes_a_decision_in_the_desk_not_even_the_administrator(self):
 		with as_user("Administrator"), self.assertRaises(frappe.ValidationError):

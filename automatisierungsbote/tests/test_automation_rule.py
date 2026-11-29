@@ -10,8 +10,9 @@ import frappe
 from frappe.core.doctype.data_import.importer import Importer
 from frappe.tests import IntegrationTestCase
 
-from automatisierungsbote import rules
+from automatisierungsbote import rules, site_registry
 from automatisierungsbote.core.gate import ShadowRecord
+from automatisierungsbote.core.registry import Registry
 from automatisierungsbote.core.rules import rule_hash
 from automatisierungsbote.records.rules import rule_name
 from automatisierungsbote.tests import helpers, pack
@@ -139,12 +140,12 @@ class ReleaseTest(RuleTestCase):
 
 	def test_a_rule_released_without_the_test_pack_is_refused(self):
 		rule = make_rule(new_key())
-		self.pack.__exit__(None, None, None)
-		try:
-			with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
-				reload(rule).submit()
-		finally:
-			self.pack.__enter__()
+		with (
+			site_registry.using(Registry()),
+			as_user(user("manager")),
+			self.assertRaises(frappe.ValidationError),
+		):
+			reload(rule).submit()
 
 	def test_a_model_step_needs_the_model_steps_of_the_company(self):
 		rule = make_rule(new_key(), prompt_template=pack.TEMPLATE, template_version=2, answer_as="account")

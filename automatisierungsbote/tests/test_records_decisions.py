@@ -140,13 +140,13 @@ class DecisionFieldsTest(TestCase):
 			check_rows(decision()),
 			[
 				{
-					"check": "amount_limit",
+					"check_name": "amount_limit",
 					"passed": 1,
 					"reason_code": "amount_within_limit",
 					"detail": "12.50 <= 50",
 				},
 				{
-					"check": "not_stopped",
+					"check_name": "not_stopped",
 					"passed": 0,
 					"reason_code": "counterparty_stopped",
 					"detail": "Erika Mustermann",

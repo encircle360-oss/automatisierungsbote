@@ -105,7 +105,9 @@ class FlowTest(IntegrationTestCase):
 				"model_id": "test/model",
 			}
 		)
-		model.insert(ignore_permissions=True, ignore_mandatory=True, ignore_links=True)
+		# The controller of Flow Model asks the model whether it answers, which no test may do.
+		model.name = model.title
+		model.db_insert()
 		with as_user(user("manager")):
 			self.assertIn(model.name, automation_company_settings.model_options()["models"])
 		made = settings(model_steps_allowed=1, model=model.name).insert(ignore_permissions=True)

@@ -7,6 +7,7 @@ they need is committed first; every name is looked up before it is made, so a se
 import threading
 from contextlib import contextmanager
 from unittest import mock
+from urllib.parse import quote
 
 import frappe
 from frappe.utils import get_test_client
@@ -145,7 +146,7 @@ class Response:
 
 def _open(method: str, path: str, token: str | None, kwargs: dict, results: list, index: int):
 	headers = {"Accept": "application/json", **({"Authorization": token} if token else {})}
-	response = get_test_client(use_cookies=False).open(path, method=method, headers=headers, **kwargs)
+	response = get_test_client(use_cookies=False).open(quote(path), method=method, headers=headers, **kwargs)
 	results[index] = Response(
 		response.status_code, response.get_json(silent=True), response.get_data(as_text=True)
 	)
