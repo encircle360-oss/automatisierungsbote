@@ -43,6 +43,7 @@ class AccountingDeclarationsTest(TestCase):
 		self.assertEqual(self.registry.names(Kind.ACTION), tuple(sorted(ACTIONS)))
 		self.assertEqual(self.registry.names(Kind.CHECK), tuple(sorted(check.name for check in CHECKS)))
 		self.assertEqual(self.registry.names(Kind.PROMPT_TEMPLATE), ())
+		self.assertEqual(self.registry.names(Kind.COMPARER), ("bank.reconciliation",))
 		self.assertEqual(self.registry.problems(), ())
 
 	def test_the_trigger_is_the_submit_of_a_bank_transaction(self):
@@ -59,6 +60,11 @@ class AccountingDeclarationsTest(TestCase):
 		)
 		self.assertEqual(self.registry.fact_types("bank.transaction_submitted")["amount"], FactType.NUMBER)
 		self.assertIs(self.registry.fact_provider("bank.transaction").provide, site.provide)
+
+	def test_the_comparer_of_the_trigger_reads_the_site(self):
+		comparer = self.registry.comparer_for("bank.transaction_submitted")
+		self.assertEqual(comparer.name, "bank.reconciliation")
+		self.assertIs(comparer.compare, site.compare)
 
 	def test_the_actions_read_and_write_through_the_site(self):
 		for name in ACTIONS:

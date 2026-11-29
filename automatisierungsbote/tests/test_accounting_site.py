@@ -967,3 +967,114 @@ class SettingsTest(AccountingSiteTestCase):
 		with acting_as(CLERK):
 			self.assertTrue(frappe.has_permission("Bank Posting Settings", "read", COMPANY))
 			self.assertFalse(frappe.has_permission("Bank Posting Settings", "write", COMPANY))
+
+
+class ComparisonTest(AccountingSiteTestCase):
+	"""The comparer reads what a person did with a row: the vouchers reconciled with it, and nothing it writes."""
+
+	def compare(self, name: str, preview: dict) -> tuple:
+		comparer = self.registry.comparer_for("bank.transaction_submitted")
+		comparison = comparer.compare(frappe.get_doc("Bank Transaction", name), preview)
+		return comparison.agreement.value, comparison.reason.code, comparison.compared_with
+
+	def by_hand(self, name: str, second_account: str, **values) -> str:
+		"""A Bank Entry a person posts and reconciles with the row in the Bank Reconciliation Tool."""
+		create_journal_entry_bts(
+			name,
+			reference_number=values.pop("reference_number", "by hand"),
+			reference_date=values.get("posting_date", DAY),
+			posting_date=values.pop("posting_date", DAY),
+			entry_type="Bank Entry",
+			second_account=second_account,
+			**values,
+		)
+		return self.linked(name)[0]
+
+	def linked(self, name: str) -> list[str]:
+		return frappe.get_all(
+			"Bank Transaction Payments", filters={"parent": name}, pluck="payment_entry", order_by="idx"
+		)
+
+	def fee_row(self) -> str:
+		return transaction(GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee")
+
+	def test_a_fee_posted_by_hand_as_the_preview_says_agrees_and_the_comparer_writes_nothing(self):
+		name = self.fee_row()
+		preview = self.preview("bank.fee", name, **FEE)
+		self.assertEqual(self.compare(name, preview), ("pending", "row_not_reconciled", None))
+		voucher = self.by_hand(name, account("Bank fees"))
+		modified = frappe.db.get_value("Bank Transaction", name, "modified")
+		self.assertEqual(
+			self.compare(name, preview), ("agreed", "voucher_agrees", ("Journal Entry", voucher))
+		)
+		self.assertEqual(frappe.db.get_value("Bank Transaction", name, "modified"), modified)
+
+	def test_a_row_whose_voucher_was_cancelled_is_pending_again(self):
+		name = self.fee_row()
+		preview = self.preview("bank.fee", name, **FEE)
+		voucher = self.by_hand(name, account("Bank fees"))
+		frappe.get_doc("Journal Entry", voucher).cancel()
+		self.assertEqual(self.compare(name, preview), ("pending", "row_not_reconciled", None))
+
+	def test_a_fee_posted_to_another_account_or_on_another_day_disagrees(self):
+		name = self.fee_row()
+		preview = self.preview("bank.fee", name, **FEE)
+		voucher = self.by_hand(name, account("Wages"))
+		self.assertEqual(
+			self.compare(name, preview), ("disagreed", "other_accounts", ("Journal Entry", voucher))
+		)
+		name = self.fee_row()
+		preview = self.preview("bank.fee", name, **FEE)
+		voucher = self.by_hand(name, account("Bank fees"), posting_date=add_days(DAY, 1))
+		self.assertEqual(self.compare(name, preview), ("disagreed", "other_date", ("Journal Entry", voucher)))
+
+	def test_net_wages_posted_by_hand_with_the_employee(self):
+		person = employee()
+		save_settings(liabilities=liabilities_setting(person))
+		try:
+			LiabilityPaymentTest.post_liability(self, account("Net wages payable"), 1500, "Employee", person)
+			name = transaction(GIRO, DAY, withdrawal=1500, bank_party_iban=EMPLOYEE_IBAN, description="Wages")
+			preview = self.preview("bank.liability_payment", name)
+			self.assertEqual(preview["status"], "certain", preview["reasons"])
+			voucher = self.by_hand(name, account("Net wages payable"), party_type="Employee", party=person)
+			self.assertEqual(
+				self.compare(name, preview), ("agreed", "voucher_agrees", ("Journal Entry", voucher))
+			)
+		finally:
+			save_settings()
+
+	def test_the_payment_of_an_invoice_by_hand(self):
+		from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
+			reconcile_vouchers,
+		)
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+		invoice = InvoicePaymentTest.sales_invoice(self, 238)
+		name = transaction(
+			GIRO, DAY, deposit=238, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}"
+		)
+		preview = self.preview("bank.invoice_payment", name)
+		self.assertEqual(preview["status"], "certain", preview["reasons"])
+		entry = get_payment_entry("Sales Invoice", invoice, bank_account=account("Giro"))
+		entry.update({"posting_date": DAY, "reference_no": "by hand", "reference_date": DAY})
+		entry.insert()
+		entry.submit()
+		reconcile_vouchers(
+			name,
+			json.dumps([{"payment_doctype": "Payment Entry", "payment_name": entry.name, "amount": 238}]),
+		)
+		self.assertEqual(
+			self.compare(name, preview), ("agreed", "voucher_agrees", ("Payment Entry", entry.name))
+		)
+		other = transaction(
+			GIRO, DAY, deposit=238, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}"
+		)
+		self.assertEqual(self.compare(other, preview)[:2], ("pending", "row_not_reconciled"))
+
+	def test_a_cancelled_row_disagrees(self):
+		name = self.fee_row()
+		preview = self.preview("bank.fee", name, **FEE)
+		frappe.get_doc("Bank Transaction", name).cancel()
+		self.assertEqual(
+			self.compare(name, preview), ("disagreed", "row_cancelled", ("Bank Transaction", name))
+		)
