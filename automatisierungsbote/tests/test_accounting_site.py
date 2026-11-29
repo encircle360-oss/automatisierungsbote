@@ -735,6 +735,12 @@ class LiabilityPaymentTest(AccountingSiteTestCase):
 			}
 		).insert()
 		document.submit()
+		return document
+
+	def post_tax_liability(self, amount):
+		"""A wage tax liability on the account of type Tax, cancelled after the test so that no other test of the class
+		finds it open."""
+		self.addCleanup(self.post_liability(account("Wage and church tax payable"), amount).cancel)
 
 	def test_a_liability_without_a_party(self):
 		wage_tax = account("Wage tax payable")
@@ -780,7 +786,7 @@ class LiabilityPaymentTest(AccountingSiteTestCase):
 		self.assertEqual(frappe.db.get_value("Account", wage_tax, "account_type"), "Tax")
 		save_settings(liabilities=liabilities_setting(wage_tax=wage_tax))
 		try:
-			self.post_liability(wage_tax, 640)
+			self.post_tax_liability(640)
 			before = balance(wage_tax)
 			name = transaction(
 				GIRO, DAY, withdrawal=640, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
@@ -805,28 +811,33 @@ class LiabilityPaymentTest(AccountingSiteTestCase):
 			save_settings()
 
 	def test_a_tax_account_the_settings_do_not_name_is_refused(self):
-		wage_tax = account("Wage tax payable")
-		self.post_liability(wage_tax, 655)
-		name = transaction(GIRO, DAY, withdrawal=655, bank_party_iban=TAX_OFFICE_IBAN, description="Wage tax")
-		preview = self.preview("bank.liability_payment", name)
-		self.assertEqual(self.failed("bank.liability_payment", preview), {})
-		changed = deepcopy(preview)
-		(debit,) = [line for line in changed["voucher"]["lines"] if line["debit"]]
-		debit |= {"account": account("Value added tax"), "account_type": "Tax"}
-		self.assertEqual(self.failed("bank.liability_payment", changed), {"bank.no_tax_line": "tax_line"})
-		with acting_as(ACTOR), self.assertRaises(site.Refused):
-			self.registry.action("bank.liability_payment").execute(changed)
-		debit["account_type"] = ""
-		self.assertEqual(self.failed("bank.liability_payment", changed), {})
-		with acting_as(ACTOR), self.assertRaises(site.Refused):
-			self.registry.action("bank.liability_payment").execute(changed)
-		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal(655)))
+		save_settings(liabilities=liabilities_setting(wage_tax=account("Wage and church tax payable")))
+		try:
+			self.post_tax_liability(655)
+			name = transaction(
+				GIRO, DAY, withdrawal=655, bank_party_iban=TAX_OFFICE_IBAN, description="Wage tax"
+			)
+			preview = self.preview("bank.liability_payment", name)
+			self.assertEqual(self.failed("bank.liability_payment", preview), {})
+			changed = deepcopy(preview)
+			(debit,) = [line for line in changed["voucher"]["lines"] if line["debit"]]
+			debit |= {"account": account("Value added tax"), "account_type": "Tax"}
+			self.assertEqual(self.failed("bank.liability_payment", changed), {"bank.no_tax_line": "tax_line"})
+			with acting_as(ACTOR), self.assertRaises(site.Refused):
+				self.registry.action("bank.liability_payment").execute(changed)
+			debit["account_type"] = ""
+			self.assertEqual(self.failed("bank.liability_payment", changed), {})
+			with acting_as(ACTOR), self.assertRaises(site.Refused):
+				self.registry.action("bank.liability_payment").execute(changed)
+			self.assertEqual(transaction_state(name), ("Unreconciled", Decimal(655)))
+		finally:
+			save_settings()
 
 	def test_a_tax_account_no_longer_named_when_the_preview_is_executed(self):
 		wage_tax = account("Wage and church tax payable")
 		save_settings(liabilities=liabilities_setting(wage_tax=wage_tax))
 		try:
-			self.post_liability(wage_tax, 671)
+			self.post_tax_liability(671)
 			name = transaction(
 				GIRO, DAY, withdrawal=671, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
 			)
