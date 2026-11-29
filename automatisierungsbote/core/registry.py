@@ -1,24 +1,72 @@
-"""The registry the packs register into: named fact providers, actions and checks.
+"""The registry the packs register into: triggers, fact providers, actions, checks and prompt templates.
 
 A pack is a module with a function `register(registry)`. The core knows no pack and no domain; it only holds
 what the packs register, under a name that is unique within its kind, and lists it in a fixed order, so that two
-sites with the same packs see the same entries in the same order."""
+sites with the same packs see the same entries in the same order.
 
-import re
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+A pack declares an entry with `Registry.declare` and one of the declarations of this module (`Trigger`,
+`FactProvider`, `Action`, `Check`, `PromptTemplate`); `Registry.register` is the lower level that holds a bare
+callable. `build` checks at the end that the declarations refer to each other correctly."""
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 from types import ModuleType
 from typing import Any
 
-# Lower case words joined by "_", in groups joined by ".": names end up in logs and settings, so they stay plain.
-NAME = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*)*")
+from automatisierungsbote.core.names import NAME, is_name
+from automatisierungsbote.core.results import CheckResult
+
+__all__ = [
+	"NAME",
+	"Action",
+	"Check",
+	"DuplicateName",
+	"Entry",
+	"Fact",
+	"FactProvider",
+	"FactType",
+	"InvalidEntry",
+	"Kind",
+	"PromptTemplate",
+	"Registry",
+	"RegistryError",
+	"Trigger",
+	"UnknownName",
+	"build",
+]
+
+type Facts = Mapping[str, object]
+"""The facts of one case, by key; a key that is missing is an unknown fact."""
+type Parameters = Mapping[str, object]
+"""The parameters a rule gives its action, as canonical values (see `canonical.py`)."""
+type Preview = Mapping[str, object]
+"""What an action would do, as canonical values; it is shown before anything is done and stored with the decision."""
 
 
 class Kind(StrEnum):
+	TRIGGER = "trigger"
 	FACT_PROVIDER = "fact provider"
 	ACTION = "action"
 	CHECK = "check"
+	PROMPT_TEMPLATE = "prompt template"
+
+
+class FactType(StrEnum):
+	"""The closed set of types a fact can have; the type decides which operators a condition may use on it.
+
+	- text: a string, compared without regard to case, with runs of whitespace taken as one space;
+	- code: a string such as an IBAN, a reference or a code of the bank, compared without regard to case and
+	  without any whitespace;
+	- number: a `Decimal` (an `int` is taken as a Decimal; a float never);
+	- date: a `datetime.date` that is not a datetime;
+	- boolean: `True` or `False`."""
+
+	TEXT = "text"
+	CODE = "code"
+	NUMBER = "number"
+	DATE = "date"
+	BOOLEAN = "boolean"
 
 
 class RegistryError(Exception):
@@ -37,23 +85,201 @@ class InvalidEntry(RegistryError, ValueError):
 	pass
 
 
+def _names(owner: str, label: str, values: object) -> tuple[str, ...]:
+	"""A tuple of distinct plain names, from any iterable that is not a string."""
+	if isinstance(values, str) or not isinstance(values, Iterable):
+		raise InvalidEntry(f"the {label} of {owner} are not a list of names")
+	names = tuple(values)
+	for name in names:
+		if not is_name(name):
+			raise InvalidEntry(f"the {label} of {owner} contain {name!r}, which is not a valid name")
+	if len(set(names)) != len(names):
+		raise InvalidEntry(f"the {label} of {owner} name one entry twice")
+	return names
+
+
+def _check_name(kind: Kind, name: object) -> None:
+	if not is_name(name):
+		raise InvalidEntry(f"the name {name!r} of a {kind} is not a valid name")
+
+
+def _check_callable(kind: Kind, name: str, label: str, target: object) -> None:
+	if not callable(target):
+		raise InvalidEntry(f"the {label} of the {kind} {name!r} is not callable")
+
+
+@dataclass(frozen=True)
+class Fact:
+	"""One fact a rule may test: its key, its type and the English label the user interface translates."""
+
+	key: str
+	type: FactType
+	label: str
+
+	def __post_init__(self) -> None:
+		if not is_name(self.key):
+			raise InvalidEntry(f"the fact key {self.key!r} is not a valid name")
+		try:
+			object.__setattr__(self, "type", FactType(self.type))
+		except ValueError:
+			raise InvalidEntry(f"the fact {self.key!r} has the unknown type {self.type!r}") from None
+		if not isinstance(self.label, str) or not self.label.strip():
+			raise InvalidEntry(f"the fact {self.key!r} has no label")
+
+
+@dataclass(frozen=True)
+class Trigger:
+	"""Which document type and event start an evaluation, with a cheap filter on the document.
+
+	`applies(document)` returns whether a document of that type is a case at all; it runs on every such event,
+	so it reads only the document and asks nothing of the database."""
+
+	name: str
+	document_type: str
+	event: str
+	applies: Callable[[Any], bool]
+
+	def __post_init__(self) -> None:
+		_check_name(Kind.TRIGGER, self.name)
+		if (
+			not isinstance(self.document_type, str)
+			or not self.document_type.strip()
+			or ":" in self.document_type
+		):
+			raise InvalidEntry(f"the trigger {self.name!r} has no valid document type")
+		if not is_name(self.event):
+			raise InvalidEntry(f"the event {self.event!r} of the trigger {self.name!r} is not a valid name")
+		_check_callable(Kind.TRIGGER, self.name, "filter", self.applies)
+
+
+@dataclass(frozen=True)
+class FactProvider:
+	"""A function from a document of the named triggers to its facts, with the facts it may return.
+
+	`provide(document)` returns a mapping by fact key. A key it leaves out is unknown; `None` says that the value is
+	known to be empty. A provider never guesses: a field the source might not fill is left out when it is empty."""
+
+	name: str
+	triggers: tuple[str, ...]
+	facts: tuple[Fact, ...]
+	provide: Callable[[Any], Facts]
+
+	def __post_init__(self) -> None:
+		_check_name(Kind.FACT_PROVIDER, self.name)
+		owner = f"the fact provider {self.name!r}"
+		object.__setattr__(self, "triggers", _names(owner, "triggers", self.triggers))
+		if not self.triggers:
+			raise InvalidEntry(f"{owner} names no trigger")
+		if isinstance(self.facts, str) or not isinstance(self.facts, Iterable):
+			raise InvalidEntry(f"the facts of {owner} are not a list of facts")
+		facts = tuple(self.facts)
+		if not facts or not all(isinstance(fact, Fact) for fact in facts):
+			raise InvalidEntry(f"{owner} declares no facts, or something that is not a fact")
+		_names(owner, "fact keys", (fact.key for fact in facts))
+		object.__setattr__(self, "facts", facts)
+		_check_callable(Kind.FACT_PROVIDER, self.name, "provide function", self.provide)
+
+
+@dataclass(frozen=True)
+class Action:
+	"""What a rule does, in three steps.
+
+	- `build(facts, parameters)` is pure and returns the preview: exactly what would be done, as canonical values.
+	- `execute(preview)` does it and returns a reference to what it created.
+	- `undo(reference, reason)` takes it back."""
+
+	name: str
+	build: Callable[[Facts, Parameters], Preview]
+	execute: Callable[[Preview], Any]
+	undo: Callable[[Any, str], Any]
+
+	def __post_init__(self) -> None:
+		_check_name(Kind.ACTION, self.name)
+		for label in ("build", "execute", "undo"):
+			_check_callable(Kind.ACTION, self.name, label, getattr(self, label))
+
+
+@dataclass(frozen=True)
+class Check:
+	"""A named predicate that must pass before an action runs without a person.
+
+	`evaluate(facts, preview)` returns a `CheckResult` with a reason, whether it passed or failed. `actions` names
+	the actions it applies to; an empty tuple means every action."""
+
+	name: str
+	evaluate: Callable[[Facts, Preview], CheckResult]
+	actions: tuple[str, ...] = ()
+
+	def __post_init__(self) -> None:
+		_check_name(Kind.CHECK, self.name)
+		_check_callable(Kind.CHECK, self.name, "evaluate function", self.evaluate)
+		object.__setattr__(self, "actions", _names(f"the check {self.name!r}", "actions", self.actions))
+
+	def applies_to(self, action: str) -> bool:
+		return not self.actions or action in self.actions
+
+
+@dataclass(frozen=True)
+class PromptTemplate:
+	"""A prompt for a model step: its id, its version and the facts it may send, and how it renders them.
+
+	A template sends nothing but the facts it names; `render(facts)` receives only those."""
+
+	name: str
+	version: int
+	facts: tuple[str, ...]
+	render: Callable[[Facts], str]
+
+	def __post_init__(self) -> None:
+		_check_name(Kind.PROMPT_TEMPLATE, self.name)
+		if not isinstance(self.version, int) or isinstance(self.version, bool) or self.version < 1:
+			raise InvalidEntry(f"the prompt template {self.name!r} has no version from 1 up")
+		object.__setattr__(self, "facts", _names(f"the prompt template {self.name!r}", "facts", self.facts))
+		_check_callable(Kind.PROMPT_TEMPLATE, self.name, "render function", self.render)
+
+
+type Declaration = Trigger | FactProvider | Action | Check | PromptTemplate
+
+KINDS: Mapping[type, Kind] = {
+	Trigger: Kind.TRIGGER,
+	FactProvider: Kind.FACT_PROVIDER,
+	Action: Kind.ACTION,
+	Check: Kind.CHECK,
+	PromptTemplate: Kind.PROMPT_TEMPLATE,
+}
+TARGETS: Mapping[type, str] = {
+	Trigger: "applies",
+	FactProvider: "provide",
+	Action: "build",
+	Check: "evaluate",
+	PromptTemplate: "render",
+}
+
+
 @dataclass(frozen=True)
 class Entry:
 	kind: Kind
 	name: str
 	pack: str
 	target: Callable[..., Any]
+	declaration: Declaration | None = field(default=None)
 
 
 class Registry:
 	def __init__(self) -> None:
 		self._entries: dict[tuple[Kind, str], Entry] = {}
+		self._facts: dict[str, tuple[Fact, str]] = {}
 
 	def register(self, kind: Kind, name: str, target: Callable[..., Any], *, pack: str) -> Entry:
 		"""Adds an entry; a name that its kind already holds is refused, whichever pack registered it."""
+		return self._add(kind, name, target, pack, None)
+
+	def _add(
+		self, kind: Kind, name: str, target: Callable[..., Any], pack: str, declaration: Declaration | None
+	) -> Entry:
 		kind = Kind(kind)
 		for label, value in (("name", name), ("pack", pack)):
-			if not isinstance(value, str) or not NAME.fullmatch(value):
+			if not is_name(value):
 				raise InvalidEntry(f"the {label} {value!r} of a {kind} is not a valid name")
 		if not callable(target):
 			raise InvalidEntry(f"the {kind} {name!r} of the pack {pack!r} is not callable")
@@ -62,8 +288,27 @@ class Registry:
 			raise DuplicateName(
 				f"the {kind} {name!r} of the pack {pack!r} is already registered by the pack {existing.pack!r}"
 			)
-		entry = Entry(kind=kind, name=name, pack=pack, target=target)
+		entry = Entry(kind=kind, name=name, pack=pack, target=target, declaration=declaration)
 		self._entries[(kind, name)] = entry
+		return entry
+
+	def declare(self, declaration: Declaration, *, pack: str) -> Entry:
+		"""Adds a declaration under its kind and name. A fact key that another fact provider declares is refused."""
+		kind = KINDS.get(type(declaration))
+		if kind is None:
+			raise InvalidEntry(f"{type(declaration).__name__} is not a declaration of the registry")
+		if isinstance(declaration, FactProvider):
+			for fact in declaration.facts:
+				if fact.key in self._facts:
+					raise DuplicateName(
+						f"the fact {fact.key!r} of the pack {pack!r} is already declared by the fact provider "
+						f"{self._facts[fact.key][1]!r}"
+					)
+		target = getattr(declaration, TARGETS[type(declaration)])
+		entry = self._add(kind, declaration.name, target, pack, declaration)
+		if isinstance(declaration, FactProvider):
+			for fact in declaration.facts:
+				self._facts[fact.key] = (fact, declaration.name)
 		return entry
 
 	def get(self, kind: Kind, name: str) -> Entry:
@@ -81,13 +326,99 @@ class Registry:
 	def names(self, kind: Kind) -> tuple[str, ...]:
 		return tuple(entry.name for entry in self.entries(kind))
 
+	def _declaration(self, kind: Kind, name: str) -> Any:
+		entry = self.get(kind, name)
+		if entry.declaration is None:
+			raise InvalidEntry(f"the {kind} {name!r} was registered without a declaration")
+		return entry.declaration
+
+	def _declarations(self, kind: Kind) -> tuple[Any, ...]:
+		return tuple(entry.declaration for entry in self.entries(kind) if entry.declaration is not None)
+
+	def trigger(self, name: str) -> Trigger:
+		return self._declaration(Kind.TRIGGER, name)
+
+	def fact_provider(self, name: str) -> FactProvider:
+		return self._declaration(Kind.FACT_PROVIDER, name)
+
+	def action(self, name: str) -> Action:
+		return self._declaration(Kind.ACTION, name)
+
+	def check(self, name: str) -> Check:
+		return self._declaration(Kind.CHECK, name)
+
+	def prompt_template(self, name: str) -> PromptTemplate:
+		return self._declaration(Kind.PROMPT_TEMPLATE, name)
+
+	def triggers_for(self, document_type: str, event: str) -> tuple[Trigger, ...]:
+		"""The triggers for a document type and event, by name: what the event handler looks up."""
+		return tuple(
+			trigger
+			for trigger in self._declarations(Kind.TRIGGER)
+			if trigger.document_type == document_type and trigger.event == event
+		)
+
+	def fact_providers_for(self, trigger: str) -> tuple[FactProvider, ...]:
+		"""The fact providers that read the documents of a trigger, by name."""
+		return tuple(
+			provider for provider in self._declarations(Kind.FACT_PROVIDER) if trigger in provider.triggers
+		)
+
+	def facts(self, trigger: str | None = None) -> tuple[Fact, ...]:
+		"""The facts declared for a trigger, or all facts, by key."""
+		providers = (
+			self._declarations(Kind.FACT_PROVIDER) if trigger is None else self.fact_providers_for(trigger)
+		)
+		return tuple(
+			sorted((fact for provider in providers for fact in provider.facts), key=lambda fact: fact.key)
+		)
+
+	def fact_types(self, trigger: str) -> dict[str, FactType]:
+		"""The type of each fact a rule on the trigger may test, by key; what conditions are validated against."""
+		return {fact.key: fact.type for fact in self.facts(trigger)}
+
+	def checks_for(self, action: str) -> tuple[Check, ...]:
+		"""The checks that apply to an action, by name."""
+		return tuple(check for check in self._declarations(Kind.CHECK) if check.applies_to(action))
+
+	def problems(self) -> tuple[str, ...]:
+		"""What the declarations name but the registry lacks: a trigger of a fact provider, an action of a check, a
+		fact of a prompt template. Empty when the declarations fit together."""
+		found = []
+		triggers = set(self.names(Kind.TRIGGER))
+		actions = set(self.names(Kind.ACTION))
+		facts = set(self._facts)
+		for provider in self._declarations(Kind.FACT_PROVIDER):
+			found += [
+				f"the fact provider {provider.name!r} names the unknown trigger {name!r}"
+				for name in provider.triggers
+				if name not in triggers
+			]
+		for check in self._declarations(Kind.CHECK):
+			found += [
+				f"the check {check.name!r} names the unknown action {name!r}"
+				for name in check.actions
+				if name not in actions
+			]
+		for template in self._declarations(Kind.PROMPT_TEMPLATE):
+			found += [
+				f"the prompt template {template.name!r} names the unknown fact {name!r}"
+				for name in template.facts
+				if name not in facts
+			]
+		return tuple(found)
+
 
 def build(packs: Iterable[ModuleType]) -> Registry:
-	"""A registry with what each pack registers; a pack without a register function is refused."""
+	"""A registry with what each pack registers; a pack without a register function is refused, and so are
+	declarations that name what no pack declares."""
 	registry = Registry()
 	for pack in packs:
 		register = getattr(pack, "register", None)
 		if not callable(register):
 			raise InvalidEntry(f"the pack {pack.__name__} has no register function")
 		register(registry)
+	problems = registry.problems()
+	if problems:
+		raise InvalidEntry("; ".join(problems))
 	return registry

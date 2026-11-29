@@ -1,0 +1,217 @@
+"""The decision record: the immutable value of one evaluation of one case.
+
+A decision holds everything needed to understand it later without recomputing anything: the subject, the
+generation of the evaluation, the rules it rests on with version and hash, the facts it used, the results of the
+checks with their reasons, the outcome and mode, the preview of the action, and for a model step the call as it
+happened. Its canonical form (`canonical_json`) is what is stored; `duplicate_key` is unique per subject and
+generation, so one evaluation can never be recorded twice.
+
+Facts, previews, reasons' details and the model call can name people and accounts. They are stored with the
+decision and never logged: `log_fields` gives what may be logged, only ids and classes, and the representation of a
+decision shows the same."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+from automatisierungsbote.core.canonical import CanonicalError, canonical_json, digest, freeze
+from automatisierungsbote.core.lifecycle import Mode
+from automatisierungsbote.core.names import is_name
+from automatisierungsbote.core.outcome import ModelAnswer, Outcome, Verdict
+from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.rules import RuleRef
+
+DECISION_FORMAT = 1
+"""The version of the canonical form of a decision."""
+
+
+class InvalidDecision(ValueError):
+	"""A decision record that is not well formed."""
+
+
+def _text(value: object) -> bool:
+	return isinstance(value, str) and bool(value.strip())
+
+
+def _count(value: object, minimum: int) -> bool:
+	return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
+@dataclass(frozen=True)
+class Subject:
+	"""The document a decision is about, by its type and name: ids, never content."""
+
+	document_type: str
+	name: str
+
+	def __post_init__(self) -> None:
+		if not _text(self.document_type) or ":" in self.document_type or not _text(self.name):
+			raise InvalidDecision("a subject is a document type without ':' and a name, both not empty")
+
+	@property
+	def key(self) -> str:
+		return f"{self.document_type}:{self.name}"
+
+
+@dataclass(frozen=True)
+class ModelCall:
+	"""One call of a model step as it happened: the template and its version, the model, the facts sent, the raw
+	answer, whether it was a valid answer, and the duration in milliseconds. The stored answer is authoritative."""
+
+	template: str
+	template_version: int
+	model: str
+	facts_sent: Mapping[str, object] = field(repr=False)
+	raw_answer: str = field(repr=False)
+	answer: ModelAnswer
+	duration_ms: int
+
+	def __post_init__(self) -> None:
+		if not is_name(self.template) or not _count(self.template_version, 1) or not _text(self.model):
+			raise InvalidDecision("a model call names its template, the template's version and the model")
+		if not isinstance(self.raw_answer, str) or not _count(self.duration_ms, 0):
+			raise InvalidDecision(
+				"a model call has its raw answer as text and a duration from 0 milliseconds"
+			)
+		object.__setattr__(self, "answer", ModelAnswer(self.answer))
+		object.__setattr__(self, "facts_sent", _frozen("the facts sent", self.facts_sent))
+
+
+def _frozen(label: str, value: object) -> object:
+	if not isinstance(value, Mapping):
+		raise InvalidDecision(f"{label} are not a mapping")
+	try:
+		return freeze(value)
+	except CanonicalError as error:
+		raise InvalidDecision(f"{label} have no canonical form: {error}") from None
+
+
+@dataclass(frozen=True, repr=False)
+class Decision:
+	subject: Subject
+	generation: int
+	outcome: Outcome
+	mode: Mode
+	execute: bool
+	rules: tuple[RuleRef, ...]
+	facts: Mapping[str, object]
+	checks: tuple[CheckResult, ...]
+	reasons: tuple[Reason, ...]
+	preview: Mapping[str, object] | None = None
+	model_call: ModelCall | None = None
+
+	def __post_init__(self) -> None:
+		if not isinstance(self.subject, Subject) or not _count(self.generation, 1):
+			raise InvalidDecision("a decision has a subject and a generation from 1 up")
+		object.__setattr__(self, "outcome", Outcome(self.outcome))
+		object.__setattr__(self, "mode", Mode(self.mode))
+		if not isinstance(self.execute, bool) or (self.execute and self.outcome != Outcome.CERTAIN):
+			raise InvalidDecision("only a certain decision may be executed")
+		for label, items, kind in (
+			("rules", self.rules, RuleRef),
+			("checks", self.checks, CheckResult),
+			("reasons", self.reasons, Reason),
+		):
+			if not isinstance(items, tuple) or not all(isinstance(item, kind) for item in items):
+				raise InvalidDecision(f"the {label} of a decision are a tuple of {kind.__name__}")
+		object.__setattr__(self, "facts", _frozen("the facts", self.facts))
+		if self.preview is not None:
+			object.__setattr__(self, "preview", _frozen("the preview", self.preview))
+		if self.model_call is not None and not isinstance(self.model_call, ModelCall):
+			raise InvalidDecision("the model call of a decision is not a model call")
+
+	@classmethod
+	def from_verdict(
+		cls,
+		subject: Subject,
+		generation: int,
+		verdict: Verdict,
+		*,
+		facts: Mapping[str, object],
+		checks: tuple[CheckResult, ...] = (),
+		preview: Mapping[str, object] | None = None,
+		model_call: ModelCall | None = None,
+	) -> Decision:
+		"""The decision that records a verdict with what the verdict rests on."""
+		return cls(
+			subject=subject,
+			generation=generation,
+			outcome=verdict.outcome,
+			mode=verdict.mode,
+			execute=verdict.execute,
+			rules=verdict.rules,
+			facts=facts,
+			checks=tuple(checks),
+			reasons=verdict.reasons,
+			preview=preview,
+			model_call=model_call,
+		)
+
+	@property
+	def duplicate_key(self) -> str:
+		"""Unique per subject and generation of the evaluation: `<document type>:<name>:<generation>`."""
+		return f"{self.subject.key}:{self.generation}"
+
+	def content(self) -> dict[str, object]:
+		"""The decision as plain data, for its canonical form."""
+		call = self.model_call
+		return {
+			"format": DECISION_FORMAT,
+			"subject": {"document_type": self.subject.document_type, "name": self.subject.name},
+			"generation": self.generation,
+			"outcome": str(self.outcome),
+			"mode": str(self.mode),
+			"execute": self.execute,
+			"rules": [{"key": ref.key, "version": ref.version, "hash": ref.hash} for ref in self.rules],
+			"facts": self.facts,
+			"checks": [
+				{
+					"check": item.check,
+					"passed": item.passed,
+					"code": item.reason.code,
+					"detail": item.reason.detail,
+				}
+				for item in self.checks
+			],
+			"reasons": [{"code": item.code, "detail": item.detail} for item in self.reasons],
+			"preview": self.preview,
+			"model_call": None
+			if call is None
+			else {
+				"template": call.template,
+				"template_version": call.template_version,
+				"model": call.model,
+				"facts_sent": call.facts_sent,
+				"raw_answer": call.raw_answer,
+				"answer": str(call.answer),
+				"duration_ms": call.duration_ms,
+			},
+		}
+
+	def canonical_json(self) -> str:
+		"""The canonical JSON of the decision, as it is stored."""
+		return canonical_json(self.content())
+
+	def digest(self) -> str:
+		"""The SHA-256 of the canonical JSON."""
+		return digest(self.content())
+
+	def log_fields(self) -> dict[str, str]:
+		"""What may be logged of a decision: ids and classes, never facts, previews, details or answers."""
+		fields = {
+			"decision": self.duplicate_key,
+			"outcome": str(self.outcome),
+			"mode": str(self.mode),
+			"execute": "yes" if self.execute else "no",
+			"rules": ",".join(f"{ref.key}@{ref.version}" for ref in self.rules),
+			"checks": ",".join(
+				f"{item.check}={'passed' if item.passed else 'failed'}" for item in self.checks
+			),
+			"reasons": ",".join(item.code for item in self.reasons),
+		}
+		if self.model_call is not None:
+			fields["model_step"] = f"{self.model_call.template}@{self.model_call.template_version}"
+			fields["model_answer"] = str(self.model_call.answer)
+		return fields
+
+	def __repr__(self) -> str:
+		return "Decision(" + ", ".join(f"{key}={value!r}" for key, value in self.log_fields().items()) + ")"
