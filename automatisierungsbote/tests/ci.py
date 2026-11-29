@@ -1,5 +1,5 @@
-"""Steps of the CI job around the Frappe tests: the parts of the app on the site after a migrate, and the site
-after the app is removed.
+"""Steps of the CI job around the Frappe tests: the parts of the app on the site after a migrate, a decision that is
+still on the site when the app is removed, and the site after the app is removed.
 
 bench execute runs only methods of installed apps, so the steps run from the directory sites of the bench as
 `../env/bin/python -m automatisierungsbote.tests.ci <site> <step>`. A step fails with an AssertionError."""
@@ -10,7 +10,20 @@ import frappe
 
 MODULE = "Automatisierungsbote"
 BLOCK = "Über Automatisierungsbote"
-DOCTYPES = ("Bank Posting Settings", "Bank Posting Stop Counterparty")
+DOCTYPES = (
+	"Automation Rule",
+	"Automation Rule Condition",
+	"Automation Decision",
+	"Automation Decision Check",
+	"Automation Company Settings",
+	"Bank Posting Settings",
+	"Bank Posting Stop Counterparty",
+)
+# The custom fields of the accounting pack: the decision a voucher was posted for.
+CUSTOM_FIELDS = ("Journal Entry-automation_decision", "Payment Entry-automation_decision")
+ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote")
+# The note the step before the removal makes a decision about; the step after it deletes the note.
+NOTE = "Automatisierungsbote CI note"
 
 
 def check_the_site_with_the_app():
@@ -21,8 +34,37 @@ def check_the_site_with_the_app():
 	assert frappe.db.count("Sidebar", {"module": MODULE}) == 1
 	assert frappe.db.count("Dock", {"app": "automatisierungsbote"}) == 1
 	assert frappe.db.count("Custom HTML Block", {"name": BLOCK}) == 1
-	for doctype in DOCTYPES:
-		assert frappe.db.get_value("DocType", doctype, "module") == MODULE
+	assert sorted(frappe.get_all("DocType", filters={"module": MODULE}, pluck="name")) == sorted(DOCTYPES)
+	for role in ROLES:
+		assert frappe.db.count("Role", {"name": role}) == 1, role
+	unique = frappe.db.sql(
+		"show index from `tabAutomation Decision` where Key_name = 'unique_subject_generation'", as_dict=True
+	)
+	assert sorted(row.Column_name for row in unique) == ["generation", "subject", "subject_type"]
+	for field in CUSTOM_FIELDS:
+		assert frappe.db.count("Custom Field", {"name": field}) == 1, field
+
+
+def leave_a_decision_on_the_site():
+	"""Before the removal: a decision about a note, which nobody may delete while the note exists, and a user with
+	the role of the engine, so that the removal has to take both away."""
+	from automatisierungsbote import decisions
+	from automatisierungsbote.core.decision import Decision, Subject
+	from automatisierungsbote.core.outcome import derive_outcome
+	from automatisierungsbote.tests import helpers
+
+	helpers.make_data()
+	note = frappe.db.get_value("Note", {"title": NOTE})
+	if not note:
+		note = frappe.get_doc({"doctype": "Note", "title": NOTE}).insert(ignore_permissions=True).name
+	if not frappe.db.exists("Automation Decision", {"subject_type": "Note", "subject": note}):
+		decision = Decision.from_verdict(
+			Subject("Note", note), 1, derive_outcome([], automatic_allowed=False), facts={}
+		)
+		decisions.record(decision, company=helpers.COMPANY)
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a step of its own between two bench commands
+	assert frappe.db.exists("Automation Decision", {"subject": note})
+	assert frappe.db.exists("Has Role", {"role": "Automatisierungsbote"})
 
 
 def check_the_site_without_the_app():
@@ -34,8 +76,24 @@ def check_the_site_without_the_app():
 	assert not frappe.db.exists("Custom HTML Block", BLOCK)
 	assert not frappe.db.exists("Dock Item", {"link_type": "Sidebar", "link_to": MODULE})
 	assert not frappe.db.exists("Dock", {"app": "automatisierungsbote"})
+
 	for doctype in DOCTYPES:
-		assert not frappe.db.exists("DocType", doctype)
+		assert not frappe.db.exists("DocType", doctype), doctype
+		assert not frappe.db.table_exists(doctype), doctype
+		assert not frappe.db.exists("Version", {"ref_doctype": doctype}), doctype
+		assert not frappe.db.exists("Comment", {"reference_doctype": doctype}), doctype
+	for field in CUSTOM_FIELDS:
+		assert not frappe.db.exists("Custom Field", field), field
+	for role in ROLES:
+		assert not frappe.db.exists("Role", role), role
+		assert not frappe.db.exists("Has Role", {"role": role}), role
+		assert not frappe.db.exists("Custom DocPerm", {"role": role}), role
+
+	# The note the decision was about is an ordinary note again, which its owner may delete.
+	note = frappe.db.get_value("Note", {"title": NOTE})
+	assert note, "the step before the removal made a note"
+	frappe.delete_doc("Note", note)
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a step of its own after the removal
 
 	from frappe.desk.doctype.dock.dock import resolve_app_dock
 
@@ -49,6 +107,7 @@ def main(site: str, step: str):
 	try:
 		{
 			"check_the_site_with_the_app": check_the_site_with_the_app,
+			"leave_a_decision_on_the_site": leave_a_decision_on_the_site,
 			"check_the_site_without_the_app": check_the_site_without_the_app,
 		}[step]()
 	finally:

@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 7f4635b7cd6106298cada65084fe4134941a3aa216fa152bd54ddfaffbd2f125 -->
+<!-- translated from README.md sha256 7950806fee4d5a63fdd5acafdfb50590d879672be0be454bcb041d3dcc11563b -->
 # Automatisierungsbote
 
 [English](README.md)
@@ -11,8 +11,9 @@ Automatisierungsbote automatisiert Geschäftsvorfälle in ERPNext nach Regeln. J
 
 - Eine Frappe-App für Frappe 16 und ERPNext 16 mit ihrem Modul, einem Arbeitsbereich, einem Eintrag in der Seitenleiste und in der Leiste des Desks und dem Kasten „Über Automatisierungsbote“ mit der installierten Version.
 - Das Register des Kerns, in das Pakete Auslöser, Faktenquellen mit typisierten Fakten, Aktionen, Prüfungen und Prompt-Vorlagen erklären.
-- Das Regelmodell des Kerns als reines Python, ohne Speicherung und ohne Engine: Bedingungen mit drei Werten, Regelversionen mit Hash, Zustände und Modi, Ergebnisklassen, der Entscheidungsdatensatz und die Trefferquoten-Schwelle vom Schatten- in den automatischen Modus.
-- Das Paket Buchhaltung: seine Entscheidungen über Bankdaten als reine Funktionen, seine Einstellungen je Unternehmen und die Aktionen, die einen Teil einer Umbuchung, eine Rechnungszahlung, eine Gebühr, Zinsen oder eine Zahlung auf Verbindlichkeiten in ERPNext buchen, mit ihrer Banktransaktion abgleichen und rückgängig machen. Noch ruft sie nichts auf.
+- Das Regelmodell des Kerns als reines Python: Bedingungen mit drei Werten, Regelversionen mit Hash, Zustände und Modi, Ergebnisklassen, der Entscheidungsdatensatz und die Trefferquoten-Schwelle vom Schatten- in den automatischen Modus.
+- Die DocTypes des Kerns: Regelversionen, die ein Manager schreibt, freigibt, aussetzt, außer Kraft setzt und fortschreibt und die ihren Inhalt nach der Freigabe behalten; das Entscheidungsprotokoll, das nur die App schreibt und niemand ändern kann, mit Bestätigen, Ändern, Ablehnen und Rückgängigmachen einer Entscheidung; und die Einstellungen jedes Unternehmens mit seinem handelnden Benutzer. Noch gibt es keine Engine, die Dokumente auswertet.
+- Das Paket Buchhaltung: seine Entscheidungen über Bankdaten als reine Funktionen, seine Einstellungen je Unternehmen und die Aktionen, die einen Teil einer Umbuchung, eine Rechnungszahlung, eine Gebühr, Zinsen oder eine Zahlung auf Verbindlichkeiten in ERPNext buchen, mit ihrer Banktransaktion abgleichen und rückgängig machen; ein Beleg, den es bucht, verweist auf die Entscheidung, für die er gebucht wurde. Von sich aus ruft sie noch nichts auf.
 
 Was die App werden soll, beschreibt [Architektur](docs/de/architecture.md) in allgemeinen Worten.
 

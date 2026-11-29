@@ -1,0 +1,175 @@
+"""The condition table of a rule (Automation Rule Condition) as the core's conditions.
+
+Each row has a group number, a fact, an operator in words, a value and a second value, all as the desk holds them:
+the value is text and is read in the type of its fact. The rows of a group are joined by AND, the groups by OR, in
+the order of their numbers. What does not fit is named by the position of its row and a code that the desk
+translates; nothing is guessed.
+
+- number: digits with an optional sign and one decimal separator, a point or a comma, such as `12.50` or `-3,5`;
+  no thousands separators and no exponent.
+- date: `YYYY-MM-DD`.
+- boolean: yes, true, 1 or ja for true; no, false, 0 or nein for false.
+- text and code: the text as written; the core compares it without regard to case.
+- `in` takes one value per line, `between` the lowest value as the value and the highest as the second value, and
+  `is set` and `is not set` take none."""
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
+from automatisierungsbote.core.conditions import Conditions, Group, Operator, Row
+from automatisierungsbote.core.pattern import PatternError, compile_pattern
+from automatisierungsbote.core.registry import FactType
+
+OPERATORS: Mapping[Operator, str] = {
+	Operator.EQUALS: "equals",
+	Operator.IN: "is one of",
+	Operator.STARTS_WITH: "starts with",
+	Operator.ENDS_WITH: "ends with",
+	Operator.CONTAINS: "contains",
+	Operator.REGEX: "matches pattern",
+	Operator.BETWEEN: "between",
+	Operator.GREATER_THAN: "greater than",
+	Operator.LESS_THAN: "less than",
+	Operator.IS_SET: "is set",
+	Operator.IS_NOT_SET: "is not set",
+}
+"""The option of each operator in the condition table."""
+
+_BY_OPTION = {option: operator for operator, option in OPERATORS.items()}
+_PRESENCE = frozenset({Operator.IS_SET, Operator.IS_NOT_SET})
+_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?")
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_TRUE = frozenset({"yes", "true", "1", "ja"})
+_FALSE = frozenset({"no", "false", "0", "nein"})
+
+
+@dataclass(frozen=True)
+class ConditionRow:
+	group: object
+	fact: object
+	operator: object
+	value: str | None = None
+	second_value: str | None = None
+
+
+@dataclass(frozen=True)
+class RowProblem:
+	"""What is wrong with the row at a position from 1, as a code and what it is about."""
+
+	row: int
+	code: str
+	detail: str = ""
+
+
+class InvalidRows(ValueError):
+	def __init__(self, problems: tuple[RowProblem, ...]) -> None:
+		super().__init__("; ".join(f"row {problem.row}: {problem.code}" for problem in problems))
+		self.problems = problems
+
+
+def parse_value(fact_type: FactType, text: str) -> object:
+	"""The value of a text in the type of a fact; raises ValueError when it does not fit."""
+	stripped = text.strip()
+	if fact_type == FactType.NUMBER:
+		if not _NUMBER.fullmatch(stripped):
+			raise ValueError(text)
+		return Decimal(stripped.replace(",", "."))
+	if fact_type == FactType.DATE:
+		if not _DATE.fullmatch(stripped):
+			raise ValueError(text)
+		return date.fromisoformat(stripped)
+	if fact_type == FactType.BOOLEAN:
+		word = stripped.casefold()
+		if word in _TRUE:
+			return True
+		if word in _FALSE:
+			return False
+		raise ValueError(text)
+	if not stripped:
+		raise ValueError(text)
+	return text
+
+
+def _empty(text: str | None) -> bool:
+	return text is None or not text.strip()
+
+
+def _is_group(value: object) -> bool:
+	return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+def _row(position: int, row: ConditionRow, fact_types: Mapping[str, FactType]) -> Row:
+	"""The core's row of a table row; raises InvalidRows with its one problem."""
+
+	def refuse(code: str, detail: str = "") -> InvalidRows:
+		return InvalidRows((RowProblem(position, code, detail),))
+
+	if not _is_group(row.group):
+		raise refuse("group_invalid")
+	if not isinstance(row.fact, str) or row.fact not in fact_types:
+		raise refuse("fact_unknown", str(row.fact or ""))
+	fact_type = FactType(fact_types[row.fact])
+	operator = _BY_OPTION.get(row.operator) if isinstance(row.operator, str) else None
+	if operator is None:
+		raise refuse("operator_unknown", str(row.operator or ""))
+	if operator not in ALLOWED[fact_type]:
+		raise refuse("operator_not_for_type", str(row.operator))
+	if operator in _PRESENCE:
+		if not _empty(row.value):
+			raise refuse("value_not_allowed")
+		if not _empty(row.second_value):
+			raise refuse("second_value_not_allowed")
+		return Row(row.fact, operator)
+	if _empty(row.value):
+		raise refuse("value_missing")
+	if operator != Operator.BETWEEN and not _empty(row.second_value):
+		raise refuse("second_value_not_allowed")
+	if operator == Operator.BETWEEN and _empty(row.second_value):
+		raise refuse("second_value_missing")
+	texts: tuple[str, ...]
+	if operator == Operator.IN:
+		texts = tuple(line.strip() for line in str(row.value).splitlines() if line.strip())
+	elif operator == Operator.BETWEEN:
+		texts = (str(row.value), str(row.second_value))
+	else:
+		texts = (str(row.value),)
+	values = []
+	for text in texts:
+		try:
+			values.append(parse_value(fact_type, text))
+		except ValueError:
+			raise refuse("value_invalid", text) from None
+	if operator == Operator.REGEX:
+		try:
+			compile_pattern(values[0])
+		except PatternError as error:
+			raise refuse("pattern_invalid", str(error)) from None
+	if operator == Operator.BETWEEN:
+		if values[0] > values[1]:  # type: ignore[operator]
+			raise refuse("between_order")
+		return Row(row.fact, operator, tuple(values))
+	if operator == Operator.IN:
+		return Row(row.fact, operator, tuple(values))
+	return Row(row.fact, operator, values[0])
+
+
+def to_conditions(rows: Sequence[ConditionRow], fact_types: Mapping[str, FactType]) -> Conditions:
+	"""The conditions of the rows, checked against the fact types of the trigger as the core checks them when it
+	compiles them; raises `InvalidRows` with every problem. No rows are conditions without groups, which a draft may
+	have and a release refuses."""
+	problems: list[RowProblem] = []
+	groups: dict[int, list[Row]] = {}
+	for position, row in enumerate(rows, start=1):
+		try:
+			converted = _row(position, row, fact_types)
+		except InvalidRows as error:
+			problems += error.problems
+			continue
+		groups.setdefault(row.group, []).append(converted)  # type: ignore[arg-type]
+	if problems:
+		raise InvalidRows(tuple(problems))
+	return Conditions(tuple(Group(tuple(groups[number])) for number in sorted(groups)))

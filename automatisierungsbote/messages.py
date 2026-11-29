@@ -1,0 +1,124 @@
+"""The messages of the server, in English as the source texts that translations/de.csv translates.
+
+The core and the records name what is wrong by a code; this module gives each code its text. A text that takes
+values has placeholders {0}, {1}, which survive the translation. No text holds a brace of its own, because each is
+formatted."""
+
+# The fields of a rule document (records.rules.FieldProblem), with the label of the field as {0} and the value as {1}.
+FIELD_PROBLEMS = {
+	"name_invalid": "{0}: {1} is not a plain name of lower case words joined by _ and by dots.",
+	"version_invalid": "The version of a rule is a whole number from 1 up.",
+	"parameters_invalid": "The parameters are not a JSON object whose numbers are exact.",
+	"checks_invalid": "Additional Checks: {1} is not a plain name, or it is named twice.",
+	"model_step_incomplete": "A model step needs its prompt template, the version of the template and the name "
+	"of its answer.",
+}
+
+# The rows of the condition table (records.conditions.RowProblem), with the row as {0} and what it is about as {1}.
+ROW_PROBLEMS = {
+	"group_invalid": "Condition row {0}: the group is a whole number from 1 up.",
+	"fact_unknown": "Condition row {0}: the trigger declares no fact {1}.",
+	"operator_unknown": "Condition row {0}: {1} is not a comparison.",
+	"operator_not_for_type": "Condition row {0}: the comparison {1} does not fit the type of the fact.",
+	"value_missing": "Condition row {0}: the comparison needs a value.",
+	"value_not_allowed": "Condition row {0}: is set and is not set take no value.",
+	"second_value_missing": "Condition row {0}: between needs the highest value as its second value.",
+	"second_value_not_allowed": "Condition row {0}: only between takes a second value.",
+	"value_invalid": "Condition row {0}: {1} does not fit the type of the fact.",
+	"between_order": "Condition row {0}: between takes the lowest value first.",
+	"pattern_invalid": "Condition row {0}: the pattern cannot be used ({1}).",
+}
+
+# The refusals of a change of state or mode (core.lifecycle.TransitionRefused.code).
+TRANSITION_REFUSALS = {
+	"state_change_not_allowed": "The rule cannot make this change from its present state.",
+	"role_not_allowed": "Your roles do not allow this change of a rule.",
+	"reason_missing": "This change of a rule needs a reason.",
+	"state_not_allowed": "The mode of a retired rule cannot change.",
+	"mode_change_not_allowed": "The rule cannot change from its present mode to this one.",
+	"gate_not_passed": "A rule becomes automatic only from Shadow and only once its shadow decisions pass the "
+	"hit-rate gate.",
+}
+
+# The reasons of the hit-rate gate (core.gate).
+GATE_REASONS = {
+	"too_few_decisions": "Too few shadow decisions have been handled by a person.",
+	"period_too_short": "The shadow decisions do not yet span the required calendar months.",
+	"agreement_too_low": "Too few shadow decisions agree with what the person did.",
+	"disagreement_in_last_decisions": "One of the latest shadow decisions disagrees with what the person did.",
+}
+
+# Why a person cannot handle a decision (records.decisions).
+DECISION_PROBLEMS = {
+	"not_a_proposal": "Only an open proposal can be handled this way.",
+	"already_reviewed": "A person has handled this decision already.",
+	"already_executed": "This decision is executed already.",
+	"no_preview": "This decision has no proposed action to execute.",
+	"no_single_rule": "This decision rests on more than one rule; handle its document by hand.",
+	"not_executed": "Only an executed decision can be undone.",
+	"no_result": "The decision names no document it created.",
+	"already_undone": "This decision is undone already.",
+}
+
+# Why a user cannot act for the app (records.settings), with the user as {0}.
+ACTING_USER_PROBLEMS = {
+	"user_missing": "The acting user {0} does not exist.",
+	"administrator_not_allowed": "The Administrator and the Guest cannot be the acting user.",
+	"user_disabled": "The acting user {0} is disabled.",
+	"not_a_system_user": "The acting user {0} is not a system user.",
+	"engine_role_missing": "The acting user {0} lacks the role Automatisierungsbote.",
+}
+
+KEY_TAKEN = "A rule with the key {0} exists already; amend its latest version to change it."
+NAME_MISMATCH = "The name of this rule version is its key and version, {0}."
+NEW_NOT_AUTOMATIC = "A new rule never starts in the mode Automatic."
+NOT_A_DRAFT = "Only a draft rule can be changed; amend a released rule to make a new version."
+USE_THE_ACTIONS = (
+	"The state and the mode of a rule change only through the actions of the rule, with a reason."
+)
+CONTENT_CHANGED = "The content of a released rule cannot change; amend it to make a new version."
+CANNOT_CANCEL = "A released rule is not cancelled; retire it, or amend it to make a new version."
+CANNOT_DELETE = "Only a draft rule can be deleted."
+TRIGGER_UNKNOWN = "No pack declares the trigger {0}."
+RELEASE_REFUSED = "The rule cannot be released: {0}"
+MODEL_STEPS_NOT_ALLOWED = "The settings of the company {0} do not allow model steps."
+CHANGE_UNKNOWN = "{0} is not an action of a rule."
+STATE_CHANGED = "Rule state changed from {0} to {1}: {2}"
+MODE_CHANGED = "Rule mode changed from {0} to {1}: {2}"
+REPLACED = "Replaced by version {0}"
+DRAFT_EXISTS = "Version {0} of this rule is a draft already; change that draft."
+AMEND_DRAFT = "A draft is changed, not amended."
+GATE_COUNTS = "{0} shadow decisions counted, {1} of them agree with what the person did."
+GATE_PASSED = "The shadow decisions pass the hit-rate gate."
+
+ONLY_THE_APP = "Decisions are written only by Automatisierungsbote itself; nobody can make or change one."
+KEEP_DECISION = "A decision is kept while its document or the document it created exists."
+SUBJECT_MISSING = "The document {0} {1} of the decision does not exist."
+COMPANY_MISSING = "The company {0} does not exist."
+RULE_MISMATCH = (
+	"The decision rests on version {1} of the rule {0} with another content than the released one."
+)
+DECISION_EXISTS = "This document already has a decision for this evaluation."
+RULE_NOT_RELEASED = "The rule {0} is not released, so its proposals are not executed."
+ACTION_UNKNOWN = "No pack declares the action {0}."
+CHECK_UNKNOWN = "No pack declares the check {0}."
+CHECKS_FAILED = "The checks do not pass now: {0}"
+REFERENCE_INVALID = "The action did not name the document it created."
+REASON_NEEDED = "A reason is needed."
+VALUES_INVALID = "The own values are not a JSON object whose numbers are exact."
+PREVIEW_INVALID = "The action built no preview with exact values."
+
+NO_SETTINGS = "The company {0} has no settings for Automatisierungsbote."
+NO_ACTING_USER = "The settings of the company {0} name no acting user."
+EVALUATION_NEEDS = "Evaluating documents needs an acting user and the day from which documents are evaluated."
+FLOW_MISSING = "This site has no Flow module, so model steps cannot be allowed and no model can be chosen."
+MODEL_MISSING = "Allowing model steps needs a model."
+MODEL_UNKNOWN = "{0} is not an enabled Flow Model of this site."
+
+TEXTS = tuple(
+	text
+	for name, value in list(globals().items())
+	if name.isupper()
+	for text in (value.values() if isinstance(value, dict) else (value,))
+)
+"""Every text of this module, for the test of the translations."""

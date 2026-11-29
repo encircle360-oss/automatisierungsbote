@@ -70,6 +70,12 @@ testpaths = [
     "automatisierungsbote/tests/test_decision.py",
     "automatisierungsbote/tests/test_gate.py",
     "automatisierungsbote/tests/test_packs.py",
+    "automatisierungsbote/tests/test_records_values.py",
+    "automatisierungsbote/tests/test_records_conditions.py",
+    "automatisierungsbote/tests/test_records_rules.py",
+    "automatisierungsbote/tests/test_records_decisions.py",
+    "automatisierungsbote/tests/test_records_settings.py",
+    "automatisierungsbote/tests/test_site_registry.py",
     "automatisierungsbote/tests/test_accounting_normalise.py",
     "automatisierungsbote/tests/test_accounting_transfers.py",
     "automatisierungsbote/tests/test_accounting_invoices.py",
@@ -85,6 +91,7 @@ testpaths = [
     "automatisierungsbote/tests/test_layout.py",
     "automatisierungsbote/tests/test_about_files.py",
     "automatisierungsbote/tests/test_app_files.py",
+    "automatisierungsbote/tests/test_doctype_files.py",
     "automatisierungsbote/tests/test_menu.py",
     "automatisierungsbote/tests/test_translations.py",
     "automatisierungsbote/tests/test_docs.py",
@@ -93,7 +100,13 @@ addopts = "--strict-markers"
 
 [tool.coverage.run]
 # The modules without a Frappe import, which the tests without a bench reach completely.
-source = ["automatisierungsbote.core", "automatisierungsbote.packs", "automatisierungsbote.about"]
+source = [
+    "automatisierungsbote.core",
+    "automatisierungsbote.packs",
+    "automatisierungsbote.records",
+    "automatisierungsbote.site_registry",
+    "automatisierungsbote.about",
+]
 branch = true
 # The adapter of the accounting pack to the site needs Frappe; its tests run on a bench (test_accounting_site.py).
 omit = ["automatisierungsbote/packs/accounting/site.py"]

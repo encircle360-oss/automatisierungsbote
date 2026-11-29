@@ -1,11 +1,50 @@
-"""What removing the app cleans up beyond what Frappe removes with the module."""
+"""What installing, migrating and removing the app do beyond what Frappe does with the module.
+
+Installing and migrating make the two roles of the app when they are missing: Automatisierungsbote Manager, who
+releases rules, changes their modes, keeps the settings and handles proposals, and Automatisierungsbote, the role of
+the acting user. Frappe also makes them while it syncs the DocTypes that name them; an existing role is left as it
+is, so a second migrate changes nothing.
+
+Removing the app takes away what it made: Frappe drops the tables of its DocTypes, decisions included, without
+asking their controllers, and removes the module with its workspace and sidebar; this module removes the rail entry,
+the block, the roles with every assignment and rule of them, and the history and timeline entries of the app's
+DocTypes."""
 
 import frappe
 
 from automatisierungsbote.about import BLOCK
+from automatisierungsbote.core.lifecycle import ENGINE, MANAGER
 
 APP = "automatisierungsbote"
 SIDEBAR = "Automatisierungsbote"
+MANAGER_ROLE = MANAGER
+ENGINE_ROLE = ENGINE
+ROLES = (MANAGER_ROLE, ENGINE_ROLE)
+DOCTYPES = (
+	"Automation Rule",
+	"Automation Rule Condition",
+	"Automation Decision",
+	"Automation Decision Check",
+	"Automation Company Settings",
+	"Bank Posting Settings",
+	"Bank Posting Stop Counterparty",
+)
+
+
+def after_install():
+	ensure_roles()
+
+
+def after_migrate():
+	ensure_roles()
+
+
+def ensure_roles():
+	for role in ROLES:
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(
+				ignore_permissions=True
+			)
 
 
 def after_uninstall():
@@ -18,3 +57,13 @@ def after_uninstall():
 		frappe.delete_doc("Dock", dock, ignore_permissions=True, force=True)
 	if frappe.db.exists("Custom HTML Block", BLOCK):
 		frappe.delete_doc("Custom HTML Block", BLOCK, ignore_permissions=True, force=True)
+	for doctype in DOCTYPES:
+		frappe.db.delete("Version", {"ref_doctype": doctype})
+		frappe.db.delete("Comment", {"reference_doctype": doctype})
+	for role in ROLES:
+		frappe.db.delete("Has Role", {"role": role})
+		frappe.db.delete("Custom DocPerm", {"role": role})
+		frappe.db.delete("DocPerm", {"role": role})
+		if frappe.db.exists("Role", role):
+			frappe.delete_doc("Role", role, ignore_permissions=True, force=True)
+	frappe.clear_cache()

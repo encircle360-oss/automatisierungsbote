@@ -1,0 +1,120 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:company",
+ "creation": "2026-11-29 12:00:00.000000",
+ "description": "Whether and how the app evaluates the documents of one company, and under whose name it acts.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "evaluation_enabled",
+  "evaluate_from",
+  "column_break_execution",
+  "automatic_allowed",
+  "acting_user",
+  "model_section",
+  "model_steps_allowed",
+  "model"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "set_only_once": 1,
+   "unique": 1
+  },
+  {
+   "description": "Whether the documents of the company are evaluated at all.",
+   "fieldname": "evaluation_enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Evaluate Documents"
+  },
+  {
+   "description": "Documents dated before this day are not evaluated.",
+   "fieldname": "evaluate_from",
+   "fieldtype": "Date",
+   "label": "Evaluate From",
+   "mandatory_depends_on": "eval:doc.evaluation_enabled"
+  },
+  {
+   "fieldname": "column_break_execution",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The master switch: while it is off, every rule of the company goes at most as far as a proposal.",
+   "fieldname": "automatic_allowed",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Allow Automatic Execution"
+  },
+  {
+   "description": "The user under whose name the app creates documents: an enabled system user with the role Automatisierungsbote, not the Administrator.",
+   "fieldname": "acting_user",
+   "fieldtype": "Link",
+   "label": "Acting User",
+   "mandatory_depends_on": "eval:doc.evaluation_enabled",
+   "options": "User"
+  },
+  {
+   "fieldname": "model_section",
+   "fieldtype": "Section Break",
+   "label": "Model Steps"
+  },
+  {
+   "description": "Model steps need Frappe's Flow module with a Flow Model.",
+   "fieldname": "model_steps_allowed",
+   "fieldtype": "Check",
+   "label": "Allow Model Steps"
+  },
+  {
+   "depends_on": "eval:doc.model_steps_allowed",
+   "description": "The Flow Model the model steps of the company use.",
+   "fieldname": "model",
+   "fieldtype": "Autocomplete",
+   "label": "Model",
+   "mandatory_depends_on": "eval:doc.model_steps_allowed"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Automatisierungsbote",
+ "name": "Automation Company Settings",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Automatisierungsbote Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 0,
+   "read": 1,
+   "role": "Automatisierungsbote"
+  },
+  {
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

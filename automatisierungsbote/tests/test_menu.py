@@ -28,8 +28,23 @@ ASSETS = "/assets/automatisierungsbote/"
 SVG = "{http://www.w3.org/2000/svg}"
 # The desk cuts a label after about 22 characters, in the sidebar as on a shortcut card.
 LONGEST_LABEL = 20
-# The roles of ERPNext that work with what the first pack will automate.
-WORKSPACE_ROLES = {"Accounts Manager", "Accounts User", "System Manager"}
+# The roles of ERPNext that work with what the first pack will automate, the auditor who reads the rules and
+# decisions, and the manager of the app.
+WORKSPACE_ROLES = {
+	"Accounts Manager",
+	"Accounts User",
+	"Auditor",
+	"System Manager",
+	"Automatisierungsbote Manager",
+}
+# The shortcut to the proposals that wait for a person, with its filter.
+OPEN_PROPOSALS = "Open Proposals"
+OPEN_PROPOSALS_FILTER = [
+	["Automation Decision", "outcome", "=", "Proposal"],
+	["Automation Decision", "mode", "=", "Proposal"],
+	["Automation Decision", "executed", "=", 0],
+	["Automation Decision", "review", "is", "not set"],
+]
 
 
 def read_json(path: Path) -> dict:
@@ -173,8 +188,24 @@ class WorkspaceMenuTest(TestCase):
 		)
 		self.assertIn(symbol(self.workspace["icon"]), desk_symbols())
 
-	def test_is_open_to_the_roles_of_the_accounting_and_to_no_role_of_its_own(self):
+	def test_is_open_to_the_roles_of_the_accounting_the_auditor_and_the_manager_of_the_app(self):
 		self.assertEqual({row["role"] for row in self.workspace["roles"]}, WORKSPACE_ROLES)
+
+	def test_shows_the_open_proposals_first_with_their_count(self):
+		blocks = json.loads(self.workspace["content"])
+		shortcuts = [block["data"]["shortcut_name"] for block in blocks if block["type"] == "shortcut"]
+		self.assertEqual(shortcuts[0], OPEN_PROPOSALS)
+		(shortcut,) = [item for item in self.workspace["shortcuts"] if item["label"] == OPEN_PROPOSALS]
+		self.assertEqual(
+			(shortcut["type"], shortcut["link_to"], shortcut["doc_view"]),
+			("DocType", "Automation Decision", "List"),
+		)
+		self.assertEqual(json.loads(shortcut["stats_filter"]), OPEN_PROPOSALS_FILTER)
+
+	def test_the_block_about_the_app_stays_at_the_bottom(self):
+		blocks = json.loads(self.workspace["content"])
+		self.assertEqual(blocks[-1]["type"], "custom_block")
+		self.assertEqual(blocks[-1]["data"]["custom_block_name"], "Über Automatisierungsbote")
 
 	def test_every_label_reads_in_german(self):
 		labels = [shortcut["label"] for shortcut in self.workspace["shortcuts"]]

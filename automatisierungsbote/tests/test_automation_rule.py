@@ -1,0 +1,431 @@
+"""The rule on a site: a draft is checked against the facts of its trigger when it is saved and against everything
+the packs declare when it is released; a released version keeps its content however it is written to; its state
+and mode change only by the actions of the rule, for the roles the core allows and with a reason; an amendment is the
+next version of the same key, and its release retires the version before it."""
+
+import json
+from unittest import mock
+
+import frappe
+from frappe.core.doctype.data_import.importer import Importer
+from frappe.tests import IntegrationTestCase
+
+from automatisierungsbote import rules, site_registry
+from automatisierungsbote.core.gate import ShadowRecord
+from automatisierungsbote.core.registry import Registry
+from automatisierungsbote.core.rules import rule_hash
+from automatisierungsbote.records.rules import rule_name
+from automatisierungsbote.tests import helpers, pack
+from automatisierungsbote.tests.helpers import as_user, make_rule, user
+
+
+def new_key() -> str:
+	return f"test.r{frappe.generate_hash(length=10)}"
+
+
+def reload(rule):
+	return frappe.get_doc("Automation Rule", rule.name)
+
+
+def importer(import_type: str) -> Importer:
+	"""The importer of Data Import as it writes each row, without a file to read the rows from."""
+	instance = object.__new__(Importer)
+	instance.doctype = "Automation Rule"
+	instance.data_import = frappe.get_doc(
+		{"doctype": "Data Import", "reference_doctype": "Automation Rule", "import_type": import_type}
+	)
+	instance._uses_tree_aliases = False
+	return instance
+
+
+class RuleTestCase(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		helpers.make_data()
+
+	def setUp(self):
+		self.pack = helpers.test_pack()
+		self.pack.__enter__()
+		self.addCleanup(self.pack.__exit__, None, None, None)
+
+
+class DraftTest(RuleTestCase):
+	def test_a_new_rule_is_version_1_of_its_key_and_a_draft_with_its_hash(self):
+		rule = make_rule(new_key())
+		self.assertEqual((rule.version, rule.state, rule.docstatus), (1, "Draft", 0))
+		self.assertEqual(rule.name, rule_name(rule.rule_key, 1))
+		self.assertEqual(len(rule.content_hash), 64)
+
+	def test_a_new_rule_never_starts_released_or_automatic(self):
+		key = new_key()
+		with as_user(user("manager")):
+			rule = frappe.get_doc(helpers.rule_values(key, state="Released", version=7)).insert()
+			self.assertEqual((rule.state, rule.version), ("Draft", 1))
+			with self.assertRaises(frappe.ValidationError):
+				frappe.get_doc(helpers.rule_values(new_key(), mode="Automatic")).insert()
+
+	def test_a_second_rule_with_a_key_that_exists_is_refused(self):
+		key = new_key()
+		make_rule(key)
+		with self.assertRaises(frappe.ValidationError):
+			make_rule(key)
+
+	def test_a_key_that_is_not_a_plain_name_is_refused(self):
+		with self.assertRaises(frappe.ValidationError):
+			make_rule("Bank Fees")
+
+	def test_saving_refuses_a_fact_the_trigger_does_not_declare_and_a_value_that_does_not_fit(self):
+		for row in (
+			{"condition_group": 1, "fact": "note.colour", "operator": "equals", "value": "red"},
+			{"condition_group": 1, "fact": pack.LENGTH, "operator": "equals", "value": "twelve"},
+			{"condition_group": 1, "fact": pack.PUBLIC, "operator": "contains", "value": "x"},
+			{"condition_group": 1, "fact": pack.TITLE, "operator": "matches pattern", "value": "(a)"},
+		):
+			with self.subTest(row=row), self.assertRaises(frappe.ValidationError):
+				make_rule(new_key(), conditions=[row])
+
+	def test_saving_refuses_parameters_that_are_no_json_object(self):
+		with self.assertRaises(frappe.ValidationError):
+			make_rule(new_key(), parameters="[1, 2]")
+
+	def test_the_hash_follows_the_content_and_not_the_title(self):
+		rule = make_rule(new_key())
+		before = rule.content_hash
+		with as_user(user("manager")):
+			rule.title = "Another title"
+			rule.save()
+			self.assertEqual(rule.content_hash, before)
+			rule.parameters = '{"description": "Something else"}'
+			rule.save()
+		self.assertNotEqual(rule.content_hash, before)
+
+	def test_a_draft_may_have_no_conditions_but_is_not_released_without(self):
+		rule = make_rule(new_key(), conditions=[])
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			rule.submit()
+
+
+class ReleaseTest(RuleTestCase):
+	def test_a_release_stores_the_hash_of_the_canonical_content(self):
+		rule = make_rule(new_key(), release=True)
+		rule = reload(rule)
+		self.assertEqual((rule.state, rule.docstatus), ("Released", 1))
+		self.assertEqual(rule.content_hash, rule_hash(rules.core_rule(rule)))
+
+	def test_only_the_manager_releases(self):
+		for key in ("accounts_manager", "system_manager", "engine"):
+			rule = make_rule(new_key())
+			with self.subTest(user=key), as_user(user(key)), self.assertRaises(frappe.PermissionError):
+				reload(rule).submit()
+
+	def test_the_release_checks_the_rule_against_what_the_packs_declare(self):
+		for changes in (
+			{"action": "todo.unknown"},
+			{"checks": "unknown.check"},
+			{"prompt_template": pack.TEMPLATE, "template_version": 1, "answer_as": "account"},
+		):
+			rule = make_rule(new_key(), **changes)
+			with (
+				self.subTest(changes=changes),
+				as_user(user("manager")),
+				self.assertRaises(frappe.ValidationError),
+			):
+				reload(rule).submit()
+			self.assertEqual(reload(rule).docstatus, 0)
+
+	def test_a_trigger_no_pack_declares_is_refused_already_when_saved(self):
+		with self.assertRaises(frappe.ValidationError):
+			make_rule(new_key(), rule_trigger="invoice.saved")
+
+	def test_a_rule_released_without_the_test_pack_is_refused(self):
+		rule = make_rule(new_key())
+		with (
+			site_registry.using(Registry()),
+			as_user(user("manager")),
+			self.assertRaises(frappe.ValidationError),
+		):
+			reload(rule).submit()
+
+	def test_a_model_step_needs_the_model_steps_of_the_company(self):
+		rule = make_rule(new_key(), prompt_template=pack.TEMPLATE, template_version=2, answer_as="account")
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			reload(rule).submit()
+
+
+class ImmutabilityTest(RuleTestCase):
+	def setUp(self):
+		super().setUp()
+		self.rule = reload(make_rule(new_key(), release=True))
+
+	def assert_unchanged(self):
+		after = reload(self.rule)
+		self.assertEqual(
+			(after.title, after.parameters, after.state, after.mode, after.content_hash),
+			(self.rule.title, self.rule.parameters, self.rule.state, self.rule.mode, self.rule.content_hash),
+		)
+		self.assertEqual([row.value for row in after.conditions], [row.value for row in self.rule.conditions])
+
+	def test_the_form_cannot_change_the_content_state_or_mode(self):
+		for fieldname, value in (
+			("parameters", '{"description": "Changed"}'),
+			("title", "Changed"),
+			("state", "Retired"),
+			("mode", "Automatic"),
+			("content_hash", "0" * 64),
+		):
+			with (
+				self.subTest(field=fieldname),
+				as_user(user("manager")),
+				self.assertRaises(frappe.ValidationError),
+			):
+				rule = reload(self.rule)
+				rule.set(fieldname, value)
+				rule.save()
+		self.assert_unchanged()
+
+	def test_set_value_cannot_change_the_rule_or_a_condition(self):
+		with as_user("Administrator"):
+			for fieldname, value in (("mode", "Automatic"), ("state", "Suspended"), ("action", "todo.other")):
+				with self.subTest(field=fieldname), self.assertRaises(frappe.ValidationError):
+					frappe.client.set_value("Automation Rule", self.rule.name, fieldname, value)
+			with self.assertRaises(frappe.ValidationError):
+				frappe.client.set_value(
+					"Automation Rule Condition", self.rule.conditions[0].name, "value", "Receipt"
+				)
+		self.assert_unchanged()
+
+	def test_rest_cannot_change_cancel_or_delete_a_released_rule(self):
+		token = helpers.api_token(user("manager"))
+		path = f"/api/resource/Automation Rule/{self.rule.name}"
+		for body in ({"mode": "Automatic"}, {"state": "Suspended"}, {"parameters": '{"description": "x"}'}):
+			with self.subTest(body=body):
+				response = helpers.request("PUT", path, token, json=body)
+				self.assertGreaterEqual(response.status, 400, response.text)
+		cancel = helpers.request(
+			"POST",
+			"/api/method/frappe.client.cancel",
+			token,
+			json={"doctype": "Automation Rule", "name": self.rule.name},
+		)
+		self.assertGreaterEqual(cancel.status, 400)
+		self.assertGreaterEqual(helpers.request("DELETE", path, token).status, 400)
+		self.assert_unchanged()
+
+	def test_data_import_cannot_change_a_released_rule(self):
+		with as_user("Administrator"), self.assertRaises(frappe.ValidationError):
+			importer("Update Existing Records").update_record(
+				frappe._dict(
+					{"name": self.rule.name, "parameters": '{"description": "Imported"}', "mode": "Automatic"}
+				)
+			)
+		self.assert_unchanged()
+
+	def test_data_import_inserts_a_draft_whatever_the_file_says(self):
+		key = new_key()
+		values = frappe._dict(helpers.rule_values(key, state="Released", mode="Shadow"))
+		del values["doctype"]
+		with as_user(user("manager")):
+			imported = importer("Insert New Records").insert_record(values)
+		self.assertEqual((imported.state, imported.docstatus, imported.version), ("Draft", 0, 1))
+
+	def test_a_released_rule_cannot_be_deleted_even_by_the_administrator(self):
+		with as_user("Administrator"), self.assertRaises(frappe.ValidationError):
+			frappe.delete_doc("Automation Rule", self.rule.name)
+
+
+class TransitionsTest(RuleTestCase):
+	def released(self):
+		return reload(make_rule(new_key(), release=True))
+
+	def test_the_manager_suspends_resumes_and_retires_with_a_reason(self):
+		rule = self.released()
+		with as_user(user("manager")):
+			self.assertEqual(rules.change_state(rule.name, "suspend", "Checking the parameters"), "Suspended")
+			self.assertEqual(rules.change_state(rule.name, "resume", "Parameters are right"), "Released")
+			self.assertEqual(rules.change_state(rule.name, "retire", "No longer needed"), "Retired")
+		after = reload(rule)
+		self.assertEqual(
+			(after.state, after.docstatus, after.content_hash), ("Retired", 1, rule.content_hash)
+		)
+		comments = frappe.get_all(
+			"Comment",
+			filters={
+				"reference_doctype": "Automation Rule",
+				"reference_name": rule.name,
+				"comment_type": "Info",
+			},
+			pluck="content",
+		)
+		self.assertTrue(any("No longer needed" in comment for comment in comments))
+		changed = frappe.get_all(
+			"Version", filters={"ref_doctype": "Automation Rule", "docname": rule.name}, pluck="data"
+		)
+		self.assertTrue(any('"state"' in data for data in changed))
+
+	def test_a_reason_is_needed_except_for_discarding_a_draft(self):
+		rule = self.released()
+		with as_user(user("manager")):
+			for change in ("suspend", "retire"):
+				with self.subTest(change=change), self.assertRaises(frappe.ValidationError):
+					rules.change_state(rule.name, change, " ")
+			draft = make_rule(new_key())
+			self.assertEqual(rules.change_state(draft.name, "discard"), "Retired")
+		self.assertEqual(reload(rule).state, "Released")
+
+	def test_the_engine_may_only_suspend(self):
+		rule = self.released()
+		with as_user(user("engine")):
+			self.assertEqual(
+				rules.change_state(rule.name, "suspend", "Undo named the rule wrong"), "Suspended"
+			)
+			with self.assertRaises(frappe.ValidationError):
+				rules.change_state(rule.name, "resume", "Back")
+			with self.assertRaises(frappe.ValidationError):
+				rules.change_mode(rule.name, "Off", "Not mine")
+
+	def test_other_roles_change_nothing(self):
+		rule = self.released()
+		for key in ("accounts_manager", "accounts_user", "auditor", "system_manager", "plain"):
+			with self.subTest(user=key), as_user(user(key)):
+				with self.assertRaises((frappe.ValidationError, frappe.PermissionError)):
+					rules.change_state(rule.name, "suspend", "A reason")
+				with self.assertRaises((frappe.ValidationError, frappe.PermissionError)):
+					rules.change_mode(rule.name, "Off", "A reason")
+		self.assertEqual((reload(rule).state, reload(rule).mode), ("Released", "Shadow"))
+
+	def test_a_change_the_core_does_not_allow_is_refused(self):
+		rule = self.released()
+		with as_user(user("manager")):
+			for change in ("resume", "discard", "release"):
+				with self.subTest(change=change), self.assertRaises(frappe.ValidationError):
+					rules.change_state(rule.name, change, "A reason")
+			rules.change_state(rule.name, "retire", "Done")
+			for change in ("suspend", "resume", "retire"):
+				with self.subTest(change=change), self.assertRaises(frappe.ValidationError):
+					rules.change_state(rule.name, change, "A reason")
+			with self.assertRaises(frappe.ValidationError):
+				rules.change_mode(rule.name, "Off", "A retired rule keeps its mode")
+
+	def test_the_manager_changes_the_mode_with_a_reason(self):
+		rule = self.released()
+		with as_user(user("manager")):
+			self.assertEqual(rules.change_mode(rule.name, "Proposal", "Show the proposals"), "Proposal")
+			with self.assertRaises(frappe.ValidationError):
+				rules.change_mode(rule.name, "Off", "")
+			self.assertEqual(rules.change_mode(rule.name, "Off", "Pause"), "Off")
+			draft = make_rule(new_key())
+			self.assertEqual(rules.change_mode(draft.name, "Proposal", "Start with proposals"), "Proposal")
+		self.assertEqual(reload(rule).mode, "Off")
+
+	def test_automatic_only_from_shadow_and_only_when_the_gate_passes(self):
+		rule = self.released()
+		with as_user(user("manager")):
+			with self.assertRaises(frappe.ValidationError):
+				rules.change_mode(rule.name, "Automatic", "Too early")
+			verdict = rules.gate(rule.name)
+			self.assertFalse(verdict["passed"])
+			self.assertIn("too_few_decisions", [reason["code"] for reason in verdict["reasons"]])
+			self.assertTrue(all(reason["text"] for reason in verdict["reasons"]))
+			records = [
+				ShadowRecord(
+					rules.gate_subject(rule),
+					frappe.utils.get_datetime(f"2026-0{month}-0{day} 10:00").astimezone(),
+					checks_passed=True,
+					agreed=True,
+				)
+				for month in (1, 2, 3)
+				for day in range(1, 7)
+			]
+			with self.patch_records(records):
+				self.assertTrue(rules.gate(rule.name)["passed"])
+				self.assertEqual(rules.change_mode(rule.name, "Automatic", "The gate passed"), "Automatic")
+				with self.assertRaises(frappe.ValidationError):
+					rules.change_mode(rule.name, "Automatic", "Again")
+			draft = make_rule(new_key())
+			with self.patch_records(records), self.assertRaises(frappe.ValidationError):
+				rules.change_mode(draft.name, "Automatic", "A draft never")
+			proposal = self.released()
+			rules.change_mode(proposal.name, "Proposal", "Proposals first")
+			with self.patch_records(records), self.assertRaises(frappe.ValidationError):
+				rules.change_mode(proposal.name, "Automatic", "Not from proposal")
+
+	def patch_records(self, records):
+		return mock.patch("automatisierungsbote.rules.shadow_records", return_value=records)
+
+
+class AmendTest(RuleTestCase):
+	def test_an_amendment_is_the_next_version_of_the_key_as_a_draft(self):
+		rule = reload(make_rule(new_key(), release=True))
+		with as_user(user("manager")):
+			name = rules.amend(rule.name)
+		amended = frappe.get_doc("Automation Rule", name)
+		self.assertEqual(
+			(amended.rule_key, amended.version, amended.state, amended.docstatus, amended.mode),
+			(rule.rule_key, 2, "Draft", 0, "Shadow"),
+		)
+		self.assertEqual(name, rule_name(rule.rule_key, 2))
+		self.assertEqual(amended.content_hash, rule.content_hash)
+		self.assertEqual([row.value for row in amended.conditions], [row.value for row in rule.conditions])
+		self.assertEqual(reload(rule).state, "Released")
+
+	def test_releasing_the_new_version_retires_the_one_before(self):
+		rule = reload(make_rule(new_key(), release=True))
+		with as_user(user("manager")):
+			rules.change_state(rule.name, "suspend", "Wrong account")
+			amended = frappe.get_doc("Automation Rule", rules.amend(rule.name))
+			amended.parameters = '{"description": "Check the receipt"}'
+			amended.save()
+			amended.submit()
+		self.assertEqual(reload(rule).state, "Retired")
+		after = frappe.get_doc("Automation Rule", amended.name)
+		self.assertEqual((after.state, after.version), ("Released", 2))
+		self.assertNotEqual(after.content_hash, rule.content_hash)
+		self.assertEqual(
+			frappe.get_all(
+				"Automation Rule",
+				filters={"rule_key": rule.rule_key, "state": ["in", ["Released", "Suspended"]]},
+				pluck="name",
+			),
+			[amended.name],
+		)
+
+	def test_one_draft_per_key_and_only_the_manager_amends(self):
+		rule = reload(make_rule(new_key(), release=True))
+		with (
+			as_user(user("accounts_manager")),
+			self.assertRaises((frappe.PermissionError, frappe.ValidationError)),
+		):
+			rules.amend(rule.name)
+		with as_user(user("manager")):
+			rules.amend(rule.name)
+			with self.assertRaises(frappe.ValidationError):
+				rules.amend(rule.name)
+
+	def test_an_automatic_version_is_amended_into_shadow(self):
+		rule = reload(make_rule(new_key(), release=True))
+		frappe.db.set_value("Automation Rule", rule.name, "mode", "Automatic")
+		with as_user(user("manager")):
+			amended = frappe.get_doc("Automation Rule", rules.amend(rule.name))
+		self.assertEqual(amended.mode, "Shadow")
+
+
+class OptionsTest(RuleTestCase):
+	def test_the_form_offers_what_the_packs_declare_with_the_labels_of_the_facts(self):
+		with as_user(user("manager")):
+			options = rules.rule_options(pack.TRIGGER, pack.ACTION)
+		self.assertEqual([item["value"] for item in options["triggers"]], [pack.TRIGGER])
+		self.assertEqual([item["value"] for item in options["actions"]], [pack.ACTION])
+		self.assertEqual([item["value"] for item in options["checks"]], [pack.CHECK])
+		self.assertEqual([item["value"] for item in options["templates"]], [pack.TEMPLATE])
+		self.assertEqual(
+			{item["value"]: item["label"] for item in options["facts"]},
+			{pack.LENGTH: "Length of the Note", pack.PUBLIC: "Public Note", pack.TITLE: "Title of the Note"},
+		)
+		self.assertIn("starts with", options["operators"]["text"])
+		self.assertNotIn("contains", options["operators"]["boolean"])
+		json.dumps(options)
+
+	def test_a_person_without_access_to_rules_gets_no_options(self):
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			rules.rule_options()

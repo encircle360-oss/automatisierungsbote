@@ -1,0 +1,121 @@
+<!-- translated from docs/en/data-model.md sha256 b6021acfbb96433b7a3aff69234fea3ee89a1ccca9db385585f082cfd35a1870 -->
+# Datenmodell
+
+[English](../en/data-model.md)
+
+Diese Seite beschreibt die DocTypes des Kerns: wofür jeder da ist, wer was mit ihm tun darf, wie eine Regelversion freigegeben und fortgeschrieben wird und was das Entscheidungsprotokoll festhält. Das Regelmodell dahinter beschreibt [Regelmodell](rules.md).
+
+## Die DocTypes
+
+| DocType | Deutsch | Art | Wofür |
+|---|---|---|---|
+| Automation Rule | Regel | buchbar, Änderungen protokolliert | Eine Version einer Regel. |
+| Automation Rule Condition | Bedingung | Untertabelle von Automation Rule | Eine Zeile der Bedingungen einer Regel. |
+| Automation Decision | Entscheidung | nur von der App geschrieben, Änderungen protokolliert | Das Protokoll einer Auswertung eines Dokuments. |
+| Automation Decision Check | Prüfung | Untertabelle von Automation Decision | Das Ergebnis einer Prüfung einer Entscheidung. |
+| Automation Company Settings | Automatisierungs-Einstellungen | eine je Unternehmen, Änderungen protokolliert | Ob und wie die Dokumente eines Unternehmens ausgewertet werden und in wessen Namen die App handelt. |
+
+Die DocTypes gehören zum Modul Automatisierungsbote und sind in seiner Seitenleiste und seinem Arbeitsbereich verlinkt. Die App fügt keinem DocType von Frappe oder ERPNext ein Feld hinzu.
+
+## Automation Rule
+
+Ein Regeldokument ist eine Version einer Regel, benannt nach Schlüssel und Version, etwa `bank.fees-v2`.
+
+| Feld | Bedeutung |
+|---|---|
+| Regelschlüssel | der feste Schlüssel, ein einfacher Name wie `bank.fees`; einmal gesetzt und von jeder Version behalten |
+| Version | die Version, ab 1; von der App gesetzt |
+| Titel, Unternehmen | wie die Regel heißt und zu welchem Unternehmen sie gehört; das Unternehmen wird einmal gesetzt |
+| Regelzustand | Entwurf, Freigegeben, Suspendiert oder Außer Kraft; nur über die Aktionen der Regel geändert |
+| Regelmodus | aus, Schatten, Vorschlag oder Automatisch; beim Anlegen gewählt, danach nur über die Aktion Modus ändern geändert |
+| Inhalts-Hash | der SHA-256 des kanonischen Inhalts |
+| Auslöser | der Auslöser, den ein Paket erklärt |
+| Bedingungen | die Zeilen von Automation Rule Condition |
+| Aktion, Parameter | die Aktion, die ein Paket erklärt, und ihre Parameter als JSON-Objekt; Zahlen werden exakt gelesen |
+| Zusätzliche Prüfungen | Prüfungen, eine je Zeile, die zusätzlich zu denen bestehen müssen, die für die Aktion gelten |
+| Prompt-Vorlage, Version der Vorlage, Antwort als | der Modellschritt, wenn die Regel einen hat: die Vorlage, ihre Version und der Name, den ihre Antwort erhält |
+
+Der Inhalt einer Regel ist ihr Auslöser, ihre Bedingungen, ihre Aktion mit Parametern, ihre zusätzlichen Prüfungen und ihr Modellschritt. Der Hash deckt genau den Inhalt ab; Titel, Zustand und Modus gehören nicht dazu.
+
+### Bedingungen
+
+Eine Zeile der Bedingungen hat eine Gruppennummer, einen Fakt des Auslösers, einen Vergleich, einen Wert und einen zweiten Wert. Alle Zeilen einer Gruppe müssen zutreffen; eine der Gruppen muss zutreffen. Das Formular bietet die Fakten an, die der Auslöser erklärt, und zeigt jeden mit seiner Bezeichnung.
+
+| Vergleich | Wert | Zweiter Wert |
+|---|---|---|
+| ist gleich, beginnt mit, endet mit, enthält, größer als, kleiner als | ein Wert | keiner |
+| ist einer von | ein Wert je Zeile | keiner |
+| passt auf Muster | ein Muster der sicheren Teilmenge ([Regelmodell](rules.md#muster)) | keiner |
+| zwischen | der niedrigste Wert | der höchste Wert |
+| ist gesetzt, ist nicht gesetzt | keiner | keiner |
+
+Ein Wert wird im Typ seines Fakts gelesen: eine Zahl mit Punkt oder Komma als Dezimaltrennzeichen, etwa `12.50` oder `12,50`, ohne Tausendertrennzeichen; ein Datum als `JJJJ-MM-TT`; ein Wahrheitswert als ja oder nein (auch yes oder no, true oder false, 1 oder 0); ein Text oder Code so, wie er geschrieben ist.
+
+### Speichern, Freigeben und Fortschreiben
+
+- **Beim Speichern eines Entwurfs** wird er gegen die Fakten geprüft, die sein Auslöser erklärt: ein Auslöser, den kein Paket erklärt, ein Fakt, den der Auslöser nicht hat, ein Vergleich, der nicht zum Typ des Fakts passt, oder ein Wert, der nicht passt, wird mit der Zeile zurückgewiesen, in der er steht. Ein Entwurf darf noch ohne Bedingungen sein, und seine Aktion und Prüfungen werden noch nicht geprüft.
+- **Freigeben** ist das Buchen des Entwurfs. Nur die Rolle Automatisierungsbote Manager darf es. Die Freigabe prüft die Regel gegen alles, was die Pakete erklären, so wie der Kern vor einer Freigabe: den Auslöser, die Aktion, die zusätzlichen Prüfungen und ob sie für die Aktion gelten, die Prompt-Vorlage in der Version, die die Regel nennt, und mindestens eine Gruppe von Bedingungen. Eine Regel mit Modellschritt wird nur freigegeben, wenn die Einstellungen ihres Unternehmens Modellschritte erlauben. Bei der Freigabe wird der Hash des Inhalts gespeichert, und der Zustand wird Freigegeben.
+- **Eine freigegebene Version behält ihren Inhalt.** Nach der Freigabe kann sich kein Feld außer Zustand und Modus ändern, und diese beiden ändern sich nur über die Aktionen der Regel. Das gilt für das Formular, für REST, für `frappe.client.set_value` und für den Datenimport, und auch für den Administrator. Eine freigegebene Version kann weder storniert noch gelöscht werden; sie wird außer Kraft gesetzt.
+- **Eine Änderung ist eine neue Version.** Die Aktion Neue Version legt einen Entwurf mit demselben Schlüssel, der nächsten Versionsnummer und dem Inhalt der Version an, von der sie ausgeht. Ihr Modus ist der dieser Version, außer Automatisch, das zu Schatten wird: Ein neuer Hash muss die Trefferquoten-Schwelle erneut passieren. Ein Schlüssel hat höchstens einen Entwurf zugleich. Wird die neue Version freigegeben, wird jede freigegebene oder ausgesetzte Version desselben Schlüssels in derselben Transaktion außer Kraft gesetzt, mit der Begründung „Ersetzt durch Version n“.
+- **Ein Entwurf** kann geändert, gelöscht oder mit der Aktion Verwerfen verworfen werden, die ihn außer Kraft setzt.
+
+### Zustände und Modi
+
+Die Aktionen Aussetzen, Fortsetzen, Außer Kraft setzen und Verwerfen ändern den Zustand, Modus ändern ändert den Modus, so wie die Tabellen des Kerns es erlauben ([Regelmodell](rules.md#zustände-und-modi)). Jede fragt nach einer Begründung, außer Verwerfen; die Begründung wird in den Verlauf der Regel eingetragen, und die Historie des Dokuments hält fest, wer was wann geändert hat. Eine Regel wird nur aus Schatten automatisch, nur wenn sie freigegeben oder ausgesetzt ist und nur, wenn die Trefferquoten-Schwelle für sie passiert; die Aktion Trefferquoten-Schwelle zeigt das Urteil mit den Gründen für jede nicht erfüllte Bedingung.
+
+## Automation Decision
+
+Eine Entscheidung ist das Protokoll einer Auswertung eines Dokuments, so wie der Kern sie trifft ([Regelmodell](rules.md#entscheidungsdatensatz)), und dessen, was eine Person danach damit getan hat.
+
+| Felder | Was sie festhalten |
+|---|---|
+| Dokumententyp, Dokument, Unternehmen, Auswertung | das Dokument, um das es geht, sein Unternehmen und die laufende Nummer der Auswertung |
+| Ergebnisklasse, Wirksamer Modus, Ausgeführt | die Klasse des Falls, der Modus, in dem er entschieden wurde, und ob seine Aktion ausgeführt wurde |
+| Regel, Regelschlüssel, Version, Inhalts-Hash | die Regelversion, auf der die Entscheidung beruht, wenn sie auf genau einer beruht |
+| Typ des erzeugten Dokuments, Erzeugtes Dokument | das Dokument, das die ausgeführte Aktion erzeugt hat |
+| Verwendete Fakten, Prüfergebnisse, Vorschau, Begründungen | die Fakten, das Ergebnis jeder Prüfung mit Begründungscode und Detail, was die Aktion tun würde, und die Gründe des Ergebnisses |
+| Prompt-Vorlage, Version der Vorlage, Modell, Antwort des Modells, Dauer in Millisekunden, Gesendete Fakten, Rohantwort | der Modellaufruf, bei einer Regel mit Modellschritt |
+| Bearbeitung, Bearbeitet von, Bearbeitet am, Eigene Werte, Begründung der Prüfung | ob eine Person die Entscheidung bestätigt, geändert oder abgelehnt hat, wer und wann, die Werte, die die Person gewählt hat, und die Begründung einer Ablehnung |
+| Rückgängig gemacht von, Rückgängig gemacht am, Begründung der Rücknahme | wer eine ausgeführte Entscheidung zurückgenommen hat, wann und warum |
+
+Eine Entscheidung, die auf mehreren Regeln beruht, weil mehrere passen oder passen könnten, nennt sie in ihren Begründungen und verlinkt keine.
+
+### Niemand kann das Entscheidungsprotokoll bearbeiten
+
+Das Entscheidungsprotokoll hält fest, was die App entschieden hat und warum. Damit man sich darauf verlassen kann, schreibt es nur der eigene Code der App:
+
+- Eine Entscheidung wird nur innerhalb einer Sperre der App angelegt und geändert. Jedes andere Anlegen oder Speichern wird zurückgewiesen, wer es auch versucht und wie: im Desk, über REST, mit `frappe.client.set_value` oder mit dem Datenimport, den Administrator und den System Manager eingeschlossen. Keine Rolle hat das Recht, eine Entscheidung anzulegen, zu schreiben oder zu löschen.
+- Es gibt eine Entscheidung je Dokument und Auswertung. Ein eindeutiger Index der Datenbank sorgt dafür, so dass eine zweite Entscheidung für dieselbe Auswertung auch dann zurückgewiesen wird, wenn zwei Verbindungen sie im selben Moment schreiben.
+- Eine Entscheidung wird nicht gelöscht, solange das Dokument, um das es geht, oder das Dokument, das sie erzeugt hat, existiert. Frappe wiederum weist das Löschen dieser Dokumente zurück, solange eine Entscheidung sie verlinkt.
+- Die Änderungen, die die App an einer Entscheidung vornimmt, etwa die Bestätigung durch eine Person oder ein Rückgängigmachen, hält ihre Historie fest.
+
+Wird die App entfernt, werden ihre Tabellen gelöscht, die Entscheidungen eingeschlossen; die Sperre steht dem nicht im Weg.
+
+## Automation Company Settings
+
+Ein Dokument je Unternehmen, benannt nach dem Unternehmen.
+
+| Feld | Bedeutung |
+|---|---|
+| Dokumente auswerten | ob die Dokumente des Unternehmens überhaupt ausgewertet werden |
+| Auswerten ab | Dokumente mit einem Datum vor diesem Tag werden nicht ausgewertet |
+| Automatische Ausführung erlauben | der Hauptschalter: Solange er aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag |
+| Handelnder Benutzer | der Benutzer, in dessen Namen die App Dokumente erzeugt |
+| Modellschritte erlauben, Modell | ob Regeln mit Modellschritt freigegeben werden dürfen und welches Flow Model sie verwenden |
+
+Um Dokumente auszuwerten, braucht es einen handelnden Benutzer und den Tag, ab dem ausgewertet wird. Der handelnde Benutzer ist ein aktiver Systembenutzer mit der Rolle Automatisierungsbote; der Administrator und der Gast werden zurückgewiesen. Der handelnde Benutzer wird jedes Mal neu geprüft, wenn die App handelt, so dass ein Benutzer, der seit dem Speichern der Einstellungen deaktiviert wurde oder die Rolle verloren hat, nicht mehr handelt.
+
+Das Modell ist ein Flow Model des Flow-Moduls von Frappe, das aktiv ist und nicht für Embeddings gedacht. Auf einer Site, deren Frappe kein Flow-Modul hat, lässt sich die App installieren und arbeitet wie sonst, aber Modellschritte können nicht erlaubt und kein Modell gewählt werden.
+
+## Wer was tun darf
+
+| Rolle | Automation Rule | Automation Decision | Automation Company Settings |
+|---|---|---|---|
+| Automatisierungsbote Manager | lesen, Entwürfe anlegen, schreiben und löschen, freigeben, Zustand und Modus ändern, neue Version anlegen | lesen; bestätigen, ändern, ablehnen und rückgängig machen | lesen, anlegen, schreiben |
+| Automatisierungsbote | lesen; aussetzen | lesen | lesen |
+| Accounts Manager | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | – |
+| Accounts User | lesen, Druck | lesen, Druck | – |
+| Auditor | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | – |
+| System Manager | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | lesen |
+
+Niemand storniert oder berichtigt eine Regel über die eigenen Schaltflächen von Frappe, importiert Regeln oder Entscheidungen oder legt eine Entscheidung an, schreibt oder löscht sie.

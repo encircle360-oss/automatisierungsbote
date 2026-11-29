@@ -10,6 +10,8 @@ from automatisierungsbote.packs import PACKS
 APP = Path(__file__).resolve().parents[1]
 CORE = APP / "core"
 PACKS_DIRECTORY = APP / "packs"
+# The modules of the Frappe side that hold no Frappe, so that the tests without a bench reach them completely.
+PURE = (*sorted((APP / "records").rglob("*.py")), APP / "site_registry.py")
 
 
 def imported_modules(path: Path) -> set[str]:
@@ -46,6 +48,16 @@ class CoreTest(TestCase):
 					self.assertFalse(module.startswith("."), "relative import")
 					if module.startswith("automatisierungsbote"):
 						self.assertTrue(module.startswith("automatisierungsbote.core"))
+
+
+class PureModulesTest(TestCase):
+	def test_the_records_and_the_registry_of_the_site_import_no_frappe(self):
+		self.assertTrue((APP / "records" / "__init__.py").is_file())
+		for path in PURE:
+			for module in imported_modules(path):
+				with self.subTest(file=str(path.relative_to(APP)), module=module):
+					self.assertFalse(is_frappe(module))
+					self.assertFalse(module.startswith("."), "relative import")
 
 
 class PackLayoutTest(TestCase):

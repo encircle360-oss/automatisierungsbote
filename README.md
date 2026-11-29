@@ -12,8 +12,9 @@ Automatisierungsbote automates business transactions in ERPNext by rules. Every 
 
 - A Frappe app for Frappe 16 and ERPNext 16 with its module, a workspace, an entry in the sidebar and on the rail of the desk, and the block "About Automatisierungsbote" with the installed version.
 - The registry of the core, into which packs declare triggers, fact providers with typed facts, actions, checks and prompt templates.
-- The rule model of the core as pure Python, without storage and without an engine: conditions evaluated in three values, rule versions with a hash, states and modes, outcome classes, the decision record and the hit-rate gate from shadow to automatic.
-- The accounting pack: its decisions on bank data as pure functions, its settings per company, and the actions that post a transfer leg, an invoice payment, a fee, interest or a liability payment in ERPNext, reconcile it with its Bank Transaction and undo it. Nothing calls them yet.
+- The rule model of the core as pure Python: conditions evaluated in three values, rule versions with a hash, states and modes, outcome classes, the decision record and the hit-rate gate from shadow to automatic.
+- The DocTypes of the core: rule versions that a manager writes, releases, suspends, retires and amends, and that keep their content once released; the decision log, which only the app writes and nobody can change, with confirm, change, reject and undo of a decision; and the settings of each company with its acting user. There is no engine yet that evaluates documents.
+- The accounting pack: its decisions on bank data as pure functions, its settings per company, and the actions that post a transfer leg, an invoice payment, a fee, interest or a liability payment in ERPNext, reconcile it with its Bank Transaction and undo it; a voucher it posts links the decision it was posted for. Nothing calls them on its own yet.
 
 What the app is meant to become is described in general words under [Architecture](docs/en/architecture.md).
 
