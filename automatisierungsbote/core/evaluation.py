@@ -6,13 +6,21 @@
 2. Rules: each released rule that is not off is evaluated on the facts with its compiled conditions. A rule that
    cannot be read, does not fit the hash it was released with, or no longer fits the registry is invalid: it is
    taken as one that could match (unknown), named with `rule_invalid`, and nothing is executed beside it.
-3. Preview and checks: for exactly one matching rule its action builds the preview from the rule's parameters and,
-   under `rule`, the key, version and company of the rule it runs for (`with_rule`), and the checks of the action
-   and those the rule adds run on the facts and the preview. A check that raises or answers with something else
-   than its own check result has failed (`check_error`); a preview that cannot be built fails the check
-   `engine.preview` and leaves no preview.
-4. Model step: no model adapter exists yet, so a rule with a model step gets no answer and is at most a proposal.
-5. Verdict and decision: the core's `derive_outcome` decides, and `Decision.from_verdict` records it.
+3. Model step: a rule with a model step yields to a rule without one that matches; it takes no part then, and the
+   decision names it with `model_step_yields`. For exactly one matching rule with a model step, or for exactly one
+   whose conditions are unknown only because they test the facts its answer adds, the model is asked once
+   through the adapter of the case (`Case.ask`), never for a rule that does not match, and not at all when the
+   company does not allow model steps. The question sends only the facts the template names, or what its
+   redaction makes of them, and is not asked while a fact the template requires is unknown or empty. A valid
+   answer adds its facts; the conditions of a rule that tests them are evaluated again with them. No valid answer
+   leaves the case at most a proposal, with the reason. The call is recorded as it happened (`ModelCall`).
+4. Preview and checks: for exactly one matching rule its action builds the preview from the rule's parameters and,
+   under `rule`, the key, version and company of the rule it runs for and, for a model step, the name of its answer
+   (`with_rule`), and the checks of the action and those the rule adds run on the facts and the preview. A check
+   that raises or answers with something else than its own check result has failed (`check_error`); a preview that
+   cannot be built fails the check `engine.preview` and leaves no preview.
+5. Verdict and decision: the core's `derive_outcome` decides, and `Decision.from_verdict` records it, with the
+   facts the answer added among the facts.
 
 Every call into a pack runs through a guard. Without a site the guard is `isolated`; the engine of the site passes
 one that runs the call in a savepoint of its own. The guard raises `StepFailed`, which names the step and the
@@ -31,9 +39,25 @@ from automatisierungsbote.core.decision import Decision, ModelCall, Subject
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome, RuleEvaluation, derive_outcome
-from automatisierungsbote.core.registry import Registry, Trigger
+from automatisierungsbote.core.questions import (
+	Choice,
+	Classification,
+	Question,
+	RawAnswer,
+	allowed_values,
+	read_answer,
+)
+from automatisierungsbote.core.registry import PromptTemplate, Registry, Trigger
 from automatisierungsbote.core.results import CheckResult, Comparison, Reason
-from automatisierungsbote.core.rules import InvalidRule, Rule, RuleRef, rule_hash, validate_rule
+from automatisierungsbote.core.rules import (
+	InvalidRule,
+	ModelStep,
+	Rule,
+	RuleRef,
+	answer_facts,
+	rule_hash,
+	validate_rule,
+)
 
 ENGINE_EVENTS = ("on_submit",)
 """The document events the engine is hooked to; a trigger on another event never fires."""
@@ -57,6 +81,8 @@ LOG_FIELDS = (
 	"reasons",
 	"model_step",
 	"model_answer",
+	"model",
+	"duration_ms",
 	"agreement",
 	"reason",
 	"count",
@@ -95,10 +121,15 @@ class ReleasedRule:
 	rule: Rule | None = None
 
 
+type Ask = Callable[[Question], RawAnswer]
+"""The model adapter as the evaluation sees it: a question in, the raw answer out; it never raises."""
+
+
 @dataclass(frozen=True)
 class Case:
 	"""One evaluation: the document, its subject and generation, the triggers that apply to it, the master switch of
-	its company, and the model of the company for the record of a model step."""
+	its company, the model of the company for the record of a model step that asks nothing, the adapter that asks
+	the model, and whether the company allows model steps."""
 
 	subject: Subject
 	generation: int
@@ -107,6 +138,8 @@ class Case:
 	automatic_allowed: bool
 	model: str = ""
 	company: str = ""
+	ask: Ask | None = None
+	model_steps_allowed: bool = False
 
 
 @dataclass(frozen=True)
@@ -179,10 +212,14 @@ def _compiled(released: ReleasedRule, registry: Registry, triggers: set[str]) ->
 		return None
 
 
-def with_rule(parameters: Mapping[str, object], ref: RuleRef, company: str) -> Mapping[str, object]:
+def with_rule(
+	parameters: Mapping[str, object], ref: RuleRef, company: str, answer_as: str | None = None
+) -> Mapping[str, object]:
 	"""The parameters an action is built with: those of the rule, and under `rule` the key, version and company of
-	the rule it runs for, read-only."""
-	rule = {"key": ref.key, "version": ref.version, "company": company}
+	the rule it runs for and, for a rule with a model step, the name its answer takes (`answer_as`), read-only."""
+	rule: dict[str, object] = {"key": ref.key, "version": ref.version, "company": company}
+	if answer_as is not None:
+		rule["answer_as"] = answer_as
 	return freeze({**parameters, "rule": rule})  # type: ignore[return-value]
 
 
@@ -191,7 +228,8 @@ def _preview_and_checks(
 ) -> tuple[Mapping[str, object] | None, tuple[CheckResult, ...]]:
 	rule: Rule = released.rule  # type: ignore[assignment]
 	action = registry.action(rule.action)
-	parameters = with_rule(rule.parameters, released.ref, company)
+	step = rule.model_step
+	parameters = with_rule(rule.parameters, released.ref, company, step.answer_as if step else None)
 	ok, built = _attempt(guard, "preview", partial(action.build, facts, parameters))
 	preview = None
 	if ok and isinstance(built, Mapping):
@@ -212,15 +250,119 @@ def _preview_and_checks(
 	return preview, tuple(results)  # type: ignore[return-value]
 
 
+@dataclass(frozen=True)
+class _Asked:
+	"""What a model step gave: the facts a valid answer adds, the call as it happened, and why there is no answer."""
+
+	facts: Mapping[str, object]
+	call: ModelCall
+	reason: Reason | None = None
+
+
+def _question(
+	template: PromptTemplate, facts: Mapping[str, object], parameters: Mapping[str, object], guard: Guard
+) -> Question | Reason:
+	"""The question of a template on the facts of a case, or the reason it cannot be asked."""
+	answer = template.answer
+	allowed: tuple[str, ...] | None = ()
+	fields = ()
+	if isinstance(answer, Classification):
+		allowed = answer.labels
+	elif isinstance(answer, Choice):
+		source = facts.get(answer.fact) if answer.fact else parameters.get(answer.parameter)  # type: ignore[arg-type]
+		allowed = allowed_values(source)
+		if allowed is None:
+			return Reason("model_choices_unknown", answer.fact or answer.parameter or "")
+	else:
+		fields = answer.fields  # type: ignore[union-attr]
+	sent: object = freeze({key: facts[key] for key in template.facts if key in facts})
+	if template.redact is not None:
+		ok, sent = _attempt(guard, "prompt", partial(template.redact, sent))
+		try:
+			sent = freeze(dict(sent))  # type: ignore[call-overload]
+		except Exception:
+			ok = False
+		if not ok:
+			return Reason("model_prompt_failed", "redact")
+	ok, prompt = _attempt(guard, "prompt", partial(template.render, sent))
+	if not ok or not isinstance(prompt, str) or not prompt.strip():
+		return Reason("model_prompt_failed", "render")
+	return Question(
+		template=template.name,
+		template_version=template.version,
+		kind=answer.kind,  # type: ignore[union-attr]
+		facts_sent=sent,  # type: ignore[arg-type]
+		prompt=prompt,
+		allowed=allowed,
+		fields=fields,
+	)
+
+
+def _model_step(
+	case: Case, registry: Registry, rule: Rule, facts: Mapping[str, object], guard: Guard
+) -> _Asked:
+	"""Asks the model of the case the question of the rule's model step once, and reads the answer strictly."""
+	step: ModelStep = rule.model_step  # type: ignore[assignment]
+	template = registry.prompt_template(step.template)
+
+	def unanswered(reason: Reason, question: Question | None = None, raw: RawAnswer | None = None) -> _Asked:
+		call = ModelCall(
+			template=step.template,
+			template_version=step.template_version,
+			model=raw.model if raw else case.model or "none",
+			facts_sent=question.facts_sent if question else {},
+			raw_answer=raw.text if raw else "",
+			answer=ModelAnswer.NO_ANSWER,
+			duration_ms=raw.duration_ms if raw else 0,
+			question=question.form() if question else {},
+		)
+		return _Asked({}, call, reason)
+
+	if case.ask is None:
+		return unanswered(Reason("model_adapter_missing", step.template))
+	if not case.model_steps_allowed:
+		return unanswered(Reason("model_steps_not_allowed"))
+	missing = [key for key in template.required if facts.get(key) is None]
+	if missing:
+		return unanswered(Reason("model_facts_missing", ", ".join(missing)))
+	question = _question(template, facts, rule.parameters, guard)
+	if isinstance(question, Reason):
+		return unanswered(question)
+	ok, raw = _attempt(guard, "model", partial(case.ask, question))
+	if not ok or not isinstance(raw, RawAnswer):
+		return unanswered(Reason("model_call_failed"), question)
+	if raw.failure:
+		return unanswered(Reason(raw.failure), question, raw)
+	reading = read_answer(question, raw.text, step.answer_as)
+	if not reading.valid:
+		return unanswered(Reason("model_answer_invalid", reading.problem), question, raw)
+	call = ModelCall(
+		template=step.template,
+		template_version=step.template_version,
+		model=raw.model,
+		facts_sent=question.facts_sent,
+		raw_answer=raw.text,
+		answer=ModelAnswer.VALID,
+		duration_ms=raw.duration_ms,
+		question=question.form(),
+		answer_facts=reading.facts,  # type: ignore[arg-type]
+	)
+	return _Asked(reading.facts, call)  # type: ignore[arg-type]
+
+
+type _Candidate = tuple[ReleasedRule, int, CompiledConditions]
+
+
 def evaluate_case(
 	case: Case, registry: Registry, rules: Sequence[ReleasedRule], guard: Guard = isolated
 ) -> Evaluated:
-	"""The decision of one case; it never raises for anything a pack does or a stored rule holds."""
+	"""The decision of one case; it never raises for anything a pack, a stored rule or the model adapter does."""
 	collected = collect_facts(registry, case.triggers, case.document, guard)
 	reasons = [Reason("fact_provider_failed", name) for name in collected.failed]
 	names = {trigger.name for trigger in case.triggers}
 	evaluations: list[RuleEvaluation] = []
-	matching: list[tuple[ReleasedRule, int]] = []
+	matching: list[_Candidate] = []
+	pending: list[_Candidate] = []
 	invalid = False
 	for released in sorted(rules, key=lambda item: (item.ref.key, item.ref.version)):
 		if released.mode == Mode.OFF:
@@ -236,8 +378,15 @@ def evaluate_case(
 			)
 			continue
 		result = compiled.evaluate(collected.facts)
+		rule: Rule = released.rule  # type: ignore[assignment]
 		if result.truth == Truth.TRUE:
-			matching.append((released, len(evaluations)))
+			matching.append((released, len(evaluations), compiled))
+		elif (
+			result.truth == Truth.UNKNOWN
+			and rule.model_step is not None
+			and result.unknown <= answer_facts(rule.model_step, registry, rule.trigger).keys()
+		):
+			pending.append((released, len(evaluations), compiled))
 		evaluations.append(
 			RuleEvaluation(
 				released.ref,
@@ -247,36 +396,48 @@ def evaluate_case(
 				result.unknown | collected.unknown,
 			)
 		)
-	single = matching[0][0] if len(matching) == 1 else None
+	yielded: set[int] = set()
+	deterministic = [item for item in matching if item[0].rule.model_step is None]  # type: ignore[union-attr]
+	if deterministic:
+		for released, index, _compiled_conditions in sorted(
+			(item for item in matching + pending if item not in deterministic), key=lambda item: item[1]
+		):
+			yielded.add(index)
+			reasons.append(Reason("model_step_yields", f"{released.ref.key} v{released.ref.version}"))
+		matching, pending = deterministic, []
+	single = matching[0] if len(matching) == 1 else pending[0] if not matching and len(pending) == 1 else None
+	facts: Mapping[str, object] = collected.facts
 	preview, checks, model_call = None, (), None
 	if single is not None:
-		index = matching[0][1]
-		preview, checks = _preview_and_checks(registry, single, collected.facts, guard, case.company)
-		step = single.rule.model_step  # type: ignore[union-attr]
-		evaluations[index] = replace(
-			evaluations[index],
-			checks=checks,
-			model_step=step is not None,
-			model_answer=None if step is None else ModelAnswer.NO_ANSWER,
-		)
-		if step is not None:
-			reasons.append(Reason("model_adapter_missing", step.template))
-			model_call = ModelCall(
-				template=step.template,
-				template_version=step.template_version,
-				model=case.model or "none",
-				facts_sent={},
-				raw_answer="",
-				answer=ModelAnswer.NO_ANSWER,
-				duration_ms=0,
-			)
-	verdict = derive_outcome(evaluations, automatic_allowed=case.automatic_allowed)
+		released, index, compiled = single
+		evaluation = evaluations[index]
+		rule = released.rule  # type: ignore[assignment]
+		if rule.model_step is not None:
+			asked = _model_step(case, registry, rule, collected.facts, guard)
+			model_call = asked.call
+			if asked.reason is not None:
+				reasons.append(asked.reason)
+			facts = freeze({**collected.facts, **asked.facts})  # type: ignore[assignment]
+			if evaluation.match != Truth.TRUE:
+				again = compiled.evaluate(facts)
+				evaluation = replace(
+					evaluation, match=again.truth, unknown_facts=again.unknown | collected.unknown
+				)
+			evaluation = replace(evaluation, model_step=True, model_answer=asked.call.answer)
+		if evaluation.match == Truth.TRUE:
+			preview, checks = _preview_and_checks(registry, released, facts, guard, case.company)
+			evaluation = replace(evaluation, checks=checks)
+		evaluations[index] = evaluation
+	verdict = derive_outcome(
+		[item for index, item in enumerate(evaluations) if index not in yielded],
+		automatic_allowed=case.automatic_allowed,
+	)
 	verdict = replace(verdict, reasons=verdict.reasons + tuple(reasons))
 	decision = Decision.from_verdict(
 		case.subject,
 		case.generation,
 		verdict,
-		facts=collected.facts,
+		facts=facts,
 		checks=checks,
 		preview=preview,
 		model_call=model_call,
@@ -285,7 +446,7 @@ def evaluate_case(
 		decision = withheld(decision)
 	if not decision.execute:
 		return Evaluated(decision)
-	return Evaluated(decision, single.rule.action, decision.preview)  # type: ignore[union-attr]
+	return Evaluated(decision, single[0].rule.action, decision.preview)  # type: ignore[index, union-attr]
 
 
 def withheld(decision: Decision, *reasons: Reason) -> Decision:
