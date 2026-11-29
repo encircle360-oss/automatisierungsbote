@@ -49,7 +49,8 @@ ignore = [
 typing-modules = ["frappe.types.DF"]
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**/*.py" = ["S101", "S314"] # assert is fine in tests, and they parse the app's own SVG
+# assert is fine in tests, they parse the app's own SVG, and the property tests use seeded generators
+"**/tests/**/*.py" = ["S101", "S311", "S314"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -67,6 +68,7 @@ testpaths = [
     "automatisierungsbote/tests/test_accounting_charges.py",
     "automatisierungsbote/tests/test_accounting_liabilities.py",
     "automatisierungsbote/tests/test_accounting_guards.py",
+    "automatisierungsbote/tests/test_accounting_properties.py",
     "automatisierungsbote/tests/test_layout.py",
     "automatisierungsbote/tests/test_about_files.py",
     "automatisierungsbote/tests/test_app_files.py",
