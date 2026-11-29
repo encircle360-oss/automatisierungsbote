@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 c8ed8d9062dd6f11b3991bf4ae492bcae3c8ed07bd88eb32da951265e10fbbcc -->
+<!-- translated from docs/en/accounting.md sha256 86cccd69959f1e86ae9eab4832231225f48df411b37562cd3b747f760c94a6c9 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -300,6 +300,20 @@ Die Prüfungen lesen die Vorschau. `bank.decision_certain` besteht, wenn die Ent
 | `voucher_unbalanced` | Der Beleg ist nicht ausgeglichen, oder sein Betrag ist nicht der der Zeile. |
 | `no_tax_line` | Der Beleg hat keine Zeile auf einem Steuerkonto. |
 | `tax_line` | Der Beleg hat eine Zeile auf einem Steuerkonto. |
+| `row_not_reconciled` | Schattenvergleich: Mit der Zeile ist noch kein Beleg abgeglichen. |
+| `row_partly_reconciled` | Schattenvergleich: Ein Teil der Zeile ist noch nicht zugeordnet. |
+| `row_cancelled` | Schattenvergleich: Die Zeile wurde storniert. |
+| `voucher_agrees` | Schattenvergleich: Die Zeile ist mit genau dem Beleg der Vorschau in der Sache abgeglichen. |
+| `no_voucher_proposed` | Schattenvergleich: Die Vorschau schlug keinen Beleg vor, aber die Zeile wurde abgeglichen. |
+| `several_vouchers` | Schattenvergleich: Die Zeile ist mit mehr als einem Beleg abgeglichen. |
+| `other_voucher_kind` | Schattenvergleich: Die Zeile ist mit einer anderen Art von Beleg abgeglichen. |
+| `other_accounts` | Schattenvergleich: Der Beleg bucht auf andere Konten. |
+| `other_amounts` | Schattenvergleich: Der Beleg bucht andere Beträge, auf anderen Seiten oder in anderen Zeilen. |
+| `other_party` | Schattenvergleich: Der Beleg nennt eine andere Partei. |
+| `other_cost_center` | Schattenvergleich: Der Beleg nennt eine andere Kostenstelle als die Vorschau. |
+| `other_invoice` | Schattenvergleich: Die Zahlung ist einer anderen Rechnung oder mehreren zugeordnet. |
+| `other_allocation` | Schattenvergleich: Die Zahlung ordnet der Rechnung einen anderen Betrag zu. |
+| `other_date` | Schattenvergleich: Der Beleg ist an einem anderen Tag gebucht. |
 
 ## Beispiel: Rollen im SKR03
 

@@ -299,6 +299,20 @@ The checks read the preview. `bank.decision_certain` passes when the pack's deci
 | `voucher_unbalanced` | The voucher does not balance, or its amount is not the row's. |
 | `no_tax_line` | The voucher has no line on a tax account. |
 | `tax_line` | The voucher has a line on a tax account. |
+| `row_not_reconciled` | The shadow comparison: no voucher is reconciled with the row yet. |
+| `row_partly_reconciled` | The shadow comparison: part of the row is still unallocated. |
+| `row_cancelled` | The shadow comparison: the row was cancelled. |
+| `voucher_agrees` | The shadow comparison: the row is reconciled by exactly the voucher of the preview in substance. |
+| `no_voucher_proposed` | The shadow comparison: the preview proposed no voucher, but the row was reconciled. |
+| `several_vouchers` | The shadow comparison: the row is reconciled by more than one voucher. |
+| `other_voucher_kind` | The shadow comparison: the row is reconciled by another kind of voucher. |
+| `other_accounts` | The shadow comparison: the voucher posts to other accounts. |
+| `other_amounts` | The shadow comparison: the voucher posts other amounts, on other sides or in other lines. |
+| `other_party` | The shadow comparison: the voucher names another party. |
+| `other_cost_center` | The shadow comparison: the voucher names another cost center than the preview. |
+| `other_invoice` | The shadow comparison: the payment is allocated to another invoice, or to several. |
+| `other_allocation` | The shadow comparison: the payment allocates another amount to the invoice. |
+| `other_date` | The shadow comparison: the voucher is posted on another date. |
 
 ## Example: roles in SKR03
 
