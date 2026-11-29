@@ -193,7 +193,9 @@ def _ibans(values: Iterable[str]) -> tuple[str, ...]:
 	return tuple(iban for iban in (normalise_iban(item) for item in values) if iban is not None)
 
 
-def read_settings(values: Mapping[str, object], stop_rows: Iterable[Mapping[str, object]]) -> BankPostingSettings:
+def read_settings(
+	values: Mapping[str, object], stop_rows: Iterable[Mapping[str, object]]
+) -> BankPostingSettings:
 	"""The settings of a company from the values of its document and the rows of its stop list."""
 	window = values.get("transfer_window_days")
 	if window is None:
@@ -254,7 +256,7 @@ def _pattern_problem(name: str, value: object) -> list[Problem]:
 	try:
 		compile_pattern(pattern)
 		re.compile(pattern)
-	except (PatternError, re.error):
+	except PatternError, re.error:
 		return [Problem(name, TEXTS.PATTERN)]
 	return []
 
@@ -284,7 +286,9 @@ def problems(values: Mapping[str, object], stop_rows: Iterable[Mapping[str, obje
 		if not _own_banks_form(own):
 			found.append(Problem("own_banks", TEXTS.FORM))
 		else:
-			found += _iban_problems("own_banks", (iban for entry in own.values() for iban in entry.get("ibans", [])))
+			found += _iban_problems(
+				"own_banks", (iban for entry in own.values() for iban in entry.get("ibans", []))
+			)
 	liabilities = _json(values.get("liabilities"))
 	if liabilities is not None:
 		if not _liability_form(liabilities):
@@ -330,7 +334,9 @@ def account_problems(
 	return tuple(dict.fromkeys(found))
 
 
-def bank_account_problems(company: str, bank_accounts: Iterable[tuple[str, str | None]]) -> tuple[Problem, ...]:
+def bank_account_problems(
+	company: str, bank_accounts: Iterable[tuple[str, str | None]]
+) -> tuple[Problem, ...]:
 	"""The Bank Accounts the settings name, by field with the company each belongs to as a company account, or
 	`None` when it is none."""
 	return tuple(Problem(name, TEXTS.BANK_ACCOUNT) for name, owner in bank_accounts if owner != company)

@@ -198,7 +198,9 @@ class ProblemsTest(TestCase):
 			json.dumps({"accounts": [{"role": "wage_tax"}]}),
 			json.dumps({"accounts": [{"role": "Wage Tax", "account": "A"}]}),
 			json.dumps({"accounts": [{"role": "wage_tax", "account": "A", "period": "week"}]}),
-			json.dumps({"accounts": [{"role": "wage_tax", "account": "A"}, {"role": "wage_tax", "account": "B"}]}),
+			json.dumps(
+				{"accounts": [{"role": "wage_tax", "account": "A"}, {"role": "wage_tax", "account": "B"}]}
+			),
 			json.dumps({"accounts": {}}),
 			json.dumps({"payees": [{"roles": [], "ibans": [TAX_OFFICE_IBAN]}]}),
 			json.dumps({"payees": [{"roles": ["wage_tax"]}]}),
@@ -209,7 +211,9 @@ class ProblemsTest(TestCase):
 		)
 		for value in broken:
 			with self.subTest(liabilities=value):
-				self.assertEqual(problems(values(liabilities=value), ()), (Problem("liabilities", TEXTS.FORM),))
+				self.assertEqual(
+					problems(values(liabilities=value), ()), (Problem("liabilities", TEXTS.FORM),)
+				)
 		self.assertEqual(
 			problems(
 				values(liabilities=json.dumps({"payees": [{"roles": ["wage_tax"], "ibans": [BROKEN_IBAN]}]})),
@@ -227,7 +231,13 @@ class ProblemsTest(TestCase):
 
 
 def info(**fields: object) -> AccountInfo:
-	base = {"company": COMPANY, "root_type": "Asset", "account_type": "", "is_group": False, "disabled": False}
+	base = {
+		"company": COMPANY,
+		"root_type": "Asset",
+		"account_type": "",
+		"is_group": False,
+		"disabled": False,
+	}
 	base.update(fields)
 	return AccountInfo(**base)
 
@@ -304,7 +314,11 @@ class AccountProblemsTest(TestCase):
 		self.assertEqual(
 			bank_account_problems(
 				COMPANY,
-				[("service_bank_account", COMPANY), ("own_banks", "Example Holding GmbH"), ("own_banks", None)],
+				[
+					("service_bank_account", COMPANY),
+					("own_banks", "Example Holding GmbH"),
+					("own_banks", None),
+				],
 			),
 			(Problem("own_banks", TEXTS.BANK_ACCOUNT), Problem("own_banks", TEXTS.BANK_ACCOUNT)),
 		)

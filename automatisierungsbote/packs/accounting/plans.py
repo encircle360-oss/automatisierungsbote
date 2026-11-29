@@ -28,7 +28,13 @@ from automatisierungsbote.packs.accounting.guards import (
 from automatisierungsbote.packs.accounting.invoices import InvoiceSettings, match_invoice_payment
 from automatisierungsbote.packs.accounting.liabilities import match_liability_payment
 from automatisierungsbote.packs.accounting.normalise import normalise_amount, normalise_currency, same
-from automatisierungsbote.packs.accounting.records import BankRow, InvoiceKind, OpenInvoice, OpenLiability, OwnAccount
+from automatisierungsbote.packs.accounting.records import (
+	BankRow,
+	InvoiceKind,
+	OpenInvoice,
+	OpenLiability,
+	OwnAccount,
+)
 from automatisierungsbote.packs.accounting.results import (
 	Code,
 	Posting,
@@ -198,7 +204,11 @@ def _ledger(context: Context, role: Role, qualifier: str | None) -> str:
 	settings = context.settings
 	if role is Role.BANK:
 		account = next(
-			(item for item in context.own_accounts if same(item.key, qualifier) and same(item.company, settings.company)),
+			(
+				item
+				for item in context.own_accounts
+				if same(item.key, qualifier) and same(item.company, settings.company)
+			),
 			None,
 		)
 		found = account.ledger_account if account else None

@@ -20,7 +20,13 @@ from automatisierungsbote.packs.accounting.normalise import (
 	normalise_identifier,
 	normalise_text,
 )
-from automatisierungsbote.packs.accounting.records import BankRow, InvoiceKind, OpenInvoice, OpenLiability, OwnAccount
+from automatisierungsbote.packs.accounting.records import (
+	BankRow,
+	InvoiceKind,
+	OpenInvoice,
+	OpenLiability,
+	OwnAccount,
+)
 
 STRUCTURED_FIELDS: Mapping[str, str] = {
 	"end_to_end_reference": "bankbote_end_to_end_id",
@@ -190,7 +196,9 @@ def facts(
 		"mandate_reference": row.mandate_reference,
 		"creditor_id": row.creditor_id,
 		"bank_transaction_code": row.bank_transaction_code,
-		"bank_transaction_code_addition": _text(values.get(STRUCTURED_FIELDS["bank_transaction_code_addition"])),
+		"bank_transaction_code_addition": _text(
+			values.get(STRUCTURED_FIELDS["bank_transaction_code_addition"])
+		),
 		"purpose_code": _text(values.get(STRUCTURED_FIELDS["purpose_code"])),
 		"service_event_code": row.source_event_code,
 		"service_bank_reference": row.source_bank_reference,
@@ -224,7 +232,9 @@ def own_account(values: Mapping[str, object]) -> OwnAccount:
 	)
 
 
-def open_invoice(values: Mapping[str, object], kind: InvoiceKind, party_ibans: tuple[str, ...]) -> OpenInvoice:
+def open_invoice(
+	values: Mapping[str, object], kind: InvoiceKind, party_ibans: tuple[str, ...]
+) -> OpenInvoice:
 	"""An open Sales or Purchase Invoice: a sales invoice is quoted by its name, a purchase invoice by the supplier's
 	number."""
 	sales = kind is InvoiceKind.SALES

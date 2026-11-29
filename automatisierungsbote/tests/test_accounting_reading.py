@@ -65,7 +65,10 @@ class StructuredFieldsTest(TestCase):
 		)
 
 	def test_only_the_fields_the_site_has_are_read(self):
-		self.assertEqual(structured_fields({"bankbote_creditor_id", "description"}), {"creditor_id": "bankbote_creditor_id"})
+		self.assertEqual(
+			structured_fields({"bankbote_creditor_id", "description"}),
+			{"creditor_id": "bankbote_creditor_id"},
+		)
 		self.assertEqual(structured_fields(set()), {})
 
 
@@ -148,13 +151,16 @@ class BankRowTest(TestCase):
 
 	def test_a_bank_row_ignores_the_service_fields_of_the_text(self):
 		row = bank_row(
-			transaction(transaction_type="T0400", description="Bank reference: ABC"), service_account="Service"
+			transaction(transaction_type="T0400", description="Bank reference: ABC"),
+			service_account="Service",
 		)
 		self.assertIsNone(row.source_event_code)
 		self.assertIsNone(row.source_bank_reference)
 
 	def test_a_service_row_reads_its_event_code_and_bank_reference(self):
-		values = transaction(bank_account="Service", transaction_type="T0400", description="Bank reference: ABC")
+		values = transaction(
+			bank_account="Service", transaction_type="T0400", description="Bank reference: ABC"
+		)
 		row = bank_row(values, service_account="Service")
 		self.assertEqual((row.source_event_code, row.source_bank_reference), ("T0400", "ABC"))
 		row = bank_row(
@@ -285,7 +291,13 @@ class OwnAccountTest(TestCase):
 
 	def test_a_payment_service_account_has_an_account_number(self):
 		account = own_account(
-			{"name": "Service", "company": COMPANY, "account": "1201", "account_currency": "EUR", "bank_account_no": "S-1"}
+			{
+				"name": "Service",
+				"company": COMPANY,
+				"account": "1201",
+				"account_currency": "EUR",
+				"bank_account_no": "S-1",
+			}
 		)
 		self.assertEqual((account.iban, account.account_number), (None, "S-1"))
 
@@ -316,7 +328,12 @@ class OpenInvoiceTest(TestCase):
 
 	def test_a_purchase_invoice_is_quoted_by_the_suppliers_number(self):
 		invoice = open_invoice(
-			{"name": "PI-1", "bill_no": "INV-77", "supplier": "Example Supplies Ltd", "outstanding_amount": 119.0},
+			{
+				"name": "PI-1",
+				"bill_no": "INV-77",
+				"supplier": "Example Supplies Ltd",
+				"outstanding_amount": 119.0,
+			},
 			InvoiceKind.PURCHASE,
 			(),
 		)
