@@ -101,7 +101,7 @@ class DecisionTest(TestCase):
 			answer_facts={"account": "4970"},
 		)
 		content = decision(model_call=call).content()["model_call"]
-		self.assertEqual(content["question"], {"kind": "choice", "allowed": ["4970", "4980"]})
+		self.assertEqual(content["question"], {"kind": "choice", "allowed": ("4970", "4980")})
 		self.assertEqual(content["answer_facts"], {"account": "4970"})
 		self.assertEqual((CALL.question, CALL.answer_facts), ({}, {}))
 		self.assertNotEqual(decision(model_call=call).digest(), decision().digest())

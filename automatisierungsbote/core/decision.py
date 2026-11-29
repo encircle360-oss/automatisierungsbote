@@ -20,8 +20,9 @@ from automatisierungsbote.core.outcome import ModelAnswer, Outcome, Verdict
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 
-DECISION_FORMAT = 1
-"""The version of the canonical form of a decision."""
+DECISION_FORMAT = 2
+"""The version of the canonical form of a decision; 2 added the question and the facts the answer added to the
+model call."""
 
 
 class InvalidDecision(ValueError):
@@ -55,7 +56,9 @@ class Subject:
 @dataclass(frozen=True)
 class ModelCall:
 	"""One call of a model step as it happened: the template and its version, the model, the facts sent, the raw
-	answer, whether it was a valid answer, and the duration in milliseconds. The stored answer is authoritative."""
+	answer, whether it was a valid answer, the duration in milliseconds, the question's kind and allowed answers
+	(`questions.Question.form`), and the facts a valid answer added. The stored answer is authoritative: it is never
+	asked again or read again."""
 
 	template: str
 	template_version: int
@@ -64,6 +67,8 @@ class ModelCall:
 	raw_answer: str = field(repr=False)
 	answer: ModelAnswer
 	duration_ms: int
+	question: Mapping[str, object] = field(default_factory=dict, repr=False)
+	answer_facts: Mapping[str, object] = field(default_factory=dict, repr=False)
 
 	def __post_init__(self) -> None:
 		if not is_name(self.template) or not _count(self.template_version, 1) or not _text(self.model):
@@ -74,6 +79,8 @@ class ModelCall:
 			)
 		object.__setattr__(self, "answer", ModelAnswer(self.answer))
 		object.__setattr__(self, "facts_sent", _frozen("the facts sent", self.facts_sent))
+		object.__setattr__(self, "question", _frozen("the question", self.question))
+		object.__setattr__(self, "answer_facts", _frozen("the facts of the answer", self.answer_facts))
 
 
 def _frozen(label: str, value: object) -> object:
@@ -184,6 +191,8 @@ class Decision:
 				"raw_answer": call.raw_answer,
 				"answer": str(call.answer),
 				"duration_ms": call.duration_ms,
+				"question": call.question,
+				"answer_facts": call.answer_facts,
 			},
 		}
 
