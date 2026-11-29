@@ -57,6 +57,8 @@ CONTENT_FIELDS = (
 	"answer_as",
 	"title",
 )
+# The fields of the core's rule that the document names otherwise.
+FIELD_NAMES = {"trigger": "rule_trigger"}
 CONDITION_FIELDS = ("condition_group", "fact", "operator", "value", "second_value")
 
 
@@ -93,7 +95,8 @@ def core_rule(doc) -> Rule:
 		frappe.throw(
 			"<br>".join(
 				_(messages.FIELD_PROBLEMS[problem.code]).format(
-					_(doc.meta.get_label(problem.field)), escape_html(problem.detail)
+					_(doc.meta.get_label(FIELD_NAMES.get(problem.field, problem.field))),
+					escape_html(problem.detail),
 				)
 				for problem in error.problems
 			)
@@ -162,7 +165,7 @@ def _apply(doc, reason: str, *, state: RuleState | None = None, mode: Mode | Non
 			doc.state = STATES[state]
 		if mode is not None:
 			doc.mode = MODES[mode]
-		doc.save(ignore_permissions=True)
+		doc.save(ignore_permissions=True, ignore_version=False)
 	if state is not None:
 		text = _(messages.STATE_CHANGED).format(_(before[0]), _(doc.state), escape_html(reason))
 	else:
@@ -274,7 +277,8 @@ def amend(rule: str) -> str:
 	for row in versions:
 		if row.docstatus == 0:
 			frappe.throw(_(messages.DRAFT_EXISTS).format(row.version))
-	draft = frappe.copy_doc(source)
+	draft = frappe.copy_doc(source, ignore_no_copy=False)
+	draft.docstatus = 0
 	draft.version = next_version(row.version for row in versions)
 	draft.state = STATES[RuleState.DRAFT]
 	draft.mode = MODES[amended_mode(from_stored(MODES, source.mode))]

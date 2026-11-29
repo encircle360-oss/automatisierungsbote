@@ -56,7 +56,7 @@ def check_rows(decision: Decision) -> list[dict[str, object]]:
 	"""One row of Automation Decision Check per check result, in the order of the decision."""
 	return [
 		{
-			"check": result.check,
+			"check_name": result.check,
 			"passed": int(result.passed),
 			"reason_code": result.reason.code,
 			"detail": result.reason.detail,

@@ -175,7 +175,7 @@ def _reason(reason: object) -> str:
 def _write(doc, **values) -> None:
 	with writing():
 		doc.update(values)
-		doc.save(ignore_permissions=True)
+		doc.save(ignore_permissions=True, ignore_version=False)
 
 
 def _rule_and_action(doc, *, released: bool):
