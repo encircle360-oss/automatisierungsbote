@@ -705,6 +705,8 @@ class GateScenarioTest(ScenarioTestCase):
 			rules.change_mode(rule, "Automatic", "The shadow decisions agree")
 
 	def test_a_comparison_is_asked_again_once_its_voucher_is_cancelled(self):
+		# The rows of this scenario must not reach the count of the gate in the scenario after it.
+		self.addCleanup(frappe.db.rollback)
 		rule = frappe.get_doc(RULE, self.rules["fee"])
 		name = self.row(GIRO, DAY, withdrawal=4.61, description="Kontoführungsentgelt")
 		self.by_hand(name, account("Bank fees"))
