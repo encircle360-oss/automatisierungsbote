@@ -5,6 +5,7 @@ together."""
 from types import ModuleType
 from unittest import TestCase
 
+from automatisierungsbote.core.questions import Choice, Classification, Extraction, Field
 from automatisierungsbote.core.registry import (
 	Action,
 	Check,
@@ -22,7 +23,6 @@ from automatisierungsbote.core.registry import (
 	UnknownName,
 	build,
 )
-from automatisierungsbote.core.questions import Choice, Classification, Extraction, Field
 from automatisierungsbote.core.results import Agreement, CheckResult, Comparison, InvalidResult, Reason
 
 
