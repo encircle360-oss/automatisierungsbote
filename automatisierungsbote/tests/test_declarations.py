@@ -17,6 +17,7 @@ from automatisierungsbote.core.registry import (
 	FactType,
 	InvalidEntry,
 	Kind,
+	Parameter,
 	PromptTemplate,
 	Registry,
 	Trigger,
@@ -391,3 +392,74 @@ class ComparisonTest(TestCase):
 		):
 			with self.subTest(arguments=arguments), self.assertRaises(InvalidResult):
 				Comparison(*arguments)
+
+
+def describe(value):
+	return None
+
+
+def explain(*arguments):
+	return None
+
+
+class PresentationTest(TestCase):
+	"""What a pack may declare so that a person reads a decision: how its document and its proposal are described,
+	the plain title of a check and the sentence of each reason, and the parameters an action takes."""
+
+	def test_none_of_it_is_needed(self):
+		self.assertIsNone(TRIGGER.describe)
+		self.assertEqual((ACTION.parameters, ACTION.describe), ((), None))
+		self.assertEqual((CHECK.title, CHECK.explain), (None, None))
+		self.assertIsNone(COMPARER.explain)
+
+	def test_a_pack_describes_its_document_its_proposal_and_its_reasons(self):
+		trigger = Trigger("bank.booked", "Bank Transaction", "on_submit", applies, describe=describe)
+		action = Action(
+			"journal_entry",
+			build_preview,
+			execute,
+			undo,
+			parameters=(Parameter("remark", "The remark of the voucher."), Parameter("max_amount", "The most.")),
+			describe=describe,
+		)
+		check = Check("amount_matches", evaluate, title="The amount matches", explain=explain)
+		comparer = Comparer("compared", "bank.booked", compare, explain=explain)
+		self.assertIs(trigger.describe, describe)
+		self.assertEqual([parameter.name for parameter in action.parameters], ["remark", "max_amount"])
+		self.assertIs(action.describe, describe)
+		self.assertEqual((check.title, check.explain), ("The amount matches", explain))
+		self.assertIs(comparer.explain, explain)
+
+	def test_what_is_given_must_fit(self):
+		for build in (
+			lambda: Trigger("bank.booked", "Bank Transaction", "on_submit", applies, describe="text"),
+			lambda: Action("journal_entry", build_preview, execute, undo, describe=1),
+			lambda: Action("journal_entry", build_preview, execute, undo, parameters="remark"),
+			lambda: Action("journal_entry", build_preview, execute, undo, parameters=("remark",)),
+			lambda: Action(
+				"journal_entry",
+				build_preview,
+				execute,
+				undo,
+				parameters=(Parameter("remark", "One."), Parameter("remark", "Two.")),
+			),
+			lambda: Check("amount_matches", evaluate, title=" "),
+			lambda: Check("amount_matches", evaluate, title=3),
+			lambda: Check("amount_matches", evaluate, explain="sentence"),
+			lambda: Comparer("compared", "bank.booked", compare, explain=[]),
+		):
+			with self.assertRaises(InvalidEntry):
+				build()
+
+	def test_a_parameter_has_a_plain_name_and_a_description(self):
+		self.assertEqual(Parameter("max_amount", "The most.").description, "The most.")
+		for name, description in (("Max", "The most."), ("max_amount", ""), ("max_amount", None)):
+			with self.subTest(name=name, description=description), self.assertRaises(InvalidEntry):
+				Parameter(name, description)  # type: ignore[arg-type]
+
+	def test_the_triggers_of_a_document_type(self):
+		registry = declared()
+		later = Trigger("bank_transaction.updated", "Bank Transaction", "on_update_after_submit", applies)
+		registry.declare(later, pack="accounting")
+		self.assertEqual(registry.triggers_of("Bank Transaction"), (TRIGGER, later))
+		self.assertEqual(registry.triggers_of("Journal Entry"), ())
