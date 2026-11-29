@@ -11,14 +11,14 @@ from frappe.utils import now_datetime
 
 from automatisierungsbote import decisions, rules
 from automatisierungsbote.core.conditions import Truth
-from automatisierungsbote.core.decision import Decision, Subject
+from automatisierungsbote.core.decision import Decision, ModelCall, Subject
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
-from automatisierungsbote.core.results import Reason
+from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.guard import writing
 from automatisierungsbote.tests import helpers, pack
-from automatisierungsbote.tests.helpers import COMPANY, as_user, make_rule, user
+from automatisierungsbote.tests.helpers import COMPANY, as_user, user
 from automatisierungsbote.tests.test_automation_decision import make_note, nothing, proposal, released_rule
 
 DECISION = "Automation Decision"
@@ -30,13 +30,9 @@ def ref(rule) -> RuleRef:
 
 
 def shadow_rule():
-	"""A released rule in shadow with a content of its own, so that the shadow decisions of other tests, which rest
-	on rules of the same content and so the same hash, are not counted for it."""
-	unique = frappe.generate_hash(length=10)
-	parameters = json.dumps({"description": f"Check the invoice {unique}", "priority": "Medium"})
-	return frappe.get_doc(
-		"Automation Rule", make_rule(f"test.s{unique}", release=True, parameters=parameters).name
-	)
+	"""A released rule in shadow with the same content as every other rule of the tests, and so the same hash: the
+	gate counts the shadow decisions of each rule by its key as well."""
+	return released_rule("Shadow")
 
 
 def make_todo() -> dict:
@@ -231,6 +227,17 @@ class GateOnStoredRecordsTest(IntegrityTestCase):
 		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
 			rules.change_mode(rule.name, "Automatic", "Not yet")
 
+	def test_two_rules_with_the_same_content_are_counted_separately(self):
+		first, second = shadow_rule(), shadow_rule()
+		self.assertEqual(first.content_hash, second.content_hash)
+		self.shadow_decisions(first, 15)
+		self.assertTrue(self.gate(first)["passed"])
+		verdict = self.gate(second)
+		self.assertFalse(verdict["passed"])
+		self.assertEqual(verdict["counted"], 0)
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			rules.change_mode(second.name, "Automatic", "The other rule passed")
+
 	def test_records_without_a_comparison_are_not_counted(self):
 		rule = shadow_rule()
 		self.shadow_decisions(rule, 14)
@@ -254,3 +261,32 @@ class GateOnStoredRecordsTest(IntegrityTestCase):
 			failing, False, basis=Reason("booked_otherwise"), compared_with=None
 		)
 		self.assertTrue(self.gate(rule)["passed"])
+
+
+class MarkupTest(IntegrityTestCase):
+	MARKUP = '<b>Rechnung</b> & <script>alert("x")</script> 5 < 7'
+
+	def test_markup_in_facts_checks_and_the_model_answer_is_stored_unchanged_and_verifies(self):
+		rule = released_rule("Shadow")
+		check = CheckResult(pack.CHECK, True, Reason("description_given", self.MARKUP))
+		call = ModelCall(pack.TEMPLATE, 2, "local-model", {pack.TITLE: self.MARKUP}, self.MARKUP, "valid", 5)
+		verdict = derive_outcome(
+			[RuleEvaluation(ref(rule), RuleState.RELEASED, Mode.SHADOW, Truth.TRUE, checks=(check,))],
+			automatic_allowed=False,
+		)
+		made = Decision.from_verdict(
+			Subject("Note", make_note()),
+			1,
+			verdict,
+			facts={pack.TITLE: self.MARKUP},
+			checks=(check,),
+			preview={"description": self.MARKUP},
+			model_call=call,
+		)
+		stored = frappe.get_doc(DECISION, decisions.record(made, company=COMPANY))
+		self.assertEqual(stored.raw_answer, self.MARKUP)
+		self.assertEqual(stored.checks[0].detail, self.MARKUP)
+		self.assertEqual(json.loads(stored.facts)[pack.TITLE], self.MARKUP)
+		self.assertEqual(json.loads(stored.facts_sent)[pack.TITLE], self.MARKUP)
+		self.assertEqual(stored.canonical_json, made.canonical_json())
+		self.assertEqual(decisions.verify(stored.name), {"valid": True, "problems": []})

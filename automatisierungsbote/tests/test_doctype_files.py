@@ -81,7 +81,7 @@ FIELDS = {
 		"model_answer": ("Select", "\nValid\nNo Answer"),
 		"duration_ms": ("Int", None),
 		"facts_sent": ("Code", "JSON"),
-		"raw_answer": ("Long Text", None),
+		"raw_answer": ("Code", None),
 		"review": ("Select", "\nConfirmed\nChanged\nRejected"),
 		"reviewed_by": ("Link", "User"),
 		"reviewed_at": ("Datetime", None),
@@ -102,7 +102,7 @@ FIELDS = {
 		"check_name": ("Data", None),
 		"passed": ("Check", None),
 		"reason_code": ("Data", None),
-		"detail": ("Small Text", None),
+		"detail": ("Code", None),
 	},
 	"Automation Company Settings": {
 		"company": ("Link", "Company"),
@@ -270,6 +270,20 @@ class DecisionDefinitionTest(TestCase):
 					[f for f, field in data_fields(name).items() if not field.get("read_only")], []
 				)
 		self.assertEqual(definition("Automation Decision")["in_create"], 1)
+
+	def test_what_the_core_made_is_stored_verbatim_and_shown_escaped(self):
+		"""Frappe sanitises markup in text fields, which would change what the digest covers; a Code field keeps the
+		text as it is and the desk shows it escaped."""
+		for name, fieldnames in (
+			(
+				"Automation Decision",
+				("facts", "preview", "reasons", "facts_sent", "raw_answer", "canonical_json"),
+			),
+			("Automation Decision Check", ("detail",)),
+		):
+			for fieldname in fieldnames:
+				with self.subTest(field=fieldname):
+					self.assertEqual(data_fields(name)[fieldname]["fieldtype"], "Code")
 
 	def test_a_shadow_comparison_starts_unknown(self):
 		self.assertEqual(data_fields("Automation Decision")["shadow_agreement"]["default"], "Unknown")

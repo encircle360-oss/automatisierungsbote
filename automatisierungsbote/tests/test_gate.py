@@ -1,5 +1,6 @@
-"""The hit-rate gate from shadow to automatic: counts only the records of exactly one rule version, template and
-model whose checks passed and which a person handled, and explains every condition it finds unmet."""
+"""The hit-rate gate from shadow to automatic: counts only the records of exactly one rule (its key and the hash of its
+version), template and model whose checks passed and which a person handled, and explains every condition it finds
+unmet."""
 
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
@@ -16,8 +17,8 @@ from automatisierungsbote.core.gate import (
 	hit_rate_gate,
 )
 
-RULE = GateSubject("a" * 64)
-MODEL = GateSubject("a" * 64, "account_choice", 2, "local-model")
+RULE = GateSubject("a" * 64, rule_key="bank.fees")
+MODEL = GateSubject("a" * 64, "account_choice", 2, "local-model", rule_key="bank.fees")
 START = datetime(2027, 1, 8, 9, tzinfo=UTC)
 
 
@@ -73,7 +74,12 @@ class SubjectTest(TestCase):
 			("a" * 64, "Account", 1, "local-model"),
 		):
 			with self.subTest(arguments=arguments), self.assertRaises(GateInputError):
-				GateSubject(*arguments)
+				GateSubject(*arguments, rule_key="bank.fees")
+		for key in ("", "Bank Fees", None, 1):
+			with self.subTest(key=key), self.assertRaises(GateInputError):
+				GateSubject("a" * 64, rule_key=key)
+		with self.assertRaises(TypeError):
+			GateSubject("a" * 64)
 
 
 class MonthsTest(TestCase):
@@ -114,8 +120,16 @@ class DeterministicTest(TestCase):
 		self.assertTrue(verdict.passed)
 		self.assertEqual(hit_rate_gate(RULE, records(RULE, 16, checks_failed={5})).counted, 15)
 
+	def test_two_rules_with_the_same_content_are_counted_separately(self):
+		"""Two keys with the same content, such as the same rule in two companies, each need their own evidence."""
+		twin = GateSubject("a" * 64, rule_key="bank.fees_south")
+		verdict = hit_rate_gate(RULE, records(twin, 30) + records(RULE, 10))
+		self.assertEqual((verdict.counted, verdict.ignored), (10, 30))
+		self.assertFalse(verdict.passed)
+		self.assertTrue(hit_rate_gate(twin, records(twin, 30) + records(RULE, 10)).passed)
+
 	def test_records_of_another_version_are_ignored(self):
-		other = GateSubject("b" * 64)
+		other = GateSubject("b" * 64, rule_key="bank.fees")
 		verdict = hit_rate_gate(RULE, records(other, 30) + records(RULE, 10))
 		self.assertEqual((verdict.counted, verdict.ignored), (10, 30))
 		self.assertFalse(verdict.passed)
@@ -151,10 +165,10 @@ class ModelStepTest(TestCase):
 
 	def test_a_change_of_template_version_or_model_starts_from_zero(self):
 		for changed in (
-			GateSubject("a" * 64, "account_choice", 3, "local-model"),
-			GateSubject("a" * 64, "account_choice", 2, "other-model"),
-			GateSubject("a" * 64, "other_template", 2, "local-model"),
-			GateSubject("c" * 64, "account_choice", 2, "local-model"),
+			GateSubject("a" * 64, "account_choice", 3, "local-model", rule_key="bank.fees"),
+			GateSubject("a" * 64, "account_choice", 2, "other-model", rule_key="bank.fees"),
+			GateSubject("a" * 64, "other_template", 2, "local-model", rule_key="bank.fees"),
+			GateSubject("c" * 64, "account_choice", 2, "local-model", rule_key="bank.fees"),
 			RULE,
 		):
 			with self.subTest(changed=changed):

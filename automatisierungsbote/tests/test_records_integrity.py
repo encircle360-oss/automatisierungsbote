@@ -141,7 +141,7 @@ class AgreementTest(TestCase):
 		self.assertIsNone(from_stored(AGREEMENTS, "Unknown"))
 
 	def test_the_gate_reads_the_agreement_of_the_record(self):
-		row = {"rule_hash": "a" * 64, "creation": datetime(2026, 11, 29, 9, 0)}
+		row = {"rule_key": "note.fees", "rule_hash": "a" * 64, "creation": datetime(2026, 11, 29, 9, 0)}
 		for stored_value, agreed in (("Agreed", True), ("Disagreed", False), ("Unknown", None), (None, None)):
 			with self.subTest(stored=stored_value):
 				record = shadow_record(
