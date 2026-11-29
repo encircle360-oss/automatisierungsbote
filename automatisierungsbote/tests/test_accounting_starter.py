@@ -152,6 +152,12 @@ class StarterRulesTest(TestCase):
 				self.assertIn("{bank_transaction}", template)
 		self.assertIn("{invoice}", REMARKS["sales_invoice"])
 
+	def test_every_parameter_of_a_rule_is_one_its_action_declares(self):
+		for rule in self.rules:
+			with self.subTest(case=rule.case):
+				declared = {item.key for item in REGISTRY.action(rule.action).parameters}
+				self.assertLessEqual(set(rule.parameters), declared)
+
 	def test_the_parameters_are_exact_json(self):
 		for rule in self.rules:
 			with self.subTest(case=rule.case):

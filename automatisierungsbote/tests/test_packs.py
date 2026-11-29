@@ -7,11 +7,11 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 from automatisierungsbote.core.evaluation import ENGINE_EVENTS
-from automatisierungsbote.core.registry import FactType, Kind, Registry, build
+from automatisierungsbote.core.registry import FactType, Kind, ParameterType, Registry, build
 from automatisierungsbote.packs import PACKS, accounting
 from automatisierungsbote.packs.accounting import labels, site
 from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
-from automatisierungsbote.packs.accounting.plans import ACTIONS, INVOICE_PAYMENT
+from automatisierungsbote.packs.accounting.plans import ACTIONS, FEE, INTEREST, INVOICE_PAYMENT, PLACEHOLDERS
 from automatisierungsbote.packs.accounting.reading import FACTS
 
 
@@ -82,3 +82,26 @@ class AccountingDeclarationsTest(TestCase):
 					[check.name for check in self.registry.checks_for(name)],
 					sorted(check.name for check in (*CHECKS, *extra)),
 				)
+
+	def test_each_action_declares_the_parameters_it_reads(self):
+		charge = ("codes", "phrases", "max_amount", "accept_unknown_counterparty", "remark")
+		expected = {name: ("remark",) for name in ACTIONS} | {FEE: charge, INTEREST: charge, labels.LABEL: ()}
+		for name, keys in expected.items():
+			with self.subTest(action=name):
+				self.assertEqual(tuple(item.key for item in self.registry.action(name).parameters), keys)
+
+	def test_the_types_of_the_parameters_and_the_placeholders_of_the_remark(self):
+		types = {
+			"codes": ParameterType.LINES,
+			"phrases": ParameterType.LINES,
+			"max_amount": ParameterType.NUMBER,
+			"accept_unknown_counterparty": ParameterType.CHECK,
+			"remark": ParameterType.TEXT,
+		}
+		for name in ACTIONS:
+			for parameter in self.registry.action(name).parameters:
+				with self.subTest(action=name, parameter=parameter.key):
+					self.assertEqual(parameter.type, types[parameter.key])
+					self.assertTrue(parameter.help)
+					expected = tuple(sorted(PLACEHOLDERS)) if parameter.key == "remark" else ()
+					self.assertEqual(parameter.placeholders, expected)
