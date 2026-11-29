@@ -111,6 +111,16 @@ Open Proposals,Offene Vorschläge
 Outcome,Ergebnisklasse
 Own Values,Eigene Werte
 Parameters,Parameter
+Remark of the Voucher,Buchungstext des Belegs
+"A template of the remark of the voucher with the placeholders below; empty, the default remark is written.","Eine Vorlage für den Buchungstext des Belegs mit den unten genannten Platzhaltern; bleibt sie leer, wird der Standardtext geschrieben."
+Bank Transaction Codes,Geschäftsvorfallcodes
+"The bank transaction codes that mark a row of this kind, one per line.","Die Geschäftsvorfallcodes, an denen eine Zeile dieser Art zu erkennen ist, einer je Zeile."
+Phrases of the Text,Begriffe im Verwendungszweck
+"The words that mark a row of this kind in its text, one per line; each matches as whole words, whatever the case.","Die Begriffe, an denen eine Zeile dieser Art in ihrem Verwendungszweck zu erkennen ist, einer je Zeile; jeder zählt nur als ganzes Wort, gleich ob groß oder klein geschrieben."
+Largest Amount,Höchstbetrag
+"The most a row of this kind may be, in the currency of the row; without it no row is certain.","Der höchste Betrag, den eine Zeile dieser Art haben darf, in der Währung der Zeile; ohne ihn ist keine Zeile sicher."
+Accept a Row Without a Counterparty,Zeile ohne Gegenseite annehmen
+A row that names no counterparty is taken as a row of the account's own bank.,"Eine Zeile, die keine Gegenseite nennt, gilt als Zeile der eigenen Bank des Kontos."
 Passed,Bestanden
 Preview,Vorschau
 Prompt Template,Prompt-Vorlage

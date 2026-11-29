@@ -1,7 +1,7 @@
 """Every text of the app a user reads has its German row in translations/de.csv: the texts of the block Über
 Automatisierungsbote, the labels of the menu, the names, labels, descriptions and options of the DocTypes, the texts
-of the forms and lists in their scripts, every message of the server, the messages of the settings of the accounting pack, and the labels of the facts
-the packs declare.
+of the forms and lists in their scripts, every message of the server, the messages of the settings of the accounting pack, the labels of the facts
+the packs declare, and the labels and help texts of the parameters of their actions.
 The app's own name reads the same in both languages."""
 
 import csv
