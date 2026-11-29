@@ -10,7 +10,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 - The Frappe app for Frappe 16 and ERPNext 16: module, workspace, sidebar, entry on the rail of the desk and the block "About Automatisierungsbote" with the installed version, in English and German.
 - The registry of the core: packs register named fact providers, actions and checks; a name is unique within its kind, and the listing is sorted.
-- The accounting pack, which registers nothing yet.
+- The accounting pack.
 - Pack declarations in the registry: triggers, fact providers with typed facts, actions with build, execute and undo, checks with the actions they apply to, and prompt templates with id and version; `build` refuses declarations that name what no pack declares.
 - Conditions of a rule: groups of rows with the operators equals, in, starts with, ends with, contains, regex, between, greater than, less than, is set and is not set, checked against the fact types before release and evaluated in three values, where a missing fact is unknown and never makes a positive condition true.
 - A safe subset of regular expressions for conditions, matched in time linear in the length of the text.
@@ -22,4 +22,5 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - Confirm, change, reject and undo of a decision by the manager, executing the action a pack registered as the acting user of the company; the hit-rate gate on the form of a rule.
 - The reason of each change of state or mode on the rule, so that its history records it with who gave it and when; the canonical JSON and digest of each decision with every rule it rests on, and the button Verify that checks a decision against them; the shadow comparison of a decision, recorded once by the code of the app and counted by the hit-rate gate.
 - Codes for the problems of conditions and rule versions, so that a release names each problem in the language of the user.
+- The accounting pack on a site: it registers a trigger on submitted Bank Transactions, their facts (including the structured fields of the transport where the site has them), five actions (transfer leg, invoice payment, fee, interest, liability payment) and thirteen checks. Each action builds the preview of its voucher, posts and reconciles it through ERPNext's own functions on the row's date, and undoes it by cancelling the voucher explicitly. The settings per company, Bank Posting Settings, with their stop list. The field Automation Decision on Journal Entry and Payment Entry, which links a voucher of the pack to its decision.
 - Documentation in English and German, with a test that keeps both languages in step.

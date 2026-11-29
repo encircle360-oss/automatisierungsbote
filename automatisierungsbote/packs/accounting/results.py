@@ -85,6 +85,18 @@ class Code(StrEnum):
 	ROW_NOT_ALLOCATED = "row_not_allocated"
 	ROW_ALREADY_ALLOCATED = "row_already_allocated"
 	CURRENCY_OF_ACCOUNT = "currency_of_account"
+	# Checks of the vouchers on a site
+	TRANSACTION_SUBMITTED = "transaction_submitted"
+	TRANSACTION_NOT_SUBMITTED = "transaction_not_submitted"
+	COMPANY_OF_RULE = "company_of_rule"
+	COMPANY_MISMATCH = "company_mismatch"
+	NOT_RECONCILED_ELSEWHERE = "not_reconciled_elsewhere"
+	RECONCILED_ELSEWHERE = "reconciled_elsewhere"
+	AUTOMATIC_ALLOWED = "automatic_allowed"
+	VOUCHER_BALANCES = "voucher_balances"
+	VOUCHER_UNBALANCED = "voucher_unbalanced"
+	NO_TAX_LINE = "no_tax_line"
+	TAX_LINE = "tax_line"
 
 
 @dataclass(frozen=True)

@@ -29,7 +29,7 @@ The registry (`automatisierungsbote/core/registry.py`) holds what the packs decl
 - The listing is sorted by kind and then by name, so it does not depend on the order in which the packs register.
 - The registry finds declarations by name and answers what the engine and the release of a rule need: the triggers of a document type and event, the facts and their types for a trigger, and the checks that apply to an action. `build` refuses declarations that name what no pack declares: an unknown trigger of a fact provider, an unknown action of a check, an unknown fact of a prompt template.
 
-The accounting pack registers nothing yet. It holds the decisions on bank data as pure functions over plain records, without Frappe, described in [Accounting pack](accounting.md).
+The accounting pack registers a trigger on submitted Bank Transactions, their facts, five actions and their checks. Its decisions on bank data are pure functions over plain records, without Frappe; its adapter to the site (`packs/accounting/site.py`) imports Frappe only inside its functions. Both are described in [Accounting pack](accounting.md).
 
 ## Rules, outcomes and decisions
 
@@ -55,5 +55,7 @@ The DocTypes of the core are in `automatisierungsbote/automatisierungsbote/docty
 - **`guard.py`** is the guard of what only the app writes: decisions, and the state and mode of a rule.
 - **`site_registry.py`** builds the registry of the site from the packs once; the tests replace it with a pack of their own.
 - **`messages.py`** holds the messages of the server as English source texts.
+
+The accounting pack brings the DocTypes of its settings per company, Bank Posting Settings, and of their stop list, and the field `automation_decision` on Journal Entry and Payment Entry, which `install.py` makes and removes; a hook on the decision log links a voucher to the decision it was posted for.
 
 No engine evaluates documents yet: nothing reacts to document events, and there are no background jobs.

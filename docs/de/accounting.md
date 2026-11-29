@@ -1,9 +1,9 @@
-<!-- translated from docs/en/accounting.md sha256 88d3bfcc3444f1dfe03459018c6a22de297db27db55afce1e52c778cb9650925 -->
+<!-- translated from docs/en/accounting.md sha256 c8ed8d9062dd6f11b3991bf4ae492bcae3c8ed07bd88eb32da951265e10fbbcc -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
 
-Das Paket Buchhaltung (`automatisierungsbote/packs/accounting/`) enthält die Entscheidungen über Bankdaten: ob eine Zeile eine Umbuchung zwischen eigenen Konten ist, genau eine offene Rechnung bezahlt, eine Bankgebühr oder ein Zins ist oder eine gebuchte Verbindlichkeit bezahlt, und welche Sperren sie besteht. Es sind reine Funktionen über einfache Datensätze: Sie importieren kein Frappe, lesen und schreiben nichts und geben für dieselbe Eingabe immer dasselbe Ergebnis. Das Paket trägt sie noch nicht ein, bucht nichts und bringt keinen DocType und kein benutzerdefiniertes Feld mit.
+Das Paket Buchhaltung (`automatisierungsbote/packs/accounting/`) enthält die Entscheidungen über Bankdaten: ob eine Zeile eine Umbuchung zwischen eigenen Konten ist, genau eine offene Rechnung bezahlt, eine Bankgebühr oder ein Zins ist oder eine gebuchte Verbindlichkeit bezahlt, und welche Sperren sie besteht. Es sind reine Funktionen über einfache Datensätze: Sie importieren kein Frappe, lesen und schreiben nichts und geben für dieselbe Eingabe immer dasselbe Ergebnis. Auf einer Site liest das Paket Banktransaktionen und was zu ihnen gehört in diese Datensätze, baut aus den Entscheidungen die Belege seiner Aktionen und bucht, gleicht ab und storniert sie, wie [Auf einer Site](#auf-einer-site) beschreibt.
 
 ## Ergebnisse
 
@@ -97,6 +97,134 @@ Die Erklärungen einer Zahlung sind jede offene Verbindlichkeit eines Empfänger
 
 Ein unbekanntes Merkmal, Datum oder eine unbekannte Einstellung schlägt fehl.
 
+## Auf einer Site
+
+Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns ein. Von sich aus ruft sie noch nichts auf: Es gibt keine Engine, die auf eine gebuchte Banktransaktion reagiert, und keine Prüfliste. Die Teile, die die Site lesen und schreiben, liegen in `site.py`, das Frappe nur innerhalb seiner Funktionen importiert; alles andere im Paket bleibt rein.
+
+### Deklarationen
+
+| Art | Name | Was es ist |
+|---|---|---|
+| Auslöser | `bank.transaction_submitted` | `on_submit` einer Banktransaktion; sein Filter liest nur das Dokument. |
+| Faktenlieferant | `bank.transaction` | Die Fakten einer Banktransaktion, siehe [Fakten](#fakten). |
+| Aktion | `bank.transfer_leg` | Ein Teil einer Umbuchung zwischen eigenen Konten über das Geldtransitkonto. |
+| Aktion | `bank.invoice_payment` | Die Zahlung genau einer offenen Ausgangs- oder Eingangsrechnung. |
+| Aktion | `bank.fee` | Eine Bankgebühr. |
+| Aktion | `bank.interest` | Zinsen, immer nur vorgeschlagen. |
+| Aktion | `bank.liability_payment` | Die Zahlung gebuchter Verbindlichkeiten. |
+| Prüfung | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); jede gilt für die fünf Aktionen. |
+
+### Was das Paket liest
+
+**Banktransaktion** als `BankRow` (`reading.py`), aus den Standardfeldern von ERPNext 16:
+
+| Feld | `BankRow` |
+|---|---|
+| `name` | `key` |
+| `bank_account` | `account` |
+| `company` | `company` |
+| `date` | `booking_date` |
+| `deposit`, `withdrawal` | `deposit`, `withdrawal`, exakt: Frappe gibt sie als Gleitkommazahlen zurück, und das Paket nimmt den kürzesten Dezimaltext jeder Zahl, also den Wert, den die Datenbank hält |
+| `currency` | `currency` |
+| `bank_party_name`, `bank_party_iban` | `counterparty_name`, `counterparty_iban` |
+| `description` | `text` |
+| `reference_number` | `reference`; es enthält die Ende-zu-Ende-Referenz oder, ohne sie, die Kundenreferenz, und wird deshalb nie als Ende-zu-Ende-Referenz gelesen |
+
+Der Transport der Bankdaten kann der Banktransaktion strukturierte Felder hinzufügen. Das Paket liest jedes nur, wo die Site es hat; ein fehlendes Feld oder ein leerer Wert ist unbekannt. Die Namen stehen in einer Zuordnung, `reading.STRUCTURED_FIELDS`:
+
+| Feld des Transports | `BankRow` oder Fakt | Bedeutung |
+|---|---|---|
+| `bankbote_end_to_end_id` | `end_to_end_reference` | SEPA-Ende-zu-Ende-Referenz |
+| `bankbote_mandate_reference` | `mandate_reference` | SEPA-Mandatsreferenz einer Lastschrift |
+| `bankbote_creditor_id` | `creditor_id` | Gläubiger-ID einer Lastschrift |
+| `bankbote_transaction_code` | `bank_transaction_code` | der dreistellige Geschäftsvorfallcode der Bank |
+| `bankbote_transaction_code_addition` | Fakt `bank_transaction_code_addition` | Ergänzung zum Code |
+| `bankbote_purpose_code` | Fakt `purpose_code` | Verwendungszweckcode nach ISO 20022 |
+| `bankbote_paypal_bank_reference_id` | `source_bank_reference` | die Bankreferenz von PayPal zu einem Ein- oder Auszahlungsdatensatz |
+| `bankbote_paypal_reference_id` | `related_source_record_id` | der zugehörige Datensatz bei PayPal |
+
+Für die Zeilen des Bankkontos des Zahlungsdienstes (`service_bank_account` der Einstellungen) ist der Ereigniscode das Standardfeld `transaction_type`; eine Gebührenzeile trägt die Endung `-fee` und zählt deshalb nie als Umbuchung. Fehlt das strukturierte Feld der Bankreferenz oder ist es leer, wird die Referenz aus der Beschreibung gelesen, und nur aus einer Zeile, die genau mit `Bank reference: ` beginnt; zwei solche Zeilen mit verschiedenen Werten sind keine Referenz. Die übrigen Felder des Zahlungsdienstes werden nur für diese Zeilen gelesen.
+
+**Bankkonten** des Unternehmens (`is_company_account`, nicht deaktiviert) als `OwnAccount`: der Name als `key`, die normalisierte IBAN, `bank_account_no` als Kontonummer (ein Konto des Zahlungsdienstes hat keine IBAN), das Sachkonto und seine Währung.
+
+**Offene Rechnungen** des Unternehmens als `OpenInvoice`: gebuchte Ausgangs- und Eingangsrechnungen, die keine Gutschrift sind und einen offenen Betrag haben; eine Ausgangsrechnung wird mit ihrem Namen genannt, eine Eingangsrechnung mit der Nummer des Lieferanten (`bill_no`). Die IBANs einer Partei sind die ihrer eigenen Bankkonten, exakt abgeglichen; die Parteizuordnung von ERPNext, die für die ganze Site und unscharf arbeitet, wird nicht verwendet.
+
+**Offene Verbindlichkeiten** aus dem Hauptbuch jedes Verbindlichkeitskontos der Einstellungen, bis zum Tag der Zeile: je Partei die Haben-Buchungen jedes Zeitraums, gemindert um alle Soll-Buchungen dieser Partei, ältester Zeitraum zuerst. Der Zeitraum ist ein Monat oder ein Quartal, wie die Einstellungen sagen.
+
+**Der Zustand der Zeile:** ob sie gebucht ist, das Unternehmen ihres Bankkontos, ihr nicht zugeordneter Betrag, wie viele Belege mit ihr verknüpft sind, ob für sie ein Beleg vorgemerkt ist (wo eine andere App das Feld `reserved_voucher` hinzufügt) und ob der Buchungszeitraum offen ist: Der Tag liegt nach dem `accounts_frozen_till_date` des Unternehmens, nach dem Ende des letzten gebuchten Periodenabschlussbelegs und in keiner aktiven Buchungsperiode, die die Belegart schließt.
+
+### Fakten
+
+Der Faktenlieferant gibt: `bank_transaction`, `bank_account`, `company`, `direction` (`deposit` oder `withdrawal`), `amount` (ohne Vorzeichen), `currency`, `booking_date`, `counterparty_name`, `counterparty_iban`, `counterparty_account_number`, `reference`, `description`, `transaction_type`, `end_to_end_reference`, `mandate_reference`, `creditor_id`, `bank_transaction_code`, `bank_transaction_code_addition`, `purpose_code`, `service_event_code`, `service_fee_row`, `service_bank_reference`, `service_related_record`, `counterparty_is_own_account` und `counterparty_stopped`. Ein Fakt, dessen Feld leer ist oder nicht gelesen werden kann, fehlt und ist damit unbekannt; ohne Einstellungen für das Unternehmen ist `counterparty_stopped` unbekannt.
+
+### Einstellungen
+
+**Bank Posting Settings** („Einstellungen für Bankbuchungen“) enthalten die Einstellungen des Pakets, ein Dokument je Unternehmen, benannt nach dem Unternehmen:
+
+| Feld | Bedeutung |
+|---|---|
+| `company` | das Unternehmen |
+| `start_date` | Zeilen, die davor gebucht sind, werden nie automatisch gebucht |
+| `transit_account` | das Sachkonto für Geld unterwegs, etwa 1360 im SKR03 |
+| `transfer_window_days` | wie viele Tage die beiden Teile einer Umbuchung auseinanderliegen dürfen; vorgegeben 5 |
+| `max_automatic_amount` | eine Zeile darüber wird nie automatisch gebucht; ohne den Wert keine |
+| `sales_invoice_pattern`, `purchase_invoice_pattern` | Muster der sicheren Teilmenge des Regelmodells für die Nummern der eigenen Ausgangsrechnungen und der Rechnungen der Lieferanten; ohne Muster ist eine Rechnung genannt, wenn ihre ganze Nummer vorkommt |
+| `fee_expense_account`, `interest_income_account` | die Konten der Rollen `fee_expense` und `interest_income` |
+| `own_banks` | JSON: je Bankkonto die Namen und IBANs seiner eigenen Bank, `{"<Bankkonto>": {"names": [...], "ibans": [...]}}` |
+| `service_bank_account` | das Bankkonto, das das Guthaben des Zahlungsdienstes führt |
+| `service_event_codes`, `service_counterparty_ibans` | die Ereigniscodes seiner Umbuchungen zur Bank und von der Bank und die IBANs, die er auf den Zeilen der Bank zeigt, je Zeile eine |
+| `liabilities` | JSON: die Verbindlichkeitskonten nach Rolle mit dem Zeitraum ihrer Verbindlichkeiten und deren Empfänger: `{"accounts": [{"role": "wage_tax", "account": "<Konto>", "period": "month"}], "payees": [{"roles": ["wage_tax"], "ibans": [...], "creditor_ids": [...], "party": "<Partei>"}]}` |
+| `stopped_counterparties` | die Sperrliste, Zeilen von **Bank Posting Stop Counterparty** („Gesperrte Gegenseite“): `iban`, `reason` (verbundenes Unternehmen, Geschäftsleitung oder Andere) und `note`; Zeilen von oder an diese IBANs gehen immer zur Prüfung |
+
+Die Empfänger sind JSON und keine Tabelle, weil ein Empfänger eigene Listen hat (Rollen, IBANs, Gläubiger-IDs) und eine Tabelle einen weiteren DocType bräuchte. Vor dem Speichern werden die Einstellungen geprüft: Muster der sicheren Teilmenge, gültige IBANs, die beschriebene Form beider JSON-Felder, jedes Konto ein aktives Buchungskonto des Unternehmens mit der richtigen Kontenart (Geldtransit: Aktiva oder Passiva; Gebühren: Aufwand; Zinsen: Ertrag; Verbindlichkeiten: Passiva), kein Steuerkonto, das Geldtransitkonto kein Bank- oder Kassenkonto, und jedes genannte Bankkonto ein Bankkonto des Unternehmens. Die Rolle Automatisierungsbote Manager bearbeitet die Einstellungen; Accounts Manager und Accounts User lesen sie.
+
+### Aktionen und ihre Belege
+
+Jede Aktion hat drei Schritte. `build(facts, parameters)` sammelt den Zusammenhang der Zeile, die der Fakt `bank_transaction` nennt, liest, schreibt aber nichts, und gibt die Vorschau zurück: die Entscheidung des Pakets mit ihren Gründen, den Beleg mit allen aufgelösten Konten und die Ergebnisse der Sperren. Einen Beleg gibt es nur, wenn die Entscheidung sicher ist und jedes Konto bekannt ist. `execute(preview)` legt den Beleg an, bucht und gleicht ihn ab und gibt seinen Verweis zurück: `doctype` und `name`, dazu die Banktransaktion und das Buchungsdatum. `undo(reference, reason)` nimmt `doctype` und `name` des Belegs, wie der Kern sie übergibt, und storniert ihn.
+
+Die Parameter einer Aktion sind die der Regel. Die Engine fügt `rule` hinzu, mit `key`, `version` und `company` der Regel; ohne das wird nichts entschieden. `remark` ist eine freiwillige Vorlage für die Bemerkung des Belegs, mit den Platzhaltern `{rule_key}`, `{rule_version}`, `{bank_transaction}`, `{posting_date}`, `{amount}`, `{currency}` und `{invoice}`; vorgegeben ist `Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}`.
+
+Jeder Beleg wird am Tag der Zeile gebucht, nie verschoben, trägt den Namen der Zeile als Referenz (`cheque_no` eines Buchungssatzes, `reference_no` einer Zahlung) und den Tag der Zeile als Referenzdatum und hat keine Steuerzeile.
+
+| Aktion | Beleg | Zeilen | Wie er gebucht wird |
+|---|---|---|---|
+| `bank.transfer_leg` | Bankbuchung | eine Auszahlung: Geldtransit Soll, Bank Haben; eine Einzahlung: Bank Soll, Geldtransit Haben | `create_bank_entry_and_reconcile` von ERPNext |
+| `bank.invoice_payment` | Zahlung, Receive bei einer Ausgangsrechnung, Pay bei einer Eingangsrechnung | Bank gegen das Forderungs- oder Verbindlichkeitskonto der Partei | `get_payment_entry` von ERPNext, dann setzt das Paket Datum, Referenz, Bankkonto und Bemerkung, begrenzt die Zuordnung auf den offenen Betrag, legt die Zahlung an, bucht sie und gleicht sie mit `reconcile_vouchers` ab |
+| `bank.fee` | Bankbuchung | Gebührenaufwand Soll, Bank Haben | `create_bank_entry_and_reconcile` |
+| `bank.interest` | Bankbuchung | Bank Soll, Zinsertrag Haben | `create_bank_entry_and_reconcile` |
+| `bank.liability_payment` | Bankbuchung | jedes Verbindlichkeitskonto Soll, mit seiner Partei, wo es eine hat, Bank Haben | `create_bank_entry_and_reconcile` |
+
+`bank.fee` und `bank.interest` nehmen die Parameter `codes` (Geschäftsvorfallcodes), `phrases` (Wendungen des Textes), `max_amount` und `accept_unknown_counterparty`; die eigene Bank kommt aus `own_banks`. Jeder Teil einer Umbuchung wird für sich gebucht, ob sein anderer Teil gefunden ist oder nicht; das Geldtransitkonto steht wieder auf null, wenn beide Teile gebucht sind. Bei einer Umbuchung des Zahlungsdienstes wird dessen Datensatz nur gebucht, wenn sein Ereigniscode einer der Einstellungen ist, und die Zeile der Bank erst, wenn der Datensatz des Zahlungsdienstes gefunden ist.
+
+Nach dem Anlegen liest `execute` den Beleg zurück und lehnt ihn ab, wenn seine Zeilen, Beträge und sein Datum nicht genau die der Vorschau sind oder die Banktransaktion danach nicht abgeglichen ist und noch etwas offen hat. Beträge gehen als Gleitkommazahlen an Frappe, so wie Frappe sie speichert.
+
+### Verknüpfung mit der Entscheidung
+
+Buchungssatz und Zahlung haben das Feld `automation_decision` (Automation Decision), schreibgeschützt und nicht kopiert, das die App bei Installation und Migration anlegt und mit der App entfernt. Wenn das Entscheidungsprotokoll einen Beleg des Pakets als Ergebnis einer Entscheidung festhält, füllt ein Hook an Automation Decision das Feld mit dieser Entscheidung; ein Beleg, der schon eine Entscheidung nennt, behält sie. Die Aktionen selbst kennen die Entscheidung nicht: Die Engine und der Kern schreiben das Ergebnis, nachdem `execute` zurückkehrt.
+
+### Prüfungen auf einer Site
+
+Die Prüfungen lesen die Vorschau. `bank.decision_certain` besteht, wenn die Entscheidung des Pakets sicher ist, mit ihrem ersten Grund, und schlägt mit dem Grund dagegen fehl; `bank.automatic_allowed` schlägt bei Zinsen fehl, die nur vorgeschlagen werden; `bank.voucher_balances` schlägt bei einem Buchungssatz fehl, dessen Soll und Haben verschieden sind oder nicht dem Betrag der Zeile entsprechen, und bei einer Zahlung, die nichts zuordnet, mehr als sie zahlt oder mehr als offen ist; `bank.no_tax_line` schlägt bei einer Zeile auf einem Steuerkonto fehl. Die übrigen melden die Sperren auf der Zeile: die Sperrliste, den Höchstbetrag, das Startdatum, den offenen Zeitraum, nichts zugeordnet, die Währung des Sachkontos des Bankkontos, eine gebuchte Zeile, das Unternehmen der Regel (die Zeile, ihr Bankkonto und die Einstellungen) und kein Beleg, den etwas anderes mit der Zeile verknüpft oder für sie vorgemerkt hat.
+
+`execute` selbst lehnt eine Vorschau ab, die eine der Prüfungen nicht besteht, die sagen, ob der Beleg richtig ist: offener Zeitraum, nichts zugeordnet, die Währung, eine gebuchte Zeile, das Unternehmen, nichts anderswo abgeglichen, eine sichere Entscheidung, ein ausgeglichener Beleg und keine Steuerzeile. Sperrliste, Höchstbetrag, Startdatum und automatische Ausführung entscheiden, ob ein Mensch die Vorschau erst bestätigen muss; das ist Sache der Engine. Vor dem Buchen prüft `execute` die Zeile noch einmal auf der Site.
+
+`execute` und `undo` laufen als der Benutzer der Sitzung und wechseln nie den Benutzer. Sie lehnen einen Benutzer ohne die Rolle Automatisierungsbote ab, die Rolle des handelnden Benutzers der Engine; die Belege und der Abgleich brauchen dann die Rolle Accounts User, deren Berechtigungen ERPNext prüft.
+
+### Rückgängig machen
+
+`undo` storniert den Beleg ausdrücklich; es verlässt sich nicht darauf, den Abgleich der Zeile aufzuheben, was nichts storniert, wenn bestimmte andere Apps installiert sind. ERPNext nimmt den Beleg dann aus der Banktransaktion, und `undo` lehnt das Ergebnis ab, wenn die Zeile danach nicht wieder Unreconciled ist mit ihrem ganzen Betrag offen. Ein Rückgängigmachen braucht einen Grund. Es gibt den Beleg zurück, den Status und den offenen Betrag der Zeile, das Buchungsdatum des Belegs und das Datum seiner Gegenbuchung im Hauptbuch: Mit dem unveränderlichen Hauptbuch von ERPNext (`enable_immutable_ledger` in den Buchhaltungseinstellungen) ist die Gegenbuchung auf den Tag der Stornierung datiert, sodass ein Rückgängigmachen in einem späteren Monat in diesem Monat landet; ohne es auf den Tag des Belegs.
+
+### Voraussetzungen
+
+- Einstellungen für Bankbuchungen für das Unternehmen, mit einem Geldtransitkonto, das kein Bank- oder Kassenkonto ist, weil ERPNext jede Zeile auf einem Konto der Art Bank beim Ausgleich eines Belegs mitzählt.
+- Die Bankkonten des Unternehmens mit ihren Sachkonten in der Währung ihrer Zeilen.
+- Die strukturierten Felder des Transports sind freiwillig: Ohne sie sind die Fakten, die aus ihnen kommen, unbekannt, und die Bankreferenz eines Datensatzes des Zahlungsdienstes kommt aus seiner Beschreibung.
+
+### Hinweise zum Betrieb
+
+- Richten Sie auf den Konten, für die das Paket bucht, keine automatischen Bankregeln anderer Werkzeuge ein: Sie buchen dieselben Zeilen, und eine Regel, die beim Buchen einer Zeile bucht, kann die Lieferung der Zeile scheitern lassen.
+- Die eigenen Banktransaktionsregeln von ERPNext markieren, sobald sie laufen, jede nicht abgeglichene Zeile jedes Unternehmens einer Site; legen Sie auf einer Site, auf der das Paket buchen soll, keine an.
+
 ## Grundcodes
 
 | Code | Bedeutung |
@@ -161,6 +289,17 @@ Ein unbekanntes Merkmal, Datum oder eine unbekannte Einstellung schlägt fehl.
 | `row_not_allocated` | Von der Zeile ist nichts zugeordnet. |
 | `row_already_allocated` | Die Zeile ist schon zugeordnet. |
 | `currency_of_account` | Die Währung der Zeile ist die Währung ihres Kontos. |
+| `transaction_submitted` | Die Banktransaktion ist gebucht. |
+| `transaction_not_submitted` | Die Banktransaktion ist nicht gebucht. |
+| `company_of_rule` | Die Zeile, ihr Bankkonto und die Einstellungen gehören zum Unternehmen der Regel. |
+| `company_mismatch` | Die Zeile, ihr Bankkonto oder die Einstellungen gehören zu einem anderen Unternehmen als die Regel. |
+| `not_reconciled_elsewhere` | Mit der Zeile ist kein Beleg verknüpft, und keiner ist für sie vorgemerkt. |
+| `reconciled_elsewhere` | Mit der Zeile ist schon ein Beleg verknüpft, oder einer ist für sie vorgemerkt. |
+| `automatic_allowed` | Der Beleg darf automatisch gebucht werden. |
+| `voucher_balances` | Der Beleg ist ausgeglichen und hat den Betrag der Zeile. |
+| `voucher_unbalanced` | Der Beleg ist nicht ausgeglichen, oder sein Betrag ist nicht der der Zeile. |
+| `no_tax_line` | Der Beleg hat keine Zeile auf einem Steuerkonto. |
+| `tax_line` | Der Beleg hat eine Zeile auf einem Steuerkonto. |
 
 ## Beispiel: Rollen im SKR03
 
