@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 67e737b718e831904919557063df4a2690da975b191ca20d136de562b93acbc9 -->
+<!-- translated from docs/en/engine.md sha256 375b13e52d586dcfc2c0979cc53e27a67e657d7b7b389743f696320839020cbd -->
 # Engine
 
 [English](../en/engine.md)
@@ -65,7 +65,7 @@ Danach fragt der Durchlauf die Vergleicher nach Schattenentscheidungen (siehe un
 
 ### Schattenvergleiche
 
-Für jede Schattenentscheidung auf einer Regel mit einer Vorschau, die noch nicht verglichen ist, die ältesten zuerst und höchstens 100 jedes Mal, fragt der Durchlauf den Vergleicher des Auslösers der Regel als handelnder Benutzer. Ausstehend wird beim nächsten Mal wieder gefragt; übereinstimmend oder abweichend wird einmal mit der Entscheidung gespeichert, mit seinem Grund und dem Dokument, mit dem verglichen wurde, für die Trefferquoten-Schwelle. Ein Vergleicher, der fehlschlägt, wird protokolliert und beim nächsten Mal wieder gefragt, da er nur liest. Solange das Entscheidungsprotokoll keinen Vergleich aufnehmen kann, vergleicht der Durchlauf nichts.
+Für jede Schattenentscheidung auf einer Regel mit einer Vorschau, die noch nicht verglichen ist, die ältesten zuerst und höchstens 100 jedes Mal, fragt der Durchlauf den Vergleicher des Auslösers der Regel als handelnder Benutzer. Ausstehend wird beim nächsten Mal wieder gefragt; übereinstimmend oder abweichend wird einmal mit der Entscheidung gespeichert, mit seinem Grund und dem Dokument, mit dem verglichen wurde, für die Trefferquoten-Schwelle. Ein Vergleicher, der fehlschlägt, wird protokolliert und beim nächsten Mal wieder gefragt, da er nur liest. Der Vergleich wird mit `decisions.record_shadow_comparison` gespeichert, das eine Entscheidung einmal festhält.
 
 ## Betrieb
 
