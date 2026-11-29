@@ -363,3 +363,5 @@ The document will be evaluated again shortly.,Das Dokument wird in Kürze erneut
 The parameter {0} is not a list of the values the model may choose from.,"Der Parameter {0} ist keine Liste der Werte, aus denen das Modell wählen darf."
 "The answer cannot take the name {0}, because the trigger declares a fact of that name.","Die Antwort kann nicht {0} heißen, weil der Auslöser einen Fakt dieses Namens kennt."
 Answer of the model step: {0},Antwort des Modellschritts: {0}
+The settings of the company do not allow model steps.,Die Einstellungen des Unternehmens erlauben keine Modellschritte.
+The pack declares version {0} of this template.,Das Paket legt Version {0} dieser Vorlage fest.
