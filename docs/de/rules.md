@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 4c0ed26ddc778ef34db357bec5275addcdae90cbd654c2cc8d4605ca9a661065 -->
+<!-- translated from docs/en/rules.md sha256 f17121ec5c4c3fe6704fbe0df64e84d5a76e5f2e0f854ab7dd086246435fde91 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -67,6 +67,7 @@ Eine Regel hat einen festen Schlüssel wie `bank.fees`, den sie über Änderunge
 - Der Inhalt hat eine kanonische JSON-Form: Schlüssel sortiert, kein Leerraum, ein `Decimal` als sein exakter Wert ohne nachgestellte Nullen, Daten gekennzeichnet, Floats zurückgewiesen. Die Reihenfolge der Zeilen und Gruppen bleibt erhalten, weil sie das ist, was der Mensch geschrieben hat; die Reihenfolge der hinzugefügten Prüfungen nicht, weil sie alle bestehen müssen.
 - Der **Hash** einer Regel ist der SHA-256 dieser Form. Er ist für denselben Inhalt derselbe, gleich in welcher Reihenfolge die Schlüssel der Parameter stehen.
 - Eine Änderung des Inhalts ist eine **neue Version**: Eine Änderung behält den Schlüssel und bekommt die nächste Version. Eine Änderung des Zustands oder des Modus ist keine neue Version, weil keiner von beiden zum Inhalt gehört.
+- Jedes Problem von Bedingungen und einer Regel gegen das Register trägt neben seiner englischen Meldung einen einfachen Code und das, worum es geht, so dass die Benutzeroberfläche es in der Sprache des Benutzers formuliert.
 - Vor der Freigabe wird eine Regel gegen das Register geprüft: Ihr Auslöser, ihre Aktion, ihre Prüfungen und ihre Prompt-Vorlage müssen erklärt sein, jede Prüfung muss für die Aktion gelten, die Vorlage muss die Version haben, die die Regel nennt, und darf nur Fakten senden, die der Auslöser erklärt, und die Bedingungen müssen sich übersetzen lassen.
 
 ## Zustände und Modi
@@ -106,7 +107,7 @@ Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Si
 
 ## Trefferquoten-Schwelle
 
-Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (der Hash der Regel und für einen Modellschritt die Vorlage, deren Version und das Modell), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage oder des Modells ist ein anderer Gegenstand und beginnt bei null.
+Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (Schlüssel und Hash der Regel und für einen Modellschritt die Vorlage, deren Version und das Modell), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage oder des Modells ist ein anderer Gegenstand und beginnt bei null. Zwei Regeln mit demselben Inhalt, etwa dieselbe Regel unter zwei Schlüsseln oder in zwei Unternehmen, teilen den Hash, nicht aber den Schlüssel, so dass jede ihre eigenen Belege braucht.
 
 | Parameter | Deterministische Regel | Regel mit Modellschritt |
 |---|---|---|

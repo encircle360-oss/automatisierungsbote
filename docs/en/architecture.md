@@ -53,7 +53,7 @@ The DocTypes of the core are in `automatisierungsbote/automatisierungsbote/docty
 
 - **`records/`** holds, without Frappe, how the DocTypes store the values of the core and read them back: the condition table as conditions, the fields of a rule document as a rule version, a decision as the fields of the decision log, the acting user of a company. Its tests run without a bench and cover it completely.
 - **`rules.py`** checks a rule when it is saved and when it is released, and holds the actions of a rule: the changes of state and mode through the transition tables of the core, the new version of a key, and the hit-rate gate.
-- **`decisions.py`** is the one place that writes the decision log, with its queries for the review queue and the gate, and the actions of a person on a decision: confirm, change, reject and undo, which call the action a pack registered.
+- **`decisions.py`** is the one place that writes the decision log, with its queries for the review queue and the gate, the check of a decision against its canonical form, the shadow comparison for the engine and the packs, and the actions of a person on a decision: confirm, change, reject and undo, which call the action a pack registered.
 - **`engine.py`** is the engine: the wildcard hook on the submit, the evaluation job, the sweep with the shadow comparisons, and the manager's methods to evaluate a document again, to sweep a company now and to read the health ([Engine](engine.md)).
 - **`guard.py`** is the guard of what only the app writes: decisions, and the state and mode of a rule.
 - **`site_registry.py`** builds the registry of the site from the packs once; the tests replace it with a pack of their own.

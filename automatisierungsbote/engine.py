@@ -56,13 +56,20 @@ from automatisierungsbote.core.evaluation import (
 )
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
 from automatisierungsbote.core.registry import Kind, Registry, Trigger
-from automatisierungsbote.core.results import Comparison, Reason
+from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 from automatisierungsbote.records.decisions import next_generation, reevaluation_problem
 from automatisierungsbote.records.rules import rule_from_fields
 from automatisierungsbote.records.settings import scope_problem
-from automatisierungsbote.records.values import MODES, STATES, StoredValueError, from_stored, restore
+from automatisierungsbote.records.values import (
+	AGREEMENTS,
+	MODES,
+	STATES,
+	StoredValueError,
+	from_stored,
+	restore,
+)
 from automatisierungsbote.rules import CONTENT_FIELDS
 
 JOB = "automatisierungsbote.engine.evaluate"
@@ -559,15 +566,8 @@ def _missed_query(trigger: Trigger, company: str, start):
 # Shadow comparisons
 
 
-def _comparisons_stored() -> bool:
-	"""Whether the decision log can hold the comparison of a shadow decision."""
-	return callable(getattr(decisions, "record_shadow_comparison", None)) and frappe.get_meta(
-		DECISION
-	).has_field("shadow_agreement")
-
-
-def _shadow_rows(limit: int, company: str | None = None, *, uncompared_only: bool = True) -> list:
-	"""Shadow decisions on one rule with a preview, oldest first; only those not compared yet unless asked."""
+def _pending_comparisons(limit: int, company: str | None = None) -> list:
+	"""Shadow decisions on one rule with a preview that are not compared yet, oldest first."""
 	filters = {
 		"mode": MODES[Mode.SHADOW],
 		"executed": 0,
@@ -579,26 +579,13 @@ def _shadow_rows(limit: int, company: str | None = None, *, uncompared_only: boo
 	return frappe.get_all(
 		DECISION,
 		filters=filters,
-		or_filters=[["shadow_agreement", "in", ["Unknown", ""]], ["shadow_agreement", "is", "not set"]]
-		if uncompared_only
-		else None,
+		or_filters=[
+			["shadow_agreement", "=", AGREEMENTS[None]],
+			["shadow_agreement", "is", "not set"],
+		],
 		fields=["name", "subject_type", "subject", "company", "rule", "preview"],
 		order_by="creation asc",
 		limit=limit,
-	)
-
-
-def _pending_comparisons(limit: int, company: str | None = None) -> list:
-	"""The shadow decisions to compare; none while the decision log cannot hold a comparison."""
-	if not _comparisons_stored():
-		return []
-	return _shadow_rows(limit, company)
-
-
-def _store_comparison(record: str, comparison: Comparison) -> None:
-	doctype, name = comparison.compared_with  # type: ignore[misc]
-	decisions.record_shadow_comparison(
-		record, comparison.agreed, basis=comparison.reason, compared_with={"doctype": doctype, "name": name}
 	)
 
 
@@ -637,7 +624,10 @@ def _compare(registry: Registry, row) -> bool:
 		comparison = compare_shadow(registry, trigger, document, preview, partial(_step, key))  # type: ignore[arg-type]
 	if comparison is None or comparison.agreed is None:
 		return False
-	_store_comparison(row.name, comparison)
+	doctype, name = comparison.compared_with  # type: ignore[misc]
+	decisions.record_shadow_comparison(
+		row.name, comparison.agreed, basis=comparison.reason, compared_with={"doctype": doctype, "name": name}
+	)
 	_log(
 		"compared",
 		subject=key,

@@ -3,7 +3,8 @@
 A draft is written in the form and checked whenever it is saved. Submitting it releases it, after the checks of the
 core. A released version keeps its content: Frappe refuses a change of any field after the submit except the state
 and the mode, and those two change only inside the guard that the actions of automatisierungsbote.rules open, which
-compares the content before and after once more. A released version is never cancelled or deleted; it is retired."""
+compares the content before and after once more. Each such change stores its reason in the field Reason for the
+Last Change, so that the Version log of the rule carries every reason with who gave it and when. A released version is never cancelled or deleted; it is retired."""
 
 import frappe
 from frappe import _
@@ -32,6 +33,7 @@ class AutomationRule(Document):
 		action: DF.Autocomplete
 		amended_from: DF.Link | None
 		answer_as: DF.Data | None
+		change_reason: DF.SmallText | None
 		checks: DF.SmallText | None
 		company: DF.Link
 		conditions: DF.Table[AutomationRuleCondition]
@@ -49,6 +51,7 @@ class AutomationRule(Document):
 
 	def before_insert(self) -> None:
 		self.state = STATES[RuleState.DRAFT]
+		self.change_reason = None
 		if not is_writing():
 			if frappe.db.exists("Automation Rule", {"rule_key": self.rule_key}):
 				frappe.throw(_(messages.KEY_TAKEN).format(frappe.bold(self.rule_key)))
@@ -70,7 +73,11 @@ class AutomationRule(Document):
 		if before is not None and not is_writing():
 			if before.state != STATES[RuleState.DRAFT]:
 				frappe.throw(_(messages.NOT_A_DRAFT))
-			if (before.state, before.mode) != (self.state, self.mode):
+			if (before.state, before.mode, before.change_reason) != (
+				self.state,
+				self.mode,
+				self.change_reason,
+			):
 				frappe.throw(_(messages.USE_THE_ACTIONS))
 		if not is_writing():
 			self.content_hash = rule_hash(rules.core_rule(self))

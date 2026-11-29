@@ -429,3 +429,102 @@ class OptionsTest(RuleTestCase):
 	def test_a_person_without_access_to_rules_gets_no_options(self):
 		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
 			rules.rule_options()
+
+
+class ReasonTest(RuleTestCase):
+	def test_the_reason_of_each_change_is_on_the_rule_and_in_its_version_log(self):
+		rule = reload(make_rule(new_key(), release=True))
+		with as_user(user("manager")):
+			rules.change_state(rule.name, "suspend", "Checking the parameters")
+			rules.change_mode(rule.name, "Off", "Paused while checking")
+		self.assertEqual(reload(rule).change_reason, "Paused while checking")
+		versions = frappe.get_all(
+			"Version",
+			filters={"ref_doctype": "Automation Rule", "docname": rule.name},
+			fields=["owner", "data"],
+			order_by="creation asc",
+		)
+		changes = [
+			{(field, new) for field, _old, new in json.loads(version.data)["changed"]} for version in versions
+		]
+		self.assertLessEqual(
+			{("change_reason", "Checking the parameters"), ("state", "Suspended")}, changes[-2]
+		)
+		self.assertLessEqual({("change_reason", "Paused while checking"), ("mode", "Off")}, changes[-1])
+		self.assertEqual({version.owner for version in versions[-2:]}, {user("manager")})
+
+	def test_nobody_alters_the_reason_or_removes_its_version(self):
+		rule = reload(make_rule(new_key(), release=True))
+		with as_user(user("manager")):
+			rules.change_state(rule.name, "suspend", "Checking the parameters")
+		version = frappe.get_all(
+			"Version", filters={"ref_doctype": "Automation Rule", "docname": rule.name}, pluck="name", limit=1
+		)[0]
+		draft = make_rule(new_key())
+		for key in ("system_manager", "manager"):
+			with self.subTest(user=key), as_user(user(key)):
+				with self.assertRaises((frappe.ValidationError, frappe.PermissionError)):
+					frappe.client.set_value("Automation Rule", rule.name, "change_reason", "Something else")
+				with self.assertRaises((frappe.ValidationError, frappe.PermissionError)):
+					frappe.client.set_value("Automation Rule", draft.name, "change_reason", "Something else")
+				with self.assertRaises(frappe.PermissionError):
+					frappe.delete_doc("Version", version)
+				with self.assertRaises(frappe.PermissionError):
+					frappe.client.set_value("Version", version, "data", "{}")
+		token = helpers.api_token(user("system_manager"))
+		response = helpers.request(
+			"PUT", f"/api/resource/Automation Rule/{rule.name}", token, json={"change_reason": "Rewritten"}
+		)
+		self.assertGreaterEqual(response.status, 400)
+		self.assertGreaterEqual(
+			helpers.request("DELETE", f"/api/resource/Version/{version}", token).status, 400
+		)
+		self.assertEqual(reload(rule).change_reason, "Checking the parameters")
+		self.assertTrue(frappe.db.exists("Version", version))
+
+	def test_a_new_version_starts_without_the_reason_of_the_one_before(self):
+		rule = reload(make_rule(new_key(), release=True))
+		with as_user(user("manager")):
+			rules.change_state(rule.name, "suspend", "Wrong account")
+			amended = frappe.get_doc("Automation Rule", rules.amend(rule.name))
+		self.assertFalse(amended.change_reason)
+
+
+class GermanProblemsTest(RuleTestCase):
+	def refusal_in_german(self, rule) -> str:
+		before = frappe.local.lang
+		frappe.local.lang = "de"
+		try:
+			with as_user(user("manager")), self.assertRaises(frappe.ValidationError) as raised:
+				reload(rule).submit()
+		finally:
+			frappe.local.lang = before
+		return str(raised.exception)
+
+	def test_a_release_names_each_problem_in_the_language_of_the_user(self):
+		message = self.refusal_in_german(
+			make_rule(
+				new_key(),
+				action="todo.unknown",
+				checks="unknown.check",
+				prompt_template=pack.TEMPLATE,
+				template_version=1,
+				answer_as="account",
+			)
+		)
+		for german in (
+			"Die Regel kann nicht freigegeben werden",
+			"Kein Paket kennt die Aktion todo.unknown",
+			"Kein Paket kennt die Prüfung unknown.check",
+			"Die Prompt-Vorlage ist in Version 2",
+		):
+			with self.subTest(text=german):
+				self.assertIn(german, message)
+		for english in ("registered", "is at version", "does not apply"):
+			with self.subTest(text=english):
+				self.assertNotIn(english, message)
+
+	def test_a_rule_without_conditions_is_refused_in_german(self):
+		message = self.refusal_in_german(make_rule(new_key(), conditions=[]))
+		self.assertIn("Eine Regel braucht mindestens eine Gruppe von Bedingungen", message)
+		self.assertNotIn("at least one group", message)

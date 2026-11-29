@@ -1,6 +1,6 @@
 // The form of a decision: nothing in it can be edited. It shows the facts and the proposed action as a table, and
 // the manager handles an open proposal, undoes an executed decision or has the document evaluated again with the
-// buttons.
+// buttons. Every reader can verify it against its canonical form and digest.
 const DECISIONS = "automatisierungsbote.decisions";
 
 function as_rows(text) {
@@ -58,6 +58,18 @@ frappe.ui.form.on("Automation Decision", {
 		if (tables) {
 			frm.dashboard.add_section(tables, __("Facts and Proposed Action"));
 		}
+		frm.add_custom_button(__("Verify"), () =>
+			frappe.call(`${DECISIONS}.verify`, { decision: frm.doc.name }).then(({ message }) => {
+				const items = message.problems.map((problem) => `<li>${frappe.utils.escape_html(problem.text)}</li>`).join("");
+				frappe.msgprint({
+					title: __("Verify"),
+					indicator: message.valid ? "green" : "red",
+					message: message.valid
+						? __("The decision is as it was made: its digest and its fields match its canonical form.")
+						: `<ul>${items}</ul>`,
+				});
+			})
+		);
 		if (!frappe.user.has_role("Automatisierungsbote Manager")) {
 			return;
 		}

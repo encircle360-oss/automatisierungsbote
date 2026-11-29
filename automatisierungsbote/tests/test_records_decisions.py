@@ -179,6 +179,7 @@ class ReferenceTest(TestCase):
 class ShadowRecordTest(TestCase):
 	def test_reads_the_subject_of_the_gate_and_the_time_in_the_timezone_of_the_site(self):
 		row = {
+			"rule_key": "note.fees",
 			"rule_hash": "a" * 64,
 			"prompt_template": None,
 			"template_version": 0,
@@ -189,7 +190,7 @@ class ShadowRecordTest(TestCase):
 		self.assertEqual(
 			record,
 			ShadowRecord(
-				GateSubject("a" * 64),
+				GateSubject("a" * 64, rule_key="note.fees"),
 				datetime(2026, 11, 29, 9, 0, tzinfo=ZoneInfo("Europe/Berlin")),
 				checks_passed=True,
 				agreed=None,
@@ -199,6 +200,7 @@ class ShadowRecordTest(TestCase):
 
 	def test_a_model_step_is_part_of_the_subject(self):
 		row = {
+			"rule_key": "note.fees",
 			"rule_hash": "a" * 64,
 			"prompt_template": "account_choice",
 			"template_version": 2,
@@ -206,7 +208,9 @@ class ShadowRecordTest(TestCase):
 			"creation": datetime(2026, 11, 29, 9, 0),
 		}
 		record = shadow_record(row, checks_passed=False, timezone="UTC", agreed=False)
-		self.assertEqual(record.subject, GateSubject("a" * 64, "account_choice", 2, "local-model"))
+		self.assertEqual(
+			record.subject, GateSubject("a" * 64, "account_choice", 2, "local-model", rule_key="note.fees")
+		)
 		self.assertEqual((record.checks_passed, record.agreed), (False, False))
 
 

@@ -262,6 +262,51 @@ class ValidateTest(TestCase):
 			),
 		)
 
+	def test_every_problem_against_the_registry_carries_a_code_and_what_it_is_about(self):
+		rule = fee_rule(
+			trigger="journal_entry.submitted",
+			action="payment_entry",
+			checks=("amount_matches", "missing_check"),
+			model_step=ModelStep("account_choice", 1, "account"),
+		)
+		with self.assertRaises(InvalidRule) as raised:
+			validate_rule(rule, registry())
+		details = raised.exception.details
+		self.assertEqual(
+			[(detail.code, detail.subject, detail.group, detail.row) for detail in details],
+			[
+				("check_not_for_action", "amount_matches", None, None),
+				("check_unknown", "missing_check", None, None),
+				("template_version", "2", None, None),
+				("template_fact_unknown", "description", None, None),
+				("fact_unknown", "counterparty_iban", 0, 0),
+				("fact_unknown", "amount", 0, 1),
+				("fact_unknown", "description", 1, 0),
+			],
+		)
+		self.assertEqual(tuple(detail.message for detail in details), raised.exception.problems)
+		unknown = fee_rule(
+			trigger="unknown.trigger",
+			action="unknown_action",
+			checks=(),
+			model_step=ModelStep("unknown", 1, "a"),
+		)
+		with self.assertRaises(InvalidRule) as raised:
+			validate_rule(unknown, registry())
+		self.assertEqual(
+			[(detail.code, detail.subject) for detail in raised.exception.details[:3]],
+			[
+				("trigger_unknown", "unknown.trigger"),
+				("action_unknown", "unknown_action"),
+				("template_unknown", "unknown"),
+			],
+		)
+
+	def test_a_rule_that_is_not_well_formed_has_no_details(self):
+		with self.assertRaises(InvalidRule) as raised:
+			fee_rule(key="Bank Fees")
+		self.assertEqual(raised.exception.details, ())
+
 	def test_an_unknown_trigger_action_or_template_is_reported(self):
 		rule = fee_rule(
 			trigger="unknown.trigger",

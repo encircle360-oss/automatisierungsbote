@@ -24,7 +24,8 @@ from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, 
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
 SETTINGS = "Automation Company Settings"
-SWEEP_COMPANY = "Automatisierungsbote Kehraus GmbH"
+# Rules and transactions of earlier tests stay on the site, so each test matches only its own by this marker.
+MARKER = {"value": "0"}
 DAY = "2026-11-03"
 # Invented values that must never reach the log.
 INVENTED_DESCRIPTION = "Kontofuehrung Quorvex Musterbank"
@@ -36,7 +37,7 @@ def transaction(
 	*,
 	company: str = COMPANY,
 	day: str = DAY,
-	description: str = "Account fee November",
+	description: str | None = None,
 	amount: float = 7.5,
 	reference: str | None = None,
 	submit: bool = True,
@@ -49,13 +50,18 @@ def transaction(
 			"company": company,
 			"currency": "EUR",
 			"withdrawal": amount,
-			"description": f"{description} {frappe.generate_hash(length=6)}",
+			"description": f"{description or fee_text()} {frappe.generate_hash(length=6)}",
 			"reference_number": reference,
 		}
 	).insert(ignore_permissions=True)
 	if submit:
 		doc.submit()
 	return doc.name
+
+
+def fee_text() -> str:
+	"""The start of the description of the fees of this test."""
+	return f"Account fee {MARKER['value']}"
 
 
 def transaction_rule(mode: str = "Shadow", *, description: str = "Book the fee", **changes):
@@ -70,7 +76,7 @@ def transaction_rule(mode: str = "Shadow", *, description: str = "Book the fee",
 				"condition_group": 1,
 				"fact": pack.DESCRIPTION,
 				"operator": "starts with",
-				"value": "Account fee",
+				"value": fee_text(),
 			}
 		],
 	}
@@ -121,10 +127,12 @@ class EngineTestCase(IntegrationTestCase):
 		helpers.make_data()
 
 	def setUp(self):
+		MARKER["value"] = frappe.generate_hash(length=8)
 		self.use_registry(pack.engine_registry())
-		self.enqueued: list[dict] = []
+		self.calls: list[dict] = []
 		patcher = mock.patch(
-			"frappe.enqueue", side_effect=lambda *args, **kwargs: self.enqueued.append(kwargs)
+			"frappe.enqueue",
+			side_effect=lambda method=None, *args, **kwargs: self.calls.append({"method": method, **kwargs}),
 		)
 		patcher.start()
 		self.addCleanup(patcher.stop)
@@ -136,6 +144,11 @@ class EngineTestCase(IntegrationTestCase):
 		patcher = mock.patch.object(engine, "_logger", return_value=logger)
 		patcher.start()
 		self.addCleanup(patcher.stop)
+
+	@property
+	def enqueued(self) -> list[dict]:
+		"""What the engine enqueued; Frappe enqueues jobs of its own too."""
+		return [call for call in self.calls if call["method"] == engine.JOB]
 
 	def use_registry(self, registry):
 		context = site_registry.using(registry)
@@ -170,6 +183,7 @@ class HookTest(EngineTestCase):
 			self.enqueued,
 			[
 				{
+					"method": engine.JOB,
 					"queue": "default",
 					"job_id": "automatisierungsbote:evaluate:Bank Transaction:ACC-BTN-2026-00001:1",
 					"deduplicate": True,
@@ -179,9 +193,9 @@ class HookTest(EngineTestCase):
 				}
 			],
 		)
-		with mock.patch.object(frappe.db.after_commit, "add") as add:
+		with mock.patch.object(frappe.db, "after_commit") as after_commit:
 			engine._enqueue_after_commit("Bank Transaction", "ACC-BTN-2026-00001", 2)
-		(callback,) = add.call_args.args
+		(callback,) = after_commit.add.call_args.args
 		callback()
 		self.assertEqual(self.enqueued[-1]["generation"], 2)
 
@@ -243,7 +257,7 @@ def _post_transaction(token: str, company: str = COMPANY) -> helpers.Response:
 		"company": company,
 		"currency": "EUR",
 		"withdrawal": 7.5,
-		"description": f"Account fee November {frappe.generate_hash(length=6)}",
+		"description": f"{fee_text()} {frappe.generate_hash(length=6)}",
 		"docstatus": 1,
 	}
 	return helpers.request("POST", "/api/resource/Bank Transaction", token, json=body)
@@ -346,7 +360,7 @@ class JobTest(EngineTestCase):
 		self.assertEqual((row.outcome, row.mode, row.executed), ("Certain", "Automatic", 1))
 		todo = frappe.get_doc("ToDo", row.result_document)
 		self.assertEqual(todo.owner, user("acting"))
-		self.assertTrue(todo.description.startswith("Book the fee: Account fee November"))
+		self.assertTrue(todo.description.startswith(f"Book the fee: {fee_text()}"))
 		self.assertEqual(frappe.db.get_value(DECISION, record, "result_type"), "ToDo")
 		self.assertEqual(frappe.session.user, "Administrator")
 
@@ -608,54 +622,53 @@ class PermissionTest(EngineTestCase):
 
 
 class SweepTest(EngineTestCase):
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		helpers.make_company(SWEEP_COMPANY, "ABK")
-		if not frappe.db.exists(SETTINGS, SWEEP_COMPANY):
-			frappe.get_doc(
-				{
-					"doctype": SETTINGS,
-					"company": SWEEP_COMPANY,
-					"evaluation_enabled": 1,
-					"evaluate_from": "2026-02-01",
-					"acting_user": user("acting"),
-				}
-			).insert(ignore_permissions=True)
+	"""Each test sweeps a company of its own, so that the transactions of other tests stay out of its batches."""
+
+	def setUp(self):
+		super().setUp()
+		marker = MARKER["value"]
+		self.company = helpers.make_company(f"Automatisierungsbote Kehraus {marker} GmbH", marker[:5].upper())
+		frappe.get_doc(
+			{
+				"doctype": SETTINGS,
+				"company": self.company,
+				"evaluation_enabled": 1,
+				"evaluate_from": "2026-02-01",
+				"acting_user": user("acting"),
+			}
+		).insert(ignore_permissions=True)
 
 	def missed(self, limit: int = 100) -> list[str]:
 		with self.scheduled() as scheduled:
-			engine._sweep_company(site_registry.registry(), SWEEP_COMPANY, limit)
+			engine._sweep_company(site_registry.registry(), self.company, limit)
 		return [subject for _type, subject, generation in scheduled if generation == 1]
 
 	def test_the_sweep_picks_up_missed_transactions_oldest_first_in_bounded_batches(self):
 		with self.scheduled():
-			before = transaction(company=SWEEP_COMPANY, day="2026-01-31")
-			third = transaction(company=SWEEP_COMPANY, day="2026-03-03")
-			first = transaction(company=SWEEP_COMPANY, day="2026-02-01")
-			second = transaction(company=SWEEP_COMPANY, day="2026-02-14")
-			draft = transaction(company=SWEEP_COMPANY, day="2026-02-02", submit=False)
-			decided = transaction(company=SWEEP_COMPANY, day="2026-02-03")
+			before = transaction(company=self.company, day="2026-01-31")
+			third = transaction(company=self.company, day="2026-03-03")
+			first = transaction(company=self.company, day="2026-02-01")
+			second = transaction(company=self.company, day="2026-02-14")
+			draft = transaction(company=self.company, day="2026-02-02", submit=False)
+			decided = transaction(company=self.company, day="2026-02-03")
 		engine.evaluate("Bank Transaction", decided, 1)
-		mine = {first, second, third}
-		self.assertEqual([name for name in self.missed(limit=2) if name in mine], [first, second])
-		self.assertEqual(len(self.missed(limit=2)), 2)
+		self.assertEqual(self.missed(limit=2), [first, second])
 		found = self.missed()
-		self.assertEqual([name for name in found if name in mine], [first, second, third])
+		self.assertEqual(found, [first, second, third])
 		self.assertFalse({before, draft, decided} & set(found))
 		self.assertIn("swept", self.log.events())
 
 	def test_a_transaction_whose_evaluation_failed_today_waits_a_day(self):
 		with self.scheduled():
-			name = transaction(company=SWEEP_COMPANY, day="2026-02-05")
+			name = transaction(company=self.company, day="2026-02-05")
 		with mock.patch.object(engine, "_released_rules", side_effect=RuntimeError("broken")):
 			engine.evaluate("Bank Transaction", name, 1)
 		self.assertNotIn(name, self.missed())
 
 	def test_a_company_without_a_valid_acting_user_is_not_swept(self):
 		with self.scheduled():
-			name = transaction(company=SWEEP_COMPANY, day="2026-02-06")
-		self.settings(SWEEP_COMPANY, acting_user=None)
+			name = transaction(company=self.company, day="2026-02-06")
+		self.settings(self.company, acting_user=None)
 		self.assertNotIn(name, self.missed())
 		self.assertIn("acting_user_invalid", self.log.events())
 
@@ -668,15 +681,15 @@ class SweepTest(EngineTestCase):
 
 	def test_the_manager_runs_the_sweep_of_a_company_now_and_reads_the_health(self):
 		with self.scheduled():
-			name = transaction(company=SWEEP_COMPANY, day="2026-02-07")
+			name = transaction(company=self.company, day="2026-02-07")
 		with as_user(user("manager")):
-			health = engine.health(SWEEP_COMPANY)
-			self.assertGreaterEqual(health["unevaluated"], 1)
+			health = engine.health(self.company)
+			self.assertEqual((health["unevaluated"], health["failed"]), (1, 0))
 			self.assertEqual(set(health), {"unevaluated", "failed", "errors"})
 			with self.scheduled() as scheduled:
-				result = engine.run_sweep(SWEEP_COMPANY)
-			self.assertIn(("Bank Transaction", name, 1), scheduled)
-			self.assertEqual(result["enqueued"], len(scheduled))
+				result = engine.run_sweep(self.company)
+			self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
+			self.assertEqual(result, {"enqueued": 1, "compared": 0})
 			with self.assertRaises(frappe.ValidationError):
 				engine.run_sweep("No Such Company")
 
@@ -691,34 +704,28 @@ class SweepTest(EngineTestCase):
 
 class ComparisonTest(EngineTestCase):
 	"""The sweep asks the comparer of a trigger about each shadow decision not compared yet and stores what it
-	says once. Where the decision log stores the comparison is replaced by a record of the test (see
-	engine._store_comparison), so that the mechanism is tested on its own."""
+	says once, in the decision log."""
 
 	def setUp(self):
 		super().setUp()
-		self.stored: dict[str, tuple] = {}
-		self.writes: list[str] = []
+		patcher = mock.patch.object(
+			decisions, "record_shadow_comparison", wraps=decisions.record_shadow_comparison
+		)
+		self.store = patcher.start()
+		self.addCleanup(patcher.stop)
 
-		def pending(limit, company=None):
-			rows = engine._shadow_rows(limit, company, uncompared_only=False)
-			return [row for row in rows if row.name not in self.stored]
-
-		def store(record, comparison):
-			self.writes.append(record)
-			self.stored[record] = (comparison.agreed, comparison.reason.code, comparison.compared_with)
-
-		for name, replacement in (("_pending_comparisons", pending), ("_store_comparison", store)):
-			patcher = mock.patch.object(engine, name, side_effect=replacement)
-			patcher.start()
-			self.addCleanup(patcher.stop)
+	def comparison(self, record: str) -> tuple:
+		return frappe.db.get_value(
+			DECISION, record, ["shadow_agreement", "comparison_basis", "compared_type", "compared_document"]
+		)
 
 	def test_a_shadow_decision_is_compared_once_when_a_person_has_done_something(self):
 		transaction_rule("Shadow")
 		name = transaction()
 		record = engine.evaluate("Bank Transaction", name, 1)
 		registry = site_registry.registry()
-		engine._compare_pending(registry, 100)
-		self.assertNotIn(record, self.stored)
+		self.assertEqual(engine._compare_pending(registry, 1000), 0)
+		self.assertEqual(self.comparison(record)[0] or "Unknown", "Unknown")
 		preview = json.loads(frappe.db.get_value(DECISION, record, "preview"))
 		todo = frappe.get_doc(
 			{
@@ -728,11 +735,12 @@ class ComparisonTest(EngineTestCase):
 				"reference_name": name,
 			}
 		).insert(ignore_permissions=True)
-		engine._compare_pending(registry, 100)
-		self.assertEqual(self.stored[record], (True, "todo_compared", ("ToDo", todo.name)))
-		engine._compare_pending(registry, 100)
-		self.assertEqual(self.writes.count(record), 1)
+		engine._compare_pending(registry, 1000)
+		self.assertEqual(self.comparison(record), ("Agreed", "todo_compared", "ToDo", todo.name))
+		engine._compare_pending(registry, 1000)
+		self.assertEqual([call.args[0] for call in self.store.call_args_list].count(record), 1)
 		self.assertIn("compared", self.log.events())
+		self.assertNotIn(record, [row.name for row in engine._pending_comparisons(1000)])
 
 	def test_a_comparer_that_fails_stores_nothing(self):
 		def refuse(document, preview):
@@ -741,16 +749,10 @@ class ComparisonTest(EngineTestCase):
 		transaction_rule("Shadow")
 		name = transaction()
 		record = engine.evaluate("Bank Transaction", name, 1)
-		engine._compare_pending(pack.engine_registry(compare=refuse), 100)
-		self.assertNotIn(record, self.stored)
+		engine._compare_pending(pack.engine_registry(compare=refuse), 1000)
+		self.assertEqual(self.comparison(record)[0] or "Unknown", "Unknown")
+		self.assertNotIn(record, [call.args[0] for call in self.store.call_args_list])
 		self.assertIn("comparison_failed", self.log.events())
-
-	def test_the_store_is_the_decision_log_once_it_can_hold_a_comparison(self):
-		self.assertEqual(
-			engine._comparisons_stored(),
-			callable(getattr(decisions, "record_shadow_comparison", None))
-			and frappe.get_meta(DECISION).has_field("shadow_agreement"),
-		)
 
 
 class LogTest(EngineTestCase):
@@ -762,12 +764,12 @@ class LogTest(EngineTestCase):
 		transaction_rule("Automatic")
 		with self.scheduled():
 			name = transaction(
-				description=f"Account fee {INVENTED_DESCRIPTION}",
+				description=f"{fee_text()} {INVENTED_DESCRIPTION}",
 				amount=float(INVENTED_AMOUNT),
 				reference=INVENTED_REFERENCE,
 			)
 			failed = transaction(
-				description=f"Account fee {INVENTED_DESCRIPTION}", amount=float(INVENTED_AMOUNT)
+				description=f"{fee_text()} {INVENTED_DESCRIPTION}", amount=float(INVENTED_AMOUNT)
 			)
 		engine.evaluate("Bank Transaction", name, 1)
 		with mock.patch.object(engine, "_released_rules", side_effect=RuntimeError(INVENTED_DESCRIPTION)):
