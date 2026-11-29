@@ -292,8 +292,32 @@ class AccountProblemsTest(TestCase):
 				Problem("fee_expense_account", TEXTS.GROUP),
 				Problem("interest_income_account", TEXTS.DISABLED),
 				Problem("interest_income_account", TEXTS.KIND),
-				Problem("liabilities", TEXTS.TAX),
 			),
+		)
+
+	def test_a_tax_account_only_as_a_liability_account(self):
+		tax = {"account_type": "Tax"}
+		self.assertEqual(
+			account_problems(COMPANY, self.accounts(liabilities=info(root_type="Liability", **tax))), ()
+		)
+		self.assertEqual(
+			account_problems(
+				COMPANY,
+				self.accounts(
+					transit_account=info(root_type="Liability", **tax),
+					fee_expense_account=info(root_type="Expense", **tax),
+					interest_income_account=info(root_type="Income", **tax),
+				),
+			),
+			(
+				Problem("transit_account", TEXTS.TAX),
+				Problem("fee_expense_account", TEXTS.TAX),
+				Problem("interest_income_account", TEXTS.TAX),
+			),
+		)
+		self.assertEqual(
+			account_problems(COMPANY, self.accounts(liabilities=info(root_type="Asset", **tax))),
+			(Problem("liabilities", TEXTS.KIND), Problem("liabilities", TEXTS.TAX)),
 		)
 
 	def test_an_account_that_does_not_exist(self):

@@ -17,15 +17,21 @@ from automatisierungsbote.packs.accounting.checks import (
 	decision_certain,
 	guard,
 	no_tax_line,
+	tax_line_allowed,
 	voucher_balances,
 )
-from automatisierungsbote.packs.accounting.plans import ACTIONS, build_fee
+from automatisierungsbote.packs.accounting.plans import ACTIONS, LIABILITY_PAYMENT, build_fee
 from automatisierungsbote.tests.accounting_data import BANK_IBAN, row
 from automatisierungsbote.tests.test_accounting_plans import FEE_PARAMETERS, SITE, context
 
 
-def line(debit="0", credit="0", account_type="") -> dict:
-	return {"debit": Decimal(debit), "credit": Decimal(credit), "account_type": account_type}
+def line(debit="0", credit="0", account_type="", account="Giro account") -> dict:
+	return {
+		"account": account,
+		"debit": Decimal(debit),
+		"credit": Decimal(credit),
+		"account_type": account_type,
+	}
 
 
 def journal(*lines, amount="10") -> dict:
@@ -209,6 +215,84 @@ class NoTaxLineTest(TestCase):
 			outcome(no_tax_line({}, journal(line(account_type="Tax"), "x"))), (False, "tax_line")
 		)
 		self.assertEqual(outcome(no_tax_line({}, {})), (False, "field_unknown"))
+
+
+WAGE_TAX = "Wage and church tax"
+
+
+def liability_payment(*lines, accounts=(WAGE_TAX,)) -> dict:
+	return journal(*lines) | {"action": LIABILITY_PAYMENT, "liability_accounts": list(accounts)}
+
+
+class TaxLiabilityTest(TestCase):
+	"""Paying a posted liability is no posting of value added tax: the debit of a liability payment may be on a tax
+	account that the settings name as a liability account. Nothing else of any voucher may be on a tax account."""
+
+	def tax_debit(self, account=WAGE_TAX, amount="10") -> dict:
+		return line(debit=amount, account_type="Tax", account=account)
+
+	def test_the_debit_of_a_named_liability_account(self):
+		preview = liability_payment(self.tax_debit(), line(credit="10", account_type="Bank"))
+		result = no_tax_line({}, preview)
+		self.assertEqual(outcome(result), (True, "tax_liability_debited"))
+		self.assertEqual(result.reason.detail, f"accounts={WAGE_TAX}")
+		preview = liability_payment(
+			self.tax_debit(amount="4"), line(debit="6", account="Social security"), line(credit="10")
+		)
+		self.assertEqual(outcome(no_tax_line({}, preview)), (True, "tax_liability_debited"))
+
+	def test_a_liability_payment_without_a_tax_line(self):
+		preview = liability_payment(line(debit="10", account="Social security"), line(credit="10"))
+		self.assertEqual(outcome(no_tax_line({}, preview)), (True, "no_tax_line"))
+
+	def test_a_tax_account_the_settings_do_not_name(self):
+		for preview in (
+			liability_payment(self.tax_debit(account="Value added tax"), line(credit="10")),
+			liability_payment(self.tax_debit(), line(credit="10"), accounts=()),
+			liability_payment(self.tax_debit(), line(credit="10"), accounts=("Wage tax",)),
+			journal(self.tax_debit(), line(credit="10")) | {"action": LIABILITY_PAYMENT},
+			liability_payment(self.tax_debit(), line(credit="10")) | {"liability_accounts": WAGE_TAX},
+			liability_payment(self.tax_debit(), line(credit="10")) | {"liability_accounts": [[WAGE_TAX]]},
+		):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(no_tax_line({}, preview)), (False, "tax_line"))
+
+	def test_a_credit_on_a_named_tax_account(self):
+		for preview in (
+			liability_payment(line(debit="10"), line(credit="10", account_type="Tax", account=WAGE_TAX)),
+			liability_payment(
+				line(debit="10", credit="10", account_type="Tax", account=WAGE_TAX), line(credit="10")
+			),
+			liability_payment(
+				line(account_type="Tax", account=WAGE_TAX), line(debit="10"), line(credit="10")
+			),
+			liability_payment(
+				{"account": WAGE_TAX, "debit": 10.0, "credit": Decimal(0), "account_type": "Tax"},
+				line(credit="10"),
+			),
+		):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(no_tax_line({}, preview)), (False, "tax_line"))
+
+	def test_no_other_action_may_post_to_a_tax_account(self):
+		for action in sorted(set(ACTIONS) - {LIABILITY_PAYMENT}):
+			with self.subTest(action=action):
+				preview = liability_payment(self.tax_debit(), line(credit="10")) | {"action": action}
+				self.assertEqual(outcome(no_tax_line({}, preview)), (False, "tax_line"))
+		preview = liability_payment(line(debit="10"), line(credit="10")) | {"voucher": payment()["voucher"]}
+		preview["voucher"]["account_type"] = "Tax"
+		self.assertEqual(outcome(no_tax_line({}, preview)), (False, "tax_line"))
+
+	def test_the_rule_for_one_line(self):
+		named = frozenset({WAGE_TAX})
+		self.assertTrue(tax_line_allowed(LIABILITY_PAYMENT, self.tax_debit(), named))
+		self.assertTrue(tax_line_allowed("bank.fee", line(debit="10"), frozenset()))
+		self.assertFalse(tax_line_allowed("bank.fee", self.tax_debit(), named))
+		self.assertFalse(tax_line_allowed(LIABILITY_PAYMENT, self.tax_debit(), frozenset()))
+		self.assertFalse(
+			tax_line_allowed(LIABILITY_PAYMENT, self.tax_debit() | {"account": ["Wage tax"]}, named)
+		)
+		self.assertFalse(tax_line_allowed(LIABILITY_PAYMENT, self.tax_debit(amount="-10"), named))
 
 
 class CounterpartyOfPartyCheckTest(TestCase):
