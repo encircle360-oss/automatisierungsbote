@@ -1,10 +1,11 @@
 """The hit-rate gate: whether a rule version may go from `shadow` to `automatic`.
 
-The gate reads plain records of shadow decisions: for whom they were made (the rule hash, and for a model step the
-template, its version and the model), when, whether the checks passed, and whether what the rule would have done
+The gate reads plain records of shadow decisions: for whom they were made (the rule key and hash, and for a model
+step the template, its version and the model), when, whether the checks passed, and whether what the rule would have done
 agreed with what a person finally did (`None` while nobody has handled the case). It counts only the records of
 exactly the subject asked about, whose checks passed and which a person has handled; any change of the rule, the
-template or the model is another subject, so it starts from zero.
+template or the model is another subject, so it starts from zero. Two rules with the same content, such as the same
+rule in two companies, have the same hash but different keys, so each needs its own evidence.
 
 The gate passes when all of these hold:
 
@@ -19,7 +20,7 @@ explains itself with a reason for each condition that is not met."""
 
 import calendar
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
@@ -33,16 +34,20 @@ class GateInputError(ValueError):
 
 @dataclass(frozen=True)
 class GateSubject:
-	"""What a count belongs to: the rule hash, and for a model step the template, its version and the model."""
+	"""What a count belongs to: the rule key and hash, and for a model step the template, its version and the model.
+	The key is given by name, `rule_key=...`."""
 
 	rule_hash: str
 	template: str | None = None
 	template_version: int | None = None
 	model: str | None = None
+	rule_key: str = field(kw_only=True)
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.rule_hash, str) or len(self.rule_hash) != 64:
 			raise GateInputError("a gate subject names the SHA-256 of the rule")
+		if not is_name(self.rule_key):
+			raise GateInputError("a gate subject names the key of the rule")
 		step = (self.template, self.template_version, self.model)
 		if any(part is not None for part in step) and not (
 			is_name(self.template)

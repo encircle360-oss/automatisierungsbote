@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 1c99667491689a07997a11c8c6d962334d7b9cb13919fe90b5c391a42af794d0 -->
+<!-- translated from docs/en/operation.md sha256 6e91e33958e36c93f69ba6d352e204e74590eba629a5ad2e70bcbf9646be25bf -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -27,7 +27,7 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 
 Ein Manager schreibt eine Regel als Entwurf: den Schlüssel, den Titel, das Unternehmen, den Auslöser, die Bedingungen, die Aktion mit ihren Parametern und den Modus, in dem sie beginnt (aus, Schatten oder Vorschlag). Beim Speichern werden die Bedingungen gegen die Fakten des Auslösers geprüft. Das Buchen gibt die Regel frei, nachdem sie gegen alles geprüft wurde, was die Pakete erklären.
 
-Die Schaltflächen unter Aktionen ändern eine freigegebene Regel: Aussetzen, Fortsetzen und Außer Kraft setzen mit einer Begründung, Modus ändern mit dem neuen Modus und einer Begründung, und Trefferquoten-Schwelle, die zeigt, ob ihre Schattenentscheidungen den Wechsel zu Automatisch erlauben. Neue Version legt einen Entwurf der nächsten Version an; seine Freigabe setzt die Version davor außer Kraft. Ein Entwurf kann verworfen werden.
+Eine Freigabe, die die Regel nicht besteht, nennt jedes Problem in der Sprache des Benutzers. Die Schaltflächen unter Aktionen ändern eine freigegebene Regel: Aussetzen, Fortsetzen und Außer Kraft setzen mit einer Begründung, Modus ändern mit dem neuen Modus und einer Begründung, und Trefferquoten-Schwelle, die zeigt, ob ihre Schattenentscheidungen den Wechsel zu Automatisch erlauben. Neue Version legt einen Entwurf der nächsten Version an; seine Freigabe setzt die Version davor außer Kraft. Ein Entwurf kann verworfen werden. Die Begründung jeder Änderung steht an der Regel als Begründung der letzten Änderung, und ihre Historie listet jede Änderung mit ihrer Begründung.
 
 ## Entscheidungen
 
@@ -37,5 +37,7 @@ Der Arbeitsbereich führt zuerst zu den offenen Vorschlägen: Entscheidungen im 
 - **Ändern** fragt nach den eigenen Werten der Person als JSON-Objekt anstelle der Parameter der Regel, baut die Aktion neu, führt die Prüfungen aus und führt sie als handelnder Benutzer aus. Die Entscheidung behält die vorgeschlagene Aktion und hält die Werte der Person daneben fest.
 - **Ablehnen** fragt nach einer Begründung und führt nichts aus; das Dokument bleibt für eine Person zur Bearbeitung. Ein Kandidat, auf den keine Regel mit bekannten Fakten passt, kann nur abgelehnt werden.
 - **Rückgängig machen** nimmt eine ausgeführte Entscheidung mit dem Rückgängigmachen ihrer Aktion zurück, als handelnder Benutzer, und hält fest, wer es getan hat, wann und warum. Was Rückgängigmachen bedeutet, hängt von der Aktion ab; ein Dokument, das storniert werden kann, storniert die Aktion ausdrücklich.
+
+Jeder, der eine Entscheidung lesen darf, kann sie mit der Schaltfläche **Überprüfen** gegen ihre kanonische Form und Prüfsumme prüfen; jedes abweichende Feld wird genannt.
 
 Ein Vorschlag wird nur ausgeführt, solange seine Regelversion mit demselben Hash freigegeben ist, der handelnde Benutzer gültig ist und jede Prüfung besteht; sonst wird nichts ausgeführt und der Grund angezeigt. Zwei Personen können dieselbe Entscheidung nicht gleichzeitig bearbeiten: Die erste sperrt sie.

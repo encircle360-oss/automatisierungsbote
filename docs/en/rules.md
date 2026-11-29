@@ -66,6 +66,7 @@ A rule has a stable key, such as `bank.fees`, that it keeps across amendments, a
 - The content has one canonical JSON form: keys sorted, no whitespace, a `Decimal` as its exact value without trailing zeros, dates tagged, floats refused. The order of rows and groups is kept, because it is what the person wrote; the order of the added checks is not, because they all must pass.
 - The **hash** of a rule is the SHA-256 of that form. It is the same for the same content, whatever the order of the keys of the parameters.
 - A change of the content is a **new version**: an amendment keeps the key and takes the next version. A change of the state or the mode is not a new version, because neither is part of the content.
+- Every problem of conditions and of a rule against the registry carries a plain code and what it is about, besides its English message, so that the user interface words it in the language of the user.
 - Before release a rule is checked against the registry: its trigger, action, checks and prompt template must be declared, every check must apply to the action, the template must be at the version the rule names and send only facts the trigger declares, and the conditions must compile.
 
 ## States and modes
@@ -105,7 +106,7 @@ A decision is the immutable value of one evaluation of one case. It holds the su
 
 ## Hit-rate gate
 
-The gate decides whether a rule version may go from shadow to automatic. It reads plain records of shadow decisions: the subject they belong to (the rule hash, and for a model step the template, its version and the model), the time of the decision, whether the checks passed, and whether what the rule would have done agreed with what a person finally did. It counts only records of exactly that subject whose checks passed and which a person has handled; a change of the rule, the template or the model is another subject and starts from zero.
+The gate decides whether a rule version may go from shadow to automatic. It reads plain records of shadow decisions: the subject they belong to (the rule key and hash, and for a model step the template, its version and the model), the time of the decision, whether the checks passed, and whether what the rule would have done agreed with what a person finally did. It counts only records of exactly that subject whose checks passed and which a person has handled; a change of the rule, the template or the model is another subject and starts from zero. Two rules with the same content, such as the same rule under two keys or in two companies, share the hash but not the key, so each needs its own evidence.
 
 | Parameter | Deterministic rule | Rule with a model step |
 |---|---|---|

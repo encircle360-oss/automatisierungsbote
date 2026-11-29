@@ -69,6 +69,48 @@ ACTING_USER_PROBLEMS = {
 	"engine_role_missing": "The acting user {0} lacks the role Automatisierungsbote.",
 }
 
+# The problems of a rule against the registry (core.rules.RuleProblem), with what it is about as {0}; a problem of
+# the conditions is put into CONDITION_PLACE with its group and row.
+RELEASE_PROBLEMS = {
+	"trigger_unknown": "No pack declares the trigger {0}.",
+	"action_unknown": "No pack declares the action {0}.",
+	"check_unknown": "No pack declares the check {0}.",
+	"check_not_for_action": "The check {0} does not apply to the action of the rule.",
+	"template_unknown": "No pack declares the prompt template {0}.",
+	"template_version": "The prompt template is at version {0}, not at the version the rule names.",
+	"template_fact_unknown": "The prompt template sends the fact {0}, which the trigger does not declare.",
+	"conditions_empty": "A rule needs at least one group of conditions.",
+	"group_empty": "Condition group {0} has no rows.",
+	"not_a_row": "this is not a row of conditions.",
+	"fact_unknown": "the trigger declares no fact {0}.",
+	"fact_type_unknown": "the fact {0} has no known type.",
+	"operator_unknown": "{0} is not a comparison.",
+	"operator_not_for_type": "the comparison {0} does not fit the type of the fact.",
+	"value_not_allowed": "the comparison {0} takes no value.",
+	"pattern_invalid": "the pattern {0} cannot be used.",
+	"list_needed": "the comparison {0} takes a list of values.",
+	"between_needs_two": "between takes two values, the lowest and the highest.",
+	"between_order": "between takes the lowest value first.",
+	"value_invalid": "{0} does not fit the type of the fact.",
+}
+CONDITION_PLACE = "Condition group {0}, row {1}: {2}"
+RULE_NOT_WELL_FORMED = "The rule is not well formed."
+
+# Why a stored decision does not verify (records.decisions.IntegrityProblem), with the field as {0}.
+INTEGRITY_PROBLEMS = {
+	"canonical_missing": "The decision has no canonical form or no digest.",
+	"digest_mismatch": "The digest does not match the canonical form.",
+	"canonical_invalid": "The canonical form is not a decision.",
+	"field_differs": "The field {0} differs from the canonical form.",
+}
+
+# Why a shadow comparison cannot be recorded (records.decisions.comparison_problem).
+COMPARISON_PROBLEMS = {
+	"not_in_shadow": "Only a decision in the mode Shadow is compared.",
+	"already_executed": "An executed decision is not compared.",
+	"already_compared": "This decision has been compared already; another result needs the compared document to be cancelled or deleted.",
+}
+
 KEY_TAKEN = "A rule with the key {0} exists already; amend its latest version to change it."
 NAME_MISMATCH = "The name of this rule version is its key and version, {0}."
 NEW_NOT_AUTOMATIC = "A new rule never starts in the mode Automatic."
@@ -91,6 +133,9 @@ AMEND_DRAFT = "A draft is changed, not amended."
 GATE_COUNTS = "{0} shadow decisions counted, {1} of them agree with what the person did."
 GATE_PASSED = "The shadow decisions pass the hit-rate gate."
 
+WRITTEN_ONCE = "The canonical form and the digest of a decision are written once."
+COMPARISON_INVALID = "A shadow comparison says agreed or disagreed and gives its basis as a reason."
+COMPARED_MISSING = "The compared document does not exist."
 ONLY_THE_APP = "Decisions are written only by Automatisierungsbote itself; nobody can make or change one."
 KEEP_DECISION = "A decision is kept while its document or the document it created exists."
 SUBJECT_MISSING = "The document {0} {1} of the decision does not exist."

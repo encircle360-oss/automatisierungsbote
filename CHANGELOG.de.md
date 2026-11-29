@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 5918a6c6a0b84c1ee092c152bba0ea7086cd0cfe36b6a798cb25bf0f15be3a30 -->
+<!-- translated from CHANGELOG.md sha256 ccf88ebc1cefbca912c77c3baaf48ce3fd74401c5f4846ca1ac0bcb1ad1f9301 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -21,5 +21,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Die DocTypes des Kerns: Automation Rule (Regel) mit ihren Bedingungen, freigegeben durch Buchen und fortgeschrieben in die nächste Version ihres Schlüssels, deren Inhalt sich nach der Freigabe nicht ändern kann und deren Zustand und Modus sich nur über ihre Aktionen mit Begründung ändern; Automation Decision (Entscheidung) mit ihren Prüfungen, nur von der App geschrieben, eine je Dokument und Auswertung, aufbewahrt, solange ihr Dokument existiert; und Automation Company Settings (Automatisierungs-Einstellungen), eine je Unternehmen, mit Hauptschalter, handelndem Benutzer und Modellschritten.
 - Die Rollen Automatisierungsbote Manager und Automatisierungsbote mit ihren Rechten an den DocTypes des Kerns, angelegt bei Installation und Migration und mit der App entfernt.
 - Bestätigen, Ändern, Ablehnen und Rückgängigmachen einer Entscheidung durch den Manager, wobei die Aktion, die ein Paket eingetragen hat, als handelnder Benutzer des Unternehmens ausgeführt wird; die Trefferquoten-Schwelle im Formular einer Regel.
+- Die Begründung jeder Änderung von Zustand oder Modus an der Regel, so dass ihre Historie sie mit dem festhält, der sie gegeben hat, und wann; das kanonische JSON und die Prüfsumme jeder Entscheidung mit jeder Regel, auf der sie beruht, und die Schaltfläche Überprüfen, die eine Entscheidung dagegen prüft; der Schattenvergleich einer Entscheidung, einmal vom Code der App festgehalten und von der Trefferquoten-Schwelle gezählt.
+- Codes für die Probleme von Bedingungen und Regelversionen, so dass eine Freigabe jedes Problem in der Sprache des Benutzers nennt.
 - Das Paket Buchhaltung auf einer Site: Es trägt einen Auslöser auf gebuchte Banktransaktionen, deren Fakten (einschließlich der strukturierten Felder des Transports, wo die Site sie hat), fünf Aktionen (Teil einer Umbuchung, Rechnungszahlung, Gebühr, Zinsen, Zahlung auf Verbindlichkeiten) und dreizehn Prüfungen ein. Jede Aktion baut die Vorschau ihres Belegs, bucht und gleicht ihn mit den eigenen Funktionen von ERPNext am Tag der Zeile ab und macht ihn rückgängig, indem sie den Beleg ausdrücklich storniert. Die Einstellungen je Unternehmen, Bank Posting Settings, mit ihrer Sperrliste. Das Feld Automation Decision an Buchungssatz und Zahlung, das einen Beleg des Pakets mit seiner Entscheidung verknüpft.
 - Dokumentation auf Englisch und Deutsch, mit einem Test, der beide Sprachen gleich hält.

@@ -318,6 +318,31 @@ class CompileTest(TestCase):
 		problems = self.assertProblem(conditions, "group 1, row 2")
 		self.assertEqual([(problem.group, problem.row) for problem in problems], [(0, 1), (1, None), (2, 0)])
 
+	def test_every_problem_carries_a_code_and_what_it_is_about(self):
+		"""The desk words a problem by its code in the language of the user; the message stays English."""
+		cases = (
+			(Conditions(()), "conditions_empty", ""),
+			(Conditions((Group(()),)), "group_empty", ""),
+			(Conditions((Group(("amount = 1",)),)), "not_a_row", ""),
+			(Conditions((Group((Row("iban", "equals", "x"),)),)), "fact_unknown", "iban"),
+			(Conditions((Group((Row("amount", "approximately", 1),)),)), "operator_unknown", "approximately"),
+			(Conditions((Group((Row("amount", "regex", "1"),)),)), "operator_not_for_type", "regex"),
+			(Conditions((Group((Row("description", "is_set", "x"),)),)), "value_not_allowed", "is_set"),
+			(Conditions((Group((Row("description", "regex", "(a)"),)),)), "pattern_invalid", "(a)"),
+			(Conditions((Group((Row("description", "in", ()),)),)), "list_needed", "in"),
+			(Conditions((Group((Row("amount", "between", (1,)),)),)), "between_needs_two", ""),
+			(Conditions((Group((Row("amount", "between", (2, 1)),)),)), "between_order", ""),
+			(Conditions((Group((Row("amount", "equals", "12.50"),)),)), "value_invalid", "12.50"),
+		)
+		for conditions, code, subject in cases:
+			with self.subTest(code=code), self.assertRaises(InvalidConditions) as raised:
+				compile_conditions(conditions, TYPES)
+			((problem),) = raised.exception.problems
+			self.assertEqual((problem.code, problem.subject), (code, subject))
+		with self.assertRaises(InvalidConditions) as raised:
+			compile_conditions(Conditions((Group((Row("amount", "equals", 1),)),)), {"amount": "money"})
+		self.assertEqual(raised.exception.problems[0].code, "fact_type_unknown")
+
 	def test_compiled_conditions_know_the_facts_they_read(self):
 		compiled = compile_conditions(
 			Conditions((Group((Row("amount", "equals", 1),)), Group((Row("description", "is_set"),)))), TYPES

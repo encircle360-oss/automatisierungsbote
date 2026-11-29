@@ -6,12 +6,15 @@ need, and what a person does with a proposal.
   index of the database and raises `DecisionExists`.
 - `open_proposals`, `decisions_of` and `shadow_records` read the log for the queue, for a document and for the
   hit-rate gate.
+- `verify` checks a stored decision against its canonical form and digest.
+- `record_shadow_comparison` records, for the engine and the packs, whether a shadow decision agreed with what was
+  done; it is no method of the desk or of REST.
 - `confirm`, `change`, `reject` and `undo` are what the manager does with a decision. Confirm and change run the
   checks again on the stored facts and execute the action the pack registered, as the acting user of the company;
   undo calls the action's undo, also as the acting user. Each records who did it, when, and why."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
 import frappe
@@ -28,19 +31,22 @@ from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.registry import RegistryError
-from automatisierungsbote.core.results import CheckResult
+from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.decisions import (
 	check_rows,
+	comparison_problem,
 	confirm_problem,
 	decision_fields,
 	document_reference,
 	reject_problem,
 	shadow_record,
 	undo_problem,
+	verify_stored,
 )
 from automatisierungsbote.records.rules import parse_checks, rule_name
 from automatisierungsbote.records.values import (
+	AGREEMENTS,
 	MODES,
 	OUTCOMES,
 	REVIEWS,
@@ -118,12 +124,22 @@ def decisions_of(subject_type: str, subject: str) -> list[dict]:
 
 
 def shadow_records(rule_hash: str) -> list[ShadowRecord]:
-	"""The shadow decisions of a rule version as the hit-rate gate reads them. Whether what the rule would have done
-	agreed with what the person did is not recorded yet, so each record says so (agreed is None)."""
+	"""The shadow decisions with this rule hash as the hit-rate gate reads them, each with the key of its rule, so
+	that the gate counts only those of the rule it judges, and with its shadow comparison as `agreed` (None while it
+	is unknown)."""
 	rows = frappe.get_all(
 		DECISION,
 		filters={"rule_hash": rule_hash, "mode": MODES[Mode.SHADOW]},
-		fields=["name", "rule_hash", "prompt_template", "template_version", "model", "creation"],
+		fields=[
+			"name",
+			"rule_key",
+			"rule_hash",
+			"prompt_template",
+			"template_version",
+			"model",
+			"creation",
+			"shadow_agreement",
+		],
 		order_by="creation asc",
 	)
 	failed = set(
@@ -295,3 +311,76 @@ def undo(decision: str, reason: str) -> None:
 	with _as(user):
 		action.undo({"doctype": doc.result_type, "name": doc.result_document}, why)
 	_write(doc, undone_by=person, undone_at=now_datetime(), undo_reason=why)
+
+
+@frappe.whitelist()
+def verify(decision: str) -> dict:
+	"""Whether a stored decision is as it was made: its digest and every field it was made with against its
+	canonical form, with a translated sentence for each problem."""
+	doc = frappe.get_doc(DECISION, decision)
+	doc.check_permission("read")
+	problems = verify_stored(doc.as_dict(), [row.as_dict() for row in doc.checks])
+	return {
+		"valid": not problems,
+		"problems": [
+			{
+				"code": problem.code,
+				"field": problem.field,
+				"text": _(messages.INTEGRITY_PROBLEMS[problem.code]).format(
+					_(doc.meta.get_label(problem.field)) if problem.field else ""
+				),
+			}
+			for problem in problems
+		],
+	}
+
+
+def _gone(doctype: str | None, name: str | None) -> bool:
+	"""Whether a compared document is cancelled or deleted, which allows another comparison."""
+	if not doctype or not name:
+		return False
+	if not frappe.db.exists("DocType", doctype) or not frappe.db.exists(doctype, name):
+		return True
+	return frappe.get_meta(doctype).is_submittable and frappe.db.get_value(doctype, name, "docstatus") == 2
+
+
+def record_shadow_comparison(
+	decision: str, agreed: bool, *, basis: Reason, compared_with: Mapping[str, str] | None = None
+) -> None:
+	"""Records whether what the rule of a shadow decision would have done agreed with what was done, on the basis of
+	a reason and the document it was compared with; for the engine and the packs, not for the desk or REST.
+
+	A decision is compared once. The same comparison again changes nothing; another result is refused unless the
+	document it was compared with has been cancelled or deleted since."""
+	if not isinstance(agreed, bool) or not isinstance(basis, Reason):
+		frappe.throw(_(messages.COMPARISON_INVALID))
+	compared = None
+	if compared_with is not None:
+		try:
+			compared = document_reference(compared_with)
+		except ValueError:
+			frappe.throw(_(messages.COMPARISON_INVALID))
+		if not (frappe.db.exists("DocType", compared[0]) and frappe.db.exists(*compared)):
+			frappe.throw(_(messages.COMPARED_MISSING))
+	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
+		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
+	doc = frappe.get_doc(DECISION, decision)
+	problem = comparison_problem(
+		doc.as_dict(),
+		agreed,
+		basis.code,
+		compared,
+		previous_gone=_gone(doc.compared_type, doc.compared_document),
+	)
+	if problem == "unchanged":
+		return
+	if problem:
+		frappe.throw(_(messages.COMPARISON_PROBLEMS[problem]))
+	_write(
+		doc,
+		shadow_agreement=AGREEMENTS[agreed],
+		comparison_basis=basis.code,
+		compared_type=compared[0] if compared else None,
+		compared_document=compared[1] if compared else None,
+		compared_at=now_datetime(),
+	)

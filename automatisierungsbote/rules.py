@@ -19,6 +19,7 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 	model_steps_allowed,
 )
 from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
+from automatisierungsbote.core.conditions import Operator
 from automatisierungsbote.core.gate import GateSubject, GateVerdict, hit_rate_gate
 from automatisierungsbote.core.lifecycle import (
 	MANAGER,
@@ -29,7 +30,14 @@ from automatisierungsbote.core.lifecycle import (
 	state_transition,
 )
 from automatisierungsbote.core.registry import FactType, Kind, RegistryError
-from automatisierungsbote.core.rules import InvalidRule, Rule, next_version, rule_hash, validate_rule
+from automatisierungsbote.core.rules import (
+	InvalidRule,
+	Rule,
+	RuleProblem,
+	next_version,
+	rule_hash,
+	validate_rule,
+)
 from automatisierungsbote.decisions import shadow_records
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.conditions import OPERATORS, ConditionRow, InvalidRows, to_conditions
@@ -103,6 +111,27 @@ def core_rule(doc) -> Rule:
 		)
 
 
+def _subject(problem: RuleProblem) -> str:
+	"""What a problem is about, an operator of the core in the words of the condition table."""
+	try:
+		return _(OPERATORS[Operator(problem.subject)])
+	except ValueError:
+		return problem.subject
+
+
+def release_problem(problem: RuleProblem) -> str:
+	"""One problem of a release in the language of the user; the core's English message is not shown."""
+	text = messages.RELEASE_PROBLEMS.get(problem.code)
+	if text is None:
+		return _(messages.RULE_NOT_WELL_FORMED)
+	if problem.code == "group_empty":
+		return _(text).format((problem.group or 0) + 1)
+	sentence = _(text).format(escape_html(_subject(problem)))
+	if problem.group is not None and problem.row is not None:
+		return _(messages.CONDITION_PLACE).format(problem.group + 1, problem.row + 1, sentence)
+	return sentence
+
+
 def content_snapshot(doc) -> tuple:
 	"""What a released version may never change: its content fields and its rows of conditions."""
 	return (
@@ -124,7 +153,8 @@ def release(doc) -> None:
 	try:
 		validate_rule(rule, site_registry.registry())
 	except InvalidRule as error:
-		frappe.throw(_(messages.RELEASE_REFUSED).format(escape_html("; ".join(error.problems))))
+		problems = [release_problem(item) for item in error.details] or [_(messages.RULE_NOT_WELL_FORMED)]
+		frappe.throw(_(messages.RELEASE_REFUSED).format("<br>".join(problems)))
 	if rule.model_step is not None and not model_steps_allowed(doc.company):
 		frappe.throw(_(messages.MODEL_STEPS_NOT_ALLOWED).format(doc.company))
 	doc.state = STATES[RuleState.RELEASED]
@@ -165,6 +195,7 @@ def _apply(doc, reason: str, *, state: RuleState | None = None, mode: Mode | Non
 			doc.state = STATES[state]
 		if mode is not None:
 			doc.mode = MODES[mode]
+		doc.change_reason = reason
 		doc.save(ignore_permissions=True, ignore_version=False)
 	if state is not None:
 		text = _(messages.STATE_CHANGED).format(_(before[0]), _(doc.state), escape_html(reason))
@@ -224,13 +255,17 @@ def change_mode(rule: str, mode: str, reason: str = "") -> str:
 
 
 def gate_subject(doc) -> GateSubject:
-	"""What the gate counts for a version: its hash, and for a model step the template and the model of the
+	"""What the gate counts for a version: its key and hash, and for a model step the template and the model of the
 	company."""
 	if doc.prompt_template:
 		return GateSubject(
-			doc.content_hash, doc.prompt_template, doc.template_version, model_of(doc.company) or "-"
+			doc.content_hash,
+			doc.prompt_template,
+			doc.template_version,
+			model_of(doc.company) or "-",
+			rule_key=doc.rule_key,
 		)
-	return GateSubject(doc.content_hash)
+	return GateSubject(doc.content_hash, rule_key=doc.rule_key)
 
 
 def gate_verdict(doc) -> GateVerdict:

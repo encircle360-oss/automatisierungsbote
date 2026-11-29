@@ -51,6 +51,8 @@ OUTCOMES: Mapping[Outcome, str] = {
 	Outcome.NONE: "None",
 }
 ANSWERS: Mapping[ModelAnswer, str] = {ModelAnswer.VALID: "Valid", ModelAnswer.NO_ANSWER: "No Answer"}
+AGREEMENTS: Mapping[bool | None, str] = {None: "Unknown", True: "Agreed", False: "Disagreed"}
+"""Whether what a rule would have done in shadow agreed with what was done: not known yet, agreed, disagreed."""
 REVIEWS: Mapping[Review, str] = {
 	Review.CONFIRMED: "Confirmed",
 	Review.CHANGED: "Changed",
@@ -58,7 +60,7 @@ REVIEWS: Mapping[Review, str] = {
 }
 
 
-def to_stored[Member: StrEnum](mapping: Mapping[Member, str], value: object) -> str:
+def to_stored[Member](mapping: Mapping[Member, str], value: object) -> str:
 	"""The option of a member, given as the member or as its value in the core."""
 	for member, option in mapping.items():
 		if value == member:
@@ -66,7 +68,7 @@ def to_stored[Member: StrEnum](mapping: Mapping[Member, str], value: object) -> 
 	raise StoredValueError("option_unknown")
 
 
-def from_stored[Member: StrEnum](mapping: Mapping[Member, str], option: object) -> Member:
+def from_stored[Member](mapping: Mapping[Member, str], option: object) -> Member:
 	"""The member of an option; anything that is not exactly one of the options is refused."""
 	for member, stored in mapping.items():
 		if option == stored:
