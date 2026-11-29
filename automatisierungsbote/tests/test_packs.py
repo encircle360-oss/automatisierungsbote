@@ -85,7 +85,7 @@ class AccountingDeclarationsTest(TestCase):
 
 	def test_each_action_declares_the_parameters_it_reads(self):
 		charge = ("codes", "phrases", "max_amount", "accept_unknown_counterparty", "remark")
-		expected = {name: ("remark",) for name in ACTIONS} | {FEE: charge, INTEREST: charge, labels.LABEL: ()}
+		expected = dict.fromkeys(ACTIONS, ("remark",)) | {FEE: charge, INTEREST: charge, labels.LABEL: ()}
 		for name, keys in expected.items():
 			with self.subTest(action=name):
 				self.assertEqual(tuple(item.key for item in self.registry.action(name).parameters), keys)

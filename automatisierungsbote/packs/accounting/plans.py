@@ -16,6 +16,7 @@ from datetime import date
 from decimal import Decimal
 
 from automatisierungsbote.core.names import is_name
+from automatisierungsbote.core.registry import Parameter, ParameterType
 from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
 from automatisierungsbote.packs.accounting.guards import (
 	check_account_currency,
@@ -68,6 +69,50 @@ PLACEHOLDERS = frozenset(
 )
 PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 MAX_REMARK = 500
+
+REMARK = Parameter(
+	"remark",
+	ParameterType.TEXT,
+	"Remark of the Voucher",
+	"A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+	tuple(sorted(PLACEHOLDERS)),
+)
+CHARGE_PARAMETERS = (
+	Parameter(
+		"codes",
+		ParameterType.LINES,
+		"Bank Transaction Codes",
+		"The bank transaction codes that mark a row of this kind, one per line.",
+	),
+	Parameter(
+		"phrases",
+		ParameterType.LINES,
+		"Phrases of the Text",
+		"The words that mark a row of this kind in its text, one per line; each matches as whole words, "
+		"whatever the case.",
+	),
+	Parameter(
+		"max_amount",
+		ParameterType.NUMBER,
+		"Largest Amount",
+		"The most a row of this kind may be, in the currency of the row; without it no row is certain.",
+	),
+	Parameter(
+		"accept_unknown_counterparty",
+		ParameterType.CHECK,
+		"Accept a Row Without a Counterparty",
+		"A row that names no counterparty is taken as a row of the account's own bank.",
+	),
+	REMARK,
+)
+PARAMETERS: Mapping[str, tuple[Parameter, ...]] = {
+	TRANSFER_LEG: (REMARK,),
+	INVOICE_PAYMENT: (REMARK,),
+	FEE: CHARGE_PARAMETERS,
+	INTEREST: CHARGE_PARAMETERS,
+	LIABILITY_PAYMENT: (REMARK,),
+}
+"""The parameters each action reads from its rule, as the form of a rule edits them."""
 
 JOURNAL_ENTRY = "Journal Entry"
 PAYMENT_ENTRY = "Payment Entry"
