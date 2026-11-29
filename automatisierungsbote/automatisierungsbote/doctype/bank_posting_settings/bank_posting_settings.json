@@ -1,0 +1,200 @@
+{
+ "actions": [],
+ "autoname": "field:company",
+ "creation": "2026-11-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "start_date",
+  "column_break_general",
+  "transit_account",
+  "transfer_window_days",
+  "max_automatic_amount",
+  "invoices_section",
+  "sales_invoice_pattern",
+  "purchase_invoice_pattern",
+  "charges_section",
+  "fee_expense_account",
+  "interest_income_account",
+  "own_banks",
+  "service_section",
+  "service_bank_account",
+  "service_event_codes",
+  "service_counterparty_ibans",
+  "liabilities_section",
+  "liabilities",
+  "stop_section",
+  "stopped_counterparties"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date",
+   "description": "Rows booked before this date are never posted automatically."
+  },
+  {
+   "fieldname": "column_break_general",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "transit_account",
+   "fieldtype": "Link",
+   "label": "Transit Account",
+   "options": "Account",
+   "description": "The ledger account of money in transit between own accounts; not a Bank or Cash account."
+  },
+  {
+   "fieldname": "transfer_window_days",
+   "fieldtype": "Int",
+   "label": "Window for Transfers in Days",
+   "default": "5",
+   "description": "How many days the two legs of a transfer may be apart."
+  },
+  {
+   "fieldname": "max_automatic_amount",
+   "fieldtype": "Currency",
+   "label": "Maximum Amount for Automatic Execution",
+   "description": "A row above this amount is never posted automatically."
+  },
+  {
+   "fieldname": "invoices_section",
+   "fieldtype": "Section Break",
+   "label": "Invoices"
+  },
+  {
+   "fieldname": "sales_invoice_pattern",
+   "fieldtype": "Data",
+   "label": "Pattern of Sales Invoice Numbers",
+   "description": "A pattern of the safe subset that the numbers of the own sales invoices match."
+  },
+  {
+   "fieldname": "purchase_invoice_pattern",
+   "fieldtype": "Data",
+   "label": "Pattern of Purchase Invoice Numbers",
+   "description": "A pattern of the safe subset that the suppliers' invoice numbers match; empty: the number of an open purchase invoice as it is."
+  },
+  {
+   "fieldname": "charges_section",
+   "fieldtype": "Section Break",
+   "label": "Fees and Interest"
+  },
+  {
+   "fieldname": "fee_expense_account",
+   "fieldtype": "Link",
+   "label": "Fee Expense Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "interest_income_account",
+   "fieldtype": "Link",
+   "label": "Interest Income Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "own_banks",
+   "fieldtype": "JSON",
+   "label": "Own Banks of the Bank Accounts",
+   "description": "Per Bank Account, the names and IBANs under which its own bank books fees and interest."
+  },
+  {
+   "fieldname": "service_section",
+   "fieldtype": "Section Break",
+   "label": "Payment Service"
+  },
+  {
+   "fieldname": "service_bank_account",
+   "fieldtype": "Link",
+   "label": "Bank Account of the Payment Service",
+   "options": "Bank Account",
+   "description": "The Bank Account that holds the balance of the payment service."
+  },
+  {
+   "fieldname": "service_event_codes",
+   "fieldtype": "Small Text",
+   "label": "Event Codes of Transfers",
+   "description": "The event codes of the payment service's transfers to and from the bank, one per line."
+  },
+  {
+   "fieldname": "service_counterparty_ibans",
+   "fieldtype": "Small Text",
+   "label": "IBANs of the Payment Service",
+   "description": "The IBANs the payment service shows on the rows of the bank, one per line."
+  },
+  {
+   "fieldname": "liabilities_section",
+   "fieldtype": "Section Break",
+   "label": "Liabilities"
+  },
+  {
+   "fieldname": "liabilities",
+   "fieldtype": "JSON",
+   "label": "Liability Accounts and Payees",
+   "description": "The liability accounts by role and the payees of their liabilities."
+  },
+  {
+   "fieldname": "stop_section",
+   "fieldtype": "Section Break",
+   "label": "Stop List"
+  },
+  {
+   "fieldname": "stopped_counterparties",
+   "fieldtype": "Table",
+   "label": "Stopped Counterparties",
+   "options": "Bank Posting Stop Counterparty",
+   "description": "Rows from or to these IBANs always go to review."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Automatisierungsbote",
+ "name": "Bank Posting Settings",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Automatisierungsbote Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "company",
+ "track_changes": 1
+}

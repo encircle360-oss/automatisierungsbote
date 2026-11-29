@@ -6,3 +6,81 @@ Source Code,Quelltext
 Documentation,Dokumentation
 Report a Problem,Fehler melden
 Disclaimer,Haftungsausschluss
+Amount,Betrag
+Bank Account,Bankkonto
+Bank Transaction,Banktransaktion
+Company,Unternehmen
+Currency,Währung
+Description,Beschreibung
+IBAN,IBAN
+Invoices,Rechnungen
+Liabilities,Verbindlichkeiten
+Managing Director,Geschäftsleitung
+Note,Anmerkung
+Other,Andere
+Reason,Grund
+Reference,Referenz
+Start Date,Startdatum
+A pattern of the safe subset that the numbers of the own sales invoices match.,"Ein Muster der sicheren Teilmenge, dem die Nummern der eigenen Ausgangsrechnungen entsprechen."
+A pattern of the safe subset that the suppliers' invoice numbers match; empty: the number of an open purchase invoice as it is.,"Ein Muster der sicheren Teilmenge, dem die Rechnungsnummern der Lieferanten entsprechen; leer: die Nummer einer offenen Eingangsrechnung, wie sie ist."
+A row above this amount is never posted automatically.,Eine Zeile über diesem Betrag wird nie automatisch gebucht.
+Addition to the bank transaction code,Ergänzung zum Geschäftsvorfallcode
+Bank Account of the Payment Service,Bankkonto des Zahlungsdienstes
+Bank Posting Settings,Einstellungen für Bankbuchungen
+Bank Posting Stop Counterparty,Gesperrte Gegenseite
+Bank Postings,Bankbuchungen
+Bank reference of the payment service,Bankreferenz des Zahlungsdienstes
+Bank transaction code,Geschäftsvorfallcode
+Booking date,Buchungstag
+Counterparty IBAN,IBAN der Gegenseite
+Counterparty account number,Kontonummer der Gegenseite
+Counterparty is an own account,Gegenseite ist ein eigenes Konto
+Counterparty is on the stop list,Gegenseite ist gesperrt
+Counterparty name,Name der Gegenseite
+Creditor id,Gläubiger-ID
+Direction (deposit or withdrawal),Richtung (Eingang oder Ausgang)
+End-to-end reference,Ende-zu-Ende-Referenz
+Event Codes of Transfers,Ereigniscodes der Umbuchungen
+Event code of the payment service,Ereigniscode des Zahlungsdienstes
+Fee Expense Account,Aufwandskonto für Gebühren
+Fee row of the payment service,Gebührenzeile des Zahlungsdienstes
+Fees and Interest,Gebühren und Zinsen
+How many days the two legs of a transfer may be apart.,Wie viele Tage die beiden Teile einer Umbuchung auseinanderliegen dürfen.
+IBANs of the Payment Service,IBANs des Zahlungsdienstes
+Intercompany,Verbundenes Unternehmen
+Interest Income Account,Ertragskonto für Zinsen
+Liability Accounts and Payees,Verbindlichkeitskonten und Empfänger
+Mandate reference,Mandatsreferenz
+Maximum Amount for Automatic Execution,Höchstbetrag für die automatische Ausführung
+Own Banks of the Bank Accounts,Eigene Banken der Bankkonten
+Pattern of Purchase Invoice Numbers,Muster der Eingangsrechnungsnummern
+Pattern of Sales Invoice Numbers,Muster der Ausgangsrechnungsnummern
+Payment Service,Zahlungsdienst
+"Per Bank Account, the names and IBANs under which its own bank books fees and interest.","Je Bankkonto die Namen und IBANs, unter denen seine eigene Bank Gebühren und Zinsen bucht."
+Purpose code,Verwendungszweckcode
+Related record of the payment service,Zugehöriger Datensatz des Zahlungsdienstes
+Rows booked before this date are never posted automatically.,"Zeilen, die vor diesem Tag gebucht sind, werden nie automatisch gebucht."
+Rows from or to these IBANs always go to review.,Zeilen von oder an diese IBANs gehen immer zur Prüfung.
+Stop List,Sperrliste
+Stopped Counterparties,Gesperrte Gegenseiten
+The Bank Account that holds the balance of the payment service.,"Das Bankkonto, das das Guthaben des Zahlungsdienstes führt."
+"The IBANs the payment service shows on the rows of the bank, one per line.","Die IBANs, die der Zahlungsdienst auf den Zeilen der Bank zeigt, eine je Zeile."
+"The event codes of the payment service's transfers to and from the bank, one per line.","Die Ereigniscodes der Umbuchungen des Zahlungsdienstes zur Bank und von der Bank, einer je Zeile."
+The ledger account of money in transit between own accounts; not a Bank or Cash account.,Das Sachkonto für Geld unterwegs zwischen eigenen Konten; kein Bank- oder Kassenkonto.
+The liability accounts by role and the payees of their liabilities.,Die Verbindlichkeitskonten nach Rolle und die Empfänger ihrer Verbindlichkeiten.
+Transaction type,Transaktionsart
+Transit Account,Geldtransitkonto
+Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen
+{0} does not have the documented form.,{0} hat nicht die beschriebene Form.
+{0} holds an IBAN with wrong check digits: {1}.,{0} enthält eine IBAN mit falschen Prüfziffern: {1}.
+{0} is not a pattern of the safe subset.,{0} ist kein Muster der sicheren Teilmenge.
+{0} must be a whole number of days from 0 up.,{0} muss eine ganze Zahl von Tagen ab 0 sein.
+{0} must not be negative.,{0} darf nicht negativ sein.
+"{0} must not name a Bank or Cash account, because ERPNext counts every such line in the clearance of a voucher.","{0} darf kein Bank- oder Kassenkonto nennen, weil ERPNext jede solche Zeile beim Ausgleich eines Belegs mitzählt."
+{0} names a Bank Account that is not a Bank Account of the company.,"{0} nennt ein Bankkonto, das kein Bankkonto des Unternehmens ist."
+{0} names a disabled account.,{0} nennt ein deaktiviertes Konto.
+{0} names a group account.,{0} nennt ein Gruppenkonto.
+"{0} names a tax account, and no voucher of this pack has tax lines.","{0} nennt ein Steuerkonto, und kein Beleg dieses Pakets hat Steuerzeilen."
+{0} names an account of another company.,{0} nennt ein Konto eines anderen Unternehmens.
+{0} names an account of the wrong root type.,{0} nennt ein Konto der falschen Kontenart.
+{0} names an account that does not exist.,"{0} nennt ein Konto, das es nicht gibt."

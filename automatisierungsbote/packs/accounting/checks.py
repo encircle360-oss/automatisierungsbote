@@ -49,10 +49,7 @@ def guard(name: str):
 	def evaluate(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 		checks = preview.get("checks")
 		found = checks.get(name) if isinstance(checks, Mapping) else None
-		if (
-			not isinstance(found, Mapping)
-			or not isinstance(found.get("passed"), bool)
-		):
+		if not isinstance(found, Mapping) or not isinstance(found.get("passed"), bool):
 			return _unknown(name, name)
 		return _result(name, found["passed"], found["code"], found.get("params"))
 
@@ -64,7 +61,11 @@ def decision_certain(facts: Mapping[str, object], preview: Mapping[str, object])
 	speaks against it."""
 	name = "bank.decision_certain"
 	reasons = preview.get("reasons")
-	if not isinstance(reasons, list | tuple) or not reasons or not all(isinstance(item, Mapping) for item in reasons):
+	if (
+		not isinstance(reasons, list | tuple)
+		or not reasons
+		or not all(isinstance(item, Mapping) for item in reasons)
+	):
 		return _unknown(name, "reasons")
 	if preview.get("status") == Status.CERTAIN.value and isinstance(preview.get("voucher"), Mapping):
 		first = reasons[0]
@@ -96,7 +97,11 @@ def voucher_balances(facts: Mapping[str, object], preview: Mapping[str, object])
 	amount = _amount(voucher.get("amount"))
 	if voucher.get("doctype") == JOURNAL_ENTRY:
 		lines = voucher.get("lines")
-		if not isinstance(lines, list | tuple) or not lines or not all(isinstance(line, Mapping) for line in lines):
+		if (
+			not isinstance(lines, list | tuple)
+			or not lines
+			or not all(isinstance(line, Mapping) for line in lines)
+		):
 			return _unknown(name, "lines")
 		sides = [(_amount(line.get("debit")), _amount(line.get("credit"))) for line in lines]
 		if any(debit is None or credit is None or bool(debit) == bool(credit) for debit, credit in sides):
@@ -135,6 +140,23 @@ def no_tax_line(facts: Mapping[str, object], preview: Mapping[str, object]) -> C
 		return _result(name, False, Code.TAX_LINE.value)
 	return _result(name, True, Code.NO_TAX_LINE.value)
 
+
+REQUIRED_TO_EXECUTE = frozenset(
+	{
+		"bank.period_open",
+		"bank.not_allocated",
+		"bank.account_currency",
+		"bank.transaction_submitted",
+		"bank.company_of_rule",
+		"bank.not_reconciled_elsewhere",
+		"bank.decision_certain",
+		"bank.voucher_balances",
+		"bank.no_tax_line",
+	}
+)
+"""The checks `execute` itself requires, whoever confirmed the preview: they say whether the voucher is right and
+may be posted at all. The others (stop list, amount cap, start date, automatic execution) decide whether a person
+must confirm it, which is the engine's part."""
 
 CHECKS = (
 	*(Check(name, guard(name), ACTIONS) for name in GUARDS),

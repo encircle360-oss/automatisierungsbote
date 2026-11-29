@@ -95,6 +95,8 @@ addopts = "--strict-markers"
 # The modules without a Frappe import, which the tests without a bench reach completely.
 source = ["automatisierungsbote.core", "automatisierungsbote.packs", "automatisierungsbote.about"]
 branch = true
+# The adapter of the accounting pack to the site needs Frappe; its tests run on a bench (test_accounting_site.py).
+omit = ["automatisierungsbote/packs/accounting/site.py"]
 
 [tool.coverage.report]
 fail_under = 100

@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\": \"ababout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Automatisierungsbote\", \"col\": 12}}]",
+ "content": "[{\"id\": \"abbankpst1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bank Postings\", \"col\": 3}}, {\"id\": \"ababout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Automatisierungsbote\", \"col\": 12}}]",
  "creation": "2026-11-29 12:00:00.000000",
  "custom_blocks": [
   {
@@ -39,7 +39,15 @@
   }
  ],
  "sequence_id": 32.0,
- "shortcuts": [],
+ "shortcuts": [
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Bank Postings",
+   "link_to": "Bank Posting Settings",
+   "type": "DocType"
+  }
+ ],
  "standard": 1,
  "title": "Automatisierungsbote",
  "type": "Workspace"
