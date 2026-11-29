@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 0b4548209c33c889d4ee3d8256539862eb62e7ade47feff3728046333d20baff -->
+<!-- translated from docs/en/rules.md sha256 e1922d8de6a6af1835fd73f70d5106f0438e70e9bcf71ddb95bbc2c1a406cab3 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -67,6 +67,7 @@ Eine Regel hat einen festen Schlüssel wie `bank.fees`, den sie über Änderunge
 - Der Inhalt hat eine kanonische JSON-Form: Schlüssel sortiert, kein Leerraum, ein `Decimal` als sein exakter Wert ohne nachgestellte Nullen, Daten gekennzeichnet, Floats zurückgewiesen. Die Reihenfolge der Zeilen und Gruppen bleibt erhalten, weil sie das ist, was der Mensch geschrieben hat; die Reihenfolge der hinzugefügten Prüfungen nicht, weil sie alle bestehen müssen.
 - Der **Hash** einer Regel ist der SHA-256 dieser Form. Er ist für denselben Inhalt derselbe, gleich in welcher Reihenfolge die Schlüssel der Parameter stehen.
 - Eine Änderung des Inhalts ist eine **neue Version**: Eine Änderung behält den Schlüssel und bekommt die nächste Version. Eine Änderung des Zustands oder des Modus ist keine neue Version, weil keiner von beiden zum Inhalt gehört.
+- Jedes Problem von Bedingungen und einer Regel gegen das Register trägt neben seiner englischen Meldung einen einfachen Code und das, worum es geht, so dass die Benutzeroberfläche es in der Sprache des Benutzers formuliert.
 - Vor der Freigabe wird eine Regel gegen das Register geprüft: Ihr Auslöser, ihre Aktion, ihre Prüfungen und ihre Prompt-Vorlage müssen erklärt sein, jede Prüfung muss für die Aktion gelten, die Vorlage muss die Version haben, die die Regel nennt, und darf nur Fakten senden, die der Auslöser erklärt, und die Bedingungen müssen sich übersetzen lassen.
 
 ## Zustände und Modi

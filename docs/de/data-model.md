@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 b6021acfbb96433b7a3aff69234fea3ee89a1ccca9db385585f082cfd35a1870 -->
+<!-- translated from docs/en/data-model.md sha256 4c85246720595c0143581f3ded2e064c97f7fb03700802827a3b79e544db2ec0 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -29,6 +29,7 @@ Ein Regeldokument ist eine Version einer Regel, benannt nach Schlüssel und Vers
 | Regelzustand | Entwurf, Freigegeben, Suspendiert oder Außer Kraft; nur über die Aktionen der Regel geändert |
 | Regelmodus | aus, Schatten, Vorschlag oder Automatisch; beim Anlegen gewählt, danach nur über die Aktion Modus ändern geändert |
 | Inhalts-Hash | der SHA-256 des kanonischen Inhalts |
+| Begründung der letzten Änderung | die Begründung der letzten Änderung von Zustand oder Modus; nur von diesen Änderungen geschrieben |
 | Auslöser | der Auslöser, den ein Paket erklärt |
 | Bedingungen | die Zeilen von Automation Rule Condition |
 | Aktion, Parameter | die Aktion, die ein Paket erklärt, und ihre Parameter als JSON-Objekt; Zahlen werden exakt gelesen |
@@ -61,7 +62,7 @@ Ein Wert wird im Typ seines Fakts gelesen: eine Zahl mit Punkt oder Komma als De
 
 ### Zustände und Modi
 
-Die Aktionen Aussetzen, Fortsetzen, Außer Kraft setzen und Verwerfen ändern den Zustand, Modus ändern ändert den Modus, so wie die Tabellen des Kerns es erlauben ([Regelmodell](rules.md#zustände-und-modi)). Jede fragt nach einer Begründung, außer Verwerfen; die Begründung wird in den Verlauf der Regel eingetragen, und die Historie des Dokuments hält fest, wer was wann geändert hat. Eine Regel wird nur aus Schatten automatisch, nur wenn sie freigegeben oder ausgesetzt ist und nur, wenn die Trefferquoten-Schwelle für sie passiert; die Aktion Trefferquoten-Schwelle zeigt das Urteil mit den Gründen für jede nicht erfüllte Bedingung.
+Die Aktionen Aussetzen, Fortsetzen, Außer Kraft setzen und Verwerfen ändern den Zustand, Modus ändern ändert den Modus, so wie die Tabellen des Kerns es erlauben ([Regelmodell](rules.md#zustände-und-modi)). Jede fragt nach einer Begründung, außer Verwerfen. Die Begründung wird zusammen mit dem neuen Zustand oder Modus in das Feld Begründung der letzten Änderung geschrieben, so dass die Historie der Regel (ihr Versionsprotokoll) jede Änderung mit Begründung festhält, wer sie vorgenommen hat und wann; anders kann niemand das Feld ändern, und einen Eintrag der Historie kann nur der Administrator löschen. Die Begründung steht außerdem im Verlauf der Regel. Eine Regel wird nur aus Schatten automatisch, nur wenn sie freigegeben oder ausgesetzt ist und nur, wenn die Trefferquoten-Schwelle für sie passiert; die Aktion Trefferquoten-Schwelle zeigt das Urteil mit den Gründen für jede nicht erfüllte Bedingung.
 
 ## Automation Decision
 
@@ -77,8 +78,10 @@ Eine Entscheidung ist das Protokoll einer Auswertung eines Dokuments, so wie der
 | Prompt-Vorlage, Version der Vorlage, Modell, Antwort des Modells, Dauer in Millisekunden, Gesendete Fakten, Rohantwort | der Modellaufruf, bei einer Regel mit Modellschritt |
 | Bearbeitung, Bearbeitet von, Bearbeitet am, Eigene Werte, Begründung der Prüfung | ob eine Person die Entscheidung bestätigt, geändert oder abgelehnt hat, wer und wann, die Werte, die die Person gewählt hat, und die Begründung einer Ablehnung |
 | Rückgängig gemacht von, Rückgängig gemacht am, Begründung der Rücknahme | wer eine ausgeführte Entscheidung zurückgenommen hat, wann und warum |
+| Übereinstimmung im Schattenbetrieb, Verglichen am, Grundlage des Vergleichs, Typ des verglichenen Dokuments, Verglichenes Dokument | für eine Entscheidung im Schattenbetrieb, ob das, was die Regel getan hätte, mit dem übereinstimmt, was getan wurde, wann das festgestellt wurde, auf welcher Grundlage und mit welchem Dokument verglichen |
+| Kanonische Form, Prüfsumme | die Entscheidung, wie der Kern sie getroffen hat, als kanonisches JSON mit jeder Regel, auf der sie beruht, und ihr SHA-256 |
 
-Eine Entscheidung, die auf mehreren Regeln beruht, weil mehrere passen oder passen könnten, nennt sie in ihren Begründungen und verlinkt keine.
+Eine Entscheidung, die auf mehreren Regeln beruht, weil mehrere passen oder passen könnten, verlinkt keine davon; ihre kanonische Form hält jede mit Schlüssel, Version und Hash fest.
 
 ### Niemand kann das Entscheidungsprotokoll bearbeiten
 
@@ -88,8 +91,19 @@ Das Entscheidungsprotokoll hält fest, was die App entschieden hat und warum. Da
 - Es gibt eine Entscheidung je Dokument und Auswertung. Ein eindeutiger Index der Datenbank sorgt dafür, so dass eine zweite Entscheidung für dieselbe Auswertung auch dann zurückgewiesen wird, wenn zwei Verbindungen sie im selben Moment schreiben.
 - Eine Entscheidung wird nicht gelöscht, solange das Dokument, um das es geht, oder das Dokument, das sie erzeugt hat, existiert. Frappe wiederum weist das Löschen dieser Dokumente zurück, solange eine Entscheidung sie verlinkt.
 - Die Änderungen, die die App an einer Entscheidung vornimmt, etwa die Bestätigung durch eine Person oder ein Rückgängigmachen, hält ihre Historie fest.
+- Die kanonische Form und die Prüfsumme werden geschrieben, wenn die Entscheidung entsteht, und danach nie wieder, auch nicht von der App.
 
 Wird die App entfernt, werden ihre Tabellen gelöscht, die Entscheidungen eingeschlossen; die Sperre steht dem nicht im Weg.
+
+### Eine Entscheidung überprüfen
+
+Die Schaltfläche Überprüfen einer Entscheidung, die jeder nutzen kann, der sie lesen darf, prüft die Entscheidung gegen ihre kanonische Form: Die Prüfsumme muss der SHA-256 der kanonischen Form sein, und jedes Feld, mit dem die Entscheidung entstanden ist (ihr Dokument, ihre Auswertung, Ergebnisklasse, Modus, Regel, Fakten, Prüfungen, Vorschau, Begründungen und Modellaufruf), muss sagen, was die kanonische Form sagt. Jedes abweichende Feld wird genannt. Was später mit der Entscheidung geschah, etwa eine Ausführung, eine Bearbeitung, ein Rückgängigmachen oder ein Schattenvergleich, gehört nicht zur kanonischen Form und wird nicht dagegen geprüft.
+
+### Schattenvergleich
+
+Eine Entscheidung im Modus Schatten sagt, was die Regel getan hätte, ohne es zu tun. Ob das mit dem übereinstimmt, was stattdessen getan wurde, wird einmal an der Entscheidung festgehalten: Unbekannt, bis verglichen wurde, dann Übereinstimmend oder Abweichend, mit der Zeit, einem Begründungscode als Grundlage des Vergleichs und dem Dokument, mit dem verglichen wurde. Den Vergleich hält nur der Code der App, der Engine und der Pakete fest; es gibt dafür keine Schaltfläche und keine Methode des Desks oder von REST. Nur eine Schattenentscheidung, die nicht ausgeführt wurde, wird verglichen. Derselbe Vergleich ein zweites Mal ändert nichts; ein anderes Ergebnis wird zurückgewiesen, es sei denn, das verglichene Dokument wurde inzwischen storniert oder gelöscht, was einen neuen Vergleich erlaubt. Das verglichene Dokument wird genannt, nicht verlinkt, so dass es wie gewohnt gelöscht werden kann.
+
+Die Trefferquoten-Schwelle zählt nur Schattenentscheidungen, die Übereinstimmend oder Abweichend sind und deren Prüfungen bestanden haben; eine Entscheidung, die noch Unbekannt ist, zählt nicht.
 
 ## Automation Company Settings
 

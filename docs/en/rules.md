@@ -66,6 +66,7 @@ A rule has a stable key, such as `bank.fees`, that it keeps across amendments, a
 - The content has one canonical JSON form: keys sorted, no whitespace, a `Decimal` as its exact value without trailing zeros, dates tagged, floats refused. The order of rows and groups is kept, because it is what the person wrote; the order of the added checks is not, because they all must pass.
 - The **hash** of a rule is the SHA-256 of that form. It is the same for the same content, whatever the order of the keys of the parameters.
 - A change of the content is a **new version**: an amendment keeps the key and takes the next version. A change of the state or the mode is not a new version, because neither is part of the content.
+- Every problem of conditions and of a rule against the registry carries a plain code and what it is about, besides its English message, so that the user interface words it in the language of the user.
 - Before release a rule is checked against the registry: its trigger, action, checks and prompt template must be declared, every check must apply to the action, the template must be at the version the rule names and send only facts the trigger declares, and the conditions must compile.
 
 ## States and modes

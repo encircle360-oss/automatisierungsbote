@@ -28,6 +28,7 @@ A rule document is one version of one rule, named by its key and version, such a
 | Rule State | Draft, Released, Suspended or Retired; changed only by the actions of the rule |
 | Rule Mode | Off, Shadow, Proposal or Automatic; chosen when the rule is made, then changed only by the action Change Mode |
 | Content Hash | the SHA-256 of the canonical content |
+| Reason for the Last Change | the reason given with the last change of state or mode; written only by those changes |
 | Trigger | the trigger a pack declares |
 | Conditions | the rows of Automation Rule Condition |
 | Action, Parameters | the action a pack declares and its parameters as a JSON object; numbers are read exactly |
@@ -60,7 +61,7 @@ A value is read in the type of its fact: a number with a point or a comma as its
 
 ### States and modes
 
-The actions Suspend, Resume, Retire and Discard change the state, and Change Mode changes the mode, as the tables of the core allow ([Rule model](rules.md#states-and-modes)). Each asks for a reason, except Discard; the reason is entered in the timeline of the rule, and the history of the document records who changed what and when. A rule reaches Automatic only from Shadow, only when it is released or suspended, and only when the hit-rate gate passes for it; the action Hit-Rate Gate shows the verdict with the reasons for each condition not met.
+The actions Suspend, Resume, Retire and Discard change the state, and Change Mode changes the mode, as the tables of the core allow ([Rule model](rules.md#states-and-modes)). Each asks for a reason, except Discard. The reason is written into the field Reason for the Last Change together with the new state or mode, so the history of the rule (its Version log) records every change with its reason, who made it and when; nobody can change the field otherwise, and nobody but the Administrator can delete an entry of the history. The reason is also shown in the timeline of the rule. A rule reaches Automatic only from Shadow, only when it is released or suspended, and only when the hit-rate gate passes for it; the action Hit-Rate Gate shows the verdict with the reasons for each condition not met.
 
 ## Automation Decision
 
@@ -74,10 +75,12 @@ A decision is the log of one evaluation of one document, as the core decides it 
 | Result Type, Result Document | the document the executed action created |
 | Facts Used, Check Results, Preview, Reasons | the facts, the result of each check with its reason code and detail, what the action would do, and the reasons of the outcome |
 | Prompt Template, Template Version, Model, Model Answer, Duration in Milliseconds, Facts Sent, Raw Answer | the model call, for a rule with a model step |
-| Review, Reviewed By, Reviewed At, Own Values, Reason for the Review | whether a person confirmed, changed or rejected the decision, who and when, the values the person chose, and the reason of a rejection |
+| Handling, Reviewed By, Reviewed At, Own Values, Reason for the Review | whether a person confirmed, changed or rejected the decision, who and when, the values the person chose, and the reason of a rejection |
 | Undone By, Undone At, Reason for the Undo | who took an executed decision back, when and why |
+| Shadow Agreement, Compared At, Basis of the Comparison, Compared Document Type, Compared Document | for a decision in shadow, whether what the rule would have done agreed with what was done, when that was found, on what basis and against which document |
+| Canonical Form, Digest | the decision as the core made it, as canonical JSON with every rule it rests on, and its SHA-256 |
 
-A decision that rests on several rules, because several match or several could, names them in its reasons and links none.
+A decision that rests on several rules, because several match or several could, links none of them; its canonical form holds every one with its key, version and hash.
 
 ### Nobody can edit the decision log
 
@@ -87,8 +90,19 @@ The decision log is the record of what the app decided and why. So that it can b
 - There is one decision per document and evaluation. A unique index of the database holds it, so a second decision for the same evaluation is refused even when two connections write it at the same moment.
 - A decision is not deleted while the document it is about or the document it created exists. Frappe in turn refuses to delete those documents while a decision links them.
 - The changes the app makes to a decision, such as a person's confirmation or an undo, are recorded in its history.
+- The canonical form and the digest are written when the decision is made and never again, not even by the app.
 
 Removing the app drops its tables, decisions included; the guard does not stand in the way of that.
+
+### Verifying a decision
+
+The button Verify on a decision, open to everyone who may read it, checks the decision against its canonical form: the digest must be the SHA-256 of the canonical form, and every field the decision was made with (its document, evaluation, outcome, mode, rule, facts, checks, preview, reasons and model call) must say what the canonical form says. Each field that differs is named. What happened to the decision later, such as an execution, a review, an undo or a shadow comparison, is not part of the canonical form and is not checked against it.
+
+### Shadow comparison
+
+A decision made in the mode Shadow says what the rule would have done, without doing it. Whether that agreed with what was done instead is recorded once on the decision: Unknown until it is compared, then Agreed or Disagreed, with the time, a reason code as the basis of the comparison, and the document it was compared with. The comparison is recorded only by the code of the app, the engine and the packs; there is no button for it and no method of the desk or of REST. Only a shadow decision that was not executed is compared. The same comparison a second time changes nothing; another result is refused unless the compared document has since been cancelled or deleted, which allows a new comparison. The compared document is named, not linked, so that it can be deleted as usual.
+
+The hit-rate gate counts only shadow decisions that are Agreed or Disagreed and whose checks passed; a decision that is still Unknown is not counted.
 
 ## Automation Company Settings
 
