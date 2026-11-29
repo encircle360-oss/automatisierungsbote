@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.core.canonical import canonical_json
+from automatisierungsbote.core.canonical import canonical_json, written_json
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.records.values import (
@@ -103,3 +103,20 @@ class ParseObjectTest(TestCase):
 			with self.subTest(text=text), self.assertRaises(StoredValueError) as raised:
 				parse_object(text)
 			self.assertEqual(raised.exception.code, "parameters_invalid")
+
+
+class WrittenObjectTest(TestCase):
+	def test_what_is_written_reads_back_with_the_same_canonical_form(self):
+		values = (
+			{"max_amount": Decimal("100.50"), "count": 3, "whole": Decimal("100"), "zero": Decimal("0.0")},
+			{
+				"phrases": ["Gebühr", "Entgelt"],
+				"flag": True,
+				"none": None,
+				"nested": {"list": [Decimal("-1.5")]},
+			},
+			{},
+		)
+		for value in values:
+			with self.subTest(value=value):
+				self.assertEqual(canonical_json(parse_object(written_json(value))), canonical_json(value))
