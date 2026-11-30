@@ -42,6 +42,18 @@ class OperatorsTest(TestCase):
 		self.assertEqual(len(set(OPERATORS.values())), len(Operator))
 		self.assertEqual(OPERATORS[Operator.STARTS_WITH], "starts with")
 		self.assertEqual(OPERATORS[Operator.IS_NOT_SET], "is not set")
+		self.assertEqual(OPERATORS[Operator.NOT_EQUALS], "is not")
+
+	def test_is_not_takes_one_value_of_the_type_of_its_fact(self):
+		self.assertEqual(
+			to_conditions([row("amount", "is not", "12,50")], FACT_TYPES),
+			Conditions((Group((Row("amount", Operator.NOT_EQUALS, Decimal("12.50")),)),)),
+		)
+		self.assertEqual(SHAPES["is not"], "one")
+		self.assertEqual(
+			[problem.code for problem in problems(row("outgoing", "is not", "yes"))],
+			["operator_not_for_type"],
+		)
 
 	def test_the_values_each_comparison_takes_so_that_a_form_shows_the_controls_it_needs(self):
 		"""None for a test of presence, one value per line for is one of, a lowest and a highest for between, and one
