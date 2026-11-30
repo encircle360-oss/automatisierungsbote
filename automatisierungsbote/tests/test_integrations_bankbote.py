@@ -8,6 +8,7 @@ It uses the invented company, accounts and acting user of the accounting pack's 
 
 import json
 import sys
+from dataclasses import replace
 from unittest import mock
 
 import frappe
@@ -18,15 +19,22 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days
 
 from automatisierungsbote import __version__, decisions, engine, reports, rules, site_registry
+from automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings import (
+	create_starter_version,
+	load_starter_rules,
+)
 from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import Decision, Subject
 from automatisierungsbote.core.evaluation import with_rule
 from automatisierungsbote.core.lifecycle import MANAGER, REVIEWER, Mode, RuleState
 from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
+from automatisierungsbote.core.registry import build
+from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import RuleRef
-from automatisierungsbote.integrations import bankbote
+from automatisierungsbote.integrations import bankbote, contract
 from automatisierungsbote.integrations.bankbote import PROVIDER
+from automatisierungsbote.packs.accounting import starter
 from automatisierungsbote.records.decisions import next_generation
 from automatisierungsbote.records.values import parse_object
 from automatisierungsbote.tests import helpers
@@ -50,6 +58,7 @@ from automatisierungsbote.tests.test_engine_accounting import fee_rule
 
 BANK_TRANSACTION = "Bank Transaction"
 DECISION = "Automation Decision"
+RULE = "Automation Rule"
 SETTINGS = "Automation Company Settings"
 PATH = "automatisierungsbote.integrations.bankbote.PROVIDER"
 RECONCILER = "automatisierungsbote-reconciler@example.com"
@@ -74,15 +83,25 @@ def fee_row(text: str = "Account fee 11/2026") -> str:
 	return transaction(GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description=text)
 
 
-def proposal(row: str, rule) -> str:
-	"""The proposal of the fee rule for the row, recorded as the engine records it in the mode Proposal."""
+def facts_of(row: str) -> dict:
+	return (
+		site_registry.registry()
+		.fact_provider("bank.transaction")
+		.provide(frappe.get_doc(BANK_TRANSACTION, row))
+	)
+
+
+def proposal(row: str, rule, *, also: tuple[str, ...] = (), reasons: tuple[Reason, ...] = ()) -> str:
+	"""The proposal of the fee rule for the row, recorded as the engine records it in the mode Proposal; with the
+	checks named in `also` judged too, and with `reasons` after those of the verdict."""
 	registry = site_registry.registry()
-	facts = registry.fact_provider("bank.transaction").provide(frappe.get_doc(BANK_TRANSACTION, row))
+	facts = facts_of(row)
 	ref = RuleRef(rule.rule_key, rule.version, rule.content_hash)
 	preview = registry.action("bank.fee").build(
 		freeze(facts), with_rule(parse_object(rule.parameters), ref, COMPANY)
 	)
-	checks = tuple(check.evaluate(facts, preview) for check in registry.checks_for("bank.fee"))
+	judged = (*registry.checks_for("bank.fee"), *(registry.check(name) for name in also))
+	checks = tuple(check.evaluate(facts, preview) for check in judged)
 	verdict = derive_outcome(
 		[RuleEvaluation(ref, RuleState.RELEASED, Mode.PROPOSAL, Truth.TRUE, checks=checks)],
 		automatic_allowed=False,
@@ -91,6 +110,21 @@ def proposal(row: str, rule) -> str:
 	made = Decision.from_verdict(
 		Subject(BANK_TRANSACTION, row), generation, verdict, facts=facts, checks=checks, preview=preview
 	)
+	if reasons:
+		made = replace(made, reasons=(*made.reasons, *reasons))
+	return decisions.record(made, company=COMPANY)
+
+
+def several(row: str, *matching) -> str:
+	"""The proposal of a row on which several rules match, recorded as the engine records it: without a preview and
+	without a single rule."""
+	refs = [RuleRef(rule.rule_key, rule.version, rule.content_hash) for rule in matching]
+	verdict = derive_outcome(
+		[RuleEvaluation(ref, RuleState.RELEASED, Mode.PROPOSAL, Truth.TRUE) for ref in refs],
+		automatic_allowed=False,
+	)
+	generation = next_generation(decisions.decisions_of(BANK_TRANSACTION, row))
+	made = Decision.from_verdict(Subject(BANK_TRANSACTION, row), generation, verdict, facts=facts_of(row))
 	return decisions.record(made, company=COMPANY)
 
 
@@ -190,6 +224,7 @@ class ProposalsTest(ProviderTestCase):
 					"generation",
 					"rule",
 					"preview_digest",
+					"shown",
 					"headline",
 					"voucher",
 					"no_voucher",
@@ -201,6 +236,8 @@ class ProposalsTest(ProviderTestCase):
 				]
 			),
 		)
+		self.assertEqual(sorted(shown), sorted(contract.PROPOSAL_KEYS))
+		self.assertIs(shown["shown"], True)
 		self.assertEqual(
 			(shown["decision"], shown["bank_transaction"], shown["generation"]), (decision, row, 1)
 		)
@@ -269,6 +306,190 @@ class ProposalsTest(ProviderTestCase):
 			self.assertIn("200", too_many["message"])
 			self.assertEqual(PROVIDER.proposals("ACC-BTN-1")["reason"], "invalid_input")
 			self.assertEqual(PROVIDER.proposals([])["rows"], {})
+
+
+class EveryProposalShownTest(ProviderTestCase):
+	"""Whatever became of its rule, its action or its stored values since, each open proposal of a call is shown in
+	its readable form; and a proposal that still cannot be shown answers in the shape of a proposal that says so,
+	is logged with its cause, and leaves the proposals of the other rows as they are."""
+
+	def rows(self, *names: str) -> dict:
+		with as_user(RECONCILER):
+			found = PROVIDER.proposals(list(names))
+		self.assertEqual(serialisable(found), found)
+		self.assertTrue(found["ok"])
+		for item in found["rows"].values():
+			if item is not None:
+				self.assertEqual(sorted(item), sorted(contract.PROPOSAL_KEYS))
+		return found["rows"]
+
+	def fresh_rule(self):
+		return frappe.get_doc(RULE, fee_rule().name)
+
+	def test_a_proposal_on_which_several_rules_match(self):
+		row, other_row = fee_row(), fee_row()
+		decision = several(row, self.rule, self.fresh_rule())
+		plain = proposal(other_row, self.rule)
+		rows = self.rows(row, other_row)
+		item = rows[row]
+		self.assertEqual((item["decision"], item["shown"], item["generation"]), (decision, True, 1))
+		self.assertEqual(item["rule"], {"name": "", "key": "", "version": 0, "title": ""})
+		self.assertEqual((item["voucher"], item["preview_digest"]), (None, None))
+		self.assertIn("Several rules match", item["headline"][1])
+		self.assertIn("Account fees of the bank, version 1", item["headline"][1])
+		self.assertEqual(item["actions"]["confirm"]["reason"], "no_single_rule")
+		self.assertTrue(item["actions"]["reject"]["allowed"])
+		self.assertEqual((rows[other_row]["decision"], rows[other_row]["shown"]), (plain, True))
+		with as_user(RECONCILER):
+			self.assertEqual(PROVIDER.confirm(decision, "")["reason"], "no_preview")
+
+	def test_a_proposal_of_a_version_a_newer_one_replaced(self):
+		rule = self.fresh_rule()
+		row = fee_row()
+		decision = proposal(row, rule)
+		with as_user(user("manager")):
+			amended = frappe.get_doc(RULE, rules.amend(rule.name))
+			amended.parameters = '{"phrases": ["account fee"], "max_amount": 40.00}'
+			amended.save()
+			amended.submit()
+		self.assertEqual(frappe.db.get_value(RULE, rule.name, "state"), "Retired")
+		item = self.rows(row)[row]
+		self.assertEqual((item["decision"], item["shown"]), (decision, True))
+		self.assertEqual(
+			item["rule"],
+			{"name": rule.name, "key": rule.rule_key, "version": 1, "title": "Account fees of the bank"},
+		)
+		self.assertEqual(len(item["voucher"]["lines"]), 2)
+		self.assertEqual(item["actions"]["confirm"]["reason"], "rule_not_released")
+
+	def test_a_proposal_of_a_retired_rule(self):
+		rule = self.fresh_rule()
+		row = fee_row()
+		decision = proposal(row, rule)
+		with as_user(user("manager")):
+			rules.change_state(rule.name, "retire", "For the test")
+		item = self.rows(row)[row]
+		self.assertEqual((item["decision"], item["rule"]["name"], item["shown"]), (decision, rule.name, True))
+		self.assertEqual(item["actions"]["confirm"]["reason"], "rule_not_released")
+		self.assertTrue(item["actions"]["reject"]["allowed"])
+
+	def test_a_proposal_of_a_starter_version_a_newer_starter_version_replaced(self):
+		key = "bank.fee.ext"
+		names = frappe.get_all(RULE, filters={"rule_key": ["like", "bank.%.ext"]}, pluck="name")
+		if names:
+			frappe.db.delete("Automation Rule Condition", {"parenttype": RULE, "parent": ["in", names]})
+			frappe.db.delete(RULE, {"name": ["in", names]})
+		with as_user(user("manager")):
+			load_starter_rules(COMPANY)
+			frappe.get_doc(RULE, f"{key}-v1").submit()
+		first = frappe.get_doc(RULE, f"{key}-v1")
+		row = fee_row()
+		decision = proposal(row, first)
+		newer_remark = {"fee": "Bank fee of a newer version, {bank_transaction}"}
+		with mock.patch.dict(starter.REMARKS, newer_remark), as_user(user("manager")):
+			newer = create_starter_version(COMPANY, key)
+			frappe.get_doc(RULE, newer).submit()
+		self.assertEqual(frappe.db.get_value(RULE, first.name, "state"), "Retired")
+		item = self.rows(row)[row]
+		self.assertEqual((item["decision"], item["shown"]), (decision, True))
+		self.assertEqual(
+			(item["rule"]["name"], item["rule"]["key"], item["rule"]["version"]), (first.name, key, 1)
+		)
+		self.assertEqual(item["actions"]["confirm"]["reason"], "rule_not_released")
+
+	def test_a_proposal_with_a_failed_check_that_offers_a_remedy(self):
+		row = fee_row()
+		decision = proposal(row, self.rule, also=("bank.counterparty_of_party",))
+		self.assertIsNotNone(site_registry.registry().check("bank.counterparty_of_party").remedy)
+		item = self.rows(row)[row]
+		self.assertEqual((item["decision"], item["shown"]), (decision, True))
+		self.assertIn("bank.counterparty_of_party", [check["name"] for check in item["checks"]["failed"]])
+		self.assertTrue(item["actions"]["confirm"]["allowed"])
+
+	def test_a_proposal_whose_fallback_yielded(self):
+		row = fee_row()
+		decision = proposal(row, self.rule, reasons=(Reason("fallback_yields", "bank.history.ext v1"),))
+		item = self.rows(row)[row]
+		self.assertEqual((item["decision"], item["shown"]), (decision, True))
+		self.assertTrue(any("bank.history.ext" in note for note in item["notes"]), item["notes"])
+		self.assertEqual(len(item["voucher"]["lines"]), 2)
+
+	def test_a_proposal_whose_rule_document_is_gone(self):
+		row = fee_row()
+		decision = proposal(row, self.rule)
+		frappe.db.set_value(
+			DECISION,
+			decision,
+			{"rule": "bank.gone-v3", "rule_key": "bank.gone", "rule_version": 3},
+			update_modified=False,
+		)
+		item = self.rows(row)[row]
+		self.assertEqual((item["decision"], item["shown"]), (decision, True))
+		self.assertEqual(
+			item["rule"], {"name": "bank.gone-v3", "key": "bank.gone", "version": 3, "title": ""}
+		)
+		self.assertEqual(item["actions"]["confirm"]["reason"], "rule_not_released")
+		self.assertEqual(len(item["voucher"]["lines"]), 2)
+
+	def test_a_proposal_whose_action_is_no_longer_registered(self):
+		row = fee_row()
+		decision = proposal(row, self.rule)
+		with mock.patch.object(site_registry, "registry", return_value=build([])):
+			item = self.rows(row)[row]
+		self.assertEqual((item["decision"], item["shown"]), (decision, True))
+		self.assertEqual(item["headline"][1], "Proposed: bank.fee")
+		self.assertEqual(item["voucher"]["title"], "Proposed action")
+
+	def test_a_proposal_whose_stored_values_do_not_read(self):
+		row = fee_row()
+		decision = proposal(row, self.rule)
+		frappe.db.set_value(
+			DECISION, decision, {"preview": "{no json", "facts": "[1, 2"}, update_modified=False
+		)
+		item = self.rows(row)[row]
+		self.assertEqual((item["decision"], item["shown"], item["voucher"]), (decision, True, None))
+		self.assertEqual(len(item["headline"]), 2)
+		self.assertEqual(len(item["preview_digest"]), 64)
+
+	def test_a_proposal_that_cannot_be_shown_leaves_the_others_as_they_are(self):
+		row, broken_row, thrown_row = fee_row(), fee_row(), fee_row()
+		decision = proposal(row, self.rule)
+		broken, thrown = proposal(broken_row, self.rule), proposal(thrown_row, self.rule)
+		with as_user(RECONCILER):
+			expected = PROVIDER.proposals([row])["rows"][row]
+		presentation = decisions.presentation
+
+		def failing(name: str) -> dict:
+			if name == broken:
+				raise RuntimeError("invented cause 4711")
+			if name == thrown:
+				frappe.throw("Invented refusal 4712")
+			return presentation(name)
+
+		messages_before = len(frappe.local.message_log)
+		with mock.patch.object(decisions, "presentation", side_effect=failing):
+			rows = self.rows(row, broken_row, thrown_row)
+		self.assertEqual(len(frappe.local.message_log), messages_before)
+		self.assertEqual((rows[row], rows[row]["decision"]), (expected, decision))
+		failures = (
+			(broken, broken_row, "4711", "RuntimeError"),
+			(thrown, thrown_row, "4712", "ValidationError"),
+		)
+		for name, subject, cause, error in failures:
+			with self.subTest(decision=name):
+				item = rows[subject]
+				self.assertEqual(item, contract.not_shown(name, subject, item["headline"][0]))
+				self.assertIs(item["shown"], False)
+				self.assertIn(name, item["headline"][0])
+				self.assertNotIn(cause, json.dumps(item))
+				self.assertEqual(item["actions"]["confirm"]["reason"], "proposal_not_shown")
+				logged = frappe.get_all(
+					"Error Log", filters={"method": bankbote.NOT_SHOWN_TITLE.format(name)}, pluck="error"
+				)
+				self.assertEqual(len(logged), 1)
+				self.assertTrue(logged[0].startswith(error), logged[0])
+				self.assertIn("in failing", logged[0])
+				self.assertNotIn(cause, logged[0])
 
 
 class ConfirmTest(ProviderTestCase):
