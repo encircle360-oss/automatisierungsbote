@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 14b0ad16a6dec46793cdb6721ae6a2f6da41c02cc274b1e249be4d3e3ec5b623 -->
+<!-- translated from CHANGELOG.md sha256 161e86d6dbae8f8be09ed2e73acde60d5db4cf4d8c8b8728a6717e573fffd7fe -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -16,6 +16,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Geändert
 
 - Bestätigen zeigt den vorgeschlagenen Beleg noch einmal, und Ändern nennt die Parameter, die die Aktion nimmt. Die gespeicherten Felder einer Entscheidung sind unter ihrer Darstellung zusammengefaltet.
+
+### Behoben
+
+- Das Paket Buchhaltung lehnte jedes Konto vom Typ Tax ab, sodass ein Verbindlichkeitskonto vom Typ Tax in den Einstellungen für Bankbuchungen nicht genannt und seine Zahlung nicht eingerichtet werden konnte. Ein Verbindlichkeitskonto der Einstellungen darf jetzt vom Typ Tax sein, wenn seine Kontenart Passiva ist, und nur die Sollbuchung einer Verbindlichkeitszahlung darf es bebuchen; die Einstellungen, die Prüfung `bank.no_tax_line` (mit dem neuen Grund `tax_liability_debited`) und `execute` vor und nach dem Buchen, mit den Kontotypen und Einstellungen der Site, wenden dieselbe Regel an. Jede andere Steuerzeile bleibt abgelehnt, und die Startregeln enthalten weiterhin keine Regel für die Umsatzsteuer-Vorauszahlung.
 
 ## [0.1.0] - 2026-11-29
 

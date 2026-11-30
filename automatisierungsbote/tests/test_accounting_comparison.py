@@ -183,6 +183,30 @@ class AgreementTest(TestCase):
 		preview = fee_preview(voucher_type="Journal Entry", user_remark="", cheque_no="other")
 		self.assertEqual(verdict(preview, settled(entry))[1], Code.VOUCHER_AGREES)
 
+	def test_wage_tax_paid_against_a_liability_account_of_type_tax(self):
+		"""The comparison reads the general ledger, not the account types: the liability payment the preview proposes
+		agrees with the same posting by hand, and a posting to another tax account disagrees."""
+		line = {"debit": Decimal(500), "credit": Decimal(0), "party_type": None, "party": None}
+		preview = fee_preview(
+			amount=Decimal(500),
+			lines=[
+				line | {"account": "Wage and church tax", "account_type": "Tax"},
+				line
+				| {"account": "Giro", "account_type": "Bank", "debit": Decimal(0), "credit": Decimal(500)},
+			],
+		) | {"action": "bank.liability_payment", "liability_accounts": ["Wage and church tax"]}
+		entry = fee_entry(
+			lines=(
+				VoucherLine("Wage and church tax", Decimal(500), Decimal(0)),
+				VoucherLine("Giro", Decimal(0), Decimal(500)),
+			)
+		)
+		self.assertEqual(verdict(preview, settled(entry))[1], Code.VOUCHER_AGREES)
+		other = replace(
+			entry, lines=(VoucherLine("Value added tax", Decimal(500), Decimal(0)), entry.lines[1])
+		)
+		self.assertEqual(verdict(preview, settled(other))[1], Code.OTHER_ACCOUNTS)
+
 	def test_a_party_counts_where_the_preview_names_one(self):
 		self.assertEqual(verdict(wages_preview(), settled(wages_entry()))[1], Code.VOUCHER_AGREES)
 		self.assertEqual(

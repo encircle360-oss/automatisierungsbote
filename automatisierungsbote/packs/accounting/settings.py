@@ -41,6 +41,7 @@ ACCOUNT_FIELDS: Mapping[str, tuple[str, ...]] = {
 }
 """The fields that name ledger accounts, with the root types their accounts may have."""
 CASH_TYPES = frozenset({"Bank", "Cash"})
+TAX_TYPE = "Tax"
 
 
 class TEXTS(StrEnum):
@@ -57,7 +58,7 @@ class TEXTS(StrEnum):
 	DISABLED = "{0} names a disabled account."
 	KIND = "{0} names an account of the wrong root type."
 	TRANSIT_TYPE = "{0} must not name a Bank or Cash account, because ERPNext counts every such line in the clearance of a voucher."
-	TAX = "{0} names a tax account, and no voucher of this pack has tax lines."
+	TAX = "{0} names a tax account, which only a liability account may be."
 	BANK_ACCOUNT = "{0} names a Bank Account that is not a Bank Account of the company."
 
 
@@ -312,7 +313,8 @@ def account_problems(
 ) -> tuple[Problem, ...]:
 	"""What is wrong with the ledger accounts the settings name, by field: the account must exist, belong to the
 	company, be a ledger and not a group, be enabled and have a root type the field allows. The transit account is
-	no Bank or Cash account, and no account is a tax account."""
+	no Bank or Cash account, and a tax account is only allowed as a liability account of root type Liability, which a
+	liability payment debits."""
 	items = accounts.items() if isinstance(accounts, Mapping) else accounts
 	found: list[Problem] = []
 	for name, account in items:
@@ -329,7 +331,9 @@ def account_problems(
 			found.append(Problem(name, TEXTS.KIND))
 		if name == "transit_account" and account.account_type in CASH_TYPES:
 			found.append(Problem(name, TEXTS.TRANSIT_TYPE))
-		if account.account_type == "Tax":
+		if account.account_type == TAX_TYPE and not (
+			name == "liabilities" and account.root_type == "Liability"
+		):
 			found.append(Problem(name, TEXTS.TAX))
 	return tuple(dict.fromkeys(found))
 
