@@ -841,7 +841,7 @@ No fact identifies the case: add the conditions that do yourself.,"Kein Fakt erk
 "A rule is made only from a decision on which no rule matched, or whose document a person posted.","Eine Regel wird nur aus einer Entscheidung angelegt, auf die keine Regel zutraf, oder zu deren Dokument ein Mensch einen Beleg gebucht hat."
 No trigger the packs declare reads documents of the type {0}.,Kein Auslöser der Pakete liest Dokumente des Typs {0}.
 Compared with what a person posted,Verglichen mit dem Beleg eines Menschen
-The document has been evaluated again.,Das Dokument wurde erneut ausgewertet.
+The document has been evaluated again; the new decision supersedes this one.,Das Dokument wurde erneut ausgewertet; die neue Entscheidung ersetzt diese.
 Open the New Decision,Neue Entscheidung öffnen
 The new decision is not there yet; reload the form to find it under What happened.,Die neue Entscheidung ist noch nicht da; laden Sie das Formular neu und finden Sie sie unter „Was geschah“.
 Create Rule from This Decision,Regel daraus anlegen

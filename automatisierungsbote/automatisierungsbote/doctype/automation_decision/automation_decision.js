@@ -303,8 +303,9 @@ function ask(frm, method, title) {
 	);
 }
 
-// After a new evaluation was scheduled, asks a bounded number of times whether its decision exists and offers to
-// open it; without it in time, the form says that a reload shows it under What happened.
+// After a new evaluation was scheduled, asks a bounded number of times whether its decision exists; once it does, the
+// form reloads, so that it reads as superseded with the link under What happened, and offers to open the new one.
+// Without it in time, the form says that a reload shows it under What happened.
 function offer_later(frm, tries) {
 	const name = frm.doc.name;
 	frappe.call({ method: DECISIONS + ".later_decision", args: { decision: name } }).then(({ message }) => {
@@ -312,10 +313,11 @@ function offer_later(frm, tries) {
 			return;
 		}
 		if (message) {
+			frm.reload_doc();
 			frappe.msgprint({
 				title: __("Evaluate Again"),
 				indicator: "green",
-				message: e(__("The document has been evaluated again.")),
+				message: e(__("The document has been evaluated again; the new decision supersedes this one.")),
 				primary_action: {
 					label: __("Open the New Decision"),
 					action: () => frappe.set_route("Form", "Automation Decision", message),
