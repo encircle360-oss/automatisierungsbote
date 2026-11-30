@@ -9,6 +9,7 @@ from automatisierungsbote.core.conditions import Conditions, Group, Operator, Ro
 from automatisierungsbote.core.registry import FactType
 from automatisierungsbote.records.conditions import (
 	OPERATORS,
+	SHAPES,
 	ConditionRow,
 	InvalidRows,
 	RowProblem,
@@ -41,6 +42,24 @@ class OperatorsTest(TestCase):
 		self.assertEqual(len(set(OPERATORS.values())), len(Operator))
 		self.assertEqual(OPERATORS[Operator.STARTS_WITH], "starts with")
 		self.assertEqual(OPERATORS[Operator.IS_NOT_SET], "is not set")
+
+	def test_the_values_each_comparison_takes_so_that_a_form_shows_the_controls_it_needs(self):
+		"""None for a test of presence, one value per line for is one of, a lowest and a highest for between, and one
+		value for every other comparison."""
+		self.assertEqual(set(SHAPES), set(OPERATORS.values()))
+		self.assertEqual(
+			{option: SHAPES[option] for option in ("is set", "is not set", "is one of", "between", "equals")},
+			{
+				"is set": "none",
+				"is not set": "none",
+				"is one of": "lines",
+				"between": "range",
+				"equals": "one",
+			},
+		)
+		self.assertEqual(
+			{SHAPES[OPERATORS[operator]] for operator in Operator}, {"none", "lines", "range", "one"}
+		)
 
 
 class GroupsTest(TestCase):

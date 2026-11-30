@@ -99,6 +99,28 @@ class PhrasesTest(TestCase):
 					expected[option],
 				)
 
+	def test_a_value_the_fact_offers_reads_by_its_label_in_the_language_of_the_reader(self):
+		words = {"Deposit": "Eingang", "Withdrawal": "Ausgang"}
+		german = Formatter(translate=lambda text: words.get(text, text))
+		choices = {"direction": {"deposit": "Deposit", "withdrawal": "Withdrawal"}}
+		cases = {
+			("equals", " withdrawal "): "Direction (deposit or withdrawal) is “Ausgang”",
+			("is one of", "deposit\nWITH DRAWAL\nrefund"): (
+				"Direction (deposit or withdrawal) is one of “Eingang”, “Ausgang”, “refund”"
+			),
+			("equals", "refund"): "Direction (deposit or withdrawal) is “refund”",
+		}
+		for (option, value), expected in cases.items():
+			with self.subTest(option=option, value=value):
+				self.assertEqual(
+					condition_text(row(1, "direction", option, value), LABELLED, None, german, choices),
+					expected,
+				)
+		self.assertEqual(
+			condition_text(row(1, "reference", "equals", "deposit"), LABELLED, None, german, choices),
+			"Reference is “deposit”",
+		)
+
 	def test_a_comparison_the_rule_model_does_not_know_and_a_fact_without_a_label(self):
 		self.assertEqual(
 			condition_text(row(1, "odd_fact", "sounds like", "x"), LABELLED, None, FORMATTER),
@@ -167,7 +189,7 @@ class SheetTest(TestCase):
 			[
 				{
 					"title": "Group 1",
-					"text": "Direction (deposit or withdrawal) is “withdrawal” and Description matches the pattern "
+					"text": "Direction (deposit or withdrawal) is “Withdrawal” and Description matches the pattern "
 					"“kontoführung|entgelt”",
 				},
 				{
