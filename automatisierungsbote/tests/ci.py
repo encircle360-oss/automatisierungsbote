@@ -21,6 +21,8 @@ DOCTYPES = (
 )
 # The custom fields of the accounting pack: the decision a voucher was posted for.
 CUSTOM_FIELDS = ("Journal Entry-automation_decision", "Payment Entry-automation_decision")
+# The indexes the party of a counterparty is looked up by, made without a Property Setter.
+BANK_ACCOUNT_INDEXES = ("iban_index", "bank_account_no_index")
 ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote Reviewer", "Automatisierungsbote")
 REPORTS = ("Automatic Postings by Month", "Open Money in Transit", "Rule Register", "Shadow Comparison")
 PRINT_FORMAT = "Rule Sheet"
@@ -52,6 +54,9 @@ def check_the_site_with_the_app():
 	assert frappe.db.get_value("Scheduled Job Type", {"method": SWEEP}, "cron_format") == "*/15 * * * *"
 	for field in CUSTOM_FIELDS:
 		assert frappe.db.count("Custom Field", {"name": field}) == 1, field
+	for index in BANK_ACCOUNT_INDEXES:
+		assert frappe.db.has_index("tabBank Account", index), index
+	assert not frappe.db.exists("Property Setter", {"doc_type": "Bank Account", "property": "search_index"})
 
 
 def leave_a_decision_on_the_site():
@@ -98,6 +103,8 @@ def check_the_site_without_the_app():
 		assert not frappe.db.exists("Comment", {"reference_doctype": doctype}), doctype
 	for field in CUSTOM_FIELDS:
 		assert not frappe.db.exists("Custom Field", field), field
+	for index in BANK_ACCOUNT_INDEXES:
+		assert not frappe.db.has_index("tabBank Account", index), index
 	for role in ROLES:
 		assert not frappe.db.exists("Role", role), role
 		assert not frappe.db.exists("Has Role", {"role": role}), role

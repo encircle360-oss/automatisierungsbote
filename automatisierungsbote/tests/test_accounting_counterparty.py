@@ -16,6 +16,8 @@ from automatisierungsbote.packs.accounting.reading import (
 	counterparty_identifier,
 	creditor_id_is_valid,
 	facts,
+	iban_forms,
+	lookup_values,
 	party_facts,
 	sepa_identifier,
 )
@@ -135,6 +137,30 @@ class IdentifierTest(TestCase):
 				self.assertIsNone(
 					counterparty_identifier(transaction(bank_party_iban=None, bank_party_account_number=number))
 				)
+
+
+class LookupTest(TestCase):
+	"""The site looks a party's Bank Account up by the values of the indexed field that ERPNext's forms store: an
+	IBAN as one word or in groups of four, in upper or lower case."""
+
+	def test_the_forms_of_an_iban(self):
+		self.assertEqual(
+			iban_forms(SUPPLIER_IBAN),
+			(
+				"DE06123456780000000005",
+				"DE06 1234 5678 0000 0000 05",
+				"de06123456780000000005",
+				"de06 1234 5678 0000 0000 05",
+			),
+		)
+		self.assertEqual(iban_forms("DE0612345678"), ("DE0612345678", "DE06 1234 5678", "de0612345678", "de06 1234 5678"))
+
+	def test_the_field_and_values_of_an_identifier(self):
+		self.assertEqual(lookup_values(SUPPLIER), ("iban", iban_forms(SUPPLIER_IBAN)))
+		self.assertEqual(
+			lookup_values(("account_number", "AB12-C")), ("bank_account_no", ("AB12-C", "ab12-c"))
+		)
+		self.assertEqual(lookup_values(("account_number", "12")), ("bank_account_no", ("12",)))
 
 
 class PartyFactsTest(TestCase):
