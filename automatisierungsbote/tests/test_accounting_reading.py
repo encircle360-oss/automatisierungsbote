@@ -287,11 +287,8 @@ class KnownEmptyTest(TestCase):
 
 	def test_a_row_on_another_bank_account_than_the_service_has_no_service_facts(self):
 		found = self.found(
-			transaction(
-				transaction_type="Lastschrift",
-				description="Bank reference: BR-1",
-				bankbote_paypal_reference_id="9AB",
-			),
+			transaction(transaction_type="Lastschrift", description="Bank reference: BR-1")
+			| {STRUCTURED_FIELDS["related_source_record_id"]: "9AB"},
 			"Service",
 		)
 		for key in self.SERVICE_FACTS:
