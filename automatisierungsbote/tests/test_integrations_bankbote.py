@@ -674,3 +674,21 @@ class RuleDraftTest(ProviderTestCase):
 			mock.patch.object(decisions, "_suggested_action", return_value=None),
 		):
 			self.assertEqual(PROVIDER.rule_draft(done["decision"])["reason"], "no_action")
+
+
+class ChangePreviewTest(ProviderTestCase):
+	"""Change shows the text the voucher would get with the values a person typed, before anything is posted."""
+
+	def test_the_remark_with_the_values_a_person_typed(self):
+		row = fee_row()
+		waiting = proposal(row, self.rule)
+		with as_user(RECONCILER):
+			typed = decisions.change_preview(waiting, json.dumps({"remark": "Fee {bank_transaction}"}))
+			broken = decisions.change_preview(waiting, json.dumps({"remark": "Fee {nothing}"}))
+			kept = decisions.change_preview(waiting, "{}")
+		self.assertEqual(typed, {"remark": f"Fee {row}", "problem": None})
+		self.assertIsNone(broken["remark"])
+		self.assertTrue(broken["problem"])
+		self.assertTrue(kept["remark"])
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			decisions.change_preview(waiting, "{}")

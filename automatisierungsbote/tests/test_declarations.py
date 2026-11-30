@@ -505,6 +505,22 @@ class ValidationTest(TestCase):
 		with self.assertRaises(InvalidView):
 			Parameter("remark", "text", "Remark").reference("HR-EMP-00001")
 
+	def test_a_placeholder_of_a_text_may_say_in_words_what_it_stands_for(self):
+		remark = Parameter(
+			"remark",
+			"text",
+			"Remark",
+			placeholders=("amount", "rule_key"),
+			placeholder_help=[("amount", "The amount of the row")],
+		)
+		self.assertEqual(remark.placeholder_help, (("amount", "The amount of the row"),))
+		self.assertEqual(Parameter("remark", "text", "Remark", placeholders=("amount",)).placeholder_help, ())
+		for help_ in ((("currency", "The currency"),), (("amount", " "),), "amount", (("amount",),)):
+			with self.subTest(help=help_):
+				self.assertRefused(
+					Parameter, "remark", "text", "Remark", placeholders=("amount",), placeholder_help=help_
+				)
+
 	def test_the_engine_reserves_the_parameter_rule(self):
 		"""The engine passes the rule an action runs for under `rule`, so no action declares a parameter of that name."""
 		self.assertRefused(Parameter, "rule", "text", "Rule")

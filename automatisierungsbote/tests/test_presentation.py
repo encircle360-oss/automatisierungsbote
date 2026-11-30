@@ -60,6 +60,7 @@ from automatisierungsbote.records.presentation import (
 	named_rules,
 	present,
 	proposal_headline,
+	proposal_remark,
 	summarise,
 )
 from automatisierungsbote.tests.accounting_data import BANK_IBAN, CUSTOMER_IBAN, row
@@ -1326,3 +1327,12 @@ class SettledTest(TestCase):
 		self.assertEqual(
 			summarise(fields, REGISTRY, FORMATTER, None, superseded)["status"]["label"], "Done by Hand"
 		)
+
+
+class ProposalRemarkTest(TestCase):
+	def test_the_remark_of_the_voucher_a_proposal_would_post(self):
+		fields, _checks = stored(fee_preview())
+		remark = proposal_remark(fields, REGISTRY, FORMATTER, "bank.fee")
+		self.assertTrue(remark)
+		self.assertEqual(remark, fee_preview()["voucher"]["user_remark"])
+		self.assertIsNone(proposal_remark(stored(None)[0], REGISTRY, FORMATTER))

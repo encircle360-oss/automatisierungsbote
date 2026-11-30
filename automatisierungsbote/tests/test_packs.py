@@ -114,6 +114,11 @@ class AccountingDeclarationsTest(TestCase):
 			with self.subTest(values=values):
 				self.assertIs(trigger.pending(values), expected)
 
+	def test_the_remark_says_in_words_what_each_placeholder_stands_for(self):
+		from automatisierungsbote.packs.accounting.plans import REMARK
+
+		self.assertEqual({name for name, _text in REMARK.placeholder_help}, set(REMARK.placeholders))
+
 	def test_the_comparer_of_the_trigger_reads_the_site(self):
 		comparer = self.registry.comparer_for("bank.transaction_submitted")
 		self.assertEqual(comparer.name, "bank.reconciliation")
