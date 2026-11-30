@@ -65,6 +65,25 @@ class AccountingDeclarationsTest(TestCase):
 		self.assertEqual(self.registry.fact_types("bank.transaction_submitted")["amount"], FactType.NUMBER)
 		self.assertIs(self.registry.fact_provider("bank.transaction").provide, site.provide)
 
+	def test_a_form_offers_the_directions_and_links_the_facts_that_name_a_document(self):
+		facts = {fact.key: fact for fact in self.registry.facts("bank.transaction_submitted")}
+		self.assertEqual(facts["direction"].choices, (("deposit", "Deposit"), ("withdrawal", "Withdrawal")))
+		self.assertEqual(
+			{key: fact.document_type for key, fact in facts.items() if fact.document_type},
+			{
+				"bank_transaction": "Bank Transaction",
+				"bank_account": "Bank Account",
+				"company": "Company",
+				"currency": "Currency",
+			},
+		)
+
+	def test_every_action_and_the_template_have_a_title(self):
+		for name in self.registry.names(Kind.ACTION):
+			with self.subTest(action=name):
+				self.assertTrue(self.registry.action(name).title)
+		self.assertTrue(self.registry.prompt_template(labels.ROW_KIND).title)
+
 	def test_the_comparer_of_the_trigger_reads_the_site(self):
 		comparer = self.registry.comparer_for("bank.transaction_submitted")
 		self.assertEqual(comparer.name, "bank.reconciliation")

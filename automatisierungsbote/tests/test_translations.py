@@ -55,7 +55,20 @@ def script_texts() -> set[str]:
 
 
 def fact_labels() -> set[str]:
-	return {fact.label for fact in build(PACKS).facts()}
+	"""The labels of the facts and of the values a fact offers."""
+	return {
+		label
+		for fact in build(PACKS).facts()
+		for label in (fact.label, *(choice for _value, choice in fact.choices))
+	}
+
+
+def title_texts() -> set[str]:
+	"""The titles of the actions and prompt templates the packs declare."""
+	registry = build(PACKS)
+	titles = {registry.action(name).title for name in registry.names(Kind.ACTION)}
+	titles |= {registry.prompt_template(name).title for name in registry.names(Kind.PROMPT_TEMPLATE)}
+	return titles - {None}
 
 
 def parameter_texts() -> set[str]:
@@ -135,6 +148,10 @@ class TranslationsTest(TestCase):
 	def test_every_label_of_a_fact_the_packs_declare(self):
 		self.assertEqual(sorted(fact_labels() - self.german.keys()), [])
 
+	def test_every_title_of_an_action_and_a_template_the_packs_declare(self):
+		self.assertTrue(title_texts())
+		self.assertEqual(sorted(title_texts() - self.german.keys()), [])
+
 	def test_every_text_a_decision_is_presented_with(self):
 		self.assertEqual(sorted(presentation_texts() - self.german.keys()), [])
 
@@ -194,6 +211,7 @@ class TranslationsTest(TestCase):
 			| set(messages.TEXTS)
 			| {text.value for text in SETTINGS_TEXTS}
 			| fact_labels()
+			| title_texts()
 			| parameter_texts()
 			| starter_texts()
 			| presentation_texts()
