@@ -77,13 +77,13 @@
    "fieldname": "sales_invoice_pattern",
    "fieldtype": "Data",
    "label": "Pattern of Sales Invoice Numbers",
-   "description": "A pattern of the safe subset that the numbers of the own sales invoices match."
+   "description": "A pattern of the safe subset that the numbers of the own sales invoices match, such as ^ACC-SINV-\\d{4}-\\d{5}$: . for any character, \\d for a digit, [a-z] for a class, * + ? and {4} for repeats, | between alternatives, ^ and $ for the start and the end."
   },
   {
    "fieldname": "purchase_invoice_pattern",
    "fieldtype": "Data",
    "label": "Pattern of Purchase Invoice Numbers",
-   "description": "A pattern of the safe subset that the suppliers' invoice numbers match; empty: the number of an open purchase invoice as it is."
+   "description": "A pattern of the safe subset that the suppliers' invoice numbers match, such as RE-?\\d+; empty: the number of an open purchase invoice is found as it is written."
   },
   {
    "fieldname": "charges_section",
@@ -124,13 +124,13 @@
    "fieldname": "service_event_codes",
    "fieldtype": "Small Text",
    "label": "Event Codes of Transfers",
-   "description": "The event codes of the payment service's transfers to and from the bank, one per line."
+   "description": "The event codes of the payment service's transfers to and from the bank, one per line, as its rows show them in the field Transaction Type."
   },
   {
    "fieldname": "service_counterparty_ibans",
    "fieldtype": "Small Text",
    "label": "IBANs of the Payment Service",
-   "description": "The IBANs the payment service shows on the rows of the bank, one per line."
+   "description": "The IBANs the payment service shows on the rows of the bank, one per line, such as DE87 1234 5678 0000 0000 02; blanks do not matter."
   },
   {
    "fieldname": "liabilities_section",
@@ -158,7 +158,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-29 12:00:00.000000",
+ "modified": "2026-11-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Bank Posting Settings",

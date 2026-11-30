@@ -1,9 +1,12 @@
-// The form of a rule. The fields Trigger, Action, Prompt Template and Fact offer what the packs declare, a condition
-// shows the label of its fact, and the state and mode change only by the buttons, each asking for a reason. The model
-// step can be chosen only while the settings of the company allow model steps; choosing a template sets its version.
-// The parameters show as a table of what the action declares, edited in a dialog with a control for each; the code
-// editor stays reachable with Show as JSON. The server reads and writes the values, and applying the dialog only sets
-// the field, which saving the rule validates as always.
+// The form of a rule. The fields Trigger, Action and Prompt Template offer what the packs declare, by title, and a
+// condition shows the label of its fact and of a value the fact offers. A condition is best added and changed in a
+// dialog whose value control follows the fact: a choice for a fact with a closed set of values, a link for a fact
+// that names a document, a date or a number for those types, and no value for a test of presence. The state and
+// mode change only by the buttons, each asking for a reason. The model step can be chosen only while the settings of
+// the company allow model steps; choosing a template sets its version. The parameters show as a table of what the
+// action declares and the added checks by title, each edited in a dialog; the code and text editors stay reachable.
+// The server reads and writes the values, and applying a dialog only sets the field, which saving the rule validates
+// as always.
 const RULES = "automatisierungsbote.rules";
 const html = (text) => frappe.utils.escape_html(text == null ? "" : String(text));
 const STATE_COLOURS = { Draft: "red", Released: "green", Suspended: "orange", Retired: "gray" };
@@ -33,6 +36,34 @@ function show_model_step(frm) {
 	);
 }
 
+// An Autocomplete reads its options once, when its input is made, which is before the options arrive; so they go
+// to its control as well, which then shows the label of the value and offers the list on focus.
+function offer(frm, fieldname, options) {
+	frm.set_df_property(fieldname, "options", options);
+	const control = frm.get_field(fieldname);
+	if (control && control.set_data) {
+		control.set_data(options.map((item) => ({ ...item })));
+		control.refresh();
+	}
+}
+
+// The value of a condition as the table shows it: the label of each value the fact offers, the text otherwise.
+function value_text(frm, row, value) {
+	const fact = fact_of(frm, row && row.fact);
+	if (!value || !fact || !fact.choices) {
+		return value == null ? "" : html(value);
+	}
+	const labels = Object.fromEntries(fact.choices.map((choice) => [choice.value.toLowerCase(), choice.label]));
+	return String(value)
+		.split("\n")
+		.map((line) => html(labels[line.trim().toLowerCase()] || line))
+		.join("<br>");
+}
+
+function fact_of(frm, key) {
+	return ((frm.rule_options && frm.rule_options.facts) || []).find((fact) => fact.value === key);
+}
+
 function load_options(frm) {
 	return frappe
 		.call(`${RULES}.rule_options`, {
@@ -44,18 +75,326 @@ function load_options(frm) {
 		})
 		.then(({ message }) => {
 			frm.rule_options = message;
-			frm.set_df_property("rule_trigger", "options", message.triggers);
-			frm.set_df_property("action", "options", message.actions);
-			frm.set_df_property("prompt_template", "options", message.templates);
+			offer(frm, "rule_trigger", message.triggers);
+			offer(frm, "action", message.actions);
+			offer(frm, "prompt_template", message.templates);
+			if (frm.is_new() && !frm.doc.rule_trigger && message.triggers.length === 1) {
+				frm.set_value("rule_trigger", message.triggers[0].value);
+			}
 			show_model_step(frm);
+			show_checks(frm);
 			const labels = Object.fromEntries(message.facts.map((fact) => [fact.value, fact.label]));
 			frm.fields_dict.conditions.grid.update_docfield_property("fact", "options", message.facts);
-			const docfield = frappe.meta.docfield_map["Automation Rule Condition"]?.fact;
-			if (docfield) {
-				docfield.formatter = (value) => (value && labels[value] ? frappe.utils.escape_html(labels[value]) : value);
+			const docfields = frappe.meta.docfield_map["Automation Rule Condition"] || {};
+			if (docfields.fact) {
+				docfields.fact.formatter = (value) => (value && labels[value] ? html(labels[value]) : html(value));
+			}
+			if (docfields.value) {
+				docfields.value.formatter = (value, df, options, row) => value_text(frm, row, value);
 			}
 			frm.refresh_field("conditions");
 		});
+}
+
+// ---- conditions ----
+
+const BOOLEAN_CHOICES = () => [
+	{ value: "yes", label: __("Yes") },
+	{ value: "no", label: __("No") },
+];
+
+// The control of one value of a condition, after the fact and how many values the comparison takes.
+function value_df(fact, shape, operator, label, value) {
+	const df = { fieldname: "value", label, default: value };
+	if (fact.choices) {
+		if (shape === "lines") {
+			const chosen = String(value || "")
+				.split("\n")
+				.map((line) => line.trim().toLowerCase());
+			return {
+				...df,
+				fieldtype: "MultiCheck",
+				columns: 2,
+				options: fact.choices.map((choice) => ({
+					label: html(choice.label),
+					value: choice.value,
+					checked: chosen.includes(choice.value.toLowerCase()),
+				})),
+			};
+		}
+		return { ...df, fieldtype: "Select", options: [{ value: "", label: "" }, ...fact.choices] };
+	}
+	if (shape === "lines") {
+		return {
+			...df,
+			fieldtype: "Small Text",
+			description: html(fact.document_type ? __("One name per line, as the document is named.") : __("One per line.")),
+		};
+	}
+	if (fact.document_type) {
+		return { ...df, fieldtype: "Link", options: fact.document_type };
+	}
+	switch (fact.type) {
+		case "number":
+			return {
+				...df,
+				fieldtype: "Data",
+				description: html(__("An exact number such as 12.50 or -3,5, without thousands separators.")),
+			};
+		case "date":
+			return { ...df, fieldtype: "Date" };
+		case "boolean":
+			return { ...df, fieldtype: "Select", options: [{ value: "", label: "" }, ...BOOLEAN_CHOICES()] };
+		default:
+			if (operator === "matches pattern") {
+				return {
+					...df,
+					fieldtype: "Data",
+					description: html(
+						__(
+							"A pattern of the safe subset, without regard to case, such as fee|charge or ^RE-\\d+$: . for any character, \\d for a digit, [a-z] for a class, * + and ? for repeats, | between alternatives, ^ and $ for the start and the end."
+						)
+					),
+				};
+			}
+			return { ...df, fieldtype: "Data" };
+	}
+}
+
+function control_value(control) {
+	if (!control) {
+		return "";
+	}
+	const value = control.get_value();
+	if (Array.isArray(value)) {
+		return value.join("\n");
+	}
+	return value == null ? "" : String(value).trim();
+}
+
+function edit_condition(frm, row) {
+	const options = frm.rule_options;
+	if (!options || !options.facts.length) {
+		frappe.msgprint(__("Choose the trigger first; the conditions test the facts it declares."));
+		return;
+	}
+	const groups = (frm.doc.conditions || []).map((item) => item.condition_group || 1);
+	const facts = [...options.facts].sort((a, b) => a.label.localeCompare(b.label));
+	const controls = {};
+	const dialog = new frappe.ui.Dialog({
+		title: row ? __("Edit Condition") : __("Add Condition"),
+		fields: [
+			{
+				fieldtype: "Int",
+				fieldname: "condition_group",
+				label: __("Condition Group"),
+				default: row ? row.condition_group : groups.length ? Math.max(...groups) : 1,
+				reqd: 1,
+				description: html(__("The rows of a group must all hold; one of the groups must hold.")),
+			},
+			{
+				fieldtype: "Select",
+				fieldname: "fact",
+				label: __("Fact"),
+				options: [{ value: "", label: "" }, ...facts],
+				default: row ? row.fact : "",
+				reqd: 1,
+				onchange: () => show_operators(),
+			},
+			{
+				fieldtype: "Select",
+				fieldname: "operator",
+				label: __("Comparison"),
+				reqd: 1,
+				onchange: () => show_values(),
+			},
+			{ fieldtype: "HTML", fieldname: "values" },
+		],
+		primary_action_label: __("Apply"),
+		primary_action(values) {
+			const shape = options.shapes[values.operator] || "one";
+			const value = shape === "none" ? "" : control_value(controls.value);
+			const second = shape === "range" ? control_value(controls.second_value) : "";
+			if ((shape !== "none" && !value) || (shape === "range" && !second)) {
+				frappe.msgprint(__("Enter the value the comparison takes."));
+				return;
+			}
+			const fields = {
+				condition_group: values.condition_group,
+				fact: values.fact,
+				operator: values.operator,
+				value,
+				second_value: second,
+			};
+			if (row) {
+				for (const [fieldname, value_of_field] of Object.entries(fields)) {
+					frappe.model.set_value(row.doctype, row.name, fieldname, value_of_field);
+				}
+			} else {
+				frm.add_child("conditions", fields);
+			}
+			frm.refresh_field("conditions");
+			dialog.hide();
+		},
+	});
+	const show_operators = () => {
+		const fact = fact_of(frm, dialog.get_value("fact"));
+		const allowed = fact ? options.operators[fact.type] || [] : [];
+		const field = dialog.get_field("operator");
+		field.df.options = allowed.map((option) => ({ value: option, label: __(option) }));
+		field.refresh();
+		const current = row && fact && fact.value === row.fact ? row.operator : allowed[0] || "";
+		dialog.set_value("operator", allowed.includes(current) ? current : allowed[0] || "");
+		show_values();
+	};
+	const show_values = () => {
+		const area = dialog.get_field("values").$wrapper.empty();
+		delete controls.value;
+		delete controls.second_value;
+		const fact = fact_of(frm, dialog.get_value("fact"));
+		const operator = dialog.get_value("operator");
+		if (!fact || !operator) {
+			return;
+		}
+		const shape = options.shapes[operator] || "one";
+		if (shape === "none") {
+			area.html(`<p class="text-muted">${html(__("This comparison takes no value."))}</p>`);
+			return;
+		}
+		const same = row && row.fact === fact.value && row.operator === operator;
+		const first = shape === "range" ? __("Lowest Value") : shape === "lines" ? __("Values") : __("Value");
+		const make = (fieldname, label, value) => {
+			const df = { ...value_df(fact, shape, operator, label, value), fieldname };
+			const control = frappe.ui.form.make_control({ df, parent: area, render_input: true });
+			control.refresh();
+			if (value && df.fieldtype !== "MultiCheck") {
+				control.set_value(value);
+			}
+			controls[fieldname] = control;
+		};
+		make("value", first, same ? row.value : "");
+		if (shape === "range") {
+			make("second_value", __("Highest Value"), same ? row.second_value : "");
+		}
+	};
+	dialog.show();
+	show_operators();
+}
+
+function selected_condition(frm) {
+	const selected = frm.fields_dict.conditions.grid.get_selected_children();
+	if (selected.length !== 1) {
+		frappe.msgprint(__("Tick the box of the one condition to edit."));
+		return null;
+	}
+	return selected[0];
+}
+
+function show_condition_buttons(frm) {
+	const grid = frm.fields_dict.conditions.grid;
+	grid.clear_custom_buttons();
+	if (frm.doc.docstatus !== 0 || !frm.has_perm("write")) {
+		return;
+	}
+	grid.add_custom_button(__("Edit Condition"), () => {
+		const row = selected_condition(frm);
+		if (row) {
+			edit_condition(frm, row);
+		}
+	});
+	grid.add_custom_button(__("Add Condition"), () => edit_condition(frm, null));
+}
+
+// ---- added checks ----
+
+function show_checks(frm) {
+	const field = frm.fields_dict.checks;
+	const options = frm.rule_options;
+	if (!field || !field.$wrapper || !options) {
+		return;
+	}
+	let area = field.$wrapper.find(".automation-editor-area");
+	if (!area.length) {
+		area = $('<div class="automation-editor-area"></div>');
+		field.$wrapper.find(".control-input-wrapper").before(area);
+	}
+	const titles = Object.fromEntries(options.checks.map((check) => [check.value, check.label]));
+	const added = (frm.doc.checks || "")
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	const lines = [];
+	if (frm.doc.action) {
+		const running = options.checks.map((check) => html(check.label));
+		lines.push(
+			`<p class="text-muted" style="margin-bottom: var(--margin-xs);">${html(
+				__("The checks of the action always run:")
+			)}</p><ul>${running.map((title) => `<li>${title}</li>`).join("")}</ul>`
+		);
+	}
+	lines.push(
+		added.length
+			? `<p style="margin-bottom: var(--margin-xs);">${html(__("Named by this rule:"))}</p><ul>${added
+					.map((name) => `<li>${html(titles[name] || name)}</li>`)
+					.join("")}</ul>`
+			: `<p class="text-muted">${html(__("This rule names no check of its own."))}</p>`
+	);
+	area.html(`${lines.join("")}<div class="automation-buttons" style="margin-bottom: var(--margin-sm);"></div>`);
+	const buttons = area.find(".automation-buttons");
+	const readable = added.every((name) => titles[name]) || !frm.doc.action;
+	if (frm.doc.docstatus === 0 && frm.has_perm("write") && frm.doc.action) {
+		$(`<button type="button" class="btn btn-xs btn-default">${html(__("Choose Checks"))}</button>`)
+			.on("click", () => choose_checks(frm, added))
+			.appendTo(buttons);
+	}
+	const raw = field.$wrapper.find(".control-input-wrapper");
+	const shown = !readable || Boolean(field.automation_text_shown);
+	raw.toggle(shown);
+	if (readable) {
+		$(
+			`<button type="button" class="btn btn-xs btn-link" aria-expanded="${shown}">${html(
+				shown ? __("Hide Text") : __("Show as Text")
+			)}</button>`
+		)
+			.on("click", () => {
+				field.automation_text_shown = !shown;
+				show_checks(frm);
+			})
+			.appendTo(buttons);
+	}
+}
+
+function choose_checks(frm, added) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Checks Named by the Rule"),
+		fields: [
+			{
+				fieldtype: "HTML",
+				options: `<p class="text-muted">${html(
+					__(
+						"Each check listed already runs for the action. A check named here must keep applying to the action: should a later version of the pack drop it, the rule can no longer be released."
+					)
+				)}</p>`,
+			},
+			{
+				fieldtype: "MultiCheck",
+				fieldname: "checks",
+				label: __("Checks"),
+				columns: 1,
+				options: frm.rule_options.checks.map((check) => ({
+					label: html(check.label),
+					value: check.value,
+					checked: added.includes(check.value),
+				})),
+			},
+		],
+		primary_action_label: __("Apply"),
+		primary_action(values) {
+			frm.set_value("checks", (values.checks || []).join("\n"));
+			dialog.hide();
+		},
+	});
+	dialog.show();
 }
 
 function ask_for_reason(title, action) {
@@ -316,7 +655,13 @@ frappe.ui.form.on("Automation Rule", {
 	prompt_template(frm) {
 		const template = (frm.rule_options?.templates || []).find((item) => item.value === frm.doc.prompt_template);
 		frm.set_value("template_version", template ? template.version : 0);
+		if (template && !frm.doc.answer_as) {
+			frm.set_value("answer_as", template.value.split(".").pop());
+		}
 		load_options(frm);
+	},
+	checks(frm) {
+		show_checks(frm);
 	},
 	answer_as(frm) {
 		load_options(frm);
@@ -324,6 +669,8 @@ frappe.ui.form.on("Automation Rule", {
 	refresh(frm) {
 		show_model_step(frm);
 		show_parameters(frm);
+		show_checks(frm);
+		show_condition_buttons(frm);
 		frm.toggle_enable("mode", frm.is_new());
 		if (frm.is_new()) {
 			show_draft_notes(frm);
@@ -355,6 +702,19 @@ frappe.ui.form.on("Automation Rule", {
 					.call(`${RULES}.amend`, { rule: frm.doc.name })
 					.then(({ message }) => frappe.set_route("Form", "Automation Rule", message))
 			);
+		}
+	},
+});
+
+frappe.ui.form.on("Automation Rule Condition", {
+	// A test of presence takes no value, and only between takes a second one.
+	operator(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		const shape = (frm.rule_options && frm.rule_options.shapes[row.operator]) || "one";
+		if (shape === "none") {
+			frappe.model.set_value(cdt, cdn, { value: "", second_value: "" });
+		} else if (shape !== "range" && row.second_value) {
+			frappe.model.set_value(cdt, cdn, "second_value", "");
 		}
 	},
 });
