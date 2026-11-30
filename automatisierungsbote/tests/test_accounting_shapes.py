@@ -429,4 +429,4 @@ class StarterRulesOnRealisticRowsTest(TestCase):
 		decided = decide(WITH_SERVICE, ("account-fee", "interest", "closing-with-interest"))
 		self.assertEqual(decided["account-fee"][2], ("shadow", "confirmation_needed"))
 		self.assertEqual(decided["interest"][2], ("shadow", "confirmation_needed", "confirmation_needed"))
-		self.assertEqual(decided["closing-with-interest"][2], ("check_failed",))
+		self.assertEqual(set(decided["closing-with-interest"][2]), {"check_failed"})

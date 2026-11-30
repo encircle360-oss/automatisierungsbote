@@ -206,10 +206,10 @@ class FeeProposalTest(TestCase):
 	def test_the_parameters_the_action_takes(self):
 		self.assertEqual(
 			[item["name"] for item in self.view["parameters"]],
-			["codes", "phrases", "max_amount", "accept_unknown_counterparty", "remark"],
+			["codes", "phrases", "other_phrases", "max_amount", "accept_unknown_counterparty", "remark"],
 		)
 		self.assertEqual(
-			self.view["parameters"][2],
+			self.view["parameters"][3],
 			{
 				"name": "max_amount",
 				"label": "Largest Amount",
