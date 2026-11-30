@@ -881,6 +881,18 @@ The checks of the action always run:,Die Prüfungen der Aktion laufen immer:
 This comparison takes no value.,Dieser Vergleich braucht keinen Wert.
 This rule names no check of its own.,Diese Regel nennt keine eigene Prüfung.
 Tick the box of the one condition to edit.,"Haken Sie die eine Bedingung an, die Sie bearbeiten wollen."
+Choose from the Rows,Aus den Zeilen wählen
+"in the condition, not seen in the rows","in der Bedingung, in den Zeilen nicht gesehen"
+"The values of {0} on the latest {1} rows of {2}, the most frequent first.","Die Werte von {0} in den letzten {1} Zeilen von {2}, die häufigsten zuerst."
+No row of {0} shows a value of {1} yet; type the value instead.,Noch keine Zeile von {0} zeigt einen Wert von {1}; tippen Sie den Wert stattdessen ein.
+Only the most frequent values are listed; type a rarer one by hand.,Nur die häufigsten Werte sind aufgeführt; tippen Sie einen selteneren von Hand ein.
+Each is shown with its first and last four characters; the one you choose is written in full.,Jeder Wert ist mit seinen ersten und letzten vier Zeichen gezeigt; der gewählte wird vollständig eingetragen.
+Choose the company first; the values come from its rows.,Wählen Sie zuerst das Unternehmen; die Werte kommen aus seinen Zeilen.
+"Tick a value, or close the list and type the value.","Haken Sie einen Wert an, oder schließen Sie die Liste und tippen Sie den Wert ein."
+Search,Suchen
+The values of {0} are not offered from the rows; type the value.,Die Werte von {0} werden nicht aus den Zeilen angeboten; tippen Sie den Wert ein.
+"Values are chosen from the rows for a comparison that takes one value or one per line, not for {0}.","Werte aus den Zeilen werden für einen Vergleich mit einem Wert oder einem Wert je Zeile gewählt, nicht für {0}."
+{0} takes one value: tick only one.,{0} nimmt einen Wert: Haken Sie nur einen an.
 Values,Werte
 "A pattern of the safe subset that the numbers of the own sales invoices match, such as ^ACC-SINV-\d{4}-\d{5}$: . for any character, \d for a digit, [a-z] for a class, * + ? and {4} for repeats, | between alternatives, ^ and $ for the start and the end.","Ein Muster der sicheren Teilmenge, dem die Nummern der eigenen Ausgangsrechnungen entsprechen, etwa ^ACC-SINV-\d{4}-\d{5}$: . für ein beliebiges Zeichen, \d für eine Ziffer, [a-z] für eine Klasse, * + ? und {4} für Wiederholungen, | zwischen Alternativen, ^ und $ für Anfang und Ende."
 "A pattern of the safe subset that the suppliers' invoice numbers match, such as RE-?\d+; empty: the number of an open purchase invoice is found as it is written.","Ein Muster der sicheren Teilmenge, dem die Rechnungsnummern der Lieferanten entsprechen, etwa RE-?\d+; leer: die Nummer einer offenen Eingangsrechnung wird so gefunden, wie sie geschrieben ist."
@@ -1059,3 +1071,115 @@ The payments to {party} are on hold.,Zahlungen an {party} sind gesperrt.
 {party} is disabled.,{party} ist deaktiviert.
 {party} is enabled and not on hold.,{party} ist aktiv und nicht gesperrt.
 {party} is frozen.,{party} ist eingefroren.
+"A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.","Eine Buchung auf das Konto der Regel: eine Bankbuchung am Datum der Zeile zwischen dem Bankkonto und diesem Konto, ein Zahlungsausgang in dessen Soll und ein Zahlungseingang in dessen Haben, mit der Zeile abgeglichen."
+"A returned direct debit goes out, but this row comes in.","Eine Rücklastschrift ist ein Zahlungsausgang, diese Zeile ist aber ein Zahlungseingang."
+"A returned direct debit: recognised and only ever proposed, as a Bank Entry on the date of the row that debits the returned collection to the clearing account and the return fee to the fee expense account and credits the bank account, when the text names both amounts.","Eine Rücklastschrift: erkannt und immer nur vorgeschlagen, als Bankbuchung am Datum der Zeile, die den zurückgegebenen Einzug auf das Verrechnungskonto und die Rücklastschriftgebühr auf das Gebührenkonto im Soll und das Bankkonto im Haben bucht, wenn der Text beide Beträge nennt."
+Account of the rule,Konto der Regel
+Account the rule may post to,"Konto, auf das die Regel buchen darf"
+Also load: {0},Auch laden: {0}
+Clearing Account,Verrechnungskonto
+"Every payment received with the event code T0006 and every refund with T1107 on the payment service's Bank Account is then posted to the account chosen, also the payment of a real customer, which so never reaches the customer's invoice. Load this rule only for a company that passes money of others through its payment service account and is not paid by its customers through the service.","Jeder Zahlungseingang mit dem Ereigniscode T0006 und jede Rückzahlung mit T1107 auf dem Bankkonto des Zahlungsdienstes wird dann auf das gewählte Konto gebucht, auch die Zahlung eines echten Kunden, die so nie dessen Rechnung erreicht. Laden Sie diese Regel nur für ein Unternehmen, das Geld anderer über sein Konto beim Zahlungsdienst weiterleitet und von seinen Kunden nicht über den Dienst bezahlt wird."
+Every starter rule the settings allow is loaded as a draft in the mode Shadow. The rules below are loaded only when you choose them.,"Jede Startregel, die die Einstellungen erlauben, wird als Entwurf im Modus Schatten geladen. Die Regeln unten werden nur geladen, wenn Sie sie wählen."
+"Fee of the payment service, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Gebühr des Zahlungsdienstes, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+Fees of the payment service,Gebühren des Zahlungsdienstes
+Largest Amount Without a Person,Höchstbetrag ohne Bestätigung
+Largest amount of the rule,Höchstbetrag der Regel
+Load,Laden
+Money of others passed through the payment service,Über den Zahlungsdienst weitergeleitetes Fremdgeld
+"Money of others passed through, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Weitergeleitetes Fremdgeld, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+Post Deposits,Zahlungseingänge buchen
+Post Deposits or Post Withdrawals of the rule,Zahlungseingänge buchen oder Zahlungsausgänge buchen der Regel
+Post Withdrawals,Zahlungsausgänge buchen
+Posting to a fixed account,Buchung auf ein festes Konto
+"Returned direct debit, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Rücklastschrift, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Returned direct debit, proposed only","Rücklastschrift, nur als Vorschlag"
+"Returned direct debits, proposed only","Rücklastschriften, nur als Vorschlag"
+Rows that come in are posted to the account.,Zahlungseingänge werden auf das Konto gebucht.
+Rows that go out are posted to the account.,Zahlungsausgänge werden auf das Konto gebucht.
+"The account the returned collection is proposed on, such as an account of items passed through; empty, the row is recognised as a return and left to a person without a voucher.","Das Konto, auf das der zurückgegebene Einzug vorgeschlagen wird, etwa ein Konto für durchlaufende Posten; leer wird die Zeile als Rücklastschrift erkannt und ohne Beleg einer Person überlassen."
+"The account the row is posted to, against the bank account.","Das Konto, auf das die Zeile gegen das Bankkonto gebucht wird."
+The account {account} of the rule belongs to another company.,Das Konto {account} der Regel gehört zu einem anderen Unternehmen.
+The account {account} of the rule does not exist.,Das Konto {account} der Regel gibt es nicht.
+The account {account} of the rule is a group account.,Das Konto {account} der Regel ist ein Gruppenkonto.
+The account {account} of the rule is disabled.,Das Konto {account} der Regel ist deaktiviert.
+"The account {account} of the rule is of the type {account_type}, which the rule never posts to: bank, cash, receivable, payable, tax, stock and asset accounts are kept by their own vouchers.","Das Konto {account} der Regel hat den Typ {account_type}, auf den die Regel nie bucht: Bank-, Kassen-, Forderungs-, Verbindlichkeits-, Steuer-, Lager- und Anlagenkonten führen ihre eigenen Belege."
+The account {account} of the rule is the ledger account of the row's bank account.,Das Konto {account} der Regel ist das Sachkonto des Bankkontos der Zeile.
+"The amount {amount} is within the largest amount of the rule, {bound}.","Der Betrag {amount} liegt im Höchstbetrag der Regel, {bound}."
+"The most a row may be, in the currency of the row, to be posted without a person; a larger row, and every row while this is empty, waits for a person to confirm it.","Der höchste Betrag einer Zeile in ihrer Währung, die ohne Bestätigung gebucht wird; eine größere Zeile, und jede Zeile, solange dies leer ist, wartet auf die Bestätigung einer Person."
+The optional starter rules chosen cannot be read: open Load Starter Rules again and choose them there.,Die gewählten optionalen Startregeln sind nicht lesbar: Öffnen Sie Startregeln laden erneut und wählen Sie sie dort.
+"The parameters are taken from the voucher posted by hand: review them, and fill in what is empty.","Die Parameter stammen aus dem von Hand gebuchten Beleg: Prüfen Sie sie und füllen Sie aus, was leer ist."
+"The returned amount {original} and the fee {fee} the text names do not add up to the amount of the row, {amount}: split the row by hand.","Der zurückgegebene Betrag {original} und die Gebühr {fee}, die der Text nennt, ergeben nicht den Betrag der Zeile, {amount}: Teilen Sie die Zeile von Hand auf."
+The row comes in and is posted to the credit of the account {account}.,Die Zeile ist ein Zahlungseingang und wird im Haben des Kontos {account} gebucht.
+The row goes out and is posted to the debit of the account {account}.,Die Zeile ist ein Zahlungsausgang und wird im Soll des Kontos {account} gebucht.
+The row is a returned direct debit.,Die Zeile ist eine Rücklastschrift.
+"The row is a returned direct debit: the collection of {original} came back, with a fee of {fee}.","Die Zeile ist eine Rücklastschrift: Der Einzug über {original} kam zurück, mit einer Gebühr von {fee}."
+The row is posted to the account {account}.,Die Zeile wird auf das Konto {account} gebucht.
+The rule does not post rows in this direction.,Die Regel bucht keine Zeilen in dieser Richtung.
+The rule may not post to the account {account}.,Die Regel darf nicht auf das Konto {account} buchen.
+The rule may post to the account {account}.,Die Regel darf auf das Konto {account} buchen.
+"The rule names no clearing account, so it proposes no voucher: book the returned amount against the customer, whose invoice is then open again, or onto a clearing account, and the fee as a bank fee, by hand.","Die Regel nennt kein Verrechnungskonto und schlägt daher keinen Beleg vor: Buchen Sie den zurückgegebenen Betrag gegen den Kunden, dessen Rechnung dann wieder offen ist, oder auf ein Verrechnungskonto, und die Gebühr als Bankgebühr, von Hand."
+The rule posts no rows that come in.,Die Regel bucht keine Zahlungseingänge.
+The rule posts no rows that go out.,Die Regel bucht keine Zahlungsausgänge.
+"The text does not name the returned amount and the fee (OAMT and COAM): split the row by hand, the returned amount against the customer or a clearing account and the fee as a bank fee.","Der Text nennt den zurückgegebenen Betrag und die Gebühr nicht (OAMT und COAM): Teilen Sie die Zeile von Hand auf, den zurückgegebenen Betrag gegen den Kunden oder ein Verrechnungskonto und die Gebühr als Bankgebühr."
+Within the largest amount of the rule,Im Höchstbetrag der Regel
+accounts of the company of the rule,Konten des Unternehmens der Regel
+"accounts that are no bank, cash, receivable, payable, tax, stock or asset account","Konten, die kein Bank-, Kassen-, Forderungs-, Verbindlichkeits-, Steuer-, Lager- oder Anlagenkonto sind"
+accounts that are no group,"Konten, die keine Gruppe sind"
+"posting to a fixed account, {debit} against {credit}","Buchung auf ein festes Konto, {debit} an {credit}"
+"returned direct debit, {debit} against {credit}","Rücklastschrift, {debit} an {credit}"
+"{0} needs {1}: choose it, or do not choose the rule.","{0} braucht {1}: Wählen Sie es, oder wählen Sie die Regel nicht."
+"A debit of the tax office or the municipality, or a refund from it: a Bank Entry on the date of the row that splits the amount over the accounts of the taxes its text names, by tax and period, reconciled with the row.","Eine Abbuchung des Finanzamts oder der Gemeinde oder eine Erstattung von ihnen: eine Bankbuchung am Datum der Zeile, die den Betrag nach Steuer und Zeitraum auf die Konten der Steuern aufteilt, die ihr Text nennt, mit der Zeile abgeglichen."
+A posted liability of {role} for the earlier period {period} is still open.,Eine gebuchte Verbindlichkeit von {role} für den früheren Zeitraum {period} ist noch offen.
+A refund on the account of the posted liabilities of {role} is left to a person.,Eine Erstattung auf das Konto der gebuchten Verbindlichkeiten von {role} bleibt einer Person überlassen.
+Church tax,Kirchensteuer
+Corporation Tax Account,Konto Körperschaftsteuer
+Corporation tax,Körperschaftsteuer
+Corporation tax and its solidarity surcharge for the years before the row.,Körperschaftsteuer und ihr Solidaritätszuschlag für die Jahre vor der Zeile.
+Income Taxes of Earlier Years Account,Konto Ertragsteuern früherer Jahre
+Late Payment Charges Account,Konto Säumniszuschläge
+Late payment charges,Säumniszuschläge
+No posted liability of {role} for {period} is open with the amount {amount}.,Keine gebuchte Verbindlichkeit von {role} für {period} ist mit dem Betrag {amount} offen.
+Solidarity Surcharge Account,Konto Solidaritätszuschlag
+Solidarity surcharge on corporation tax,Solidaritätszuschlag zur Körperschaftsteuer
+Solidarity surcharge on wage tax,Solidaritätszuschlag zur Lohnsteuer
+Tax office and municipality,Finanzamt und Gemeinde
+"Taxes, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Steuern, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+The late payment charges of the tax office.,Die Säumniszuschläge des Finanzamts.
+The payment clears the posted liabilities of {role} for {period} exactly: {amount}.,Die Zahlung gleicht die gebuchten Verbindlichkeiten von {role} für {period} genau aus: {amount}.
+The prepayments of corporation tax for a quarter of the year of the row.,Die Vorauszahlungen der Körperschaftsteuer für ein Quartal des Jahres der Zeile.
+The prepayments of the solidarity surcharge on corporation tax for a quarter of the year of the row.,Die Vorauszahlungen des Solidaritätszuschlags zur Körperschaftsteuer für ein Quartal des Jahres der Zeile.
+The special prepayment of value added tax for the year of the row.,Die Sondervorauszahlung der Umsatzsteuer für das Jahr der Zeile.
+"The taxes the text names add up to {total}, not to the amount {amount}.","Die Steuern, die der Text nennt, ergeben zusammen {total}, nicht den Betrag {amount}."
+The text does not name taxes with their periods and amounts in a form the rule reads.,"Der Text nennt keine Steuern mit Zeiträumen und Beträgen in einer Form, die die Regel liest."
+The text names a tax or a charge the rule does not know: {word}.,"Der Text nennt eine Steuer oder einen Zuschlag, den die Regel nicht kennt: {word}."
+The text names an amount that belongs to no tax: {amount}.,"Der Text nennt einen Betrag, der zu keiner Steuer gehört: {amount}."
+"The text names the tax {tax}, but not with a period and an amount in a form the rule reads.","Der Text nennt die Steuer {tax}, aber nicht mit Zeitraum und Betrag in einer Form, die die Regel liest."
+The text names {parts} taxes with their periods and amounts.,Der Text nennt {parts} Steuern mit Zeiträumen und Beträgen.
+"The trade tax names several due dates, which may belong to different years.","Die Gewerbesteuer nennt mehrere Fälligkeiten, die zu verschiedenen Jahren gehören können."
+The trade tax the municipality collects.,"Die Gewerbesteuer, die die Gemeinde einzieht."
+The voucher posts to tax accounts only those of the tax office its rule names: {accounts}.,"Der Beleg bucht auf Steuerkonten nur die des Finanzamts, die seine Regel nennt: {accounts}."
+Trade Tax Account,Konto Gewerbesteuer
+Trade tax,Gewerbesteuer
+VAT,Umsatzsteuer
+VAT Earlier Years Account,Konto Umsatzsteuer frühere Jahre
+VAT Prepayment Account,Konto Umsatzsteuer-Vorauszahlung
+VAT Prior Year Account,Konto Umsatzsteuer Vorjahr
+VAT Special Prepayment Account,Konto Umsatzsteuer-Sondervorauszahlung
+Value added tax of a month or a quarter of the year before the row.,Umsatzsteuer eines Monats oder Quartals des Jahres vor der Zeile.
+Value added tax of a month or a quarter of the year of the row.,Umsatzsteuer eines Monats oder Quartals des Jahres der Zeile.
+"Value added tax of older years, and the annual return of any year before the row.",Umsatzsteuer älterer Jahre und die Jahreserklärung jedes Jahres vor der Zeile.
+Wage Tax Account,Konto Lohnsteuer
+"Wage tax, church tax and the solidarity surcharge on wage tax. Where the liabilities of the settings name this account, the payment must clear the wage tax posted for its period exactly.","Lohnsteuer, Kirchensteuer und Solidaritätszuschlag zur Lohnsteuer. Nennen die Verbindlichkeiten der Einstellungen dieses Konto, muss die Zahlung die für ihren Zeitraum gebuchte Lohnsteuer genau ausgleichen."
+accounts that are no bank or cash account,"Konten, die kein Bank- oder Kassenkonto sind"
+expense accounts,Aufwandskonten
+liability accounts,Verbindlichkeitskonten
+liability or expense accounts,Verbindlichkeits- oder Aufwandskonten
+"taxes, {debit} against {credit}","Steuern, {debit} an {credit}"
+{tax} due on {period}: {amount} to {account}.,{tax} fällig am {period}: {amount} auf {account}.
+{tax} for {period} cannot be paid on the date of the row.,{tax} für {period} kann nicht am Datum der Zeile gezahlt werden.
+{tax} for {period}: {amount} to {account}.,{tax} für {period}: {amount} auf {account}.
+"{tax}, special prepayment for {period}: {amount} to {account}.","{tax}, Sondervorauszahlung für {period}: {amount} auf {account}."
+{tax}: {amount} to {account}.,{tax}: {amount} auf {account}.
+"{0} ({1}) is not loaded, because {2} ({3}) takes over its rows.","{0} ({1}) wird nicht geladen, weil {2} ({3}) seine Zeilen übernimmt."
+"{0} ({1}) stays as it is and keeps working. {2} ({3}) takes over its rows: retire {1} before you release {3}, or both rules match the same rows and leave each of them to a person.","{0} ({1}) bleibt, wie sie ist, und arbeitet weiter. {2} ({3}) übernimmt ihre Zeilen: setzen Sie {1} außer Kraft, bevor Sie {3} freigeben, sonst treffen beide Regeln dieselben Zeilen und überlassen jede davon einer Person."
+Taken over by another starter rule:,Von einer anderen Starterregel übernommen:

@@ -154,6 +154,39 @@ class DraftTest(TestCase):
 		self.assertEqual(result["fields"]["action"], "bank.fee")
 		self.assertEqual(len(result["notes"]), 1)
 
+	def test_the_parameters_a_posted_voucher_suggests_are_written_as_the_form_writes_them(self):
+		found = draft(
+			action="bank.account_posting",
+			parameters={
+				"withdrawals": True,
+				"deposits": False,
+				"account": "Office costs",
+				"max_amount": None,
+			},
+		)
+		self.assertEqual(
+			found["fields"]["parameters"], '{\n  "account": "Office costs",\n  "withdrawals": true\n}'
+		)
+		self.assertIn(
+			"The parameters are taken from the voucher posted by hand: review them, and fill in what is empty.",
+			said(found["notes"]),
+		)
+
+	def test_no_parameters_without_an_action_or_without_a_value(self):
+		for arguments in (
+			{"action": None, "parameters": {"account": "Office costs"}},
+			{"action": "bank.fee", "parameters": {}},
+			{"action": "bank.fee", "parameters": {"deposits": False}},
+			{"action": "bank.fee"},
+		):
+			with self.subTest(arguments=arguments):
+				found = draft(**arguments)
+				self.assertEqual(found["fields"]["parameters"], "")
+				self.assertNotIn(
+					"The parameters are taken from the voucher posted by hand: review them, and fill in what is empty.",
+					said(found["notes"]),
+				)
+
 	def test_a_boolean_fact_is_tested_as_yes_or_no_and_other_values_are_left_out(self):
 		identity = Identity(always=("own", "stopped", "amount", "booking_date"))
 		trigger = Trigger(

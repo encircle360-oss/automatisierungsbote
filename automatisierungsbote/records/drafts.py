@@ -5,7 +5,8 @@ The draft belongs to the decision's company, starts on the decision's trigger in
 Its conditions test, with equality, the facts the trigger declares as identifying a case (`registry.Identity`) that
 the decision knows: those it always tests, and the first known of those of which one is tested. A fact that is only
 a suggestion, such as the text of a row, is no condition: a note names it for the person to review. The action is
-the one the document a person posted suggests, or none; its parameters stay empty. The key is the first group of the
+the one the document a person posted suggests, or none, with the parameters it suggests, such as the account a person
+posted to, for the person to review; a note says so. The key is the first group of the
 trigger's name, a readable part from the facts that name a case, else the action, and the company's suffix, with a
 number when it is taken. Pure: the site reads the decision, the suggestion and the keys taken."""
 
@@ -17,6 +18,7 @@ from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.names import is_name, slug
 from automatisierungsbote.core.registry import Fact, Trigger
 from automatisierungsbote.records.conditions import OPERATORS
+from automatisierungsbote.records.parameters import parameters_text
 from automatisierungsbote.records.values import MODES
 
 MAX_SUGGESTED = 80
@@ -25,7 +27,10 @@ FALLBACK = "rule"
 SUGGESTED = "Not a condition: {fact} reads “{value}”. Add a condition on it only if words of it identify every such case."
 NO_ACTION = "No action is chosen: choose the action the rule takes, and its parameters."
 NO_CONDITION = "No fact identifies the case: add the conditions that do yourself."
-TEXTS = (SUGGESTED, NO_ACTION, NO_CONDITION)
+PARAMETERS_SUGGESTED = (
+	"The parameters are taken from the voucher posted by hand: review them, and fill in what is empty."
+)
+TEXTS = (SUGGESTED, NO_ACTION, NO_CONDITION, PARAMETERS_SUGGESTED)
 """Every English text of a draft's notes, for the test of the translations."""
 
 
@@ -67,6 +72,7 @@ def draft_rule(
 	action: str | None,
 	suffix: str | None,
 	taken: Collection[str],
+	parameters: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
 	"""The fields, the condition rows and the notes of a draft made from a decision with these facts."""
 	identity = trigger.identity
@@ -90,6 +96,13 @@ def draft_rule(
 		notes.insert(0, Sentence(NO_CONDITION))
 	if not action:
 		notes.append(Sentence(NO_ACTION))
+	suggested = (
+		{key: value for key, value in (parameters or {}).items() if value is not None and value is not False}
+		if action
+		else {}
+	)
+	if suggested:
+		notes.append(Sentence(PARAMETERS_SUGGESTED))
 	fields = {
 		"company": company,
 		"rule_trigger": trigger.name,
@@ -97,6 +110,6 @@ def draft_rule(
 		"rule_key": _key(trigger, facts, action, suffix, taken),
 		"title": "",
 		"action": action or "",
-		"parameters": "",
+		"parameters": parameters_text(suggested),
 	}
 	return {"fields": fields, "conditions": conditions, "notes": notes}

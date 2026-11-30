@@ -27,7 +27,7 @@ from automatisierungsbote.core.display import (
 	shorten,
 )
 from automatisierungsbote.packs.accounting import labels
-from automatisierungsbote.packs.accounting.actions import DECLARED
+from automatisierungsbote.packs.accounting.actions import DECLARED, tax_payment
 from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
 from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 from automatisierungsbote.packs.accounting.results import Code, Status
@@ -128,6 +128,33 @@ PHRASES: Mapping[Code, str] = {
 	"nearest; a person chooses what the payment settles.",
 	Code.NO_LIABILITY_NEAR_AMOUNT: "No open liability of the payee comes near the amount {amount}. Post the "
 	"liability, such as the payroll journal, dated on or before the row; the row is then looked at again.",
+	Code.FIXED_ACCOUNT_POSTING: "The row is posted to the account {account}.",
+	Code.DIRECTION_NOT_ALLOWED: "The rule does not post rows in this direction.",
+	Code.ACCOUNT_ALLOWED: "The rule may post to the account {account}.",
+	Code.ACCOUNT_NOT_ALLOWED: "The rule may not post to the account {account}.",
+	Code.AMOUNT_WITHIN_BOUND: "The amount {amount} is within the largest amount of the rule, {bound}.",
+	Code.DIRECT_DEBIT_RETURN: "The row is a returned direct debit.",
+	Code.RETURN_AMOUNTS_UNKNOWN: "The text does not name the returned amount and the fee (OAMT and COAM): split the "
+	"row by hand, the returned amount against the customer or a clearing account and the fee as a bank fee.",
+	Code.RETURN_AMOUNTS_DIFFER: "The returned amount {original} and the fee {fee} the text names do not add up to the "
+	"amount of the row, {amount}: split the row by hand.",
+	Code.RETURN_ACCOUNT_NOT_SET: "The rule names no clearing account, so it proposes no voucher: book the returned "
+	"amount against the customer, whose invoice is then open again, or onto a clearing account, and the fee as a "
+	"bank fee, by hand.",
+	Code.TAX_TEXT_READ: "The text names {parts} taxes with their periods and amounts.",
+	Code.TAX_PART: "{tax} for {period}: {amount} to {account}.",
+	Code.TAX_TEXT_NOT_UNDERSTOOD: "The text does not name taxes with their periods and amounts in a form the rule "
+	"reads.",
+	Code.TAX_TYPE_UNKNOWN: "The text names a tax or a charge the rule does not know: {word}.",
+	Code.TAX_AMOUNT_NOT_ASSIGNED: "The text names an amount that belongs to no tax: {amount}.",
+	Code.TAX_PARTS_DO_NOT_ADD_UP: "The taxes the text names add up to {total}, not to the amount {amount}.",
+	Code.TAX_PERIOD_NOT_ALLOWED: "{tax} for {period} cannot be paid on the date of the row.",
+	Code.TRADE_TAX_SEVERAL_DUE_DATES: "The trade tax names several due dates, which may belong to different years.",
+	Code.TAX_LIABILITY_CLEARED: "The payment clears the posted liabilities of {role} for {period} exactly: {amount}.",
+	Code.TAX_LIABILITY_NOT_OPEN: "No posted liability of {role} for {period} is open with the amount {amount}.",
+	Code.OLDER_TAX_LIABILITY_OPEN: "A posted liability of {role} for the earlier period {period} is still open.",
+	Code.TAX_REFUND_OF_POSTED_LIABILITY: "A refund on the account of the posted liabilities of {role} is left to a "
+	"person.",
 	Code.COUNTERPARTY_STOPPED: "The counterparty is on the stop list.",
 	Code.COUNTERPARTY_NOT_STOPPED: "The counterparty is not on the stop list.",
 	Code.AMOUNT_WITHIN_CAP: "The amount {amount} is within the limit for automatic posting, {cap}.",
@@ -153,6 +180,8 @@ PHRASES: Mapping[Code, str] = {
 	Code.TAX_LINE: "The voucher posts to a tax account.",
 	Code.TAX_LIABILITY_DEBITED: "The voucher posts to a tax account only to pay a posted liability: {accounts} in "
 	"debit.",
+	Code.TAX_ACCOUNTS_OF_RULE: "The voucher posts to tax accounts only those of the tax office its rule names: "
+	"{accounts}.",
 	Code.ROW_NOT_RECONCILED: "The row is not reconciled yet.",
 	Code.ROW_PARTLY_RECONCILED: "The row is reconciled only in part.",
 	Code.ROW_CANCELLED: "The row was cancelled.",
@@ -191,6 +220,48 @@ VARIANTS: Mapping[tuple[Code, str, str], str] = {
 	): "The payment of a purchase invoice goes out, but this row comes in.",
 	(Code.DIRECTION_DOES_NOT_FIT, "kind", "fee"): "A bank fee goes out, but this row comes in.",
 	(Code.DIRECTION_DOES_NOT_FIT, "kind", "interest"): "Interest comes in, but this row goes out.",
+	(
+		Code.DIRECTION_DOES_NOT_FIT,
+		"kind",
+		"return",
+	): "A returned direct debit goes out, but this row comes in.",
+	(Code.DIRECTION_NOT_ALLOWED, "direction", "deposit"): "The rule posts no rows that come in.",
+	(Code.DIRECTION_NOT_ALLOWED, "direction", "withdrawal"): "The rule posts no rows that go out.",
+	(
+		Code.FIXED_ACCOUNT_POSTING,
+		"direction",
+		"deposit",
+	): "The row comes in and is posted to the credit of the account {account}.",
+	(
+		Code.FIXED_ACCOUNT_POSTING,
+		"direction",
+		"withdrawal",
+	): "The row goes out and is posted to the debit of the account {account}.",
+	(Code.ACCOUNT_NOT_ALLOWED, "why", "missing"): "The account {account} of the rule does not exist.",
+	(
+		Code.ACCOUNT_NOT_ALLOWED,
+		"why",
+		"company",
+	): "The account {account} of the rule belongs to another company.",
+	(Code.ACCOUNT_NOT_ALLOWED, "why", "group"): "The account {account} of the rule is a group account.",
+	(Code.ACCOUNT_NOT_ALLOWED, "why", "disabled"): "The account {account} of the rule is disabled.",
+	(
+		Code.ACCOUNT_NOT_ALLOWED,
+		"why",
+		"type",
+	): "The account {account} of the rule is of the type {account_type}, "
+	"which the rule never posts to: bank, cash, receivable, payable, tax, stock and asset accounts are kept by "
+	"their own vouchers.",
+	(
+		Code.ACCOUNT_NOT_ALLOWED,
+		"why",
+		"bank_ledger",
+	): "The account {account} of the rule is the ledger account of the row's bank account.",
+	(
+		Code.DIRECT_DEBIT_RETURN,
+		"original",
+		ANY,
+	): "The row is a returned direct debit: the collection of {original} came back, with a fee of {fee}.",
 	(
 		Code.SERVICE_TRANSFER_EVENT,
 		"account",
@@ -237,6 +308,18 @@ VARIANTS: Mapping[tuple[Code, str, str], str] = {
 	): "The row has no counterparty IBAN, so the stop list does not apply.",
 	(Code.RECONCILED_ELSEWHERE, "reserved", "True"): "A voucher is reserved for the row already.",
 	(Code.VOUCHER_UNBALANCED, "debit", ANY): "The voucher does not balance: debit {debit}, credit {credit}.",
+	(
+		Code.TAX_PART,
+		"period_kind",
+		"special_prepayment",
+	): "{tax}, special prepayment for {period}: {amount} to {account}.",
+	(Code.TAX_PART, "period_kind", "due_date"): "{tax} due on {period}: {amount} to {account}.",
+	(Code.TAX_PART, "period_kind", ""): "{tax}: {amount} to {account}.",
+	(
+		Code.TAX_TEXT_NOT_UNDERSTOOD,
+		"tax",
+		ANY,
+	): "The text names the tax {tax}, but not with a period and an amount in a form the rule reads.",
 }
 """The sentence of a reason code for one value of one of its parameters, or for any value (`ANY`)."""
 
@@ -246,6 +329,8 @@ INVOICE_PLACES = (("Sales Invoice", "name"), ("Purchase Invoice", "bill_no"))
 """Where an invoice number a text names is looked up: a sales invoice by its name, a purchase invoice by the number of
 the supplier."""
 INVOICE_KINDS = {"sales": INVOICE_PLACES[:1], "purchase": INVOICE_PLACES[1:]}
+ACCOUNT_CODES = frozenset({Code.FIXED_ACCOUNT_POSTING, Code.ACCOUNT_ALLOWED, Code.ACCOUNT_NOT_ALLOWED})
+"""The codes whose parameter `account` is a ledger account, shown linked to it."""
 INVOICE_CODES = frozenset(
 	{
 		Code.INVOICE_NUMBER_FOUND,
@@ -262,10 +347,15 @@ INVOICE_CODES = frozenset(
 	}
 )
 
-AMOUNTS = frozenset({"amount", "outstanding", "difference", "bound", "cap", "debit", "credit"})
+AMOUNTS = frozenset(
+	{"amount", "outstanding", "difference", "bound", "cap", "debit", "credit", "original", "fee", "total"}
+)
 DATES = frozenset({"date", "start"})
 LISTS = frozenset({"numbers", "quoted", "roles", "balances"})
 NAMED = frozenset({"field", "setting"})
+
+TAX_NAMES: Mapping[str, str] = {kind.value: name for kind, name in tax_payment.TAX_NAMES.items()}
+"""The plain name of each tax a reason names by its key."""
 
 NAMES: Mapping[str, str] = {
 	"amount": "Amount",
@@ -316,6 +406,14 @@ NAMES: Mapping[str, str] = {
 	"references": "Invoices of the voucher",
 	"counterparty_party_count": "Parties with the counterparty's account",
 	"period_phrases": "Phrases of the Current Month",
+	"fixed_account": "Account of the rule",
+	"directions": "Post Deposits or Post Withdrawals of the rule",
+	"max_amount": "Largest amount of the rule",
+	**{
+		parameter.key: parameter.label
+		for parameter in tax_payment.PARAMETERS
+		if parameter.key in tax_payment.ACCOUNT_KEYS
+	},
 }
 """The plain names of the fields and settings that a reason names by their key."""
 
@@ -349,6 +447,13 @@ EVIDENCE = frozenset(
 		Code.INVOICE_OF_NAMED_PERIOD,
 		Code.INVOICE_OF_BOOKING_MONTH,
 		Code.NO_OPEN_INVOICE,
+		Code.FIXED_ACCOUNT_POSTING,
+		Code.ACCOUNT_ALLOWED,
+		Code.AMOUNT_WITHIN_BOUND,
+		Code.DIRECT_DEBIT_RETURN,
+		Code.TAX_TEXT_READ,
+		Code.TAX_PART,
+		Code.TAX_LIABILITY_CLEARED,
 	}
 )
 """The codes that speak for a posting; the first reason of a decision that is not among them is why it is not
@@ -561,6 +666,8 @@ def _party(party: str, party_type: str | None = None) -> Reference:
 def _value(key: str, value: object) -> object:
 	if key in AMOUNTS:
 		return _money_of(value)
+	if key == "tax" and value in TAX_NAMES:
+		return Term(TAX_NAMES[value])  # type: ignore[index]
 	if key == "party" and _text(value):
 		return _party(str(value))
 	if key in DATES:
@@ -581,6 +688,8 @@ def sentence(code: object, params: Mapping[str, object]) -> Sentence | None:
 	values = {key: _value(key, value) for key, value in plain.items()}
 	if _text(plain.get("party")) and _text(plain.get("party_type")):
 		values["party"] = _party(plain["party"], plain["party_type"])
+	if member in ACCOUNT_CODES and _text(plain.get("account")):
+		values["account"] = Reference(plain["account"], (("Account", "name"),))
 	if member in INVOICE_CODES:
 		places = INVOICE_KINDS.get(plain.get("kind", ""), INVOICE_PLACES)
 		for key in ("numbers", "number"):
@@ -915,6 +1024,7 @@ TEXTS = tuple(
 			*PHRASES.values(),
 			*VARIANTS.values(),
 			*NAMES.values(),
+			*TAX_NAMES.values(),
 			*TITLES.values(),
 			*REMEMBER_TEXTS,
 			*SUMMARIES.values(),

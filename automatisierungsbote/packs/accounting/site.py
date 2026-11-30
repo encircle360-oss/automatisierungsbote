@@ -14,14 +14,15 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
-from automatisierungsbote.packs.accounting import comparison, reading, suggestions, views
-from automatisierungsbote.packs.accounting.actions import BUILDERS
+from automatisierungsbote.packs.accounting import comparison, pickers, reading, suggestions, views
+from automatisierungsbote.packs.accounting.actions import BUILDERS, PARAMETERS
 from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 	INVOICE_PAYMENT,
 	with_counterparty_parties,
 )
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT, with_counterparty
+from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.actions.transfer_leg import TRANSFER_LEG
 from automatisierungsbote.packs.accounting.checks import (
 	ACTION_CHECKS,
@@ -38,7 +39,7 @@ from automatisierungsbote.packs.accounting.plans import (
 	SiteState,
 )
 from automatisierungsbote.packs.accounting.records import InvoiceKind, KnownParty
-from automatisierungsbote.packs.accounting.settings import BankPostingSettings, read_settings
+from automatisierungsbote.packs.accounting.settings import AccountInfo, BankPostingSettings, read_settings
 from automatisierungsbote.packs.accounting.transit import Balance, LedgerEntry, PostedLeg
 
 ENGINE_ROLE = "Automatisierungsbote"
@@ -436,8 +437,45 @@ def _known_parties(values: Mapping[str, object], company: str) -> tuple[KnownPar
 	return tuple(found)
 
 
-def load_context(name: str, action: str) -> Context:
-	"""Everything the build of an action needs about one Bank Transaction."""
+def linked_accounts(action: str, parameters: Mapping[str, object]) -> dict[str, AccountInfo]:
+	"""The ledger accounts the link parameters of the action name in the parameters of a rule, one or several each,
+	as the site knows them; an account that does not exist is left out."""
+	names = set()
+	for parameter in PARAMETERS.get(action, ()):
+		if parameter.document_type != "Account":
+			continue
+		value = parameters.get(parameter.key)
+		values = value if isinstance(value, list | tuple) else (value,)
+		names |= {item for item in values if isinstance(item, str) and item}
+	return account_infos(names)
+
+
+def account_infos(names) -> dict[str, AccountInfo]:
+	"""The ledger accounts of these names as the site knows them; an account that does not exist is left out."""
+	import frappe
+
+	found = {}
+	for account in sorted(names):
+		values = frappe.db.get_value(
+			"Account",
+			account,
+			["name", "company", "root_type", "account_type", "is_group", "disabled"],
+			as_dict=True,
+		)
+		if values and values.name == account:
+			found[account] = AccountInfo(
+				company=values.company,
+				root_type=values.root_type or "",
+				account_type=values.account_type or "",
+				is_group=bool(values.is_group),
+				disabled=bool(values.disabled),
+			)
+	return found
+
+
+def load_context(name: str, action: str, parameters: Mapping[str, object] | None = None) -> Context:
+	"""Everything the build of an action needs about one Bank Transaction, with the accounts the rule's link
+	parameters name."""
 	import frappe
 
 	values = transaction_values(name)
@@ -465,11 +503,13 @@ def load_context(name: str, action: str) -> Context:
 	invoices = _invoices(company) if payments and company else ()
 	parties = _known_parties(values, company) if action == PARTY_PAYMENT else ()
 	liabilities, party_types = (
-		_liabilities(settings, row.booking_date) if action == LIABILITY_PAYMENT else ((), {})
+		_liabilities(settings, row.booking_date) if action in (LIABILITY_PAYMENT, TAX_PAYMENT) else ((), {})
 	)
 	ledgers = {account.ledger_account for account in accounts if account.ledger_account}
 	ledgers |= {settings.transit_account, settings.fee_expense_account, settings.interest_income_account}
 	ledgers |= {item.account for item in settings.liability_accounts}
+	linked = linked_accounts(action, parameters or {})
+	ledgers |= set(linked)
 	kinds = {
 		account: frappe.get_cached_value("Account", account, ["account_type", "root_type"])
 		for account in ledgers
@@ -487,6 +527,7 @@ def load_context(name: str, action: str) -> Context:
 		{account: kind[0] or "" for account, kind in kinds.items()},
 		{account: kind[1] or "" for account, kind in kinds.items()},
 		parties,
+		linked,
 	)
 
 
@@ -613,7 +654,7 @@ class Builder:
 		name = facts.get("bank_transaction")
 		if not isinstance(name, str) or not name:
 			raise Refused("the facts name no Bank Transaction")
-		context = load_context(name, self.action)
+		context = load_context(name, self.action, parameters)
 		preview = BUILDERS[self.action](context, parameters)
 		if self.action == PARTY_PAYMENT:
 			return with_counterparty(preview, facts)
@@ -646,16 +687,20 @@ def _verify_preview(preview: Mapping[str, object]) -> Mapping[str, object]:
 
 def _verify_tax_lines(preview: Mapping[str, object], lines) -> None:
 	"""The check `bank.no_tax_line` once more with what the site holds now instead of what the preview says: the
-	account type of each line's account, and the liability accounts of the company's settings with root type
-	Liability. An account that became a tax account, or a liability account the settings no longer name, since the
+	account type of each line's account, the liability accounts of the company's settings with root type Liability,
+	and for a tax payment the accounts of its rule the preview names, with the root type they have now. An account that became a tax account, or a liability account the settings no longer name, since the
 	preview was built is refused, and so is a tax line that the posted voucher has and the preview had not."""
 	import frappe
 
 	voucher = preview["voucher"]
 	settings = load_settings(voucher.get("company"))
 	named = {item.account for item in settings.liability_accounts} if settings else set()
+	of_rule = preview.get("tax_accounts") if preview.get("action") == TAX_PAYMENT else None
+	of_rule = (
+		{item for item in of_rule if isinstance(item, str)} if isinstance(of_rule, list | tuple) else set()
+	)
 	bank = voucher.get("bank_ledger_account")
-	accounts = {line["account"] for line in lines} | named | ({bank} if bank else set())
+	accounts = {line["account"] for line in lines} | named | of_rule | ({bank} if bank else set())
 	kinds = {
 		account: frappe.db.get_value("Account", account, ["account_type", "root_type"]) or ("", "")
 		for account in accounts
@@ -663,6 +708,7 @@ def _verify_tax_lines(preview: Mapping[str, object], lines) -> None:
 	current = {
 		**preview,
 		"liability_accounts": sorted(account for account in named if kinds[account][1] == "Liability"),
+		"tax_accounts": sorted(account for account in of_rule if kinds[account][1] == "Liability"),
 		"voucher": {
 			**voucher,
 			"account_type": kinds[bank][0] if bank else None,
@@ -1069,9 +1115,11 @@ def describe_compared(doctype: str, name: str):
 	return views.describe_voucher(posted_voucher(doctype, name))
 
 
-def suggest(document) -> str | None:
-	"""The action whose form the one voucher a person posted for the row has, for a rule made from its decision; None
-	when the row has no such voucher, several, or one the user may not read. Reads only."""
+def suggest(document):
+	"""The action whose form the one voucher a person posted for the row has, with the parameters it suggests, for a
+	rule made from its decision (`suggestions.suggestion`); None when the row has no such voucher, several, or one the
+	user may not read, and when a document the parameters would name does not fit the action, such as a bank account
+	a person posted to. Reads only."""
 	import frappe
 
 	links = frappe.get_all(
@@ -1100,8 +1148,22 @@ def suggest(document) -> str | None:
 		if identifier
 		else ()
 	)
-	voucher = vouchers[0] | {"counterparty_party": parties[0][1] if len(parties) == 1 else None}
-	return suggestions.suggested_action(voucher, load_settings(document.company), bank_ledger)
+	accounts = {
+		line["account"]
+		for line in vouchers[0].get("lines") or ()
+		if isinstance(line.get("account"), str) and line["account"] != bank_ledger
+	}
+	voucher = vouchers[0] | {
+		"counterparty_party": parties[0][1] if len(parties) == 1 else None,
+		"account_infos": account_infos(accounts),
+	}
+	found = suggestions.suggestion(voucher, load_settings(document.company), bank_ledger)
+	if found and found.parameters:
+		from automatisierungsbote.parameter_links import problems
+
+		if problems(PARAMETERS[found.action], found.parameters, document.company):
+			return None
+	return found
 
 
 def make_custom_fields() -> None:
@@ -1326,3 +1388,39 @@ def transit_balances(company: str, account: str, days) -> tuple[Balance, ...]:
 			for row in rows
 		]
 	return tuple(found)
+
+
+def observe(company: str, fact: str, limit: int) -> list:
+	"""What the latest submitted Bank Transactions of the company, at most `limit`, show of an observed fact, each row
+	read as `provide` reads it (`pickers.observed_values`)."""
+	import frappe
+
+	meta = frappe.get_meta(BANK_TRANSACTION)
+	fields = [
+		*reading.STOCK_FIELDS,
+		*reading.structured_fields(field.fieldname for field in meta.fields).values(),
+	]
+	rows = frappe.get_all(
+		BANK_TRANSACTION,
+		filters={"company": company, "docstatus": 1},
+		fields=fields,
+		order_by="date desc, name desc",
+		limit_page_length=limit,
+	)
+	settings = load_settings(company)
+	own_ibans = [account.iban for account in own_accounts(company) if account.iban]
+	return pickers.observed_values(
+		(
+			(
+				row,
+				reading.facts(
+					row,
+					service_account=settings.service_bank_account if settings else None,
+					own_ibans=own_ibans,
+					stopped_ibans=settings.stopped_ibans if settings else None,
+				),
+			)
+			for row in rows
+		),
+		fact,
+	)

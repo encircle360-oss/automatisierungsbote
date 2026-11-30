@@ -18,6 +18,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from automatisierungsbote.core.canonical import written_json
+from automatisierungsbote.core.observed import masked
 from automatisierungsbote.packs.accounting import starter
 from automatisierungsbote.packs.accounting.normalise import normalise_iban
 from automatisierungsbote.packs.accounting.reading import GRANULARITIES
@@ -41,7 +42,6 @@ ROLES = tuple(dict.fromkeys(starter.LIABILITY_ROLES.values()))
 """The roles of liability accounts the pack knows; the settings take any plain name as a role."""
 ROLE_LABELS = {role: starter.TITLES[case] for case, role in starter.LIABILITY_ROLES.items()}
 PERIODS = GRANULARITIES
-WHITESPACE = re.compile(r"\s+")
 
 
 @dataclass(frozen=True)
@@ -84,12 +84,6 @@ def _names(value: object) -> list[str]:
 
 def _ibans(value: object) -> list[str]:
 	return list(dict.fromkeys(normalise_iban(item) or item for item in _items(value, SEPARATOR)))
-
-
-def masked(iban: str) -> str:
-	"""An IBAN as a summary shows it: its first and last four characters."""
-	compact = WHITESPACE.sub("", iban).upper()
-	return compact if len(compact) <= 8 else f"{compact[:4]}…{compact[-4:]}"
 
 
 def own_banks_rows(stored: object, bank_accounts: Sequence[str]) -> list[dict[str, object]] | None:

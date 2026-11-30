@@ -51,21 +51,27 @@
 						"key": "bank_transaction",
 						"label": "Bank Transaction",
 						"choices": [],
-						"document_type": "Bank Transaction"
+						"document_type": "Bank Transaction",
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "bank_account",
 						"label": "Bank Account",
 						"choices": [],
-						"document_type": "Bank Account"
+						"document_type": "Bank Account",
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "company",
 						"label": "Company",
 						"choices": [],
-						"document_type": "Company"
+						"document_type": "Company",
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
@@ -81,91 +87,117 @@
 								"Withdrawal"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "number",
 						"key": "amount",
 						"label": "Amount",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "currency",
 						"label": "Currency",
 						"choices": [],
-						"document_type": "Currency"
+						"document_type": "Currency",
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "date",
 						"key": "booking_date",
 						"label": "Booking date",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "counterparty_name",
 						"label": "Counterparty name",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "counterparty_iban",
 						"label": "Counterparty IBAN",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "counterparty_account_number",
 						"label": "Counterparty account number",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "reference",
 						"label": "Reference",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "description",
 						"label": "Description",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "transaction_type",
 						"label": "Transaction type",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "end_to_end_reference",
 						"label": "End-to-end reference",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "mandate_reference",
 						"label": "Mandate reference",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "creditor_id",
 						"label": "Creditor id",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
@@ -181,7 +213,9 @@
 								"Description"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
@@ -197,7 +231,9 @@
 								"Description"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
@@ -213,77 +249,99 @@
 								"Description"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "bank_transaction_code",
 						"label": "Bank transaction code",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "bank_transaction_code_addition",
 						"label": "Addition to the bank transaction code",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "purpose_code",
 						"label": "Purpose code",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "service_event_code",
 						"label": "Event code of the payment service",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "boolean",
 						"key": "service_fee_row",
 						"label": "Fee row of the payment service",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "service_bank_reference",
 						"label": "Bank reference of the payment service",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "service_related_record",
 						"label": "Related record of the payment service",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "boolean",
 						"key": "counterparty_is_own_account",
 						"label": "Counterparty is an own account",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "boolean",
 						"key": "counterparty_stopped",
 						"label": "Counterparty is on the stop list",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "counterparty_party",
 						"label": "Party of the counterparty",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
@@ -303,17 +361,211 @@
 								"Employee"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "number",
 						"key": "counterparty_party_count",
 						"label": "Parties with the counterparty's account",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					}
 				],
-				"provide": "provide"
+				"provide": "provide",
+				"observe": "observe"
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.account_posting",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.account_posting",
+				"build": "Builder(bank.account_posting)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "link",
+						"key": "account",
+						"label": "Account",
+						"help": "The account the row is posted to, against the bank account.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash",
+									"Receivable",
+									"Payable",
+									"Tax",
+									"Stock",
+									"Stock Adjustment",
+									"Stock Received But Not Billed",
+									"Asset Received But Not Billed",
+									"Service Received But Not Billed",
+									"Fixed Asset",
+									"Capital Work in Progress",
+									"Accumulated Depreciation"
+								],
+								"requirement": "accounts that are no bank, cash, receivable, payable, tax, stock or asset account"
+							}
+						]
+					},
+					{
+						"type": "check",
+						"key": "deposits",
+						"label": "Post Deposits",
+						"help": "Rows that come in are posted to the account.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "check",
+						"key": "withdrawals",
+						"label": "Post Withdrawals",
+						"help": "Rows that go out are posted to the account.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "number",
+						"key": "max_amount",
+						"label": "Largest Amount Without a Person",
+						"help": "The most a row may be, in the currency of the row, to be posted without a person; a larger row, and every row while this is empty, waits for a person to confirm it.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						],
+						"document_type": null,
+						"filters": []
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.",
+				"title": "Posting to a fixed account",
+				"fallback": false
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.direct_debit_return",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.direct_debit_return",
+				"build": "Builder(bank.direct_debit_return)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "link",
+						"key": "account",
+						"label": "Clearing Account",
+						"help": "The account the returned collection is proposed on, such as an account of items passed through; empty, the row is recognised as a return and left to a person without a voucher.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash",
+									"Receivable",
+									"Payable",
+									"Tax",
+									"Stock",
+									"Stock Adjustment",
+									"Stock Received But Not Billed",
+									"Asset Received But Not Billed",
+									"Service Received But Not Billed",
+									"Fixed Asset",
+									"Capital Work in Progress",
+									"Accumulated Depreciation"
+								],
+								"requirement": "accounts that are no bank, cash, receivable, payable, tax, stock or asset account"
+							}
+						]
+					},
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						],
+						"document_type": null,
+						"filters": []
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "A returned direct debit: recognised and only ever proposed, as a Bank Entry on the date of the row that debits the returned collection to the clearing account and the return fee to the fee expense account and credits the bank account, when the text names both amounts.",
+				"title": "Returned direct debit, proposed only",
+				"fallback": false
 			}
 		},
 		{
@@ -660,6 +912,464 @@
 		},
 		{
 			"kind": "action",
+			"name": "bank.tax_payment",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.tax_payment",
+				"build": "Builder(bank.tax_payment)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "link",
+						"key": "wage_tax_account",
+						"label": "Wage Tax Account",
+						"help": "Wage tax, church tax and the solidarity surcharge on wage tax. Where the liabilities of the settings name this account, the payment must clear the wage tax posted for its period exactly.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "=",
+								"value": "Liability",
+								"requirement": "liability accounts"
+							}
+						]
+					},
+					{
+						"type": "link",
+						"key": "vat_prepayment_account",
+						"label": "VAT Prepayment Account",
+						"help": "Value added tax of a month or a quarter of the year of the row.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "=",
+								"value": "Liability",
+								"requirement": "liability accounts"
+							}
+						]
+					},
+					{
+						"type": "link",
+						"key": "vat_special_prepayment_account",
+						"label": "VAT Special Prepayment Account",
+						"help": "The special prepayment of value added tax for the year of the row.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "=",
+								"value": "Liability",
+								"requirement": "liability accounts"
+							}
+						]
+					},
+					{
+						"type": "link",
+						"key": "vat_prior_year_account",
+						"label": "VAT Prior Year Account",
+						"help": "Value added tax of a month or a quarter of the year before the row.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "=",
+								"value": "Liability",
+								"requirement": "liability accounts"
+							}
+						]
+					},
+					{
+						"type": "link",
+						"key": "vat_earlier_years_account",
+						"label": "VAT Earlier Years Account",
+						"help": "Value added tax of older years, and the annual return of any year before the row.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "=",
+								"value": "Liability",
+								"requirement": "liability accounts"
+							}
+						]
+					},
+					{
+						"type": "link",
+						"key": "corporate_tax_account",
+						"label": "Corporation Tax Account",
+						"help": "The prepayments of corporation tax for a quarter of the year of the row.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "in",
+								"value": [
+									"Liability",
+									"Expense"
+								],
+								"requirement": "liability or expense accounts"
+							}
+						]
+					},
+					{
+						"type": "link",
+						"key": "solidarity_surcharge_account",
+						"label": "Solidarity Surcharge Account",
+						"help": "The prepayments of the solidarity surcharge on corporation tax for a quarter of the year of the row.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "in",
+								"value": [
+									"Liability",
+									"Expense"
+								],
+								"requirement": "liability or expense accounts"
+							}
+						]
+					},
+					{
+						"type": "link",
+						"key": "income_tax_earlier_years_account",
+						"label": "Income Taxes of Earlier Years Account",
+						"help": "Corporation tax and its solidarity surcharge for the years before the row.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "in",
+								"value": [
+									"Liability",
+									"Expense"
+								],
+								"requirement": "liability or expense accounts"
+							}
+						]
+					},
+					{
+						"type": "link",
+						"key": "trade_tax_account",
+						"label": "Trade Tax Account",
+						"help": "The trade tax the municipality collects.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "in",
+								"value": [
+									"Liability",
+									"Expense"
+								],
+								"requirement": "liability or expense accounts"
+							}
+						]
+					},
+					{
+						"type": "link",
+						"key": "late_payment_charge_account",
+						"label": "Late Payment Charges Account",
+						"help": "The late payment charges of the tax office.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash"
+								],
+								"requirement": "accounts that are no bank or cash account"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "root_type",
+								"operator": "=",
+								"value": "Expense",
+								"requirement": "expense accounts"
+							}
+						]
+					},
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						],
+						"document_type": null,
+						"filters": []
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "A debit of the tax office or the municipality, or a refund from it: a Bank Entry on the date of the row that splits the amount over the accounts of the taxes its text names, by tax and period, reconciled with the row.",
+				"title": "Tax office and municipality",
+				"fallback": false
+			}
+		},
+		{
+			"kind": "action",
 			"name": "bank.transfer_leg",
 			"pack": "accounting",
 			"declaration": {
@@ -696,6 +1406,23 @@
 		},
 		{
 			"kind": "check",
+			"name": "bank.account_allowed",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.account_allowed",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.account_posting"
+				],
+				"title": "Account the rule may post to",
+				"explain": "explain_check",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
 			"name": "bank.account_currency",
 			"pack": "accounting",
 			"declaration": {
@@ -708,11 +1435,31 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Currency of the bank account",
 				"explain": "explain_check",
 				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.amount_bound",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.amount_bound",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.account_posting"
+				],
+				"title": "Within the largest amount of the rule",
+				"explain": "explain_check",
+				"confirmation_only": true,
 				"remedy": null
 			}
 		},
@@ -730,7 +1477,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Within the limit for automatic posting",
 				"explain": "explain_check",
@@ -752,7 +1502,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "May be posted without a person",
 				"explain": "explain_check",
@@ -774,7 +1527,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Company of the rule",
 				"explain": "explain_check",
@@ -834,7 +1590,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Posting certain",
 				"explain": "explain_check",
@@ -873,7 +1632,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "No tax line",
 				"explain": "explain_check",
@@ -895,7 +1657,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Row not yet allocated",
 				"explain": "explain_check",
@@ -917,7 +1682,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Not reconciled elsewhere",
 				"explain": "explain_check",
@@ -973,7 +1741,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Posting period open",
 				"explain": "explain_check",
@@ -995,7 +1766,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "On or after the start date",
 				"explain": "explain_check",
@@ -1017,7 +1791,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Counterparty not on the stop list",
 				"explain": "explain_check",
@@ -1039,7 +1816,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Bank transaction submitted",
 				"explain": "explain_check",
@@ -1061,7 +1841,10 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return",
+					"bank.tax_payment"
 				],
 				"title": "Debit equals credit",
 				"explain": "explain_check",
@@ -1122,10 +1905,18 @@
 	"views_texts": [
 		"A bank fee goes out, but this row comes in.",
 		"A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
+		"A debit of the tax office or the municipality, or a refund from it: a Bank Entry on the date of the row that splits the amount over the accounts of the taxes its text names, by tax and period, reconciled with the row.",
 		"A label posts nothing: a person handles the row and rejects the proposal.",
 		"A person posted the row, but the rule proposed no voucher.",
+		"A posted liability of {role} for the earlier period {period} is still open.",
+		"A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.",
+		"A refund on the account of the posted liabilities of {role} is left to a person.",
+		"A returned direct debit goes out, but this row comes in.",
+		"A returned direct debit: recognised and only ever proposed, as a Bank Entry on the date of the row that debits the returned collection to the clearing account and the return fee to the fee expense account and credits the bank account, when the text names both amounts.",
 		"A setting is missing or not valid: {setting}.",
 		"A voucher is reserved for the row already.",
+		"Account of the rule",
+		"Account the rule may post to",
 		"Allocated amount",
 		"Amount",
 		"Another amount was allocated to the invoice.",
@@ -1144,7 +1935,10 @@
 		"Booking date",
 		"Cannot be read: {field}.",
 		"Choose the Bank the IBAN belongs to.",
+		"Church tax",
 		"Company of the rule",
+		"Corporation Tax Account",
+		"Corporation tax",
 		"Counterparty",
 		"Counterparty IBAN",
 		"Counterparty account number",
@@ -1170,6 +1964,7 @@
 		"Every invoice paid lies within the dates the rule allows.",
 		"Fee Expense Account",
 		"IBANs of the party",
+		"Income Taxes of Earlier Years Account",
 		"Interest Income Account",
 		"Interest comes in, but this row goes out.",
 		"Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.",
@@ -1177,8 +1972,11 @@
 		"Invoices of the voucher",
 		"Invoices within the window of the payment",
 		"Kind of voucher",
+		"Largest amount of the rule",
 		"Largest fee",
 		"Largest interest",
+		"Late Payment Charges Account",
+		"Late payment charges",
 		"Ledger account of the bank",
 		"Ledger account of the bank account",
 		"Less than the outstanding amount: {amount} of {outstanding}.",
@@ -1198,6 +1996,7 @@
 		"No open liability matches the amount {amount}, and no single one is the nearest; a person chooses what the payment settles.",
 		"No open liability matches the amount {amount}.",
 		"No open liability of the payee comes near the amount {amount}. Post the liability, such as the payroll journal, dated on or before the row; the row is then looked at again.",
+		"No posted liability of {role} for {period} is open with the amount {amount}.",
 		"No tax line",
 		"No voucher is linked to the row yet.",
 		"No voucher is proposed, because the posting is not certain: {reason}",
@@ -1230,6 +2029,7 @@
 		"Payment received",
 		"Payment type",
 		"Phrases of the Current Month",
+		"Post Deposits or Post Withdrawals of the rule",
 		"Posting",
 		"Posting certain",
 		"Posting date",
@@ -1247,10 +2047,19 @@
 		"Row not yet allocated",
 		"Rule",
 		"Shows the kind of the row on its proposal and posts nothing.",
+		"Solidarity Surcharge Account",
+		"Solidarity surcharge on corporation tax",
+		"Solidarity surcharge on wage tax",
 		"Start Date",
 		"Stop List",
 		"Template of the remark",
 		"The IBAN of the row cannot be remembered for {party}.",
+		"The account {account} of the rule belongs to another company.",
+		"The account {account} of the rule does not exist.",
+		"The account {account} of the rule is a group account.",
+		"The account {account} of the rule is disabled.",
+		"The account {account} of the rule is of the type {account_type}, which the rule never posts to: bank, cash, receivable, payable, tax, stock and asset accounts are kept by their own vouchers.",
+		"The account {account} of the rule is the ledger account of the row's bank account.",
 		"The amount equals the outstanding amount, {amount}.",
 		"The amount is {amount}.",
 		"The amount of the row is zero.",
@@ -1259,6 +2068,7 @@
 		"The amount {amount} goes out of the bank account on {date}, into the transit account.",
 		"The amount {amount} is above the largest amount the rule allows, {bound}.",
 		"The amount {amount} is above the limit for automatic posting, {cap}.",
+		"The amount {amount} is within the largest amount of the rule, {bound}.",
 		"The amount {amount} is within the limit for automatic posting, {cap}.",
 		"The amount {amount} pays the open liabilities of {period} exactly.",
 		"The bank account {account} is not an own bank account of the company.",
@@ -1299,6 +2109,7 @@
 		"The party has no IBAN, so the counterparty could not be checked against it.",
 		"The party is not the one the master data name for the counterparty's account now.",
 		"The party is the one the master data name for the counterparty's account.",
+		"The payment clears the posted liabilities of {role} for {period} exactly: {amount}.",
 		"The payment of a purchase invoice goes out, but this row comes in.",
 		"The payment of a sales invoice comes in, but this row goes out.",
 		"The payment of one open invoice: a Payment Entry on the date of the row, received for a sales invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and reconciled with the row.",
@@ -1309,15 +2120,21 @@
 		"The payments to {party} are on hold.",
 		"The posting period is closed.",
 		"The posting period is open.",
+		"The returned amount {original} and the fee {fee} the text names do not add up to the amount of the row, {amount}: split the row by hand.",
+		"The row comes in and is posted to the credit of the account {account}.",
+		"The row goes out and is posted to the debit of the account {account}.",
 		"The row has no counterparty IBAN, so it could not be checked against the party.",
 		"The row has no counterparty IBAN, so the stop list does not apply.",
 		"The row is a bank fee.",
+		"The row is a returned direct debit.",
+		"The row is a returned direct debit: the collection of {original} came back, with a fee of {fee}.",
 		"The row is a transfer from the payment service {account}.",
 		"The row is a transfer of the payment service.",
 		"The row is in {currency}, the currency of its bank account.",
 		"The row is interest.",
 		"The row is no transfer of the payment service.",
 		"The row is not reconciled yet.",
+		"The row is posted to the account {account}.",
 		"The row is reconciled only in part.",
 		"The row names both a bank fee and interest.",
 		"The row names no counterparty, and the rule takes such a row as one of the account's own bank.",
@@ -1328,7 +2145,18 @@
 		"The row {mirror} could be the other leg of the transfer, but not with certainty.",
 		"The row, its bank account and the settings belong to the company of the rule.",
 		"The row, its bank account or the settings belong to another company than the rule.",
+		"The rule does not post rows in this direction.",
+		"The rule may not post to the account {account}.",
+		"The rule may post to the account {account}.",
+		"The rule names no clearing account, so it proposes no voucher: book the returned amount against the customer, whose invoice is then open again, or onto a clearing account, and the fee as a bank fee, by hand.",
+		"The rule posts no rows that come in.",
+		"The rule posts no rows that go out.",
+		"The taxes the text names add up to {total}, not to the amount {amount}.",
+		"The text does not name taxes with their periods and amounts in a form the rule reads.",
+		"The text does not name the returned amount and the fee (OAMT and COAM): split the row by hand, the returned amount against the customer or a clearing account and the fee as a bank fee.",
 		"The text names a bank fee.",
+		"The text names a tax or a charge the rule does not know: {word}.",
+		"The text names an amount that belongs to no tax: {amount}.",
 		"The text names an invoice number that no open invoice has.",
 		"The text names interest.",
 		"The text names no invoice number.",
@@ -1341,6 +2169,9 @@
 		"The text names the period {quoted}, which no open liability has.",
 		"The text names the purchase invoice {numbers}.",
 		"The text names the sales invoice {numbers}.",
+		"The text names the tax {tax}, but not with a period and an amount in a form the rule reads.",
+		"The text names {parts} taxes with their periods and amounts.",
+		"The trade tax names several due dates, which may belong to different years.",
 		"The transit account stands at {balances}.",
 		"The voucher does not balance.",
 		"The voucher does not balance: debit {debit}, credit {credit}.",
@@ -1349,15 +2180,26 @@
 		"The voucher posted agrees with the proposal.",
 		"The voucher posts to a tax account only to pay a posted liability: {accounts} in debit.",
 		"The voucher posts to a tax account.",
+		"The voucher posts to tax accounts only those of the tax office its rule names: {accounts}.",
 		"The voucher was posted on another date.",
 		"This leg is posted on {date} with {amount} through the transit account.",
 		"This posting is only ever proposed, never posted without a person.",
+		"Trade Tax Account",
+		"Trade tax",
 		"Transit Account",
+		"VAT",
+		"VAT Earlier Years Account",
+		"VAT Prepayment Account",
+		"VAT Prior Year Account",
+		"VAT Special Prepayment Account",
 		"Voucher",
+		"Wage Tax Account",
+		"Wage tax",
 		"Whether the counterparty's IBAN belongs to the party could not be checked.",
 		"Window for Transfers in Days",
 		"Withdrawal of {amount}",
 		"Withdrawal of {amount} on {date}",
+		"Within the largest amount of the rule",
 		"Within the limit for automatic posting",
 		"You may not create Bank Accounts, so the IBAN cannot be remembered; the role Accounts User gives that right.",
 		"a bank fee",
@@ -1373,7 +2215,10 @@
 		"payment received from {party} on account, {amount}",
 		"payment to {party} for {invoice}, {amount}",
 		"payment to {party} on account, {amount}",
+		"posting to a fixed account, {debit} against {credit}",
+		"returned direct debit, {debit} against {credit}",
 		"something else",
+		"taxes, {debit} against {credit}",
 		"the payment of an invoice",
 		"transfer between own accounts, {debit} against {credit}",
 		"wages or salary",
@@ -1391,6 +2236,11 @@
 		"{party} is disabled.",
 		"{party} is enabled and not on hold.",
 		"{party} is frozen.",
+		"{tax} due on {period}: {amount} to {account}.",
+		"{tax} for {period} cannot be paid on the date of the row.",
+		"{tax} for {period}: {amount} to {account}.",
+		"{tax}, special prepayment for {period}: {amount} to {account}.",
+		"{tax}: {amount} to {account}.",
 		"{vouchers} vouchers are linked to the row already.",
 		"{voucher}",
 		"{voucher}, {debit} against {credit}"
@@ -1409,7 +2259,11 @@
 			"interest",
 			"wage_tax",
 			"social_security",
-			"net_wages"
+			"net_wages",
+			"service_fees",
+			"third_party_money",
+			"direct_debit_return",
+			"tax_office"
 		],
 		"titles": {
 			"transfer": "Transfer between own bank accounts",
@@ -1424,7 +2278,11 @@
 			"interest": "Interest, proposed only",
 			"wage_tax": "Wage tax",
 			"social_security": "Social security contributions",
-			"net_wages": "Net wages"
+			"net_wages": "Net wages",
+			"service_fees": "Fees of the payment service",
+			"third_party_money": "Money of others passed through the payment service",
+			"direct_debit_return": "Returned direct debits, proposed only",
+			"tax_office": "Tax office and municipality"
 		},
 		"remarks": {
 			"transfer": "Transfer between own accounts, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
@@ -1439,12 +2297,19 @@
 			"interest": "Interest, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"wage_tax": "Wage tax, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"social_security": "Social security contributions, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
-			"net_wages": "Net wages, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+			"net_wages": "Net wages, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"service_fees": "Fee of the payment service, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"third_party_money": "Money of others passed through, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"direct_debit_return": "Returned direct debit, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"tax_office": "Taxes, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
 		},
 		"liability_roles": {
 			"wage_tax": "wage_tax",
 			"social_security": "social_security",
 			"net_wages": "net_wages"
+		},
+		"optional": {
+			"third_party_money": "Every payment received with the event code T0006 and every refund with T1107 on the payment service's Bank Account is then posted to the account chosen, also the payment of a real customer, which so never reaches the customer's invoice. Load this rule only for a company that passes money of others through its payment service account and is not paid by its customers through the service."
 		}
 	}
 }

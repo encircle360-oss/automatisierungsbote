@@ -6,6 +6,7 @@ per line; what the person did not choose is not written, and what the field hold
 from datetime import date, timedelta
 from unittest import TestCase
 
+from automatisierungsbote.core.observed import Seen, value_key
 from automatisierungsbote.packs.accounting import pickers
 from automatisierungsbote.packs.accounting.pickers import (
 	EVENT_CODE_MEANINGS,
@@ -18,8 +19,10 @@ from automatisierungsbote.packs.accounting.pickers import (
 	iban_key,
 	ibans_summary,
 	ibans_value,
+	observed_values,
 	paired_ibans,
 )
+from automatisierungsbote.packs.accounting.reading import FACTS
 from automatisierungsbote.tests.accounting_data import (
 	BROKEN_IBAN,
 	CUSTOMER_IBAN,
@@ -27,6 +30,7 @@ from automatisierungsbote.tests.accounting_data import (
 	OTHER_COMPANY,
 	SERVICE_IBAN,
 	STRANGER_IBAN,
+	SUPPLIER_IBAN,
 	row,
 )
 
@@ -216,3 +220,65 @@ class IbanChoiceTest(TestCase):
 
 	def test_the_module_names_no_frappe(self):
 		self.assertNotIn("frappe", pickers.__dict__)
+
+
+class ObservedTest(TestCase):
+	"""What "Choose from the rows" offers for a fact of a Bank Transaction: each value the latest rows show, with the
+	number of its rows, the directions seen, the date of its latest row and the counterparty's name as the rows spell
+	it most often."""
+
+	def test_the_observed_facts_and_how_their_values_are_shown(self):
+		"""An account identifier is masked; a creditor id, a mandate reference and the codes of the bank and of the
+		payment service are shown in full, because a person recognises them only in full and none of them opens an
+		account. A reference that changes from row to row is not offered."""
+		observed = {fact.key: fact.plain for fact in FACTS if fact.observed}
+		self.assertEqual(
+			observed,
+			{
+				"counterparty_iban": False,
+				"counterparty_account_number": False,
+				"creditor_id": True,
+				"mandate_reference": True,
+				"transaction_type": True,
+				"bank_transaction_code": True,
+				"bank_transaction_code_addition": True,
+				"purpose_code": True,
+				"service_event_code": True,
+			},
+		)
+
+	def test_each_value_with_its_rows_directions_latest_date_and_most_frequent_name(self):
+		rows = [
+			(
+				{"bank_party_name": " Example Supplies Ltd "},
+				{"counterparty_iban": SUPPLIER_IBAN, "direction": "withdrawal", "booking_date": DAY},
+			),
+			(
+				{"bank_party_name": "EXAMPLE SUPPLIES"},
+				{
+					"counterparty_iban": SUPPLIER_IBAN,
+					"direction": "deposit",
+					"booking_date": DAY - timedelta(days=3),
+				},
+			),
+			(
+				{"bank_party_name": "Example Supplies Ltd"},
+				{"counterparty_iban": SUPPLIER_IBAN, "direction": "withdrawal", "booking_date": None},
+			),
+			({"bank_party_name": None}, {"counterparty_iban": CUSTOMER_IBAN}),
+			({"bank_party_name": "Nobody"}, {"counterparty_iban": None}),
+			({}, {"creditor_id": "DE98ZZZ09999999999"}),
+		]
+		self.assertEqual(
+			observed_values(rows, "counterparty_iban"),
+			[
+				Seen(SUPPLIER_IBAN, 3, DAY, "Example Supplies Ltd", ("Deposit", "Withdrawal")),
+				Seen(CUSTOMER_IBAN, 1, None, None, ()),
+			],
+		)
+		self.assertEqual(observed_values(rows, "mandate_reference"), [])
+
+	def test_the_settings_picker_keys_an_iban_as_every_observed_value_is_keyed(self):
+		self.assertEqual(
+			iban_key("secret", "scope", SERVICE_IBAN), value_key("secret", "scope", SERVICE_IBAN)
+		)

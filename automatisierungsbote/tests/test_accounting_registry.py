@@ -1,6 +1,7 @@
 """What the accounting pack puts into the registry, pinned: every trigger, fact, action with its parameters, title and
 summary, check with the actions it applies to, comparer and prompt template, with the name of each callable, and
-beside it the texts of the views, whose order does not matter, and the table of the starter rules. The pinned form lives in
+beside it the texts of the views, whose order does not matter, and the table of the starter rules with the warnings of
+the optional ones. The pinned form lives in
 `accounting_registry.json`; a change to the pack that changes any of it changes that file in the same pull request,
 so that a change of the pack's public contents is always visible as such."""
 
@@ -59,6 +60,7 @@ def snapshot() -> dict[str, object]:
 			"titles": plain(starter.TITLES),
 			"remarks": plain(starter.REMARKS),
 			"liability_roles": plain(starter.LIABILITY_ROLES),
+			"optional": plain(starter.WARNINGS),
 		},
 	}
 

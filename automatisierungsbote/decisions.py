@@ -57,7 +57,7 @@ from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.names import key_suffix
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
-from automatisierungsbote.core.registry import RegistryError
+from automatisierungsbote.core.registry import RegistryError, Suggestion
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.guard import writing
@@ -858,8 +858,9 @@ def later_decision(decision: str) -> str | None:
 	return later if later and frappe.has_permission(DECISION, "read", doc=later) else None
 
 
-def _suggested_action(doc) -> str | None:
-	"""The action the document a person posted for the decision's subject suggests, as the comparer tells it."""
+def _suggested_action(doc) -> Suggestion | None:
+	"""The action, and the parameters, the document a person posted for the decision's subject suggests, as the
+	comparer tells it."""
 	comparer = _comparer(doc.subject_type)
 	if comparer is None or comparer.suggest is None:
 		return None
@@ -867,7 +868,9 @@ def _suggested_action(doc) -> str | None:
 		suggested = comparer.suggest(frappe.get_doc(doc.subject_type, doc.subject))
 	except Exception:
 		return None
-	return suggested if isinstance(suggested, str) else None
+	if isinstance(suggested, str):
+		return Suggestion(suggested)
+	return suggested if isinstance(suggested, Suggestion) and isinstance(suggested.action, str) else None
 
 
 @frappe.whitelist()
@@ -905,12 +908,14 @@ def rule_draft(decision: str) -> dict:
 	taken = frappe.get_all(
 		RULE, filters={"rule_key": ["like", f"{trigger.name.split('.')[0]}.%"]}, pluck="rule_key"
 	)
+	suggested = _suggested_action(doc)
 	draft = draft_rule(
 		company=doc.company,
 		trigger=trigger,
 		facts=facts if isinstance(facts, Mapping) else {},
 		facts_declared=registry.facts(trigger.name),
-		action=_suggested_action(doc),
+		action=suggested.action if suggested else None,
+		parameters=suggested.parameters if suggested else None,
 		suffix=suffix,
 		taken=frozenset(taken),
 	)

@@ -1,5 +1,5 @@
 """Which action of the accounting pack a voucher a person posted for a row suggests, for a rule made from its
-decision: a voucher that has the form of one of the five actions suggests it, anything else suggests none."""
+decision: a voucher that has the form of one of the actions suggests it, anything else suggests none."""
 
 from decimal import Decimal
 from unittest import TestCase
@@ -76,7 +76,6 @@ class SuggestedActionTest(TestCase):
 
 	def test_anything_else_suggests_nothing(self):
 		cases = (
-			journal(("Office costs", 5, 0), (BANK, 0, 5)),
 			journal(("Bank charges", 5, 0), ("Transit", 0, 5)),
 			journal(("Bank charges", 5, 0), ("Interest income", 0, 5), (BANK, 0, 0)),
 			journal(("Bank charges", 5, 0)),
