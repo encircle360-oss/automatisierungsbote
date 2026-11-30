@@ -7,7 +7,16 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.core.display import Formatter, Link, Money, Sentence, Term, number_text, render, text
+from automatisierungsbote.core.display import (
+	Formatter,
+	Link,
+	Money,
+	Sentence,
+	Term,
+	number_text,
+	render,
+	text,
+)
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import accounting
 from automatisierungsbote.packs.accounting import labels, views
@@ -122,7 +131,9 @@ class PhrasesTest(TestCase):
 
 	def test_the_detail_of_a_check_result(self):
 		self.assertEqual(views.parse_detail("a=1; b=x; y; c"), {"a": "1", "b": "x; y; c"})
-		self.assertEqual(views.parse_detail("party=Example; Sons; amount=5"), {"party": "Example; Sons", "amount": "5"})
+		self.assertEqual(
+			views.parse_detail("party=Example; Sons; amount=5"), {"party": "Example; Sons", "amount": "5"}
+		)
 		self.assertEqual(views.parse_detail(""), {})
 		self.assertEqual(views.parse_detail(None), {})
 		self.assertEqual(views.parse_detail("no pairs"), {})
@@ -144,18 +155,21 @@ class RowTest(TestCase):
 			"Withdrawal of 12.90 EUR, TRIAL Bank",
 		)
 		self.assertEqual(
-			said(views.describe_row(row_facts(amount=None, counterparty_name=None, description=None)).headline),
+			said(
+				views.describe_row(row_facts(amount=None, counterparty_name=None, description=None)).headline
+			),
 			"Bank Transaction ACC-BTN-0001 of 2026-11-27",
 		)
 		self.assertEqual(
-			said(views.describe_row({"bank_transaction": "ACC-BTN-0002"}).headline), "Bank Transaction ACC-BTN-0002"
+			said(views.describe_row({"bank_transaction": "ACC-BTN-0002"}).headline),
+			"Bank Transaction ACC-BTN-0002",
 		)
 
 	def test_a_long_text_is_shortened_in_the_headline_but_not_in_the_table(self):
 		long = "Payment " + "word " * 40
 		view = views.describe_row(row_facts(description=long))
 		self.assertTrue(said(view.headline).endswith("…"))
-		self.assertEqual(dict((item.label, item.value) for item in view.rows)["Description"], long.strip())
+		self.assertEqual({item.label: item.value for item in view.rows}["Description"], long.strip())
 
 	def test_the_table_shows_what_is_known_and_masks_the_iban(self):
 		view = views.describe_row(row_facts(reference="RF-1"))
@@ -175,13 +189,18 @@ class RowTest(TestCase):
 		self.assertEqual(rows["Amount"], "12.90 EUR (outgoing)")
 		self.assertEqual(rows["Counterparty IBAN"], "DE22…0008")
 		self.assertNotIn(BANK_IBAN, rows.values())
-		self.assertEqual(dict((item.label, item.value) for item in view.rows)["Bank Account"], Link("Bank Account", "Giro - EX"))
+		self.assertEqual(
+			{item.label: item.value for item in view.rows}["Bank Account"],
+			Link("Bank Account", "Giro - EX"),
+		)
 		self.assertEqual(view.unknown, ())
 
 	def test_what_is_not_known_is_named(self):
 		view = views.describe_row(row_facts(counterparty_iban=None, counterparty_name=None, direction=None))
 		self.assertEqual(view.unknown, ("Counterparty name", "Counterparty IBAN", "Reference"))
-		self.assertEqual({item.label: item.value for item in view.rows}["Amount"], Money(Decimal("12.9"), "EUR"))
+		self.assertEqual(
+			{item.label: item.value for item in view.rows}["Amount"], Money(Decimal("12.9"), "EUR")
+		)
 		self.assertEqual(
 			views.describe_row({}).unknown,
 			("Booking date", "Amount", "Counterparty name", "Counterparty IBAN", "Description", "Reference"),
@@ -191,11 +210,18 @@ class RowTest(TestCase):
 		summary = views.describe_row(row_facts()).summary
 		self.assertEqual(
 			(summary.date, summary.amount, summary.party, summary.text),
-			(date(2026, 11, 27), Money(Decimal("-12.9"), "EUR"), "TRIAL Bank", "Kontoführungsentgelt 11/2026"),
+			(
+				date(2026, 11, 27),
+				Money(Decimal("-12.9"), "EUR"),
+				"TRIAL Bank",
+				"Kontoführungsentgelt 11/2026",
+			),
 		)
 		deposit = views.describe_row(row_facts(direction="deposit", description=None)).summary
 		self.assertEqual((deposit.amount, deposit.text), (Money(Decimal("12.9"), "EUR"), None))
-		self.assertEqual(views.describe_row(row_facts(direction=None)).summary.amount, Money(Decimal("12.9"), "EUR"))
+		self.assertEqual(
+			views.describe_row(row_facts(direction=None)).summary.amount, Money(Decimal("12.9"), "EUR")
+		)
 
 	def test_a_short_iban_is_not_masked(self):
 		self.assertEqual(views.mask_iban("DE12"), "DE12")
@@ -205,7 +231,9 @@ class ProposalTest(TestCase):
 	def test_a_bank_fee(self):
 		fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
 		view = views.describe_proposal(build_fee(context(fee), FEE_PARAMETERS))
-		self.assertEqual(said(view.headline), "Proposed: bank fee, posted to Bank charges against Giro account")
+		self.assertEqual(
+			said(view.headline), "Proposed: bank fee, posted to Bank charges against Giro account"
+		)
 		voucher = view.voucher
 		self.assertEqual(said(voucher.title), "Journal Entry, Bank Entry")
 		self.assertEqual(
@@ -257,7 +285,11 @@ class ProposalTest(TestCase):
 		self.assertEqual(said(view.headline), "Proposed: payment to Example Supplier for INV-77, 80.00 EUR")
 		self.assertEqual(
 			{item.label: said(item.value) for item in view.voucher.rows},
-			{"Payment type": "Payment made", "Party of the payment": "Example Supplier", "Paid amount": "80.00 EUR"},
+			{
+				"Payment type": "Payment made",
+				"Party of the payment": "Example Supplier",
+				"Paid amount": "80.00 EUR",
+			},
 		)
 
 	def test_a_partial_payment_is_no_voucher_and_says_why(self):
@@ -311,8 +343,14 @@ class ProposalTest(TestCase):
 		]
 		journal = {"doctype": "Journal Entry", "lines": lines, "currency": "EUR"}
 		for action, expected in (
-			("bank.transfer_leg", "Proposed: transfer between own accounts, posted to Transit against Giro account"),
-			("bank.liability_payment", "Proposed: payment of liabilities, posted to Transit against Giro account"),
+			(
+				"bank.transfer_leg",
+				"Proposed: transfer between own accounts, posted to Transit against Giro account",
+			),
+			(
+				"bank.liability_payment",
+				"Proposed: payment of liabilities, posted to Transit against Giro account",
+			),
 			("bank.interest", "Proposed: interest, posted to Transit against Giro account"),
 			("other.action", "Proposed: Journal Entry, posted to Transit against Giro account"),
 		):
@@ -320,7 +358,9 @@ class ProposalTest(TestCase):
 				view = views.describe_proposal({"action": action, "voucher": journal})
 				self.assertEqual(said(view.headline), expected)
 		self.assertEqual(len(views.describe_proposal({"voucher": journal}).voucher.lines), 3)
-		self.assertEqual(views.describe_proposal({"voucher": {"doctype": "Journal Entry", "lines": "x"}}).voucher.lines, ())
+		self.assertEqual(
+			views.describe_proposal({"voucher": {"doctype": "Journal Entry", "lines": "x"}}).voucher.lines, ()
+		)
 		odd = views.describe_proposal({"voucher": {"doctype": "Expense Claim"}})
 		self.assertEqual((said(odd.headline), odd.voucher), ("Proposed: Expense Claim", None))
 
