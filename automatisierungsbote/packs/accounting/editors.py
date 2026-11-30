@@ -312,7 +312,9 @@ def add_payee_ibans(stored: object, role: str, ibans: Iterable[str]) -> str | No
 	if rows is None or known is None:
 		return None
 	added = [
-		iban for iban in dict.fromkeys(map(normalise_iban, ibans)) if iban is not None and iban not in known
+		iban
+		for iban in dict.fromkeys(normalise_iban(value) for value in ibans)
+		if iban is not None and iban not in known
 	]
 	payees = rows["payees"]
 	first = next(index for index, row in enumerate(payees) if role in row["roles"])  # type: ignore[operator]

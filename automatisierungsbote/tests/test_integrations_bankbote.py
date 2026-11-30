@@ -341,7 +341,7 @@ class EveryProposalShownTest(ProviderTestCase):
 		self.assertTrue(item["actions"]["reject"]["allowed"])
 		self.assertEqual((rows[other_row]["decision"], rows[other_row]["shown"]), (plain, True))
 		with as_user(RECONCILER):
-			self.assertEqual(PROVIDER.confirm(decision, "")["reason"], "no_preview")
+			self.assertEqual(PROVIDER.confirm(decision, "")["reason"], "no_single_rule")
 
 	def test_a_proposal_of_a_version_a_newer_one_replaced(self):
 		rule = self.fresh_rule()
@@ -411,7 +411,7 @@ class EveryProposalShownTest(ProviderTestCase):
 		decision = proposal(row, self.rule, reasons=(Reason("fallback_yields", "bank.history.ext v1"),))
 		item = self.rows(row)[row]
 		self.assertEqual((item["decision"], item["shown"]), (decision, True))
-		self.assertTrue(any("bank.history.ext" in note for note in item["notes"]), item["notes"])
+		self.assertTrue(any("is a fallback and yields" in note for note in item["notes"]), item["notes"])
 		self.assertEqual(len(item["voucher"]["lines"]), 2)
 
 	def test_a_proposal_whose_rule_document_is_gone(self):

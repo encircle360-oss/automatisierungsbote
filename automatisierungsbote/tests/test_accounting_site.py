@@ -918,7 +918,9 @@ class PartyPaymentTest(AccountingSiteTestCase):
 		self.assertEqual(self.facts(name)["counterparty_party_count"], 2)
 		preview = self.preview(self.ACTION, name)
 		self.assertEqual((preview["status"], preview["proposal_only"]), ("certain", True))
-		self.assertEqual(self.party_failed(name, preview), {"bank.automatic_allowed": "proposal_only"})
+		self.assertEqual(
+			self.party_failed(name, preview), {"bank.automatic_allowed": "proposed_shared_account"}
+		)
 		with acting_as(ACTOR):
 			out = self.registry.action(self.ACTION).execute(preview)
 		self.assertEqual(frappe.db.get_value("Payment Entry", out["name"], "party"), second)
@@ -951,7 +953,9 @@ class ChargeTest(AccountingSiteTestCase):
 	def test_interest_is_proposed_and_posts_once_confirmed(self):
 		name = transaction(GIRO, DAY, deposit=3.2, bank_party_name=BANK, description="Interest credit")
 		preview = self.preview("bank.interest", name, phrases=["interest credit"], max_amount=Decimal(20))
-		self.assertEqual(self.failed("bank.interest", preview), {"bank.automatic_allowed": "proposal_only"})
+		self.assertEqual(
+			self.failed("bank.interest", preview), {"bank.automatic_allowed": "proposed_interest"}
+		)
 		with acting_as(ACTOR):
 			out = self.registry.action("bank.interest").execute(preview)
 		self.assertEqual(
@@ -2289,7 +2293,7 @@ class FixedAccountTest(AccountingSiteTestCase):
 		passed = account("Items passed through")
 		preview = self.preview("bank.direct_debit_return", name, account=passed)
 		self.assertEqual(
-			self.failed("bank.direct_debit_return", preview), {"bank.automatic_allowed": "proposal_only"}
+			self.failed("bank.direct_debit_return", preview), {"bank.automatic_allowed": "proposed_return"}
 		)
 		with acting_as(ACTOR):
 			out = self.registry.action("bank.direct_debit_return").execute(preview)

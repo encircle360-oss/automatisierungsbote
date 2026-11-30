@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a0827ee70dfb01f9d14d2984c5c3607cba1aa782a0b247792c0171d16a552143 -->
+<!-- translated from CHANGELOG.md sha256 686faeb064be60453cdbd6aac93e4baba831277f4d240861b728d4579d260230 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -33,6 +33,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Sätze, die ein Mensch zu einer Entscheidung liest, nennen eine Regel mit Titel und Version, nie mit ihrem Schlüssel; das Formular kennzeichnet jeden Grund eines Vorschlags als dafür oder dagegen, und eine Kennzeichnung sagt, dass ihr Bestätigen nichts bucht.
 - Die Muster der Rechnungsnummern stehen in einem eingeklappten Abschnitt Erweitert: Muster der Rechnungsnummern mit einer schlichten Erklärung, wann noch eines nötig ist.
 - Die App legt ihre Indizes direkt in der Datenbank an, als `<Feld>_index`, und nicht mehr über `add_index` von Frappe, das außerhalb einer Installation oder Migration auch einen Property Setter festhält, der das Feld als indiziert erklärt, eine Änderung am DocType von ERPNext, die die App zurückließe. Installation und Migration indizieren wie bisher `iban` und `bank_account_no` von Bankkonto (Bank Account) und jetzt auch `bank_party_iban`, `bank_party_account_number` und `bank_party_name` von Banktransaktion (Bank Transaction), über die die Vorschläge aus der Historie die früheren Zeilen einer Gegenseite finden; ein Feld, dessen Standarddefinition schon einen Index erklärt, bleibt ERPNext überlassen. Das Entfernen der App entfernt diese Indizes, außer die eigene Anpassung der Site erklärt einen.
+- Ein Vorschlag, auf den mehrere Regeln passen, wird danach benannt: `confirm` und `actions.confirm` der Schnittstelle für das Abgleichwerkzeug lehnen ihn mit `no_single_rule` ab, geprüft vor `no_preview`, weil ein solcher Vorschlag auch keinen Beleg hat.
 
 ### Behoben
 

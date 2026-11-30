@@ -102,7 +102,7 @@ Posts the voucher of an open proposal through the app's own confirmation (the bu
 | `decision` | str | the name of the decision |
 | `voucher` | dict | the posted voucher: `doctype` (str, such as `"Journal Entry"` or `"Payment Entry"`) and `name` (str) |
 
-**Refusals,** checked in this order: `invalid_input` (`decision` is not a non-empty string or `preview_digest` is not a string), `role_missing`, `decision_not_found`, `not_a_proposal`, `already_reviewed`, `already_executed`, `no_preview`, `no_single_rule`, `superseded`, `subject_handled`, `preview_changed`, `rule_not_released`, `confirmation_failed`. With `confirmation_failed` the posting was rolled back to the provider's savepoint and nothing is posted; its message ends with the sentence of the app's refusal, such as a check that fails now or an acting user that is not valid.
+**Refusals,** checked in this order: `invalid_input` (`decision` is not a non-empty string or `preview_digest` is not a string), `role_missing`, `decision_not_found`, `not_a_proposal`, `already_reviewed`, `already_executed`, `no_single_rule`, `no_preview`, `superseded`, `subject_handled`, `preview_changed`, `rule_not_released`, `confirmation_failed`. With `confirmation_failed` the posting was rolled back to the provider's savepoint and nothing is posted; its message ends with the sentence of the app's refusal, such as a check that fails now or an acting user that is not valid.
 
 **Rights.** The role Automatisierungsbote Reviewer or Automatisierungsbote Manager and read on the decision. The person needs no right on vouchers: the acting user posts.
 

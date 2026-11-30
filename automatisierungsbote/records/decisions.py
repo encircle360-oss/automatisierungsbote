@@ -294,15 +294,15 @@ def _open_problem(fields: Mapping[str, object], outcomes: tuple[str, ...]) -> st
 
 
 def confirm_problem(fields: Mapping[str, object]) -> str | None:
-	"""Why a person may not confirm or change a decision, or None: it must be an open proposal with a preview of
-	its action and exactly one rule."""
+	"""Why a person may not confirm or change a decision, or None: it must be an open proposal of exactly one rule
+	with a preview of its action. A decision on several rules has no preview either; it is named by its rules."""
 	problem = _open_problem(fields, (PROPOSAL,))
 	if problem:
 		return problem
-	if not fields.get("preview"):
-		return "no_preview"
 	if not fields.get("rule"):
 		return "no_single_rule"
+	if not fields.get("preview"):
+		return "no_preview"
 	return None
 
 

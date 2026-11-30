@@ -116,7 +116,11 @@ def condition_ibans(conditions: object) -> tuple[str, ...]:
 			and row.get("fact") == "counterparty_iban"
 			and row.get("operator") in (EQUALS, ONE_OF)
 		):
-			found += [iban for iban in map(normalise_iban, lines(row.get("value"))) if iban is not None]
+			found += [
+				iban
+				for iban in (normalise_iban(line) for line in lines(row.get("value")))
+				if iban is not None
+			]
 	return tuple(dict.fromkeys(found))
 
 

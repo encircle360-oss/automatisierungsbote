@@ -84,7 +84,9 @@ class HistoryProposalSiteTest(AccountingSiteTestCase):
 		self.assertEqual([item["bank_transaction"] for item in preview["history"]["bookings"]], rows[::-1])
 		lines = {line["account"]: (line["debit"], line["credit"]) for line in preview["voucher"]["lines"]}
 		self.assertEqual(lines[account("Office supplies")], (Decimal("24.90"), Decimal(0)))
-		self.assertEqual(self.failed(HISTORY_PROPOSAL, preview), {"bank.automatic_allowed": "proposal_only"})
+		self.assertEqual(
+			self.failed(HISTORY_PROPOSAL, preview), {"bank.automatic_allowed": "proposed_from_history"}
+		)
 		with acting_as(ACTOR):
 			reference = self.registry.action(HISTORY_PROPOSAL).execute(preview)
 		self.assertEqual(reference["doctype"], "Journal Entry")

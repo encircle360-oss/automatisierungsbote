@@ -32,6 +32,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - Sentences a person reads of a decision name a rule by its title and version, never by its key; the form marks each reason of a proposal as for or against it, and a label says that confirming it posts nothing.
 - The patterns of invoice numbers sit in a collapsed section Advanced: Patterns of Invoice Numbers with a plain explanation of when one is still needed.
 - The app makes its indexes directly in the database, as `<field>_index`, and no longer through Frappe's `add_index`, which outside an install or a migrate also records a Property Setter that declares the field indexed, a change to ERPNext's DocType the app would leave behind. Installing and migrating index `iban` and `bank_account_no` of Bank Account as before, and now also `bank_party_iban`, `bank_party_account_number` and `bank_party_name` of Bank Transaction, by which the proposals from history find the earlier rows of a counterparty; a field whose standard definition already declares an index is left to ERPNext. Removing the app drops these indexes unless the site's own customisation declares one.
+- A proposal on which several rules match is named by that: `confirm` and `actions.confirm` of the interface for the reconciliation tool refuse it with `no_single_rule`, checked before `no_preview`, since such a proposal has no voucher either.
 
 ### Fixed
 

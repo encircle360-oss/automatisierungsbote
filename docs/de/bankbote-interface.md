@@ -1,4 +1,4 @@
-<!-- translated from docs/en/bankbote-interface.md sha256 cb69352e2108e3fc8e3da36cd92e3905f4ea29f5a1d2b1e353d9ba68b7890996 -->
+<!-- translated from docs/en/bankbote-interface.md sha256 04454559c138e683be4c61b3706113f8a98dba510c07b28450d52f0bb6f0ed1b -->
 # Schnittstelle für das Abgleichwerkzeug von Bankbote
 
 [English](../en/bankbote-interface.md)
@@ -103,7 +103,7 @@ Bucht den Beleg eines offenen Vorschlags über das eigene Bestätigen der App (d
 | `decision` | str | der Name der Entscheidung |
 | `voucher` | dict | der gebuchte Beleg: `doctype` (str, etwa `"Journal Entry"` oder `"Payment Entry"`) und `name` (str) |
 
-**Ablehnungen,** in dieser Reihenfolge geprüft: `invalid_input` (`decision` ist keine nicht leere Zeichenkette oder `preview_digest` keine Zeichenkette), `role_missing`, `decision_not_found`, `not_a_proposal`, `already_reviewed`, `already_executed`, `no_preview`, `no_single_rule`, `superseded`, `subject_handled`, `preview_changed`, `rule_not_released`, `confirmation_failed`. Bei `confirmation_failed` wurde die Buchung bis zum Sicherungspunkt des Anbieters zurückgerollt, und nichts ist gebucht; die Meldung endet mit dem Satz der Ablehnung der App, etwa einer Prüfung, die jetzt scheitert, oder einem handelnden Benutzer, der nicht gültig ist.
+**Ablehnungen,** in dieser Reihenfolge geprüft: `invalid_input` (`decision` ist keine nicht leere Zeichenkette oder `preview_digest` keine Zeichenkette), `role_missing`, `decision_not_found`, `not_a_proposal`, `already_reviewed`, `already_executed`, `no_single_rule`, `no_preview`, `superseded`, `subject_handled`, `preview_changed`, `rule_not_released`, `confirmation_failed`. Bei `confirmation_failed` wurde die Buchung bis zum Sicherungspunkt des Anbieters zurückgerollt, und nichts ist gebucht; die Meldung endet mit dem Satz der Ablehnung der App, etwa einer Prüfung, die jetzt scheitert, oder einem handelnden Benutzer, der nicht gültig ist.
 
 **Rechte.** Die Rolle Automatisierungsbote Prüfer oder Automatisierungsbote Manager und Lesen auf der Entscheidung. Die Person braucht kein Recht auf Belegen: Der handelnde Benutzer bucht.
 
