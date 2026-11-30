@@ -262,8 +262,10 @@ class OptionalStarterRulesTest(IntegrationTestCase):
 		save_settings()
 
 	def setUp(self):
-		for name in frappe.get_all(RULE, filters={"rule_key": ["like", "bank.%.ext"]}, pluck="name"):
-			frappe.delete_doc(RULE, name, force=True, ignore_permissions=True)
+		names = frappe.get_all(RULE, filters={"rule_key": ["like", "bank.%.ext"]}, pluck="name")
+		if names:
+			frappe.db.delete("Automation Rule Condition", {"parenttype": RULE, "parent": ["in", names]})
+			frappe.db.delete(RULE, {"name": ["in", names]})
 
 	def load(self, optional=None) -> dict:
 		with as_user(user("manager")):
@@ -273,7 +275,7 @@ class OptionalStarterRulesTest(IntegrationTestCase):
 		for optional in (None, "", "{}", {}):
 			with self.subTest(optional=optional):
 				result = self.load(optional)
-				self.assertNotIn(key("third_party_money"), result["loaded"] + result["existing"])
+				self.assertNotIn(key("third_party_money"), [item["key"] for item in result["rules"]])
 				self.assertFalse(frappe.db.exists(RULE, {"rule_key": key("third_party_money")}))
 
 	def test_chosen_with_its_account_it_arrives_as_a_draft_in_shadow(self):

@@ -215,7 +215,7 @@ class ScenarioTestCase(IntegrationTestCase):
 		with as_user(user("manager")):
 			result = load_starter_rules(COMPANY)
 			cls.rules = {}
-			for case in starter.CASES:
+			for case in (case for case in starter.CASES if case not in starter.OPTIONAL):
 				name = frappe.db.get_value(
 					RULE, {"rule_key": f"bank.{case}.ext"}, "name", order_by="version desc"
 				)
