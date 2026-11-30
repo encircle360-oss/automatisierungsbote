@@ -494,10 +494,11 @@ def _shown(decision: _Decision) -> list[Sentence | Term]:
 	candidates = shown.get("candidates")
 	candidates = candidates if isinstance(candidates, list | tuple) else ()
 	chosen = shown.get("chosen")
+	marked = {item for item in chosen if isinstance(item, int)} if isinstance(chosen, list) else {chosen}
 	lines: list[Sentence | Term] = [
 		line
 		for index, candidate in enumerate(candidates)
-		if (line := _candidate_line(candidate, index == chosen)) is not None
+		if (line := _candidate_line(candidate, index in marked)) is not None
 	]
 	if not lines:
 		lines.append(Term(SHOWN_NO_CANDIDATES))

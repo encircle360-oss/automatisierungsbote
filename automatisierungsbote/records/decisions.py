@@ -128,6 +128,10 @@ def _short(value: object, limit: int) -> bool:
 	return isinstance(value, str) and bool(value.strip()) and len(value.strip()) <= limit
 
 
+def _index(value: object, found: list) -> bool:
+	return _counted(value, 0) and value < len(found)  # type: ignore[operator]
+
+
 def _candidate(item: object) -> dict[str, object]:
 	if not isinstance(item, Mapping) or set(item) != CANDIDATE_KEYS:
 		raise ValueError("candidates")
@@ -155,8 +159,9 @@ def _candidate(item: object) -> dict[str, object]:
 def shown_record(shown: object) -> dict[str, object]:
 	"""What a person was shown before posting or assigning a voucher by hand, in the form a decision by hand stores:
 	the candidates, each with its rank from 1, its kind as a plain name, the document it names or None and its reasons
-	as the person read them; the index of the chosen candidate or None; and the digest of the preview the person saw.
-	Raises ValueError with the part that is wrong ("shown", "candidates", "chosen", "preview_digest")."""
+	as the person read them; the index of the chosen candidate, a list of the distinct indexes of several chosen
+	candidates, such as the invoices one payment pays, or None; and the digest of the preview the person saw. Raises
+	ValueError with the part that is wrong ("shown", "candidates", "chosen", "preview_digest")."""
 	if not isinstance(shown, Mapping) or set(shown) != SHOWN_KEYS:
 		raise ValueError("shown")
 	candidates = shown["candidates"]
@@ -164,7 +169,11 @@ def shown_record(shown: object) -> dict[str, object]:
 		raise ValueError("candidates")
 	found = [_candidate(item) for item in candidates]
 	chosen = shown["chosen"]
-	if chosen is not None and not (_counted(chosen, 0) and chosen < len(found)):
+	if isinstance(chosen, list | tuple):
+		if not chosen or len(set(chosen)) != len(chosen) or not all(_index(item, found) for item in chosen):
+			raise ValueError("chosen")
+		chosen = list(chosen)
+	elif chosen is not None and not _index(chosen, found):
 		raise ValueError("chosen")
 	digest = shown["preview_digest"]
 	if not _short(digest, SHOWN_DIGEST):

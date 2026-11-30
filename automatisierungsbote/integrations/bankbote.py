@@ -6,7 +6,7 @@ this app outside integrations/ imports this module.
 Every function runs as the person asking, in the caller's database transaction: it never commits and never rolls
 back more than its own savepoints, so that the caller's booking and what the provider records stand or fall together.
 Every result is a JSON-serialisable dict with `ok`; a refusal carries a stable reason code and a sentence in the
-language of the person (`contract.refusal`), except in `record_manual` and `record_manual_undone`, which raise
+language of the person (`contract.refusal`), except in `record_manual` and `record_undo`, which raise
 `Refused` with the same code and sentence so that the caller rolls back its own booking or undo. The contract is described in docs/en/bankbote-interface.md."""
 
 from collections.abc import Iterator
@@ -40,7 +40,7 @@ DRAFT_OUTCOMES = (OUTCOMES[Outcome.NONE], OUTCOMES[Outcome.CANDIDATE])
 
 
 class Refused(frappe.ValidationError):
-	"""What `record_manual` or `record_manual_undone` cannot record: `reason` is the reason code, the message its
+	"""What `record_manual` or `record_undo` cannot record: `reason` is the reason code, the message its
 	sentence."""
 
 	def __init__(self, reason: str, message: str) -> None:
@@ -130,12 +130,12 @@ def _permission(reason: str | None) -> dict[str, object]:
 
 
 class Provider:
-	"""Interface 1: describe, proposals, confirm, reject, record_manual, record_manual_undone and rule_draft."""
+	"""Interface 1: describe, proposals, confirm, reject, record_manual, record_undo and rule_draft."""
 
 	interface = contract.INTERFACE
 
 	def describe(self) -> dict[str, object]:
-		"""The app, its version and the interface it speaks."""
+		"""The app, its version, the interface it speaks and the functions it offers."""
 		return contract.description(__version__)
 
 	def proposals(self, bank_transactions: object) -> dict[str, object]:
@@ -274,9 +274,7 @@ class Provider:
 			raise _refusal("shown_invalid", str(error)) from None
 		return {"ok": True, "decision": decision, "created": created}
 
-	def record_manual_undone(
-		self, bank_transaction: object, result: object, reason: object
-	) -> dict[str, object]:
+	def record_undo(self, bank_transaction: object, result: object, reason: object) -> dict[str, object]:
 		"""Records that the person undid, where it was posted, the voucher `result` that a decision by hand records for
 		the row, with the person's reason: the voucher must be cancelled, deleted or no longer reconciled with the row,
 		and the person must be allowed to read and write the row. The decision keeps its canonical form and is marked
