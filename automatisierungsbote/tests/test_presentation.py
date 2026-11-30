@@ -253,7 +253,8 @@ class NoVoucherTest(TestCase):
 			["bank.decision_certain"],
 		)
 		self.assertEqual(
-			[item["name"] for item in checks["not_evaluated"]], ["bank.no_tax_line", "bank.voucher_balances"]
+			[item["name"] for item in checks["not_evaluated"]],
+			["bank.counterparty_not_other_party", "bank.no_tax_line", "bank.voucher_balances"],
 		)
 		self.assertEqual(checks["not_evaluated"][0]["text"], "Not known: Voucher.")
 		self.assertEqual(checks["passed_summary"], "11 checks passed")

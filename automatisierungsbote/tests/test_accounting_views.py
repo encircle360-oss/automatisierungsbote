@@ -147,6 +147,21 @@ class PhrasesTest(TestCase):
 		self.assertEqual(said(sentence), "The counterparty's IBAN is not an IBAN of 10004.")
 		self.assertEqual(views.sentence("counterparty_iban_of_party", {"party": ""}).values["party"], "")
 
+	def test_the_party_another_bank_account_belongs_to(self):
+		sentence = views.sentence(
+			"counterparty_iban_of_other_party", {"party_type": "Supplier", "party": "70001"}
+		)
+		self.assertEqual(sentence.values["party"], Reference("70001", (("Supplier", "name"),), titled=True))
+		self.assertEqual(
+			said(sentence),
+			"The counterparty's IBAN is recorded for another party, 70001, so the payment is not posted for "
+			"this one.",
+		)
+		self.assertEqual(
+			said(views.sentence("counterparty_iban_of_no_other_party", {})),
+			"The counterparty's IBAN is recorded for no other party.",
+		)
+
 	def test_an_invoice_in_a_reason_is_shown_as_erpnext_names_it(self):
 		found = views.sentence("invoice_number_found", {"numbers": "anlp-10004-002", "kind": "sales"})
 		self.assertEqual(
@@ -381,7 +396,10 @@ class ProposalTest(TestCase):
 			"No voucher is proposed, because the posting is not certain: "
 			"Less than the outstanding amount: 500.00 of 1,190.00.",
 		)
-		self.assertEqual(view.not_evaluated, frozenset({"bank.voucher_balances", "bank.no_tax_line"}))
+		self.assertEqual(
+			view.not_evaluated,
+			frozenset({"bank.voucher_balances", "bank.no_tax_line", "bank.counterparty_not_other_party"}),
+		)
 
 	def test_without_an_iban_reason_the_party_check_is_not_evaluated_either(self):
 		other = row(amount=Decimal("-7.50"), text="Something else")
@@ -393,7 +411,14 @@ class ProposalTest(TestCase):
 		)
 		self.assertEqual(
 			view.not_evaluated,
-			frozenset({"bank.voucher_balances", "bank.no_tax_line", "bank.counterparty_of_party"}),
+			frozenset(
+				{
+					"bank.voucher_balances",
+					"bank.no_tax_line",
+					"bank.counterparty_not_other_party",
+					"bank.counterparty_of_party",
+				}
+			),
 		)
 
 	def test_a_setting_that_is_missing_is_why_there_is_no_voucher(self):

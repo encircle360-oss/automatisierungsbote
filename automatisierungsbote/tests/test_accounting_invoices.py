@@ -83,6 +83,15 @@ class InvoicePaymentTest(TestCase):
 		self.assertEqual(result.reasons[-1], reason(Code.COUNTERPARTY_IBAN_NOT_CHECKED, field="party_ibans"))
 		self.assertTrue(self.match(PAYMENT, invoices=(replace(SALES, party_ibans=None),)).certain)
 
+	def test_an_iban_unknown_to_the_party_is_certain_and_says_so(self):
+		"""Whether the payer is known decides whether a person confirms, not whether the payment is this invoice's:
+		the check of the party (`bank.counterparty_of_party`) keeps it from being posted without a person."""
+		result = self.match(replace(PAYMENT, counterparty_iban=STRANGER_IBAN))
+		self.assertEqual((result.status, result.value), (Status.CERTAIN, SALES))
+		self.assertEqual(
+			result.reasons[-1], reason(Code.COUNTERPARTY_IBAN_NOT_OF_PARTY, party="Customer One")
+		)
+
 	def test_a_named_invoice_that_does_not_fit_is_not_certain(self):
 		cases = {
 			"amount off by 0.01 up": (replace(PAYMENT, amount=Decimal("238.01")), INVOICES, Code.OVERPAYMENT),
@@ -97,11 +106,6 @@ class InvoicePaymentTest(TestCase):
 				Code.DIRECTION_DOES_NOT_FIT,
 			),
 			"wrong currency": (replace(PAYMENT, currency="USD"), INVOICES, Code.CURRENCY_MISMATCH),
-			"IBAN not of the party": (
-				replace(PAYMENT, counterparty_iban=STRANGER_IBAN),
-				INVOICES,
-				Code.COUNTERPARTY_IBAN_NOT_OF_PARTY,
-			),
 			"IBAN broken": (replace(PAYMENT, counterparty_iban=BROKEN_IBAN), INVOICES, Code.FIELD_INVALID),
 			"outstanding zero": (PAYMENT, (replace(SALES, outstanding=Decimal(0)),), Code.FIELD_INVALID),
 			"outstanding negative": (
@@ -132,10 +136,10 @@ class InvoicePaymentTest(TestCase):
 			result.codes(),
 			(
 				Code.INVOICE_NUMBER_FOUND,
+				Code.COUNTERPARTY_IBAN_NOT_OF_PARTY,
 				Code.DIRECTION_DOES_NOT_FIT,
 				Code.CURRENCY_MISMATCH,
 				Code.PARTIAL_PAYMENT,
-				Code.COUNTERPARTY_IBAN_NOT_OF_PARTY,
 			),
 		)
 
