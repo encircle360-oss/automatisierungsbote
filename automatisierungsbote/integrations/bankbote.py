@@ -9,8 +9,9 @@ Every result is a JSON-serialisable dict with `ok`; a refusal carries a stable r
 language of the person (`contract.refusal`), except in `record_manual` and `record_undo`, which raise
 `Refused` with the same code and sentence so that the caller rolls back its own booking or undo. The contract is described in docs/en/bankbote-interface.md."""
 
+import traceback
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 import frappe
 from frappe import _
@@ -29,12 +30,16 @@ from automatisierungsbote.records.decisions import (
 	preview_digest as digest_of,
 )
 from automatisierungsbote.records.values import STATES
+from automatisierungsbote.transactions import rollback_to
 
 BANK_TRANSACTION = "Bank Transaction"
 PAYMENTS = "Bank Transaction Payments"
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
 RULE_DRAFT = "automatisierungsbote_rule_draft"
+PROPOSAL_ROW = "automatisierungsbote_proposal_row"
+NOT_SHOWN_TITLE = "Automatisierungsbote proposal for Bankbote not shown: {0}"
+"""The title of the Error Log of a proposal that cannot be shown, with the name of its decision."""
 
 
 class Refused(frappe.ValidationError):
@@ -74,6 +79,14 @@ def _quiet() -> Iterator[None]:
 		raise
 
 
+def _cause(error: Exception) -> str:
+	"""The class of an error and where it was raised, without its message, which may carry values of the case."""
+	frames = traceback.extract_tb(error.__traceback__)
+	return "\n".join(
+		[type(error).__name__, *(f"{frame.filename}:{frame.lineno} in {frame.name}" for frame in frames)]
+	)
+
+
 def _named(value: object) -> bool:
 	return isinstance(value, str) and bool(value.strip())
 
@@ -92,8 +105,23 @@ def _readable_decision(decision: str, *, lock: bool = False):
 
 
 def _rule_released(doc) -> bool:
+	if not doc.rule:
+		return False
 	state, content_hash = frappe.db.get_value(RULE, doc.rule, ["state", "content_hash"]) or (None, None)
 	return state == STATES[RuleState.RELEASED] and content_hash == doc.rule_hash
+
+
+def _rule_of(doc) -> dict[str, object]:
+	"""The rule version a decision rests on, read from its document; what the decision stored of it where the document
+	is gone; and nothing for a decision on which several rules match, which names no single rule."""
+	if not doc.rule:
+		return contract.rule_view(None)
+	found = frappe.db.get_value(RULE, doc.rule, ["rule_key", "version", "title"], as_dict=True)
+	if not found:
+		return contract.rule_view({"name": doc.rule, "key": doc.rule_key, "version": doc.rule_version})
+	return contract.rule_view(
+		{"name": doc.rule, "key": found.rule_key, "version": found.version, "title": found.title}
+	)
 
 
 def _writable_row(bank_transaction: object) -> str:
@@ -135,7 +163,8 @@ class Provider:
 	def proposals(self, bank_transactions: object) -> dict[str, object]:
 		"""For each named Bank Transaction the person may read, the proposal of a rule that waits for a person, in its
 		readable form, or None; a row the person may not read, or that does not exist, is left out. At most
-		ROW_LIMIT names. Reads only."""
+		ROW_LIMIT names. A proposal that cannot be shown is answered as such, and its cause goes to the Error Log;
+		apart from that it reads only."""
 		names, problem = contract.row_names(bank_transactions)
 		if problem:
 			return _refused(problem, contract.ROW_LIMIT)
@@ -158,27 +187,45 @@ class Provider:
 		return {
 			"ok": True,
 			"rows": {
-				name: self._proposal(found[name], reviewing) if found.get(name) in visible else None
+				name: self._shown(found[name], name, reviewing) if found.get(name) in visible else None
 				for name in readable
 			},
 		}
 
+	def _shown(self, decision: str, row: str, reviewing: bool) -> dict[str, object]:
+		"""The proposal of one row; one that cannot be shown is logged with its cause and answered as such, so that
+		the other rows of the call keep theirs. Only a failure that ended the whole transaction is raised."""
+		log = frappe.local.message_log
+		count = len(log)
+		frappe.db.savepoint(PROPOSAL_ROW)
+		try:
+			return self._proposal(decision, reviewing)
+		except Exception as error:
+			del log[count:]
+			if not rollback_to(PROPOSAL_ROW):
+				raise
+			with suppress(Exception):
+				frappe.log_error(
+					title=NOT_SHOWN_TITLE.format(decision),
+					message=_cause(error),
+					reference_doctype=DECISION,
+					reference_name=decision,
+				)
+			return contract.not_shown(decision, row, _message(contract.NOT_SHOWN, decision))
+
 	def _proposal(self, decision: str, reviewing: bool) -> dict[str, object]:
 		doc = frappe.get_doc(DECISION, decision)
-		rule = frappe.db.get_value(RULE, doc.rule, ["name", "rule_key", "version", "title"], as_dict=True)
-		released = _rule_released(doc)
-		confirm = "role_missing" if not reviewing else None if released else "rule_not_released"
+		fields = doc.as_dict()
+		confirm = contract.confirm_reason(
+			reviewing=reviewing, problem=confirm_problem(fields), released=_rule_released(doc)
+		)
 		return {
 			"decision": doc.name,
 			"bank_transaction": doc.subject,
 			"generation": doc.generation,
-			"rule": {
-				"name": rule.name,
-				"key": rule.rule_key,
-				"version": rule.version,
-				"title": rule.title or "",
-			},
-			"preview_digest": digest_of(doc.as_dict()),
+			"rule": _rule_of(doc),
+			"preview_digest": digest_of(fields),
+			"shown": True,
 			**contract.proposal_view(decisions.presentation(decision)),
 			"actions": {
 				"confirm": _permission(confirm),

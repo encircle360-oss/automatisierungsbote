@@ -944,6 +944,7 @@ Another decision about the bank transaction was recorded at the same moment: rel
 "The voucher suggests no action of a rule: open the decision and create the rule from there, choosing its action.","Der Beleg legt keine Aktion einer Regel nahe: Öffnen Sie die Entscheidung, legen Sie die Regel dort an und wählen Sie ihre Aktion."
 You may not create rules of this company: ask for the right to create its rules.,"Sie dürfen keine Regeln dieses Unternehmens anlegen: Bitten Sie um das Recht, seine Regeln anzulegen."
 The draft of the rule could not be saved: {0},Der Entwurf der Regel konnte nicht gespeichert werden: {0}
+"The proposal of decision {0} cannot be shown here: open the decision, or handle the row by hand.",Der Vorschlag der Entscheidung {0} kann hier nicht angezeigt werden: Öffnen Sie die Entscheidung oder bearbeiten Sie die Zeile von Hand.
 Made from decision {0},Aus Entscheidung {0} angelegt
 Origin,Herkunft
 Deposit from the bank,Eingang von der Bank

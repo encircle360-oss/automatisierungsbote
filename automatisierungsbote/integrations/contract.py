@@ -1,6 +1,7 @@
 """Interface 1 to the reconciliation workbench of Bankbote, as values: the description of the provider, a refusal, the
-names of the rows a call asks for, what a person may do with a proposal, and a proposal as the workbench reads it,
-taken from the presentation of the decision (`records.presentation.present`). Without Frappe; the provider
+names of the rows a call asks for, what a person may do with a proposal, the rule version it rests on, a proposal as
+the workbench reads it, taken from the presentation of the decision (`records.presentation.present`), and the answer
+for a proposal that cannot be shown. Without Frappe; the provider
 (`integrations.bankbote`) reads the site and translates. The contract is described in docs/en/bankbote-interface.md:
 within interface 1 a result only ever gains keys."""
 
@@ -15,6 +16,25 @@ ROW_LIMIT = 200
 """The most rows one call of `proposals` asks for."""
 GROUPS = ("failed", "not_evaluated", "passed")
 """The groups of the checks of a proposal."""
+PROPOSAL_KEYS = (
+	"decision",
+	"bank_transaction",
+	"generation",
+	"rule",
+	"preview_digest",
+	"shown",
+	"headline",
+	"voucher",
+	"no_voucher",
+	"reasons",
+	"reason_items",
+	"notes",
+	"checks",
+	"actions",
+)
+"""The keys of a proposal in the answer of `proposals`, also of one that cannot be shown."""
+NOT_SHOWN = "proposal_not_shown"
+"""The reason code of the actions of a proposal that cannot be shown."""
 REASONS = frozenset(
 	{
 		"invalid_input",
@@ -46,6 +66,7 @@ REASONS = frozenset(
 		"no_action",
 		"rule_not_permitted",
 		"draft_invalid",
+		NOT_SHOWN,
 	}
 )
 """Every reason code a refusal of interface 1 carries."""
@@ -76,6 +97,55 @@ def row_names(value: object) -> tuple[list[str], str | None]:
 def permission(reason: str | None, message: str | None) -> dict[str, object]:
 	"""Whether a person may do something with a proposal, and if not, the reason code and its sentence."""
 	return {"allowed": reason is None, "reason": reason, "message": message}
+
+
+def confirm_reason(*, reviewing: bool, problem: str | None, released: bool) -> str | None:
+	"""Why the person may not confirm an open proposal, or None: without a role that handles proposals; for what the
+	decision itself lacks (`problem`, such as `no_single_rule`); or because its rule is no longer released."""
+	if not reviewing:
+		return "role_missing"
+	return problem or (None if released else "rule_not_released")
+
+
+def _string(value: object) -> str:
+	return value if isinstance(value, str) else ""
+
+
+def rule_view(rule: Mapping[str, object] | None) -> dict[str, object]:
+	"""The rule version a proposal rests on: the name of its document, its key, version and title. Empty, with the
+	version 0, for a proposal on which several rules match; where the document of the rule is gone, what the decision
+	stored of it."""
+	rule = rule or {}
+	version = rule.get("version")
+	return {
+		"name": _string(rule.get("name")),
+		"key": _string(rule.get("key")),
+		"version": version if isinstance(version, int) and not isinstance(version, bool) else 0,
+		"title": _string(rule.get("title")),
+	}
+
+
+def not_shown(decision: str, bank_transaction: str, message: str) -> dict[str, object]:
+	"""The answer for an open proposal that cannot be shown, in the shape of a proposal: `shown` false, the sentence
+	`message` as its headline and as why there is no voucher, nothing else to read, and both actions closed with the
+	reason `proposal_not_shown`, since a person decides only on what was shown."""
+	closed = permission(NOT_SHOWN, message)
+	return {
+		"decision": decision,
+		"bank_transaction": bank_transaction,
+		"generation": 0,
+		"rule": rule_view(None),
+		"preview_digest": None,
+		"shown": False,
+		"headline": [message, ""],
+		"voucher": None,
+		"no_voucher": message,
+		"reasons": [],
+		"reason_items": [],
+		"notes": [],
+		"checks": {group: [] for group in GROUPS},
+		"actions": {"confirm": closed, "reject": dict(closed)},
+	}
 
 
 def _text(cell: object) -> str:
