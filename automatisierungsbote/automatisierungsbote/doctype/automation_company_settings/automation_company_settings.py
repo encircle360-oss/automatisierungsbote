@@ -10,7 +10,8 @@ from frappe import _
 from frappe.model.document import Document
 
 from automatisierungsbote import messages
-from automatisierungsbote.records.settings import AccountOfUser, acting_user_problem
+from automatisierungsbote.core.lifecycle import ENGINE
+from automatisierungsbote.records.settings import NOT_ALLOWED, AccountOfUser, acting_user_problem
 
 FLOW_MODEL = "Flow Model"
 
@@ -67,6 +68,31 @@ def model_options() -> dict:
 	if not flow_available():
 		return {"available": False, "models": []}
 	return {"available": True, "models": enabled_models()}
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def acting_users(
+	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict | str | None = None
+) -> list:
+	"""The search of the field Acting User: the enabled system users with the role of the engine, never the
+	Administrator or the Guest, by name or full name."""
+	frappe.has_permission("Automation Company Settings", "read", throw=True)
+	holders = frappe.get_all("Has Role", filters={"role": ENGINE, "parenttype": "User"}, pluck="parent")
+	found = frappe.get_all(
+		"User",
+		filters={
+			"name": ["in", sorted(set(holders) - NOT_ALLOWED) or [""]],
+			"enabled": 1,
+			"user_type": "System User",
+		},
+		or_filters=[["name", "like", f"%{txt}%"], ["full_name", "like", f"%{txt}%"]],
+		fields=["name", "full_name"],
+		order_by="name asc",
+		start=start,
+		page_length=page_len,
+	)
+	return [(row.name, row.full_name) for row in found]
 
 
 def check_acting_user(name: str) -> None:

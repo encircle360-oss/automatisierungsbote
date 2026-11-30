@@ -34,7 +34,7 @@ function load_models(frm) {
 
 frappe.ui.form.on("Automation Company Settings", {
 	onload(frm) {
-		frm.set_query("acting_user", () => ({ filters: { enabled: 1, user_type: "System User" } }));
+		frm.set_query("acting_user", () => ({ query: `${SETTINGS}.acting_users` }));
 		load_models(frm);
 	},
 	refresh(frm) {
