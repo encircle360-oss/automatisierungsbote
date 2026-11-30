@@ -14,6 +14,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - A check may be declared as one that only decides whether a person confirms (`Check.confirmation_only`); the stop list, the cap, the start date and automatic execution of the accounting pack are.
 - The charges of the accounting pack take the phrases of the other kind (`other_phrases`): a fee row that names interest, or an interest row that names a fee, is left to a person.
 - The reason codes `rule_not_evaluated`, `confirmation_needed` and, in the accounting pack, `amount_cap_not_set`.
+- The sweep looks again by itself at the open decisions of the last 60 days, such as the bank row of a transfer that came before the record of the payment service, a payment before its invoice is submitted or before its liability is posted: it evaluates them again without writing, at most 25 per company each time and in turn, and records the next generation, with the reason `sweep_result_changed`, only when the result differs in substance; in Automatic it posts what has become certain as a first evaluation would. It never asks a model, and it leaves decisions a person has handled, documents with an executed or undone decision and failed executions alone. `run_sweep` reports `rechecked` and `changed`, `health` the open decisions past the age limit as `left_for_person` ([Engine](docs/en/engine.md#second-look-at-open-decisions)).
 
 ### Changed
 
@@ -22,6 +23,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The facts of the payment service are known to be empty for a row on another Bank Account than the service's, so that the rules of the service are false for it instead of unknown ([Accounting pack](docs/en/accounting.md#facts)).
 - A cap of automatic execution that is not set fails the check `bank.amount_cap` with `amount_cap_not_set` instead of `setting_invalid`.
 - The starter rule of bank fees also takes the bank's closing of the account (Abschluss, Rechnungsabschluss, Abschlussposten, Kontoabschluss), more compound words of fees, and leaves a row that names interest to a person; a site that loaded the starter rules before changes its fee rule by hand ([Starter rules](docs/en/accounting.md#starter-rules)).
+- A decision a later evaluation supersedes shows as Superseded whatever its mode, and confirming or changing a superseded proposal names the newer decision.
 - The status in the README, the documentation and the security policy no longer says that the app automates nothing and has no release: it decides submitted bank transactions by rules, is not ready for production and has only run on test sites.
 
 ## [0.2.0] - 2026-11-30

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 d579012f55522ec056bcd94c33eabce8bd43d5df25597a7e3b2cc56f12371e95 -->
+<!-- translated from CHANGELOG.md sha256 fefdf6bfc0bdb232b5ed889b22ebbb7fa266a2b1a92a10b46a37bd6e95796524 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -15,6 +15,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Eine Prüfung kann als eine erklärt werden, die nur entscheidet, ob ein Mensch bestätigt (`Check.confirmation_only`); Sperrliste, Höchstbetrag, Startdatum und automatische Ausführung des Pakets Buchhaltung sind es.
 - Gebühren und Zinsen des Pakets Buchhaltung nehmen die Wendungen der anderen Art (`other_phrases`): Eine Gebührenzeile, die Zinsen nennt, oder eine Zinszeile, die eine Gebühr nennt, entscheidet ein Mensch.
 - Die Grundcodes `rule_not_evaluated`, `confirmation_needed` und, im Paket Buchhaltung, `amount_cap_not_set`.
+- Der Durchlauf sieht die offenen Entscheidungen der letzten 60 Tage von sich aus erneut an, etwa die Bankzeile einer Umbuchung, die vor dem Datensatz des Zahlungsdienstes kam, eine Zahlung, bevor ihre Rechnung oder ihre Verbindlichkeit gebucht ist: Er wertet sie ohne zu schreiben erneut aus, höchstens 25 je Unternehmen und Mal und der Reihe nach, und hält die nächste Generation mit dem Grund `sweep_result_changed` nur fest, wenn sich das Ergebnis in der Sache unterscheidet; in Automatisch bucht er, was sicher geworden ist, wie es eine erste Auswertung täte. Er fragt nie ein Modell und lässt Entscheidungen, die eine Person bearbeitet hat, Dokumente mit einer ausgeführten oder rückgängig gemachten Entscheidung und fehlgeschlagene Ausführungen in Ruhe. `run_sweep` meldet `rechecked` und `changed`, `health` die offenen Entscheidungen jenseits der Altersgrenze als `left_for_person` ([Engine](docs/de/engine.md#zweiter-blick-auf-offene-entscheidungen)).
 
 ### Geändert
 
@@ -23,6 +24,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Die Fakten des Zahlungsdienstes sind für eine Zeile auf einem anderen Bankkonto als dem des Dienstes als leer bekannt, so dass die Regeln des Dienstes für sie falsch statt unbekannt sind ([Paket Buchhaltung](docs/de/accounting.md#fakten)).
 - Ein nicht gesetzter Höchstbetrag für die automatische Ausführung lässt die Prüfung `bank.amount_cap` mit `amount_cap_not_set` statt mit `setting_invalid` nicht bestehen.
 - Die Startregel für Bankgebühren nimmt auch den Abschluss des Kontos durch die Bank (Abschluss, Rechnungsabschluss, Abschlussposten, Kontoabschluss) und weitere zusammengesetzte Wörter für Entgelte, und eine Zeile, die Zinsen nennt, entscheidet ein Mensch; eine Site, die die Startregeln schon geladen hat, ändert ihre Gebührenregel von Hand ([Startregeln](docs/de/accounting.md#startregeln)).
+- Eine Entscheidung, die eine spätere Auswertung ersetzt, zeigt sich in jedem Modus als Ersetzt, und das Bestätigen oder Ändern eines ersetzten Vorschlags nennt die neuere Entscheidung.
 - Der Stand in README, Dokumentation und Sicherheitsrichtlinie sagt nicht mehr, dass die App nichts automatisiert und kein Release hat: Sie entscheidet gebuchte Banktransaktionen nach Regeln, ist noch nicht einsatzfähig und bisher nur auf Testsites gelaufen.
 
 ## [0.2.0] - 2026-11-30
