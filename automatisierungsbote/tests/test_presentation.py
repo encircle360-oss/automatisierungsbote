@@ -298,6 +298,19 @@ class OutcomeTest(TestCase):
 			{"label": "Shadow: Unknown", "color": "gray"},
 		)
 
+	def test_any_decision_a_later_evaluation_supersedes_shows_as_superseded_unless_it_was_handled(self):
+		for outcome, mode in (
+			(Outcome.CANDIDATE, Mode.SHADOW),
+			(Outcome.PROPOSAL, Mode.SHADOW),
+			(Outcome.NONE, Mode.OFF),
+			(Outcome.CANDIDATE, Mode.PROPOSAL),
+		):
+			with self.subTest(outcome=outcome, mode=mode):
+				view = shown(stored(outcome=outcome, mode=mode), superseded_by="dec-2")
+				self.assertEqual(view["status"], {"label": "Superseded", "color": "gray"})
+		rejected = shown(stored(review="Rejected"), superseded_by="dec-2")
+		self.assertEqual(rejected["status"], {"label": "Rejected", "color": "blue"})
+
 	def test_a_shadow_decision_and_its_comparison(self):
 		base = {"outcome": Outcome.CERTAIN, "mode": Mode.SHADOW, "reasons": (Reason("shadow"),)}
 		agreed = shown(
@@ -670,6 +683,7 @@ class CoreReasonsTest(TestCase):
 		self.assertIn("mode_proposal", codes)
 		self.assertIn("model_timeout", codes)
 		self.assertIn("flow_missing", codes)
+		self.assertIn("sweep_result_changed", codes)
 		self.assertEqual(sorted(codes - CORE_REASONS.keys()), [])
 
 	def test_every_check_of_the_core_has_a_title(self):
@@ -679,6 +693,13 @@ class CoreReasonsTest(TestCase):
 		for text in (*CORE_REASONS.values(), *CORE_CHECKS.values()):
 			with self.subTest(text=text):
 				self.assertIn(text, TEXTS)
+
+	def test_a_decision_the_sweep_recorded_says_why_it_exists(self):
+		view = shown(stored(reasons=(Reason("mode_proposal"), Reason("sweep_result_changed"))))
+		self.assertIn(
+			"Evaluated again by the sweep because the result changed.",
+			[item["text"] for item in view["happened"]],
+		)
 
 	def test_the_sentence_of_each_core_reason_renders(self):
 		for code in CORE_REASONS:

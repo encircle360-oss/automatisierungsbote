@@ -20,6 +20,7 @@ from automatisierungsbote.records.decisions import (
 	decision_fields,
 	document_reference,
 	next_generation,
+	recheck_problem,
 	reevaluation_problem,
 	reject_problem,
 	shadow_record,
@@ -297,3 +298,27 @@ class SubjectTest(TestCase):
 			"undone_at": datetime(2026, 11, 3, tzinfo=UTC),
 		}
 		self.assertIsNone(subject_problem(mine, [mine, undone]))
+
+
+class RecheckTest(TestCase):
+	def test_the_sweep_looks_again_only_at_the_latest_open_decision_of_a_document_nothing_was_executed_for(
+		self,
+	):
+		mine = {"name": "D-2", "generation": 2, "outcome": "Proposal", "executed": 0, "review": None}
+		earlier = {"name": "D-1", "generation": 1, "outcome": "Candidate", "executed": 0, "undone_at": None}
+		self.assertIsNone(recheck_problem(mine, [earlier, mine]))
+		self.assertIsNone(recheck_problem(mine | {"outcome": "None", "prompt_template": ""}, [mine]))
+		self.assertIsNone(recheck_problem(mine | {"outcome": "Candidate", "mode": "Shadow"}, [mine]))
+		later = {"name": "D-3", "generation": 3, "outcome": "Proposal", "executed": 0}
+		self.assertEqual(recheck_problem(mine, [earlier, mine, later]), "superseded")
+		self.assertEqual(recheck_problem(mine, [earlier | {"executed": 1}, mine]), "subject_executed")
+		undone = earlier | {"executed": 1, "undone_at": datetime(2026, 11, 3, tzinfo=UTC)}
+		self.assertEqual(recheck_problem(mine, [undone, mine]), "subject_executed")
+		self.assertEqual(
+			recheck_problem(mine | {"executed": 1}, [mine | {"executed": 1}]), "subject_executed"
+		)
+		for review in ("Confirmed", "Changed", "Rejected"):
+			with self.subTest(review=review):
+				self.assertEqual(recheck_problem(mine | {"review": review}, [mine]), "reviewed")
+		self.assertEqual(recheck_problem(mine | {"outcome": "Certain"}, [mine]), "certain")
+		self.assertEqual(recheck_problem(mine | {"prompt_template": "bank.row_kind"}, [mine]), "model_step")
