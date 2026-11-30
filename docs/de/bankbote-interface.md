@@ -1,4 +1,4 @@
-<!-- translated from docs/en/bankbote-interface.md sha256 d9a32ade1d84fb9e5a8b6c29b73436d56e47ddd8060c0702281b0c08e6e0e383 -->
+<!-- translated from docs/en/bankbote-interface.md sha256 cb69352e2108e3fc8e3da36cd92e3905f4ea29f5a1d2b1e353d9ba68b7890996 -->
 # Schnittstelle für das Abgleichwerkzeug von Bankbote
 
 [English](../en/bankbote-interface.md)
@@ -37,7 +37,7 @@ Keine Argumente. Lehnt nie ab und braucht kein Recht.
 
 ## proposals(bank_transactions)
 
-Die offenen Vorschläge der Regeln zu Bankzeilen. Liest nur.
+Die offenen Vorschläge der Regeln zu Bankzeilen. Liest nur, bis auf den Eintrag im Error Log für einen Vorschlag, der sich nicht zeigen lässt (unten).
 
 **Argument.** `bank_transactions`: eine Liste (oder ein Tupel) der Namen von Banktransaktionen, höchstens 200 Einträge, jeder eine nicht leere Zeichenkette. Ein doppelt genannter Name wird einmal beantwortet.
 
@@ -57,8 +57,9 @@ Eine Zeile, die es nicht gibt oder die die Person nicht lesen darf, steht nicht 
 | `decision` | str | der Name der Entscheidung, für `confirm` und `reject` |
 | `bank_transaction` | str | der Name der Zeile |
 | `generation` | int | die Zählung der Auswertung der Zeile, ab 1 |
-| `rule` | dict | die Regelversion, auf der er beruht: `name` (str, der Name der Regel), `key` (str), `version` (int), `title` (str, kann leer sein) |
-| `preview_digest` | str | 64 kleine Hexadezimalzeichen: der SHA-256 der gespeicherten Vorschau der Entscheidung; wird unverändert an `confirm` zurückgegeben |
+| `rule` | dict | die Regelversion, auf der er beruht: `name` (str, der Name der Regel), `key` (str), `version` (int), `title` (str, kann leer sein). Für einen Vorschlag, auf den mehrere Regeln zutreffen, sind `name`, `key` und `title` `""` und `version` ist `0`; die Überschrift nennt die Regeln. Wo es die Regel nicht mehr gibt, sind `name`, `key` und `version` das, was die Entscheidung gespeichert hat, und `title` ist `""` |
+| `preview_digest` | str or None | 64 kleine Hexadezimalzeichen: der SHA-256 der gespeicherten Vorschau der Entscheidung; wird unverändert an `confirm` zurückgegeben. `None` für einen Vorschlag ohne Vorschau, etwa einen, auf den mehrere Regeln zutreffen, den `confirm` mit `no_preview` ablehnt |
+| `shown` | bool | `True` für einen Vorschlag in seiner lesbaren Form; `False` für einen, der sich nicht zeigen lässt (unten). Hinzugekommen in 0.5.1 |
 | `headline` | list of str | zwei Sätze: was die Zeile ist und was vorgeschlagen wird |
 | `voucher` | dict or None | der Beleg, der gebucht würde (unten), oder `None`, wenn der Vorschlag keinen hat |
 | `no_voucher` | str | warum es keinen Beleg gibt, wenn `voucher` `None` ist; sonst `""` |
@@ -78,7 +79,9 @@ Eine Zeile, die es nicht gibt oder die die Person nicht lesen darf, steht nicht 
 | `totals` | dict or None | `debit` und `credit` (je str) oder `None` |
 | `remark` | str | seine Bemerkung oder `""` |
 
-`actions.confirm.allowed` ist `False` mit `role_missing` für eine Person, die weder die Rolle Automatisierungsbote Prüfer noch Automatisierungsbote Manager hat, und mit `rule_not_released`, wenn die Regel inzwischen ausgesetzt, stillgelegt oder ersetzt wurde. `actions.reject.allowed` ist `False` mit `role_missing` für eine Person ohne eine der beiden Rollen. Prüfungen, die erst im Moment des Bestätigens scheitern, sind erst dann bekannt: `confirm` kann einen erlaubten Vorschlag noch ablehnen.
+`actions.confirm.allowed` ist `False` mit `role_missing` für eine Person, die weder die Rolle Automatisierungsbote Prüfer noch Automatisierungsbote Manager hat, mit `no_preview` für einen Vorschlag ohne Vorschau, mit `no_single_rule` für einen, auf den mehrere Regeln zutreffen, und mit `rule_not_released`, wenn die Regel inzwischen ausgesetzt, stillgelegt oder ersetzt wurde, auch durch eine neuere Startversion, oder es sie nicht mehr gibt. `actions.reject.allowed` ist `False` mit `role_missing` für eine Person ohne eine der beiden Rollen. Prüfungen, die erst im Moment des Bestätigens scheitern, sind erst dann bekannt: `confirm` kann einen erlaubten Vorschlag noch ablehnen.
+
+**Ein Vorschlag, der sich nicht zeigen lässt.** Scheitert die lesbare Form eines Vorschlags, wird diese Zeile mit einem Vorschlag mit denselben Schlüsseln beantwortet, der das sagt, und die anderen Zeilen des Aufrufs behalten ihren: `shown` ist `False`; `headline` enthält den Satz, dass sich der Vorschlag der Entscheidung nicht zeigen lässt und was zu tun ist, und einen leeren zweiten Satz; `no_voucher` enthält denselben Satz; `generation` ist `0`, `rule` ist leer wie bei mehreren Regeln, `preview_digest` ist `None`, `voucher` ist `None`, `reasons`, `reason_items` und `notes` sind leere Listen, und jede Gruppe von `checks` ist eine leere Liste. Beide Aktionen sind nicht erlaubt, mit dem Grund `proposal_not_shown` und diesem Satz, denn eine Person entscheidet nur über das, was gezeigt wurde. Die Ursache steht nie in der Antwort: Sie geht ins Error Log der Site, unter dem Titel „Automatisierungsbote proposal for Bankbote not shown: “ gefolgt vom Namen der Entscheidung, als Klasse des Fehlers und Stelle, an der er auftrat, ohne seine Meldung, die Werte der Zeile tragen kann. Die Entscheidung selbst bleibt unverändert und lässt sich im Desk öffnen. Nur ein Fehler, der die ganze Transaktion des Aufrufs beendet hat, etwa eine Verklemmung, wird geworfen.
 
 **Ablehnungen.** `invalid_input`, wenn das Argument keine Liste nicht leerer Zeichenketten ist; `too_many_rows`, wenn es mehr als 200 Einträge hat.
 
@@ -223,8 +226,8 @@ Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwe
 | `not_a_proposal` | `confirm`, `reject` | die Entscheidung ist kein offener Vorschlag (bei `reject`: kein Vorschlag und kein Kandidat) |
 | `already_reviewed` | `confirm`, `reject` | eine Person hat sie schon bestätigt, geändert oder abgelehnt |
 | `already_executed` | `confirm`, `reject` | sie ist schon ausgeführt |
-| `no_preview` | `confirm` | sie hat keinen Beleg zum Buchen |
-| `no_single_rule` | `confirm` | sie beruht auf mehr als einer Regel |
+| `no_preview` | `confirm`; `actions` eines Vorschlags | sie hat keinen Beleg zum Buchen |
+| `no_single_rule` | `confirm`; `actions` eines Vorschlags | sie beruht auf mehr als einer Regel |
 | `superseded` | `confirm` | eine spätere Entscheidung zur Zeile ersetzt sie, etwa eine von Hand |
 | `subject_handled` | `confirm` | eine andere Entscheidung zur Zeile wurde ausgeführt und ist nicht rückgängig gemacht |
 | `preview_changed` | `confirm` | `preview_digest` ist nicht die Prüfsumme der gespeicherten Vorschau |
@@ -245,6 +248,7 @@ Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwe
 | `no_action` | `rule_draft` | der Beleg legt keine Aktion nahe |
 | `rule_not_permitted` | `rule_draft` | die Person darf keine Regeln des Unternehmens anlegen |
 | `draft_invalid` | `rule_draft` | der Entwurf konnte nicht gespeichert werden |
+| `proposal_not_shown` | `actions` eines Vorschlags | der Vorschlag lässt sich nicht zeigen, daher wird er hier weder bestätigt noch abgelehnt |
 
 Die Sätze sind die englischen Quelltexte in `automatisierungsbote/messages.py` (`PROVIDER_REFUSALS`) mit ihren deutschen Zeilen in `translations/de.csv`.
 

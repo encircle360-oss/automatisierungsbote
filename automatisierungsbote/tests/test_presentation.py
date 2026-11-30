@@ -33,6 +33,7 @@ from automatisierungsbote.core.registry import (
 	Fact,
 	FactProvider,
 	FactType,
+	Kind,
 	Parameter,
 	Registry,
 	Trigger,
@@ -1352,3 +1353,90 @@ class ProposalRemarkTest(TestCase):
 		self.assertTrue(remark)
 		self.assertEqual(remark, fee_preview()["voucher"]["user_remark"])
 		self.assertIsNone(proposal_remark(stored(None)[0], REGISTRY, FORMATTER))
+
+
+class EveryProposalReadsTest(TestCase):
+	"""Every open proposal reads, whatever became of its rule, its action or its stored values since: what a pack or a
+	stored value cannot give is left out or shown in the generic way, and nothing of it raises."""
+
+	def test_a_key_of_a_preview_that_is_no_label_is_left_out(self):
+		fields, checks = stored(None, rules=(RULE,))
+		fields = fields | {"preview": '{"": "empty", " ": "blank", "account": "4970"}'}
+		view = present(fields, checks, note_pack(), FORMATTER, Circumstances(action="todo.create"))
+		self.assertEqual(
+			[(row["label"], row["value"]["text"]) for row in view["proposal"]["voucher"]["rows"]],
+			[("account", "4970")],
+		)
+
+	def test_a_fact_whose_key_is_no_label_is_left_out_of_the_document(self):
+		fields, checks = stored(None, subject=("Note", "note-1"))
+		fields = fields | {"facts": '{"": "empty", "note.title": "Invoice RE-1001"}'}
+		view = present(fields, checks, note_pack(), FORMATTER, Circumstances())
+		self.assertEqual(
+			[(row["label"], row["value"]["text"]) for row in view["document"]["rows"]],
+			[("Title", "Invoice RE-1001")],
+		)
+
+	def test_an_action_registered_without_a_declaration_leaves_the_reasons_of_the_others(self):
+		registry = build([accounting])
+		registry.register(Kind.ACTION, "plain_action", lambda *values: None, pack="plain")
+		reasons = (
+			Reason("fallback_declined", "bank.history.ext v1"),
+			Reason("history_too_short", "count=1; needed=2"),
+			Reason("pack_reason", "detail"),
+		)
+		view = shown(stored(None, outcome=Outcome.NONE, mode=Mode.OFF, reasons=reasons, rules=()), registry)
+		texts = [item["text"] for item in view["happened"]]
+		self.assertIn("Only 1 earlier rows of this counterparty were booked; a proposal needs 2.", texts)
+		self.assertIn("pack_reason: detail", texts)
+
+	def test_a_proposal_of_an_older_or_retired_version_reads_as_its_version(self):
+		preview = fee_preview()
+		view = shown(
+			stored(preview, checks=fee_checks(preview), rule="bank.fees-v1", rule_version=1),
+			action="bank.fee",
+			rule_title="Bank fees",
+		)
+		self.assertEqual(view["status"], {"label": "Open Proposal", "color": "orange"})
+		self.assertEqual(view["happened"][-1]["link"]["label"], "Bank fees, version 1")
+		self.assertIsNotNone(view["proposal"]["voucher"])
+
+	def test_a_proposal_whose_action_is_no_longer_registered_reads_in_the_generic_way(self):
+		preview = fee_preview()
+		view = shown(stored(preview, checks=fee_checks(preview)), action="bank.gone")
+		self.assertEqual(view["headline"][1], "Proposed: bank.gone")
+		self.assertEqual(view["proposal"]["voucher"]["title"], "Proposed action")
+		self.assertEqual(view["parameters"], [])
+
+	def test_a_proposal_whose_preview_or_facts_do_not_read(self):
+		preview = fee_preview()
+		fields, checks = stored(preview, checks=fee_checks(preview))
+		for broken in ({"preview": "{no json"}, {"facts": "[1, 2"}, {"reasons": "{"}, {"preview": "[1]"}):
+			with self.subTest(broken=broken):
+				view = present(fields | broken, checks, REGISTRY, FORMATTER, Circumstances(action="bank.fee"))
+				self.assertEqual(len(view["headline"]), 2)
+
+	def test_a_proposal_whose_fallback_yielded_names_the_fallback(self):
+		preview = fee_preview()
+		view = shown(
+			stored(
+				preview,
+				checks=fee_checks(preview),
+				reasons=(Reason("fallback_yields", "bank.history.ext v1"), *MODE_PROPOSAL),
+			),
+			action="bank.fee",
+			rule_titles={("bank.history.ext", 1): "Booking as before"},
+		)
+		self.assertIn(
+			"The rule Booking as before, version 1 is a fallback and yields to a rule that applies or could "
+			"apply.",
+			[item["text"] for item in view["happened"]],
+		)
+
+	def test_a_failed_check_that_offers_a_remedy_reads_as_a_failed_check(self):
+		preview = fee_preview()
+		failed = REGISTRY.check("bank.counterparty_of_party").evaluate(FACTS, preview)
+		self.assertFalse(failed.passed)
+		view = shown(stored(preview, checks=(*fee_checks(preview), failed)), action="bank.fee")
+		self.assertIn("bank.counterparty_of_party", [item["name"] for item in view["checks"]["failed"]])
+		self.assertIsNotNone(REGISTRY.check("bank.counterparty_of_party").remedy)

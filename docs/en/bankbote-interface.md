@@ -36,7 +36,7 @@ No arguments. Never refuses and needs no right.
 
 ## proposals(bank_transactions)
 
-The open proposals of the rules for bank rows. It only reads.
+The open proposals of the rules for bank rows. It only reads, apart from the entry in the Error Log for a proposal that cannot be shown (below).
 
 **Argument.** `bank_transactions`: a list (or tuple) of the names of Bank Transactions, at most 200 entries, each a non-empty string. A name given twice is answered once.
 
@@ -56,8 +56,9 @@ A row that does not exist or that the person may not read is not in `rows`. The 
 | `decision` | str | the name of the Automation Decision, for `confirm` and `reject` |
 | `bank_transaction` | str | the name of the row |
 | `generation` | int | the count of the evaluation of the row, from 1 |
-| `rule` | dict | the rule version it rests on: `name` (str, the name of the Automation Rule), `key` (str), `version` (int), `title` (str, may be empty) |
-| `preview_digest` | str | 64 lower-case hexadecimal characters: the SHA-256 of the stored preview of the decision; passed back to `confirm` unchanged |
+| `rule` | dict | the rule version it rests on: `name` (str, the name of the Automation Rule), `key` (str), `version` (int), `title` (str, may be empty). For a proposal on which several rules match, `name`, `key` and `title` are `""` and `version` is `0`; the headline names the rules. Where the Automation Rule no longer exists, `name`, `key` and `version` are what the decision stored and `title` is `""` |
+| `preview_digest` | str or None | 64 lower-case hexadecimal characters: the SHA-256 of the stored preview of the decision; passed back to `confirm` unchanged. `None` for a proposal without a preview, such as one on which several rules match, which `confirm` refuses with `no_preview` |
+| `shown` | bool | `True` for a proposal in its readable form; `False` for one that cannot be shown (below). Added in 0.5.1 |
 | `headline` | list of str | two sentences: what the row is, and what is proposed |
 | `voucher` | dict or None | the voucher that would be posted (below), or `None` when the proposal has none |
 | `no_voucher` | str | why there is no voucher when `voucher` is `None`; otherwise `""` |
@@ -77,7 +78,9 @@ A row that does not exist or that the person may not read is not in `rows`. The 
 | `totals` | dict or None | `debit` and `credit` (str each), or `None` |
 | `remark` | str | its remark, or `""` |
 
-`actions.confirm.allowed` is `False` with `role_missing` for a person with neither the role Automatisierungsbote Reviewer nor Automatisierungsbote Manager, and with `rule_not_released` when the rule was suspended, retired or replaced since. `actions.reject.allowed` is `False` with `role_missing` for a person with neither role. Checks that fail at the moment of confirming are only known then: `confirm` can still refuse an allowed proposal.
+`actions.confirm.allowed` is `False` with `role_missing` for a person with neither the role Automatisierungsbote Reviewer nor Automatisierungsbote Manager, with `no_preview` for a proposal without a preview, with `no_single_rule` for one on which several rules match, and with `rule_not_released` when the rule was suspended, retired or replaced since, also by a newer starter version, or no longer exists. `actions.reject.allowed` is `False` with `role_missing` for a person with neither role. Checks that fail at the moment of confirming are only known then: `confirm` can still refuse an allowed proposal.
+
+**A proposal that cannot be shown.** When the readable form of one proposal fails, that row is answered with a proposal of the same keys that says so, and the other rows of the call keep theirs: `shown` is `False`; `headline` holds the sentence that the proposal of the decision cannot be shown and what to do, and an empty second sentence; `no_voucher` holds the same sentence; `generation` is `0`, `rule` is empty as for several rules, `preview_digest` is `None`, `voucher` is `None`, `reasons`, `reason_items` and `notes` are empty lists, and each group of `checks` is an empty list. Both actions are not allowed, with the reason `proposal_not_shown` and that sentence, since a person decides only on what was shown. The cause is never in the answer: it goes to the Error Log of the site, under the title "Automatisierungsbote proposal for Bankbote not shown: " followed by the name of the decision, as the class of the error and where it was raised, without its message, which may carry values of the row. The decision itself is unchanged and can be opened in the desk. Only a failure that ended the whole transaction of the call, such as a deadlock, is raised.
 
 **Refusals.** `invalid_input` when the argument is not a list of non-empty strings; `too_many_rows` when it has more than 200 entries.
 
@@ -222,8 +225,8 @@ Saves a draft of a rule made from a decision, through the app's own drafting (Cr
 | `not_a_proposal` | `confirm`, `reject` | the decision is no open proposal (for `reject`: no proposal or candidate) |
 | `already_reviewed` | `confirm`, `reject` | a person confirmed, changed or rejected it already |
 | `already_executed` | `confirm`, `reject` | it is executed already |
-| `no_preview` | `confirm` | it has no voucher to post |
-| `no_single_rule` | `confirm` | it rests on more than one rule |
+| `no_preview` | `confirm`; `actions` of a proposal | it has no voucher to post |
+| `no_single_rule` | `confirm`; `actions` of a proposal | it rests on more than one rule |
 | `superseded` | `confirm` | a later decision about the row supersedes it, such as a decision by hand |
 | `subject_handled` | `confirm` | another decision about the row was executed and is not undone |
 | `preview_changed` | `confirm` | `preview_digest` is not the digest of the stored preview |
@@ -244,6 +247,7 @@ Saves a draft of a rule made from a decision, through the app's own drafting (Cr
 | `no_action` | `rule_draft` | the voucher suggests no action |
 | `rule_not_permitted` | `rule_draft` | the person may not create rules of the company |
 | `draft_invalid` | `rule_draft` | the draft could not be saved |
+| `proposal_not_shown` | `actions` of a proposal | the proposal cannot be shown, so it is neither confirmed nor rejected here |
 
 The sentences are the English source texts in `automatisierungsbote/messages.py` (`PROVIDER_REFUSALS`), with their German rows in `translations/de.csv`.
 

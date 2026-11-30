@@ -295,6 +295,7 @@ PROVIDER_REFUSALS = {
 	"no_action": "The voucher suggests no action of a rule: open the decision and create the rule from there, choosing its action.",
 	"rule_not_permitted": "You may not create rules of this company: ask for the right to create its rules.",
 	"draft_invalid": "The draft of the rule could not be saved: {0}",
+	"proposal_not_shown": "The proposal of decision {0} cannot be shown here: open the decision, or handle the row by hand.",
 }
 RULE_DRAFT_TITLE = "Made from decision {0}"
 REVIEWER_ROLE = "Automatisierungsbote Reviewer"
