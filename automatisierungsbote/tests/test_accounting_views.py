@@ -651,6 +651,7 @@ class PartyPaymentViewTest(TestCase):
 					"bank.voucher_balances",
 					"bank.no_tax_line",
 					"bank.counterparty_of_party",
+					"bank.counterparty_not_other_party",
 					"bank.party_active",
 					"bank.invoice_window",
 				}

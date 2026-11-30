@@ -30,6 +30,7 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 	PARTY_TYPES,
 	with_counterparty_parties,
 )
+from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT, with_counterparty
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.normalise import normalise_iban
@@ -331,7 +332,10 @@ def builder(settings: BankPostingSettings, name: str):
 			for item in INVOICES
 			if iban is not None and iban in {normalise_iban(known) for known in item.record.party_ibans}
 		}
-		return with_counterparty_parties(BUILDERS[name](context, parameters), parties)
+		preview = BUILDERS[name](context, parameters)
+		if name == PARTY_PAYMENT:
+			return with_counterparty(preview, facts)
+		return with_counterparty_parties(preview, parties)
 
 	return build
 
