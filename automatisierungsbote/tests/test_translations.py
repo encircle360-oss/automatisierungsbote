@@ -14,10 +14,10 @@ from unittest import TestCase
 from automatisierungsbote import about, hooks, messages
 from automatisierungsbote.core.registry import Kind, build
 from automatisierungsbote.packs import PACKS
-from automatisierungsbote.packs.accounting import starter
+from automatisierungsbote.packs.accounting import starter, transit
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
-from automatisierungsbote.records import presentation
+from automatisierungsbote.records import presentation, reports, sheet
 
 APP = Path(__file__).resolve().parents[1]
 TRANSLATIONS = APP / "translations" / "de.csv"
@@ -28,6 +28,8 @@ MENU = (
 	*APP.glob("dock/*/*.json"),
 )
 DOCTYPES = APP / "automatisierungsbote" / "doctype"
+REPORTS = APP / "automatisierungsbote" / "report"
+PRINT_FORMATS = APP / "automatisierungsbote" / "print_format"
 # A text the scripts of the desk translate: __("...") with a literal in double quotes.
 SCRIPT_TEXT = re.compile(r'__\(\s*"((?:[^"\\]|\\.)*)"')
 
@@ -78,6 +80,16 @@ def presentation_texts() -> set[str]:
 	return set(presentation.TEXTS) | set(accounting_views.TEXTS)
 
 
+def report_texts() -> set[str]:
+	"""The names of the reports and of the print format, the labels of their columns and every text of their rows
+	and of the rule sheet."""
+	names = {
+		json.loads(path.read_text(encoding="utf-8"))["name"]
+		for path in (*REPORTS.glob("*/*.json"), *PRINT_FORMATS.glob("*/*.json"))
+	}
+	return names | set(reports.TEXTS) | set(sheet.TEXTS) | set(transit.TEXTS)
+
+
 def translations() -> dict[str, str]:
 	with TRANSLATIONS.open(encoding="utf-8", newline="") as file:
 		return dict(csv.reader(file))
@@ -90,6 +102,7 @@ def menu_texts() -> set[str]:
 		texts |= {document.get("title") or "", document.get("label") or ""}
 		texts |= {item.get("label") or item.get("title") or "" for item in document.get("items", [])}
 		texts |= {shortcut["label"] for shortcut in document.get("shortcuts", [])}
+		texts |= {link["label"] for link in document.get("links", [])}
 	return texts - {""}
 
 
@@ -125,8 +138,12 @@ class TranslationsTest(TestCase):
 	def test_every_text_a_decision_is_presented_with(self):
 		self.assertEqual(sorted(presentation_texts() - self.german.keys()), [])
 
+	def test_every_text_of_the_reports_and_the_rule_sheet(self):
+		self.assertTrue(report_texts())
+		self.assertEqual(sorted(report_texts() - self.german.keys()), [])
+
 	def test_a_named_placeholder_survives_the_translation(self):
-		for english in presentation_texts():
+		for english in presentation_texts() | report_texts():
 			with self.subTest(text=english):
 				self.assertEqual(
 					sorted(re.findall(r"\{[a-z_]+\}", self.german.get(english, english))),
@@ -180,6 +197,7 @@ class TranslationsTest(TestCase):
 			| parameter_texts()
 			| starter_texts()
 			| presentation_texts()
+			| report_texts()
 		)
 		self.assertEqual(sorted(self.german.keys() - known), [])
 
