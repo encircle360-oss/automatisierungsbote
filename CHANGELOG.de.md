@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a04b6c1466bc704a0dd667c2f8afee7ff7ef943e44028cc9fe8cbe93bcf3ab74 -->
+<!-- translated from CHANGELOG.md sha256 3483c44b6c8ba97268620f2f7c6e94d28f82588f6f9ff2bc6c5e35942b0b7f6b -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -27,6 +27,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Ändern an einem Vorschlag zeigt kein JSON-Feld mehr: Jeder erklärte Parameter ist ein Eingabefeld, ein Text erklärt seine Platzhalter und zeigt den Text, den der Beleg erhielte; JSON erscheint nur für Werte, die die Aktion nicht erklärt, benannt und erklärt.
 - Sätze, die ein Mensch zu einer Entscheidung liest, nennen eine Regel mit Titel und Version, nie mit ihrem Schlüssel; das Formular kennzeichnet jeden Grund eines Vorschlags als dafür oder dagegen, und eine Kennzeichnung sagt, dass ihr Bestätigen nichts bucht.
 - Die Muster der Rechnungsnummern stehen in einem eingeklappten Abschnitt Erweitert: Muster der Rechnungsnummern mit einer schlichten Erklärung, wann noch eines nötig ist.
+- Die App legt ihre Indizes direkt in der Datenbank an, als `<Feld>_index`, und nicht mehr über `add_index` von Frappe, das außerhalb einer Installation oder Migration auch einen Property Setter festhält, der das Feld als indiziert erklärt, eine Änderung am DocType von ERPNext, die die App zurückließe. Installation und Migration indizieren wie bisher `iban` und `bank_account_no` von Bankkonto (Bank Account) und jetzt auch `bank_party_iban`, `bank_party_account_number` und `bank_party_name` von Banktransaktion (Bank Transaction), über die die Vorschläge aus der Historie die früheren Zeilen einer Gegenseite finden; ein Feld, dessen Standarddefinition schon einen Index erklärt, bleibt ERPNext überlassen. Das Entfernen der App entfernt diese Indizes, außer die eigene Anpassung der Site erklärt einen.
 
 ### Behoben
 
