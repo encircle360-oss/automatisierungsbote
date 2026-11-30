@@ -5,7 +5,8 @@ the list of decisions shows.
 two sentences (what the document is, what is proposed), the document, the proposal with its voucher or why there is
 none and the reasons of the pack, the checks in groups (failed, not evaluated because nothing was proposed, passed),
 what happened (mode and outcome, the shadow comparison, the execution, the review, the undo, a later evaluation, the
-rule), and the parameters the action takes. Every text is plain and translated; each value is formatted by the
+rule), and the parameters the action takes. A decision a person took by hand reads as what the person did, with the
+voucher, and as what the person was shown, with the chosen candidate; a proposal a person did by hand says so. Every text is plain and translated; each value is formatted by the
 `Formatter` of the site. A pack describes its document, its proposal, its checks and its comparisons through its
 declarations (`Trigger.describe`, `Action.describe`, `Check.title` and `Check.explain`, `Comparer.explain`); without
 them, or when a pack fails or answers with something else, the decision is shown in a generic way from the
@@ -22,6 +23,7 @@ from decimal import Decimal
 from automatisierungsbote.core.display import (
 	DocumentView,
 	Formatter,
+	Link,
 	Money,
 	ProposalView,
 	Row,
@@ -73,6 +75,7 @@ CORE_REASONS: Mapping[str, str] = {
 	"subject_handled": "Another decision about the document was executed already, so nothing was executed.",
 	"execution_failed": "Executing the action failed, so nothing was posted and a person decides ({detail}).",
 	"sweep_result_changed": "Evaluated again by the sweep because the result changed.",
+	"recorded_by_hand": "Done by hand: a person posted or assigned the voucher outside the rules.",
 }
 """The sentence of each reason code the core and the app give, with the detail of the reason as `{detail}`."""
 CHECKS_FAILED = "The checks {detail} did not pass, so a person decides."
@@ -82,7 +85,7 @@ NOTHING_PROPOSED = "Nothing is proposed."
 CORE_CHECKS: Mapping[str, str] = {"engine.preview": "Proposal of the action"}
 """The plain title of each check the core gives itself."""
 
-STATUS_UNDONE, STATUS_EXECUTED = "Undone", "Executed"
+STATUS_UNDONE, STATUS_EXECUTED, STATUS_BY_HAND = "Undone", "Executed", "Done by Hand"
 STATUS_SUPERSEDED, STATUS_OPEN = "Superseded", "Open Proposal"
 STATUS_NONE = "No rule applies"
 STATUS_SHADOW = {
@@ -137,6 +140,18 @@ REVIEWS = {
 }
 UNDONE = "Undone by {person} on {moment}: {reason}"
 SUPERSEDED = "A later evaluation of the document supersedes this decision:"
+SUPERSEDED_BY_HAND = "A person did this by hand; the decision that records it:"
+BY_HAND_HEADLINE = "Done by hand: {doctype} {name}"
+BY_HAND_UNKNOWN = "Done by hand."
+BY_HAND_RECORDED = "Recorded by {person} on {moment}, with the voucher:"
+SHOWN_TITLE = "What the person was shown"
+SHOWN_CANDIDATE = "Rank {rank}: {what}. {reasons}"
+SHOWN_CHOSEN = "Chosen, rank {rank}: {what}. {reasons}"
+SHOWN_NO_REASONS = "No reasons were shown."
+SHOWN_NONE_CHOSEN = "The person chose none of the candidates."
+SHOWN_NO_CANDIDATES = "No candidate was shown."
+SHOWN_DIGEST = "Digest of the preview the person saw: {digest}"
+PERSON_ORIGIN = "Person"
 RULE_LABEL, RULE_LINK = "Rule:", "{title} ({key}, version {version})"
 SUMMARY_SEPARATOR = " · "
 
@@ -146,8 +161,9 @@ DECISION, RULE = "Automation Decision", "Automation Rule"
 @dataclass(frozen=True)
 class Circumstances:
 	"""What the site knows of a decision beyond its fields: the action of its rule, the rule's title, the names of
-	the people who reviewed and undid it, the later decision that supersedes it, and the voucher a person posted for
-	the document as the comparer of its trigger describes it, for a reader who may read it."""
+	the people who reviewed and undid it, the later decision that supersedes it and whether a person took that one by
+	hand, and the voucher a person posted for the document as the comparer of its trigger describes it, for a reader
+	who may read it."""
 
 	action: str | None = None
 	rule_title: str | None = None
@@ -155,6 +171,7 @@ class Circumstances:
 	undone_by: str | None = None
 	superseded_by: str | None = None
 	compared: VoucherView | None = None
+	superseded_by_hand: bool = False
 
 
 def _stored(value: object) -> object:
@@ -212,6 +229,7 @@ class _Decision:
 		self.triggers: tuple[Trigger, ...] = registry.triggers_of(self.subject_type)
 		self.action_name = circumstances.action or (self.preview or {}).get("action")
 		self.labels = {fact.key: fact.label for fact in registry.facts()}
+		self.by_hand = fields.get("origin") == PERSON_ORIGIN
 		self.document = self._document()
 		amount = self.document.summary.amount
 		if formatter.currency is None and isinstance(amount, Money) and amount.currency:
@@ -257,7 +275,7 @@ class _Decision:
 			return None
 
 	def _proposal(self) -> ProposalView | None:
-		if self.preview is None:
+		if self.preview is None or self.by_hand:
 			return None
 		action, preview = self.action(), self.preview
 		if action is not None and action.describe is not None:
@@ -313,14 +331,17 @@ def _plain(value: object, formatter: Formatter) -> object:
 
 def _status(decision: _Decision) -> dict[str, str]:
 	fields = decision.fields
-	if fields.get("undone_at"):
+	if decision.by_hand:
+		label, color = STATUS_BY_HAND, "blue"
+	elif fields.get("undone_at"):
 		label, color = STATUS_UNDONE, "gray"
 	elif fields.get("executed"):
 		label, color = STATUS_EXECUTED, "green"
 	elif fields.get("review"):
 		label, color = str(fields["review"]), "blue"
 	elif decision.circumstances.superseded_by:
-		label, color = STATUS_SUPERSEDED, "gray"
+		label = STATUS_BY_HAND if decision.circumstances.superseded_by_hand else STATUS_SUPERSEDED
+		color = "gray"
 	elif fields.get("mode") == "Shadow":
 		label, color = STATUS_SHADOW.get(str(fields.get("shadow_agreement") or ""), STATUS_SHADOW["Unknown"])
 	elif fields.get("outcome") == "None":
@@ -345,8 +366,25 @@ def _state(decision: _Decision) -> str:
 	return SHADOW if fields.get("mode") == "Shadow" else PROPOSED
 
 
+def _result(decision: _Decision) -> tuple[str, str] | None:
+	"""The voucher a decision by hand records, as its preview names it."""
+	result = (decision.preview or {}).get("result")
+	if not isinstance(result, Mapping):
+		return None
+	doctype, name = result.get("doctype"), result.get("name")
+	if not isinstance(doctype, str) or not doctype or not isinstance(name, str) or not name:
+		return None
+	return doctype, name
+
+
 def _headline(decision: _Decision) -> list[str]:
 	document = render(decision.document.headline, decision.formatter)
+	if decision.by_hand:
+		result = _result(decision)
+		if result is None:
+			return [document, decision.translated(BY_HAND_UNKNOWN)]
+		sentence = Sentence(BY_HAND_HEADLINE, {"doctype": Term(result[0]), "name": result[1]})
+		return [document, render(sentence, decision.formatter)]
 	proposal = decision.proposal
 	if proposal is not None and proposal.what is not None:
 		sentence = Sentence(STATES[_state(decision)][0], {"what": proposal.what})
@@ -424,7 +462,58 @@ def _posted(decision: _Decision) -> dict[str, object] | None:
 	return _labelled(decision, decision.fields.get("result_type"), decision.fields.get("result_document"))
 
 
+def _candidate_line(candidate: object, chosen: bool) -> Sentence | None:
+	if not isinstance(candidate, Mapping):
+		return None
+	rank, kind, reference = candidate.get("rank"), candidate.get("kind"), candidate.get("reference")
+	reasons = candidate.get("reasons")
+	if not isinstance(rank, int) or not isinstance(kind, str) or not isinstance(reasons, list | tuple):
+		return None
+	what: object = kind
+	if isinstance(reference, Mapping) and all(
+		isinstance(reference.get(key), str) for key in ("doctype", "name")
+	):
+		doctype, name = reference["doctype"], reference["name"]
+		what = Sentence(VOUCHER_LINK, {"doctype": Term(doctype), "name": Link(doctype, name)})
+	said: object = "; ".join(str(reason) for reason in reasons) if reasons else Term(SHOWN_NO_REASONS)
+	return Sentence(
+		SHOWN_CHOSEN if chosen else SHOWN_CANDIDATE, {"rank": rank, "what": what, "reasons": said}
+	)
+
+
+def _shown(decision: _Decision) -> list[Sentence | Term]:
+	"""What the person was shown before doing a decision by hand: a line per candidate, the chosen one marked, and
+	the digest of the preview; what does not read is left out."""
+	shown = (decision.preview or {}).get("shown")
+	shown = shown if isinstance(shown, Mapping) else {}
+	candidates = shown.get("candidates")
+	candidates = candidates if isinstance(candidates, list | tuple) else ()
+	chosen = shown.get("chosen")
+	lines: list[Sentence | Term] = [
+		line
+		for index, candidate in enumerate(candidates)
+		if (line := _candidate_line(candidate, index == chosen)) is not None
+	]
+	if not lines:
+		lines.append(Term(SHOWN_NO_CANDIDATES))
+	elif chosen is None:
+		lines.append(Term(SHOWN_NONE_CHOSEN))
+	digest = shown.get("preview_digest")
+	if isinstance(digest, str) and digest:
+		lines.append(Sentence(SHOWN_DIGEST, {"digest": digest}))
+	return lines
+
+
 def _proposal(decision: _Decision) -> dict[str, object]:
+	if decision.by_hand:
+		lines = _shown(decision)
+		return {
+			"title": decision.translated(SHOWN_TITLE),
+			"voucher": None,
+			"no_voucher": "",
+			"why": [decision.say(line) for line in lines],
+			"why_parts": [parts(line, decision.formatter) for line in lines],
+		}
 	view = decision.proposal
 	title = decision.translated(STATES[_state(decision)][1])
 	if view is None:
@@ -605,7 +694,20 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 		compared = _labelled(decision, fields.get("compared_type"), fields.get("compared_document"))
 		if compared is not None:
 			items.append(_item(decision.translated(COMPARED), compared))
-	if fields.get("executed"):
+	if decision.by_hand:
+		sentence = Sentence(
+			BY_HAND_RECORDED,
+			{
+				"person": circumstances.reviewed_by or str(fields.get("reviewed_by") or ""),
+				"moment": _moment(fields.get("reviewed_at")),
+			},
+		)
+		items.append(
+			_item(
+				render(sentence, formatter), _link(fields.get("result_type"), fields.get("result_document"))
+			)
+		)
+	elif fields.get("executed"):
 		created = EXECUTED_BY_PERSON if fields.get("review") else EXECUTED_ALONE
 		items.append(
 			_item(
@@ -636,7 +738,8 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 		)
 		items.append(_item(render(sentence, formatter)))
 	if circumstances.superseded_by:
-		items.append(_item(decision.translated(SUPERSEDED), _link(DECISION, circumstances.superseded_by)))
+		said = SUPERSEDED_BY_HAND if circumstances.superseded_by_hand else SUPERSEDED
+		items.append(_item(decision.translated(said), _link(DECISION, circumstances.superseded_by)))
 	rule = fields.get("rule")
 	if isinstance(rule, str) and rule:
 		label = render(
@@ -744,6 +847,7 @@ TEXTS = tuple(
 			*CORE_CHECKS.values(),
 			STATUS_UNDONE,
 			STATUS_EXECUTED,
+			STATUS_BY_HAND,
 			STATUS_SUPERSEDED,
 			STATUS_OPEN,
 			STATUS_NONE,
@@ -772,6 +876,17 @@ TEXTS = tuple(
 			*REVIEWS.values(),
 			UNDONE,
 			SUPERSEDED,
+			SUPERSEDED_BY_HAND,
+			BY_HAND_HEADLINE,
+			BY_HAND_UNKNOWN,
+			BY_HAND_RECORDED,
+			SHOWN_TITLE,
+			SHOWN_CANDIDATE,
+			SHOWN_CHOSEN,
+			SHOWN_NO_REASONS,
+			SHOWN_NONE_CHOSEN,
+			SHOWN_NO_CANDIDATES,
+			SHOWN_DIGEST,
 			RULE_LABEL,
 			RULE_LINK,
 			"Yes",

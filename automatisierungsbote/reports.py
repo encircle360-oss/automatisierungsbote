@@ -27,6 +27,7 @@ from automatisierungsbote.packs.accounting import site as accounting_site
 from automatisierungsbote.packs.accounting.transit import transit_rows
 from automatisierungsbote.records import reports
 from automatisierungsbote.records import sheet as sheets
+from automatisierungsbote.records.decisions import PERSON
 from automatisierungsbote.records.values import MODES, STATES
 
 DECISION = "Automation Decision"
@@ -128,13 +129,15 @@ def _dated_types() -> dict[str, str]:
 
 def _decisions(company: str, first: date, last: date, *, mode: str | None = None) -> tuple[list[dict], bool]:
 	"""The decisions of a company whose document lies in the range, by the day of the document, the time of the
-	decision and its name, at most LIMIT of them, and whether there were more."""
+	decision and its name, at most LIMIT of them, and whether there were more; without the decisions a person took
+	by hand, which the app did not execute."""
 	decision = frappe.qb.DocType(DECISION)
 	dated = _dated_types()
 	rows: list[dict] = []
 
 	def restricted(query):
 		query = query.where(decision.company == company)
+		query = query.where(decision.origin.isnull() | (decision.origin != PERSON))
 		return query.where(decision.mode == mode) if mode else query
 
 	for doctype, field in sorted(dated.items()):

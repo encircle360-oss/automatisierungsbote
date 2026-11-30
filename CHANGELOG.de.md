@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 8c4a8708c4a2e38f655b77c2b4ff4359d47444618341aeb738eacec236e9fef8 -->
+<!-- translated from CHANGELOG.md sha256 e11d315e340e1be7fd7afffdab4e142180eb3203afc4f04369324f02f276a05a -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -14,6 +14,8 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Ändern an einem Vorschlag zeigt für jeden Parameter der Aktion ein Eingabefeld, gefüllt mit dem Wert der Regel; nur was die Person ändert, ersetzt ihn.
 - Die Prüfungen, die eine Regel nennt, erscheinen mit ihrem Titel, und Prüfungen wählen wählt sie aus.
 - Das Feld Handelnder Benutzer bietet nur aktive Systembenutzer mit der Rolle Automatisierungsbote an.
+- Schnittstelle 1 für das Abgleichwerkzeug von Bankbote: Der Hook `bankbote_reconciliation_providers` nennt den Anbieter `automatisierungsbote.integrations.bankbote.PROVIDER`, den Bankbote im Request des Menschen und in seiner eigenen Transaktion aufruft. Er beschreibt sich, gibt die offenen Vorschläge von bis zu 200 Bankzeilen in ihrer Lesefassung mit dem, was der Mensch damit tun darf, bestätigt einen Vorschlag nur, wenn die Prüfsumme seiner Vorschau die gezeigte ist, lehnt einen ab, hält einen von Hand gebuchten Beleg fest und speichert aus einer solchen Entscheidung den Entwurf einer Regel; jede Ablehnung hat einen Grundcode und einen Satz auf Englisch und Deutsch. Ohne Bankbote ändert sich nichts ([Schnittstelle für das Abgleichwerkzeug von Bankbote](docs/de/bankbote-interface.md)).
+- Entscheidungen von Hand: das Feld Herkunft an Entscheidung (Regel oder Mensch) und eine Entscheidung der Herkunft Mensch, die den Beleg festhält, den ein Mensch für ein Dokument außerhalb der Regeln gebucht oder zugeordnet hat, mit den Fakten des Dokuments und dem, was der Mensch gezeigt bekam. Sie ist die nächste Generation des Dokuments, Teil der kanonischen Form und wird von Überprüfen geprüft, ersetzt im selben Schritt einen offenen Vorschlag des Dokuments, der dann Von Hand erledigt zeigt, wird nicht über die App rückgängig gemacht und ist keine Buchung in Automatische Buchungen je Monat ([Datenmodell](docs/de/data-model.md#entscheidungen-von-hand)).
 
 ### Geändert
 

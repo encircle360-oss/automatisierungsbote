@@ -42,7 +42,7 @@ from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.packs import accounting
 from automatisierungsbote.packs.accounting.plans import build_fee, build_invoice_payment
-from automatisierungsbote.records.decisions import check_rows, decision_fields
+from automatisierungsbote.records.decisions import by_hand_preview, check_rows, decision_fields
 from automatisierungsbote.records.presentation import (
 	CORE_CHECKS,
 	CORE_REASONS,
@@ -660,6 +660,128 @@ class GenericTest(TestCase):
 		self.assertEqual(view["headline"][1], "Proposed: bank fee, Bank charges against Giro account")
 		view = shown(stored({"action": 3}))
 		self.assertEqual(view["headline"][1], "Proposed: …")
+
+
+CANDIDATES = [
+	{
+		"rank": 1,
+		"kind": "voucher",
+		"reference": {"doctype": "Journal Entry", "name": "JV-9"},
+		"reasons": ["The voucher names the row", "Amount equals the row"],
+	},
+	{"rank": 2, "kind": "bank.fee", "reference": None, "reasons": []},
+]
+
+
+def by_hand(shown_candidates=CANDIDATES, chosen=0, **fields):
+	"""A decision a person took by hand: the voucher JV-9 posted for the row, with what the person was shown."""
+	preview = by_hand_preview(
+		{"doctype": "Journal Entry", "name": "JV-9"},
+		{"candidates": shown_candidates, "chosen": chosen, "preview_digest": "e" * 64},
+	)
+	made = Decision.by_hand(Subject("Bank Transaction", "row-1"), 2, facts=FACTS, preview=preview)
+	values = decision_fields(made) | {
+		"name": "dec-3",
+		"rule": None,
+		"executed": 1,
+		"result_type": "Journal Entry",
+		"result_document": "JV-9",
+		"reviewed_by": "clerk@example.com",
+		"reviewed_at": datetime(2027, 1, 12, 9, 30),
+	}
+	return values | fields, check_rows(made)
+
+
+class ByHandTest(TestCase):
+	"""A decision a person took by hand reads as what the person did and was shown, never as an execution of the app."""
+
+	def test_the_status_and_the_headline_say_it_was_done_by_hand(self):
+		view = shown(by_hand(), reviewed_by="Example Clerk")
+		self.assertEqual(view["status"], {"label": "Done by Hand", "color": "blue"})
+		self.assertEqual(
+			view["headline"],
+			[
+				"Withdrawal of 7.50 EUR on 2027-01-11, Example Bank: Account fee 12/2026",
+				"Done by hand: Journal Entry JV-9",
+			],
+		)
+		self.assertEqual(view["parameters"], [])
+		self.assertEqual(view["checks"]["passed"] + view["checks"]["failed"], [])
+
+	def test_what_the_person_was_shown_with_the_chosen_candidate(self):
+		proposal = shown(by_hand())["proposal"]
+		self.assertEqual(
+			(proposal["title"], proposal["voucher"], proposal["no_voucher"]),
+			("What the person was shown", None, ""),
+		)
+		self.assertEqual(
+			proposal["why"],
+			[
+				"Chosen, rank 1: Journal Entry JV-9. The voucher names the row; Amount equals the row",
+				"Rank 2: bank.fee. No reasons were shown.",
+				"Digest of the preview the person saw: " + "e" * 64,
+			],
+		)
+		self.assertIn(
+			{"text": "JV-9", "link": {"doctype": "Journal Entry", "name": "JV-9"}}, proposal["why_parts"][0]
+		)
+		self.assertEqual(
+			shown(by_hand(chosen=None))["proposal"]["why"][-2:],
+			["The person chose none of the candidates.", "Digest of the preview the person saw: " + "e" * 64],
+		)
+		self.assertEqual(
+			shown(by_hand([], None))["proposal"]["why"],
+			["No candidate was shown.", "Digest of the preview the person saw: " + "e" * 64],
+		)
+
+	def test_what_happened_names_the_person_and_the_voucher(self):
+		happened = shown(by_hand(), reviewed_by="Example Clerk")["happened"]
+		self.assertEqual(
+			happened,
+			[
+				{
+					"text": "Done by hand: a person posted or assigned the voucher outside the rules.",
+					"link": None,
+				},
+				{
+					"text": "Recorded by Example Clerk on 2027-01-12T09:30:00, with the voucher:",
+					"link": {"doctype": "Journal Entry", "name": "JV-9", "label": None},
+				},
+			],
+		)
+		without_name = shown(by_hand())["happened"][1]["text"]
+		self.assertEqual(
+			without_name, "Recorded by clerk@example.com on 2027-01-12T09:30:00, with the voucher:"
+		)
+
+	def test_a_shown_value_that_does_not_read_shows_what_is_known(self):
+		fields, checks = by_hand()
+		broken = shown(
+			(fields | {"preview": '{"result": 1, "shown": {"candidates": [1, {"rank": "x"}]}}'}, checks)
+		)
+		self.assertEqual(broken["headline"][1], "Done by hand.")
+		self.assertEqual(broken["proposal"]["why"], ["No candidate was shown."])
+		unnamed = shown((fields | {"preview": '{"result": {"doctype": "Journal Entry"}}'}, checks))
+		self.assertEqual(unnamed["headline"][1], "Done by hand.")
+
+	def test_a_proposal_a_person_did_by_hand_says_so(self):
+		view = shown(stored(fee_preview()), superseded_by="dec-3", superseded_by_hand=True)
+		self.assertEqual(view["status"], {"label": "Done by Hand", "color": "gray"})
+		self.assertIn(
+			{
+				"text": "A person did this by hand; the decision that records it:",
+				"link": {"doctype": "Automation Decision", "name": "dec-3", "label": None},
+			},
+			view["happened"],
+		)
+		self.assertNotIn(
+			"A later evaluation of the document supersedes this decision:",
+			[item["text"] for item in view["happened"]],
+		)
+
+	def test_the_summary_of_a_decision_by_hand(self):
+		fields, _checks = by_hand()
+		self.assertEqual(summarise(fields, REGISTRY, FORMATTER, None)["status"]["label"], "Done by Hand")
 
 
 class SummaryTest(TestCase):

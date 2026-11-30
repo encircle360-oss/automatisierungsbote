@@ -5,7 +5,11 @@ need, and what a person does with a proposal.
   document and evaluation: a second one, also from another connection at the same moment, fails on the unique
   index of the database and raises `DecisionExists`.
 - `record_execution` adds to a decision of the engine what its executed action created.
-- `open_proposals`, `decisions_of` and `shadow_records` read the log for the queue, for a document and for the
+- `record_by_hand` records a decision a person took by hand: the voucher the person posted or assigned for a document
+  outside the rules, with the facts of the document and what the person was shown, as the next generation of the
+  document, executed with that voucher as its result and by that person. The same voucher again records nothing.
+  It supersedes an open proposal of the document in the same step.
+- `open_proposals`, `open_proposals_of`, `decisions_of` and `shadow_records` read the log for the queue, for a document and for the
   hit-rate gate; `open_proposal_count` is the number card of the queue in the workspace.
 - `verify` checks a stored decision against its canonical form and digest.
 - `presentation` gives the form of a decision what a person reads of it, and `summaries` gives the list of decisions
@@ -39,9 +43,9 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 	acting_user,
 )
 from automatisierungsbote.core.canonical import CanonicalError, canonical_json, freeze
-from automatisierungsbote.core.decision import Decision
+from automatisierungsbote.core.decision import Decision, Subject
 from automatisierungsbote.core.display import Formatter, Found, Reference, number_text, render
-from automatisierungsbote.core.evaluation import with_rule
+from automatisierungsbote.core.evaluation import collect_facts, with_rule
 from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
 from automatisierungsbote.core.names import key_suffix
@@ -51,12 +55,16 @@ from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.decisions import (
+	PERSON,
+	by_hand_preview,
 	check_rows,
 	comparison_problem,
 	confirm_problem,
 	decision_fields,
 	document_reference,
 	latest_after,
+	next_generation,
+	recorded_by_hand,
 	reject_problem,
 	shadow_record,
 	subject_problem,
@@ -92,9 +100,10 @@ class DecisionExists(frappe.ValidationError):
 	"""The document has a decision for this evaluation already."""
 
 
-def record(decision: Decision, *, company: str) -> str:
+def record(decision: Decision, *, company: str, handled: Mapping[str, object] | None = None) -> str:
 	"""Writes a decision of the core with its check rows and returns its name; refuses a document or company that
-	does not exist and a rule version whose hash differs from the released one."""
+	does not exist and a rule version whose hash differs from the released one. `handled` holds what was done with
+	the decision as it is made, for a decision a person took by hand."""
 	subject = decision.subject
 	if not frappe.db.exists("Company", company):
 		frappe.throw(_(messages.COMPANY_MISSING).format(company))
@@ -109,7 +118,9 @@ def record(decision: Decision, *, company: str) -> str:
 		if frappe.db.get_value(RULE, name, "content_hash") != fields["rule_hash"]:
 			frappe.throw(_(messages.RULE_MISMATCH).format(fields["rule_key"], fields["rule_version"]))
 		fields["rule"] = name
-	doc = frappe.get_doc({"doctype": DECISION, **fields, "company": company, "checks": check_rows(decision)})
+	doc = frappe.get_doc(
+		{"doctype": DECISION, **fields, **(handled or {}), "company": company, "checks": check_rows(decision)}
+	)
 	frappe.db.savepoint(SAVEPOINT)
 	try:
 		with writing():
@@ -120,6 +131,46 @@ def record(decision: Decision, *, company: str) -> str:
 			frappe.local.message_log.pop()
 		raise DecisionExists(_(messages.DECISION_EXISTS)) from None
 	return doc.name
+
+
+def record_by_hand(
+	subject_type: str, subject: str, result: tuple[str, str], shown: object
+) -> tuple[str, bool]:
+	"""Records that the person asking posted or assigned the voucher `result` for the document by hand, with what the
+	person was shown, and returns the name of the decision and whether it was recorded now: a standing decision by
+	hand that names the same voucher is returned as it is. Raises ValueError with the part that is wrong for a
+	result or what was shown that does not have the form of `records.decisions.by_hand_preview`, and DecisionExists
+	when another decision about the document was recorded at the same moment. It reads the facts of the document as
+	the triggers of its type declare them, and leaves the checks of the voucher's permissions to the caller."""
+	preview = by_hand_preview(result, shown)
+	rows = decisions_of(subject_type, subject, lock=True)
+	found = recorded_by_hand(rows, result)
+	if found:
+		return found, False
+	registry = site_registry.registry()
+	triggers = registry.triggers_of(subject_type)
+	document = frappe.get_doc(subject_type, subject)
+	collected = collect_facts(registry, triggers, document)
+	company = document.get(triggers[0].company_field if triggers else "company")
+	decision = Decision.by_hand(
+		Subject(subject_type, subject),
+		next_generation(rows),
+		facts=collected.facts,
+		preview=preview,
+		reasons=tuple(Reason("fact_provider_failed", name) for name in collected.failed),
+	)
+	name = record(
+		decision,
+		company=company,
+		handled={
+			"executed": 1,
+			"result_type": result[0],
+			"result_document": result[1],
+			"reviewed_by": frappe.session.user,
+			"reviewed_at": now_datetime(),
+		},
+	)
+	return name, True
 
 
 def record_execution(decision: str, reference: object) -> None:
@@ -168,6 +219,21 @@ def open_proposals(company: str, limit: int = 100) -> list[dict]:
 	)
 
 
+def open_proposals_of(subject_type: str, subjects: list[str]) -> dict[str, str]:
+	"""The proposal that waits for a person of each of the documents that has one, by the name of the document."""
+	if not subjects:
+		return {}
+	decision = frappe.qb.DocType(DECISION)
+	rows = (
+		_open_proposals()
+		.where(decision.subject_type == subject_type)
+		.where(decision.subject.isin(subjects))
+		.select(decision.subject, decision.name)
+		.run(as_dict=True)
+	)
+	return {row.subject: row.name for row in rows}
+
+
 @frappe.whitelist()
 def open_proposal_count(filters: object = None) -> dict:
 	"""The number card of the workspace: how many proposals wait for a person among the decisions the user may
@@ -189,7 +255,18 @@ def open_proposal_count(filters: object = None) -> dict:
 def decisions_of(subject_type: str, subject: str, *, lock: bool = False) -> list[dict]:
 	"""Every decision about a document, by evaluation; with `lock`, read with a lock on each of them."""
 	filters = {"subject_type": subject_type, "subject": subject}
-	fields = ["name", "generation", "outcome", "mode", "executed", "review", "undone_at"]
+	fields = [
+		"name",
+		"generation",
+		"origin",
+		"outcome",
+		"mode",
+		"executed",
+		"review",
+		"undone_at",
+		"result_type",
+		"result_document",
+	]
 	if lock:
 		return frappe.db.get_values(
 			DECISION, filters, fields, as_dict=True, order_by="generation asc", for_update=True
@@ -575,16 +652,16 @@ def presentation(decision: str) -> dict:
 	doc = frappe.get_doc(DECISION, decision)
 	doc.check_permission("read")
 	rule = frappe.db.get_value(RULE, doc.rule, ["title", "action"], as_dict=True) if doc.rule else None
-	later = [
-		row.name for row in decisions_of(doc.subject_type, doc.subject) if row.generation > doc.generation
-	]
+	later = [row for row in decisions_of(doc.subject_type, doc.subject) if row.generation > doc.generation]
+	by_hand = [row.name for row in later if row.origin == PERSON]
 	circumstances = Circumstances(
 		action=rule.action if rule else None,
 		rule_title=rule.title if rule else None,
 		reviewed_by=_person(doc.reviewed_by),
 		undone_by=_person(doc.undone_by),
-		superseded_by=later[-1] if later else None,
+		superseded_by=by_hand[0] if by_hand else later[-1].name if later else None,
 		compared=_compared_view(doc),
+		superseded_by_hand=bool(by_hand),
 	)
 	return present(
 		doc.as_dict(),

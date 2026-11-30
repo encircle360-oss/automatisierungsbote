@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 0ff1ec418ef861ad650d1e82dbbb65af12d676cc7d7013a1fa1b24ae3966946b -->
+<!-- translated from README.md sha256 f45d15eb6795e38e4e4b0ffbc545ef4d8730dfe86054051074fef174827227e6 -->
 # Automatisierungsbote
 
 [English](README.md)
@@ -36,6 +36,7 @@ bench --site <site> install-app automatisierungsbote
 
 - [Dokumentation](docs/de/index.md)
 - [Entwicklung](docs/de/development.md)
+- [Schnittstelle für das Abgleichwerkzeug von Bankbote](docs/de/bankbote-interface.md)
 - [Änderungen](CHANGELOG.de.md)
 
 ## Mitwirken

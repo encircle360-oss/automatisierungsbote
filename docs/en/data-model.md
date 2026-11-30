@@ -70,6 +70,7 @@ A decision is the log of one evaluation of one document, as the core decides it 
 | Fields | What they record |
 |---|---|
 | Document Type, Document, Company, Evaluation | the document the decision is about, its company, and the count of the evaluation |
+| Origin | Rule when the rules decided, through the engine; Person when a person did it by hand and the app recorded it ([Decisions by hand](#decisions-by-hand)) |
 | Outcome, Effective Mode, Executed | the class of the case, the mode it was decided in, and whether its action was executed |
 | Rule, Rule Key, Version, Content Hash | the rule version the decision rests on, when it rests on exactly one |
 | Result Type, Result Document | the document the executed action created |
@@ -96,13 +97,25 @@ Removing the app drops its tables, decisions included; the guard does not stand 
 
 ### Verifying a decision
 
-The button Verify on a decision, open to everyone who may read it, checks the decision against its canonical form: the digest must be the SHA-256 of the canonical form, and every field the decision was made with (its document, evaluation, outcome, mode, rule, facts, checks, preview, reasons and model call) must say what the canonical form says. Each field that differs is named. What happened to the decision later, such as an execution, a review, an undo or a shadow comparison, is not part of the canonical form and is not checked against it.
+The button Verify on a decision, open to everyone who may read it, checks the decision against its canonical form: the digest must be the SHA-256 of the canonical form, and every field the decision was made with (its origin, document, evaluation, outcome, mode, rule, facts, checks, preview, reasons and model call) must say what the canonical form says. Each field that differs is named. What happened to the decision later, such as an execution, a review, an undo or a shadow comparison, is not part of the canonical form and is not checked against it.
 
 ### Shadow comparison
 
 A decision made in the mode Shadow says what the rule would have done, without doing it. Whether that agreed with what was done instead is recorded once on the decision: Unknown until it is compared, then Agreed or Disagreed, with the time, a reason code as the basis of the comparison, and the document it was compared with. The comparison is recorded only by the code of the app, the engine and the packs; there is no button for it and no method of the desk or of REST. Only a shadow decision that was not executed is compared. The same comparison a second time changes nothing; another result is refused unless the compared document has since been cancelled or deleted, which allows a new comparison. The compared document is named, not linked, so that it can be deleted as usual.
 
 The hit-rate gate counts only shadow decisions that are Agreed or Disagreed and whose checks passed, apart from the checks that only decide whether a person confirms (`Check.confirmation_only`); a decision that is still Unknown is not counted.
+
+### Decisions by hand
+
+A decision by hand records that a person posted or assigned a voucher for a document by hand, outside the rules. The app records it when the reconciliation workbench of Bankbote asks it to ([Interface for the Bankbote reconciliation workbench](bankbote-interface.md#record_manualbank_transaction-result-shown)); there is no button for it in the desk. It is one more entry of the same log, under the same guard:
+
+- Its origin is Person. It rests on no rule, ran no check and asked no model: its outcome is None, its effective mode Off, its rule fields and check results are empty, and its first reason is `recorded_by_hand`, followed by `fact_provider_failed` for a fact provider that could not be read.
+- It is the next generation of its document. Its facts are those of the document as the triggers of its type declare them, read when it is recorded. Its preview holds the voucher (`result`, with its document type and name) and what the person was shown (`shown`: the candidates with rank, kind, document and reasons, the index of the chosen one, and the digest of the preview the person saw).
+- It is stored as executed, with the voucher as Result Type and Result Document, and with the person and the time as Reviewed By and Reviewed At; Handling stays empty. The voucher, when it is a Journal Entry or Payment Entry, links it in its field Automation Decision like a voucher the app posted.
+- Its canonical form holds its origin, the voucher and what was shown, so that Verify checks them like the fields of any other decision. A decision of a rule has no origin in its canonical form, which therefore reads as it always has; a decision without a stored origin is one of a rule.
+- Because it is the latest generation and executed, it supersedes an open proposal of the document in the same step: that proposal can no longer be confirmed or changed, and its form shows Done by Hand with a link to the decision by hand. The engine and its sweep do not evaluate the document again while the decision by hand stands, and nothing more is executed for it.
+- The same voucher for the same document is recorded once: asking again returns the decision that records it. Another voucher for the same document, such as the second of a row reconciled in two steps, is a new decision.
+- It is not undone through the app: Undo refuses it, and its voucher is cancelled or unreconciled where it was posted. It is not counted as a posting of the app in the report Automatic Postings by Month ([Reports](reports.md)).
 
 ## Automation Company Settings
 
@@ -131,4 +144,4 @@ The model is a Flow Model of Frappe's Flow module that is enabled and not meant 
 | Auditor | read, report, export, print | read, report, export, print | – |
 | System Manager | read, report, export, print | read, report, export, print | read |
 
-Nobody cancels or amends a rule through Frappe's own buttons, imports rules or decisions, or creates, writes or deletes a decision.
+Nobody cancels or amends a rule through Frappe's own buttons, imports rules or decisions, or creates, writes or deletes a decision. A decision by hand is recorded for whoever may read and write the Bank Transaction and read the voucher, without a role of Automatisierungsbote; the provider for Bankbote checks these rights and records it through the app's own code ([Interface for the Bankbote reconciliation workbench](bankbote-interface.md)).

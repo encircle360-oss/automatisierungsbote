@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
 from automatisierungsbote.core.canonical import DATE_TAG, DATETIME_TAG, DECIMAL_TAG, CanonicalError, plain
+from automatisierungsbote.core.decision import Origin
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 
@@ -50,6 +51,8 @@ OUTCOMES: Mapping[Outcome, str] = {
 	Outcome.CANDIDATE: "Candidate",
 	Outcome.NONE: "None",
 }
+ORIGINS: Mapping[Origin, str] = {Origin.RULE: "Rule", Origin.PERSON: "Person"}
+"""Who took a decision: the rules through the engine, or a person by hand."""
 ANSWERS: Mapping[ModelAnswer, str] = {ModelAnswer.VALID: "Valid", ModelAnswer.NO_ANSWER: "No Answer"}
 AGREEMENTS: Mapping[bool | None, str] = {None: "Unknown", True: "Agreed", False: "Disagreed"}
 """Whether what a rule would have done in shadow agreed with what was done: not known yet, agreed, disagreed."""

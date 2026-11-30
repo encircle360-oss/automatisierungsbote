@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 1d2a5a4ac01aeef9ffb33efecddfc882e5f6eae81a670aaae54cbcb65bbc0bd5 -->
+<!-- translated from docs/en/architecture.md sha256 7a1355f7175000e688dc4c0988432f9385b8f604eb3f3980ed29c06a88456609 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -56,13 +56,14 @@ Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doct
 
 - **`records/`** hält ohne Frappe, wie die DocTypes die Werte des Kerns speichern und zurücklesen: die Tabelle der Bedingungen als Bedingungen, die Felder eines Regeldokuments als Regelversion, die Parameter einer Regel als Felder ihres Formulars, eine Entscheidung als Felder des Entscheidungsprotokolls, den handelnden Benutzer eines Unternehmens; dazu die Zahlen der Auswertungen und den Inhalt des Regelblatts ([Auswertungen](reports.md)). Seine Tests laufen ohne Bench und decken es vollständig ab.
 - **`rules.py`** prüft eine Regel beim Speichern und bei der Freigabe und enthält die Aktionen einer Regel: die Änderungen von Zustand und Modus über die Übergangstabellen des Kerns, die neue Version eines Schlüssels und die Trefferquoten-Schwelle.
-- **`decisions.py`** ist die eine Stelle, die das Entscheidungsprotokoll schreibt, mit seinen Abfragen für die Prüfliste und die Schwelle, der Prüfung einer Entscheidung gegen ihre kanonische Form, dem Schattenvergleich für die Engine und die Pakete und den Aktionen einer Person an einer Entscheidung: bestätigen, ändern, ablehnen und rückgängig machen, die die Aktion aufrufen, die ein Paket eingetragen hat.
+- **`decisions.py`** ist die eine Stelle, die das Entscheidungsprotokoll schreibt, mit seinen Abfragen für die Prüfliste und die Schwelle, der Prüfung einer Entscheidung gegen ihre kanonische Form, dem Schattenvergleich für die Engine und die Pakete und den Aktionen einer Person an einer Entscheidung: bestätigen, ändern, ablehnen und rückgängig machen, die die Aktion aufrufen, die ein Paket eingetragen hat; dazu die Entscheidung, die ein Mensch von Hand getroffen hat und die einen außerhalb der Regeln gebuchten Beleg festhält ([Datenmodell](data-model.md#entscheidungen-von-hand)).
 - **`engine.py`** ist die Engine: der Platzhalter-Hook auf das Buchen, der Auftrag der Auswertung, der Durchlauf mit den Schattenvergleichen und die Methoden des Managers, ein Dokument erneut auszuwerten, ein Unternehmen sofort durchzugehen und den Zustand zu lesen ([Engine](engine.md)).
 - **`flow_adapter.py`** ist das eine Modul, das das Flow-Modul von Frappe und die Bibliothek berührt, mit der Frappe Modelle aufruft: Es löst das Flow Model eines Unternehmens auf und stellt ihm die Frage eines Modellschritts ([Modellschritte](model-steps.md#einrichtung)).
 - **`reports.py`** liest die Site für die Auswertungen und das Regelblatt und gibt zurück, was `records/` daraus berechnet; es schreibt nichts.
 - **`guard.py`** ist die Sperre für das, was nur die App schreibt: Entscheidungen sowie Zustand und Modus einer Regel.
 - **`site_registry.py`** baut das Register der Site einmal aus den Paketen; die Tests ersetzen es durch ein eigenes Paket.
 - **`messages.py`** hält die Meldungen des Servers als englische Quelltexte.
+- **`integrations/`** hält, was die App anderen Apps über einen Hook anbietet, der es nennt, und sonst importiert es nichts in der App, was ein Test festhält: `integrations/bankbote.py` ist der Anbieter von Schnittstelle 1 für das Abgleichwerkzeug von Bankbote, und `integrations/contract.py`, ohne Frappe, dessen Werte ([Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md)). Eine Integration importiert nichts von der anderen App.
 
 Das Paket Buchhaltung bringt die DocTypes seiner Einstellungen je Unternehmen, Bank Posting Settings, und ihrer Sperrliste mit sowie das Feld `automation_decision` an Buchungssatz und Zahlung, das `install.py` anlegt und entfernt; ein Hook am Entscheidungsprotokoll verknüpft einen Beleg mit der Entscheidung, für die er gebucht wurde.
 

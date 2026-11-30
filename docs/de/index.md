@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 6e8eddeaf3ee457ff39d59d541b2c60b9a6bb4f33dc59d0f4c83659e16a75f76 -->
+<!-- translated from docs/en/index.md sha256 49308d0adf12ea6e093dd3032c8b4ef3ca436788f687e7d6d99a7c6be7291edf -->
 # Dokumentation von Automatisierungsbote
 
 [English](../en/index.md)
@@ -16,6 +16,7 @@ Automatisierungsbote ist eine Frappe-App für ERPNext 16, die Geschäftsvorfäll
 - [Erste Schritte für die Buchhaltung](first-steps.md): von den Einstellungen und den Startregeln über den Schatten und den Vergleich bis zur automatischen Buchung und ihrem Rückgängigmachen.
 - [Paket Buchhaltung](accounting.md): die Entscheidungen über Bankdaten und ihre Grundcodes, was das Paket auf einer Site liest, seine Einstellungen, die Belege, die seine Aktionen buchen und rückgängig machen, den Schattenvergleich und die Startregeln.
 - [Auswertungen](reports.md): die automatischen Buchungen je Monat und ihre Liste, das offene Geld im Transit, der Schattenvergleich, das Regelverzeichnis und das Regelblatt, mit der Bedeutung jeder Zahl und dem, was ein Unternehmen zur Dokumentation seines Verfahrens ablegt.
+- [Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md): wie das Abgleichwerkzeug von Bankbote diese App findet, ihre Vorschläge zeigt, bestätigt und ablehnt, festhält, was ein Mensch von Hand gebucht hat, und daraus eine Regel macht; Schnittstellenversion 1 mit jedem Argument, Ergebnis, Grundcode und Recht.
 - [Entwicklung](development.md): wie Tests und Linter laufen, wie die Übersetzungen gleich gehalten werden und wie eine Änderung nach `main` kommt.
 
 ## Stand

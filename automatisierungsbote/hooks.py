@@ -35,3 +35,7 @@ doc_events = {
 }
 # The engine's sweep every 15 minutes, for what the hook missed and for the comparison of shadow decisions.
 scheduler_events = {"cron": {"*/15 * * * *": ["automatisierungsbote.engine.sweep"]}}
+
+# The provider of interface 1 for the reconciliation workbench of Bankbote (integrations/bankbote.py). Bankbote reads
+# this hook when it is installed; without Bankbote nobody reads it, and nothing of Bankbote is imported.
+bankbote_reconciliation_providers = ["automatisierungsbote.integrations.bankbote.PROVIDER"]

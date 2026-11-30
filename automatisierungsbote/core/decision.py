@@ -6,12 +6,18 @@ checks with their reasons, the outcome and mode, the preview of the action, and 
 happened. Its canonical form (`canonical_json`) is what is stored; `duplicate_key` is unique per subject and
 generation, so one evaluation can never be recorded twice.
 
+A decision has an origin. The engine makes a decision of a rule; a decision a person took (`Decision.by_hand`)
+records the document a person posted or assigned by hand, outside the rules: it rests on no rule, asks no model,
+runs no check, executes nothing, and its preview holds what the person did and was shown. Its canonical form names
+the origin; that of a rule's decision does not, so it reads as it always has.
+
 Facts, previews, reasons' details and the model call can name people and accounts. They are stored with the
 decision and never logged: `log_fields` gives what may be logged, only ids and classes, and the representation of a
 decision shows the same."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from automatisierungsbote.core.canonical import CanonicalError, canonical_json, digest, freeze
 from automatisierungsbote.core.lifecycle import Mode
@@ -25,8 +31,19 @@ DECISION_FORMAT = 2
 model call."""
 
 
+BY_HAND = "recorded_by_hand"
+"""The reason code every decision a person took starts with."""
+
+
 class InvalidDecision(ValueError):
 	"""A decision record that is not well formed."""
+
+
+class Origin(StrEnum):
+	"""Who took a decision: the rules, through the engine, or a person by hand."""
+
+	RULE = "rule"
+	PERSON = "person"
 
 
 def _text(value: object) -> bool:
@@ -105,6 +122,7 @@ class Decision:
 	reasons: tuple[Reason, ...]
 	preview: Mapping[str, object] | None = None
 	model_call: ModelCall | None = None
+	origin: Origin = Origin.RULE
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.subject, Subject) or not _count(self.generation, 1):
@@ -125,6 +143,21 @@ class Decision:
 			object.__setattr__(self, "preview", _frozen("the preview", self.preview))
 		if self.model_call is not None and not isinstance(self.model_call, ModelCall):
 			raise InvalidDecision("the model call of a decision is not a model call")
+		object.__setattr__(self, "origin", Origin(self.origin))
+		if self.origin == Origin.PERSON and (
+			self.outcome != Outcome.NONE
+			or self.mode != Mode.OFF
+			or self.rules
+			or self.checks
+			or self.model_call is not None
+			or self.preview is None
+			or not self.reasons
+			or self.reasons[0].code != BY_HAND
+		):
+			raise InvalidDecision(
+				"a decision by hand rests on no rule, check or model, holds what the person did and starts with "
+				f"the reason {BY_HAND}"
+			)
 
 	@classmethod
 	def from_verdict(
@@ -153,6 +186,32 @@ class Decision:
 			model_call=model_call,
 		)
 
+	@classmethod
+	def by_hand(
+		cls,
+		subject: Subject,
+		generation: int,
+		*,
+		facts: Mapping[str, object],
+		preview: Mapping[str, object],
+		reasons: tuple[Reason, ...] = (),
+	) -> Decision:
+		"""The decision that records what a person did by hand with a document: the facts of the document, and as
+		its preview what the person did and was shown; further reasons follow the one of the origin."""
+		return cls(
+			subject=subject,
+			generation=generation,
+			outcome=Outcome.NONE,
+			mode=Mode.OFF,
+			execute=False,
+			rules=(),
+			facts=facts,
+			checks=(),
+			reasons=(Reason(BY_HAND), *reasons),
+			preview=preview,
+			origin=Origin.PERSON,
+		)
+
 	@property
 	def duplicate_key(self) -> str:
 		"""Unique per subject and generation of the evaluation: `<document type>:<name>:<generation>`."""
@@ -161,7 +220,8 @@ class Decision:
 	def content(self) -> dict[str, object]:
 		"""The decision as plain data, for its canonical form."""
 		call = self.model_call
-		return {
+		origin = {"origin": str(self.origin)} if self.origin == Origin.PERSON else {}
+		return origin | {
 			"format": DECISION_FORMAT,
 			"subject": {"document_type": self.subject.document_type, "name": self.subject.name},
 			"generation": self.generation,
@@ -217,6 +277,8 @@ class Decision:
 			),
 			"reasons": ",".join(item.code for item in self.reasons),
 		}
+		if self.origin == Origin.PERSON:
+			fields["origin"] = str(self.origin)
 		if self.model_call is not None:
 			fields["model_step"] = f"{self.model_call.template}@{self.model_call.template_version}"
 			fields["model_answer"] = str(self.model_call.answer)

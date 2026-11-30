@@ -37,6 +37,7 @@ bench --site <site> install-app automatisierungsbote
 
 - [Documentation](docs/en/index.md)
 - [Development](docs/en/development.md)
+- [Interface for the Bankbote reconciliation workbench](docs/en/bankbote-interface.md)
 - [Changelog](CHANGELOG.md)
 
 ## Contributing

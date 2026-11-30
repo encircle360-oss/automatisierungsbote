@@ -13,6 +13,8 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - Change on a proposal shows a control for each parameter of the action, filled with the rule's value; only what the person changes replaces it.
 - The checks a rule names show by title, and Choose Checks picks them.
 - The field Acting User offers only enabled system users with the role Automatisierungsbote.
+- Interface 1 for the reconciliation workbench of Bankbote: the hook `bankbote_reconciliation_providers` names the provider `automatisierungsbote.integrations.bankbote.PROVIDER`, which Bankbote calls in the request of the person and in its own transaction. It describes itself, gives the open proposals of up to 200 bank rows in their readable form with what the person may do with them, confirms a proposal only when the digest of its preview is the one shown, rejects one, records a voucher a person posted by hand, and saves a draft of a rule from such a decision; every refusal has a reason code and a sentence in English and German. Without Bankbote nothing changes ([Interface for the Bankbote reconciliation workbench](docs/en/bankbote-interface.md)).
+- Decisions by hand: the field Origin on Automation Decision (Rule or Person) and a decision of the origin Person that records the voucher a person posted or assigned for a document outside the rules, with the facts of the document and what the person was shown. It is the next generation of the document, part of the canonical form and checked by Verify, supersedes an open proposal of the document in the same step, which then shows Done by Hand, is not undone through the app and is no posting in Automatic Postings by Month ([Data model](docs/en/data-model.md#decisions-by-hand)).
 
 ### Changed
 

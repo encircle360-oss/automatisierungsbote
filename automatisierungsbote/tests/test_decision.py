@@ -6,7 +6,14 @@ from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.conditions import Truth
-from automatisierungsbote.core.decision import DECISION_FORMAT, Decision, InvalidDecision, ModelCall, Subject
+from automatisierungsbote.core.decision import (
+	DECISION_FORMAT,
+	Decision,
+	InvalidDecision,
+	ModelCall,
+	Origin,
+	Subject,
+)
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome, RuleEvaluation, derive_outcome
 from automatisierungsbote.core.results import CheckResult, Reason
@@ -144,6 +151,67 @@ class DecisionTest(TestCase):
 			facts={},
 		)
 		self.assertEqual(executed.log_fields()["execute"], "yes")
+
+
+SHOWN = {
+	"result": {"doctype": "Journal Entry", "name": "ACC-JV-2026-00001"},
+	"shown": {"candidates": [], "chosen": None, "preview_digest": "c" * 64},
+}
+
+
+class ByHandTest(TestCase):
+	"""A decision a person took: the voucher a person posted or assigned for a document by hand, outside the rules."""
+
+	def by_hand(self, **changes) -> Decision:
+		values = {"facts": FACTS, "preview": SHOWN} | changes
+		return Decision.by_hand(SUBJECT, 3, **values)
+
+	def test_it_rests_on_no_rule_and_executes_nothing(self):
+		recorded = self.by_hand()
+		self.assertEqual(recorded.origin, Origin.PERSON)
+		self.assertEqual(
+			(recorded.outcome, recorded.mode, recorded.execute, recorded.rules, recorded.checks),
+			(Outcome.NONE, Mode.OFF, False, (), ()),
+		)
+		self.assertEqual(recorded.reasons, (Reason("recorded_by_hand"),))
+		self.assertIsNone(recorded.model_call)
+		more = self.by_hand(reasons=(Reason("fact_provider_failed", "bank.transaction"),))
+		self.assertEqual(
+			more.reasons, (Reason("recorded_by_hand"), Reason("fact_provider_failed", "bank.transaction"))
+		)
+
+	def test_its_canonical_form_names_its_origin_and_that_of_a_rule_stays_as_it_was(self):
+		recorded = self.by_hand()
+		content = recorded.content()
+		self.assertEqual(content["origin"], "person")
+		self.assertEqual(content["format"], DECISION_FORMAT)
+		self.assertEqual(content["preview"]["result"]["name"], "ACC-JV-2026-00001")
+		self.assertNotIn("origin", decision().content())
+		self.assertEqual(decision().origin, Origin.RULE)
+		self.assertNotEqual(recorded.digest(), self.by_hand(facts={}).digest())
+		self.assertEqual(recorded.log_fields()["origin"], "person")
+		self.assertNotIn("origin", decision().log_fields())
+		for value in PERSONAL:
+			self.assertNotIn(value, repr(recorded))
+
+	def test_a_decision_by_hand_has_what_a_person_saw_and_nothing_of_a_rule(self):
+		base = self.by_hand()
+		fields = {name: getattr(base, name) for name in base.__dataclass_fields__}
+		wrong = (
+			{"preview": None},
+			{"rules": (FEES,)},
+			{"checks": CHECKS},
+			{"model_call": CALL},
+			{"outcome": Outcome.PROPOSAL},
+			{"mode": Mode.PROPOSAL},
+			{"reasons": ()},
+			{"reasons": (Reason("check_failed"),)},
+		)
+		for changes in wrong:
+			with self.subTest(changes=changes), self.assertRaises(InvalidDecision):
+				Decision(**(fields | changes))
+		with self.assertRaises(ValueError):
+			Decision(**(fields | {"origin": "machine"}))
 
 
 class InvalidTest(TestCase):
