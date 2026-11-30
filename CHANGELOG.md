@@ -6,6 +6,23 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- A condition of a rule is added and changed in a dialog, with Add Condition and Edit Condition below the table: the fact by its label, the comparisons its type allows, and a control for the value that follows the fact: a choice for a fact with a closed set of values, a link for a fact that names a document, a date, a number, Yes or No, boxes or one value per line for is one of, a lowest and a highest value for between, and none for is set and is not set ([Data model](docs/en/data-model.md#conditions)).
+- A fact may list its values with labels (`choices`) or name the document type of its values (`document_type`), and an action and a prompt template may have a title; the accounting pack offers the two directions, links the Bank Transaction, Bank Account, Company and Currency, and titles its actions and its template.
+- Change on a proposal shows a control for each parameter of the action, filled with the rule's value; only what the person changes replaces it.
+- The checks a rule names show by title, and Choose Checks picks them.
+- The field Acting User offers only enabled system users with the role Automatisierungsbote.
+
+### Changed
+
+- The field Model of the Automation Company Settings lists the site's Flow Models as soon as it is shown, on a new document as well, and says when the site has none; before, the list stayed empty when the models arrived after the field was drawn. The fields Trigger, Action and Prompt Template of a rule offer their entries the same way, the trigger in words and the others by title, and a new rule on a site with one trigger starts with it.
+- The rule sheet and the condition table read a value a fact offers by its label, such as Withdrawal for `withdrawal`.
+- A link to a rule, such as the column Rule of a report, shows the title of the rule and still opens it.
+- The workspace lays out the open proposals, the decisions and the rules in one row, and below them the new card Setup with the settings of the companies and of the bank postings beside the card Reports.
+- A test of presence typed into the condition table clears the value of its row.
+- The fields typed by hand describe what they take with an example: the patterns of invoice numbers, the event codes and IBANs of the payment service, the IBAN of the stop list, the name of a model step's answer and the value of a condition.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

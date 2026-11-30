@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 55c37a9f348f680d1eca8d40708027bac0f431ff1384e0b2b1f26e1fa4503c7e -->
+<!-- translated from CHANGELOG.md sha256 8c4a8708c4a2e38f655b77c2b4ff4359d47444618341aeb738eacec236e9fef8 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,23 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Eine Bedingung einer Regel wird in einem Dialog hinzugefügt und geändert, mit Bedingung hinzufügen und Bedingung bearbeiten unter der Tabelle: der Fakt mit seiner Bezeichnung, die Vergleiche, die sein Typ erlaubt, und ein Eingabefeld für den Wert, das dem Fakt folgt: eine Auswahl für einen Fakt mit einer festen Menge von Werten, eine Verknüpfung für einen Fakt, der ein Dokument nennt, ein Datum, eine Zahl, Ja oder Nein, Kästchen oder ein Wert je Zeile für ist einer von, ein niedrigster und ein höchster Wert für zwischen und keiner für ist gesetzt und ist nicht gesetzt ([Datenmodell](docs/de/data-model.md#bedingungen)).
+- Ein Fakt kann seine Werte mit Bezeichnungen aufzählen (`choices`) oder den Dokumenttyp seiner Werte nennen (`document_type`), und eine Aktion und eine Prompt-Vorlage können einen Titel haben; das Buchhaltungspaket bietet die beiden Richtungen an, verknüpft Banktransaktion, Bankkonto, Unternehmen und Währung und gibt seinen Aktionen und seiner Vorlage Titel.
+- Ändern an einem Vorschlag zeigt für jeden Parameter der Aktion ein Eingabefeld, gefüllt mit dem Wert der Regel; nur was die Person ändert, ersetzt ihn.
+- Die Prüfungen, die eine Regel nennt, erscheinen mit ihrem Titel, und Prüfungen wählen wählt sie aus.
+- Das Feld Handelnder Benutzer bietet nur aktive Systembenutzer mit der Rolle Automatisierungsbote an.
+
+### Geändert
+
+- Das Feld Modell der Automatisierungs-Einstellungen listet die Flow Models der Site auf, sobald es sichtbar ist, auch bei einem neuen Dokument, und sagt, wenn die Site keines hat; bisher blieb die Liste leer, wenn die Modelle nach dem Zeichnen des Feldes ankamen. Die Felder Auslöser, Aktion und Prompt-Vorlage einer Regel bieten ihre Einträge ebenso an, den Auslöser in Worten und die anderen mit Titel, und eine neue Regel auf einer Site mit einem einzigen Auslöser beginnt mit ihm.
+- Das Regelblatt und die Tabelle der Bedingungen lesen einen Wert, den ein Fakt anbietet, mit seiner Bezeichnung, etwa Ausgang für `withdrawal`.
+- Eine Verknüpfung zu einer Regel, etwa die Spalte Regel einer Auswertung, zeigt den Titel der Regel und öffnet sie weiterhin.
+- Der Arbeitsbereich zeigt die offenen Vorschläge, die Entscheidungen und die Regeln in einer Reihe und darunter die neue Karte Einrichtung mit den Einstellungen der Unternehmen und der Bankbuchungen neben der Karte Auswertungen.
+- Ein Test auf Vorhandensein, in die Tabelle der Bedingungen getippt, leert den Wert seiner Zeile.
+- Die Felder, die von Hand ausgefüllt werden, beschreiben mit einem Beispiel, was sie nehmen: die Muster der Rechnungsnummern, die Ereigniscodes und IBANs des Zahlungsdienstes, die IBAN der Sperrliste, den Namen der Antwort eines Modellschritts und den Wert einer Bedingung.
 
 ## [0.3.0] - 2026-11-30
 

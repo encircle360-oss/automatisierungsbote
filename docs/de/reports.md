@@ -1,9 +1,9 @@
-<!-- translated from docs/en/reports.md sha256 eee93471fe7b1c34ddfb722112cb6107f0cf51ea0ab2c77431f991347e118be0 -->
+<!-- translated from docs/en/reports.md sha256 b6e650898b71fabdbb6a87244222ee3515ba41adffd8fc5215b46429f0852642 -->
 # Auswertungen
 
 [English](../en/reports.md)
 
-Diese Seite beschreibt die vier Auswertungen der App und das Regelblatt: was jede zeigt, wie jede Zahl bestimmt ist und was sie nicht zeigt. Sie stehen im Arbeitsbereich unter der Karte Auswertungen und in der Seitenleiste im Abschnitt Auswertungen; das Regelblatt öffnet sich über die Schaltfläche Regelblatt im Formular einer Regel und über ihren Druckdialog. Nichts davon schreibt etwas: Eine Auswertung liest nur das Entscheidungsprotokoll, die Regeln, ihren Verlauf und das Hauptbuch.
+Diese Seite beschreibt die vier Auswertungen der App und das Regelblatt: was jede zeigt, wie jede Zahl bestimmt ist und was sie nicht zeigt. Sie stehen im Arbeitsbereich unter der Karte Auswertungen und in der Seitenleiste im Abschnitt Auswertungen; das Regelblatt öffnet sich über die Schaltfläche Regelblatt im Formular einer Regel und über ihren Druckdialog. Nichts davon schreibt etwas: Eine Auswertung liest nur das Entscheidungsprotokoll, die Regeln, ihren Verlauf und das Hauptbuch. Eine Spalte Regel zeigt den Titel der Regelversion und öffnet sie.
 
 Die Zahlen berechnen reine Funktionen über einfachen Datensätzen (`records/reports.py`, `records/sheet.py` und `packs/accounting/transit.py`), die die Tests ohne Bench abdecken; `automatisierungsbote/reports.py` liest die Site in diese Datensätze.
 
@@ -115,7 +115,7 @@ Das Blatt enthält, in der Sprache des Lesers:
 
 - Titel, Schlüssel, Version, Unternehmen, Zustand, Modus und Inhalts-Hash;
 - **was sie auslöst**: den Dokumententyp und das Ereignis ihres Auslösers;
-- **die Bedingungen in Worten**, Gruppe für Gruppe: jede Zeile als Satz mit der Beschriftung des Fakts, der Wendung ihres Vergleichs und den Werten, wie sie in der Tabelle der Bedingungen stehen, etwa: Richtung (Eingang oder Ausgang) ist „withdrawal“ und Beschreibung passt auf das Muster „kontoführung|entgelt“; die Zeilen einer Gruppe müssen alle zutreffen, und eine der Gruppen muss zutreffen;
+- **die Bedingungen in Worten**, Gruppe für Gruppe: jede Zeile als Satz mit der Beschriftung des Fakts, der Wendung ihres Vergleichs und den Werten, wie sie in der Tabelle der Bedingungen stehen, einen Wert, den der Fakt anbietet, mit seiner Bezeichnung, etwa: Richtung (Eingang oder Ausgang) ist „Ausgang“ und Beschreibung passt auf das Muster „kontoführung|entgelt“; die Zeilen einer Gruppe müssen alle zutreffen, und eine der Gruppen muss zutreffen;
 - **was sie tut**: die Aktion, was sie allgemein erzeugt, wo ihr Paket es sagt (etwa die Bankbuchung einer Gebühr mit Soll und Haben), und jeden Parameter, den die Aktion erklärt, mit seiner Beschriftung und seinem Wert; die übrigen Parameter als JSON;
 - **die Prüfungen**, die für die Aktion gelten, und die, die die Regel hinzufügt, mit ihren Titeln;
 - **den Modellschritt**, wo die Regel einen hat: die Vorlage, ihre Version, den Namen ihrer Antwort, die Fakten, die sie sendet, die Antworten, die sie zulässt, und den Text ihrer Frage mit jedem Fakt als Platzhalter, wo die Vorlage einen erzeugt;
