@@ -914,7 +914,7 @@ A voucher for the row was posted already: reload the list.,Für die Zeile wurde 
 The proposal is not the one that was shown: reload the row and check the proposal again.,"Der Vorschlag ist nicht der, der gezeigt wurde: Laden Sie die Zeile neu und prüfen Sie den Vorschlag erneut."
 "The rule of this proposal is no longer released: handle the row by hand, or release the rule again.",Die Regel dieses Vorschlags ist nicht mehr freigegeben: Bearbeiten Sie die Zeile von Hand oder geben Sie die Regel wieder frei.
 "The proposal could not be confirmed, and nothing was posted: {0}","Der Vorschlag konnte nicht bestätigt werden, und nichts wurde gebucht: {0}"
-Rejecting a proposal needs a reason: enter one.,Ein Vorschlag wird nur mit Begründung abgelehnt: Geben Sie eine ein.
+Rejecting a proposal or recording an undo needs a reason: enter one.,"Ein Vorschlag wird nur mit Begründung abgelehnt, ein Rückgängigmachen nur mit Begründung festgehalten: Geben Sie eine ein."
 The bank transaction does not exist or you may not read it: reload the list.,"Die Banktransaktion gibt es nicht, oder Sie dürfen sie nicht lesen: Laden Sie die Liste neu."
 "You may not change this bank transaction, so nothing can be recorded for it: ask for the right to write it.","Sie dürfen diese Banktransaktion nicht ändern, daher kann nichts zu ihr festgehalten werden: Bitten Sie um das Recht, sie zu schreiben."
 The voucher is not named by its document type and name: name the voucher that was posted or assigned.,"Der Beleg ist nicht mit Dokumenttyp und Name genannt: Nennen Sie den Beleg, der gebucht oder zugeordnet wurde."
@@ -951,3 +951,8 @@ No Bank Transaction of {0} carries an event code yet.,Noch keine Banktransaktion
 No row of the company's other Bank Accounts carries the bank reference of a row of {0} with an IBAN yet.,Noch keine Zeile der anderen Bankkonten des Unternehmens trägt die Bankreferenz einer Zeile von {0} mit einer IBAN.
 Person,Person
 "Whether the rules decided, through the engine, or a person did it by hand and the app recorded it.",Ob die Regeln über die Engine entschieden haben oder eine Person es von Hand erledigt und die App es festgehalten hat.
+"Done by Hand, Undone","Von Hand erledigt, rückgängig gemacht"
+Done by hand and undone: {doctype} {name},Von Hand erledigt und rückgängig gemacht: {doctype} {name}
+"The voucher is still reconciled with this bank transaction and not cancelled: cancel it or take it off the row first.","Der Beleg ist noch mit dieser Banktransaktion abgeglichen und nicht storniert: Stornieren Sie ihn oder lösen Sie ihn zuerst von der Zeile."
+No decision by hand records this voucher for this bank transaction: reload the row.,Keine Entscheidung von Hand hält diesen Beleg für diese Banktransaktion fest: Laden Sie die Zeile neu.
+No decision by hand about the document records this voucher.,Keine Entscheidung von Hand zu dem Dokument hält diesen Beleg fest.

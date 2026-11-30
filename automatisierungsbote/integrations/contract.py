@@ -35,6 +35,8 @@ REASONS = frozenset(
 		"voucher_not_found",
 		"voucher_not_on_row",
 		"shown_invalid",
+		"voucher_still_on_row",
+		"not_recorded_by_hand",
 		"recorded_meanwhile",
 		"rule_draft_refused",
 		"no_trigger",
