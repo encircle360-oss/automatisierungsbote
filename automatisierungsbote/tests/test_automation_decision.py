@@ -421,7 +421,9 @@ class PresentationTest(DecisionTestCase):
 		with as_user(user("accounts_user")):
 			view = decisions.presentation(self.name)
 		texts = json.dumps(view)
-		self.assertIn('<img src=x onerror=\\"alert(1)\\">', texts)
+		title = frappe.db.get_value("Note", self.note, "title")
+		self.assertIn("<img", title)
+		self.assertIn(json.dumps(title), texts)
 		self.assertNotIn("&lt;", texts)
 		self.assertEqual(
 			texts.count("<"),
