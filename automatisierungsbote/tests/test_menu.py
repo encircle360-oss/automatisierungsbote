@@ -42,6 +42,8 @@ WORKSPACE_ROLES = {
 OPEN_PROPOSALS = "Open Proposals"
 # The section of the sidebar and the card of the workspace that lead to the reports of the app.
 REPORTS = "Reports"
+# The card of the workspace that leads to the settings of the app and of its pack.
+SETUP = "Setup"
 OPEN_PROPOSALS_CARD = MODULE / "number_card" / "open_proposals" / "open_proposals.json"
 
 
@@ -185,7 +187,63 @@ class WorkspaceMenuTest(TestCase):
 			for shortcut in self.workspace["shortcuts"]
 			if shortcut["type"] == "DocType" and shortcut.get("doc_view") == "List"
 		}
-		self.assertEqual(shortcuts, lists())
+		cards = {
+			link["link_to"]
+			for link in self.workspace["links"]
+			if link["type"] == "Link" and link["link_type"] == "DocType"
+		}
+		self.assertEqual(shortcuts | cards, lists())
+		self.assertEqual(shortcuts & cards, set())
+
+	def test_lays_out_the_daily_work_in_one_row_and_the_setup_beside_the_reports(self):
+		"""Three tiles of a third each for what a person opens daily, then two cards of a half each, then the block
+		about the app; every row fills the twelve columns of the desk."""
+		blocks = json.loads(self.workspace["content"])
+		self.assertEqual(
+			[
+				(
+					block["type"],
+					block["data"].get("number_card_name")
+					or block["data"].get("shortcut_name")
+					or block["data"].get("card_name")
+					or block["data"].get("custom_block_name"),
+					block["data"]["col"],
+				)
+				for block in blocks
+			],
+			[
+				("number_card", OPEN_PROPOSALS, 4),
+				("shortcut", "Decisions", 4),
+				("shortcut", "Rules", 4),
+				("card", SETUP, 6),
+				("card", REPORTS, 6),
+				("spacer", None, 12),
+				("custom_block", "Über Automatisierungsbote", 12),
+			],
+		)
+
+	def test_the_card_setup_leads_to_the_settings_with_the_labels_and_icons_of_the_sidebar(self):
+		links = self.workspace["links"]
+		start = next(index for index, link in enumerate(links) if link["label"] == SETUP)
+		card = links[start]
+		entries = links[start + 1 : start + 1 + card["link_count"]]
+		self.assertEqual((card["type"], card["link_count"]), ("Card Break", 2))
+		sidebar = {
+			item["link_to"]: item for item in read_json(SIDEBAR)["items"] if item["link_type"] == "DocType"
+		}
+		self.assertEqual(
+			[(link["type"], link["link_type"], link["link_to"]) for link in entries],
+			[
+				("Link", "DocType", "Automation Company Settings"),
+				("Link", "DocType", "Bank Posting Settings"),
+			],
+		)
+		for link in entries:
+			with self.subTest(link=link["link_to"]):
+				self.assertEqual(
+					(link["label"], link["icon"]),
+					(sidebar[link["link_to"]]["label"], sidebar[link["link_to"]]["icon"]),
+				)
 
 	def test_shows_every_shortcut_it_defines(self):
 		blocks = json.loads(self.workspace["content"])
@@ -257,8 +315,16 @@ class WorkspaceMenuTest(TestCase):
 		self.assertEqual(sorted(set(labels) - translations().keys()), [])
 
 	def test_the_card_reports_leads_to_every_report_of_the_app_with_its_icon(self):
-		(card,) = [link for link in self.workspace["links"] if link["type"] == "Card Break"]
-		reports = [link for link in self.workspace["links"] if link["type"] == "Link"]
+		(card,) = [
+			link
+			for link in self.workspace["links"]
+			if link["type"] == "Card Break" and link["label"] == REPORTS
+		]
+		reports = [
+			link
+			for link in self.workspace["links"]
+			if link["type"] == "Link" and link["link_type"] == "Report"
+		]
 		self.assertEqual((card["label"], card["link_count"]), (REPORTS, len(reports)))
 		self.assertEqual(
 			sorted((link["link_type"], link["link_to"], link["is_query_report"]) for link in reports),
