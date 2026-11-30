@@ -28,7 +28,7 @@ from automatisierungsbote import rules as rules_module
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
 from automatisierungsbote.core.rules import next_version, rule_hash
 from automatisierungsbote.guard import writing
-from automatisierungsbote.packs.accounting import editors, pickers, reading, site, starter
+from automatisierungsbote.packs.accounting import editors, number_patterns, pickers, reading, site, starter
 from automatisierungsbote.packs.accounting import settings as pack_settings
 from automatisierungsbote.packs.accounting.normalise import normalise_iban
 from automatisierungsbote.records.values import MODES, STATES, StoredValueError, from_stored
@@ -490,6 +490,38 @@ def _starter_doc(rule, company: str, version: int | None = None):
 		}
 		| ({"version": version} if version is not None else {})
 	)
+
+
+INVOICE_NUMBERS = {"sales": ("Sales Invoice", "name"), "purchase": ("Purchase Invoice", "bill_no")}
+"""Where the numbers of each kind of invoice stand: the name of a sales invoice, and the supplier's number of a
+purchase invoice."""
+DERIVE_LIMIT = 2000
+
+
+@frappe.whitelist()
+def derive_invoice_pattern(company: str, kind: str) -> dict:
+	"""Derive from My Invoices: a pattern proposed from the numbers of the company's submitted invoices of a kind, the
+	latest first and at most DERIVE_LIMIT, with how many of them it matches and an example of each shape it takes.
+	Nothing is saved; the person takes the pattern into the field or leaves it."""
+	_require_settings_of(company)
+	if kind not in INVOICE_NUMBERS:
+		frappe.throw(_(messages.INVOICE_KIND_UNKNOWN).format(frappe.bold(str(kind))))
+	doctype, field = INVOICE_NUMBERS[kind]
+	numbers = frappe.get_all(
+		doctype,
+		filters={"company": company, "docstatus": 1},
+		pluck=field,
+		order_by="posting_date desc, creation desc",
+		limit=DERIVE_LIMIT,
+	)
+	derived = number_patterns.derive_pattern(numbers)
+	return {
+		"pattern": derived.pattern,
+		"matched": derived.matched,
+		"total": derived.total,
+		"share": derived.share,
+		"examples": list(derived.examples),
+	}
 
 
 @frappe.whitelist(methods=["POST"])

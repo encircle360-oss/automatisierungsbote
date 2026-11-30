@@ -312,7 +312,6 @@ Bank Transaction,Banktransaktion
 Currency,Währung
 Description,Beschreibung
 IBAN,IBAN
-Invoices,Rechnungen
 Liabilities,Verbindlichkeiten
 Managing Director,Geschäftsleitung
 Note,Anmerkung
@@ -875,8 +874,6 @@ Show as Text,Als Text anzeigen
 This comparison takes no value.,Dieser Vergleich braucht keinen Wert.
 Tick the box of the one condition to edit.,"Haken Sie die eine Bedingung an, die Sie bearbeiten wollen."
 Values,Werte
-"A pattern of the safe subset that the numbers of the own sales invoices match, such as ^ACC-SINV-\d{4}-\d{5}$: . for any character, \d for a digit, [a-z] for a class, * + ? and {4} for repeats, | between alternatives, ^ and $ for the start and the end.","Ein Muster der sicheren Teilmenge, dem die Nummern der eigenen Ausgangsrechnungen entsprechen, etwa ^ACC-SINV-\d{4}-\d{5}$: . für ein beliebiges Zeichen, \d für eine Ziffer, [a-z] für eine Klasse, * + ? und {4} für Wiederholungen, | zwischen Alternativen, ^ und $ für Anfang und Ende."
-"A pattern of the safe subset that the suppliers' invoice numbers match, such as RE-?\d+; empty: the number of an open purchase invoice is found as it is written.","Ein Muster der sicheren Teilmenge, dem die Rechnungsnummern der Lieferanten entsprechen, etwa RE-?\d+; leer: die Nummer einer offenen Eingangsrechnung wird so gefunden, wie sie geschrieben ist."
 "A plain name for the valid answer, such as row_kind: lower case words joined by _. The conditions test it as a fact and the action may read it; choosing a template proposes one.","Ein schlichter Name für die gültige Antwort, etwa row_kind: kleingeschriebene Wörter, mit _ verbunden. Die Bedingungen prüfen ihn als Fakt, und die Aktion kann ihn lesen; die Wahl einer Vorlage schlägt einen vor."
 "Add Condition and Edit Condition offer a control that fits the fact. Typed here: for is one of, one value per line; for between, the lowest value; a number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.","Bedingung hinzufügen und Bedingung bearbeiten bieten ein Eingabefeld, das zum Fakt passt. Hier getippt: für ist einer von ein Wert je Zeile; für zwischen der niedrigste Wert; eine Zahl mit Punkt oder Komma, ein Datum als JJJJ-MM-TT, ein Wahrheitswert als ja oder nein."
 "The IBAN of the counterparty, such as DE87 1234 5678 0000 0000 99; it is saved without blanks.","Die IBAN der Gegenseite, etwa DE87 1234 5678 0000 0000 99; sie wird ohne Leerzeichen gespeichert."
@@ -1076,3 +1073,16 @@ Each of these is replaced by its value:,Jeder dieser Platzhalter wird durch sein
 The action of this rule declares no values that can be shown as fields.,"Die Aktion dieser Regel sieht keine Werte vor, die sich als Felder zeigen lassen."
 The rule also holds values the action does not offer as fields: {0}. They can only be shown as JSON; leave them as they are unless you know what they do.,"Die Regel enthält außerdem Werte, die die Aktion nicht als Felder anbietet: {0}. Sie lassen sich nur als JSON zeigen; lassen Sie sie, wie sie sind, wenn Sie nicht wissen, was sie bewirken."
 The voucher gets this text:,Der Beleg erhält diesen Text:
+"Patterns are derived from sales or purchase invoices only, not from {0}.","Muster werden nur aus Ausgangs- oder Eingangsrechnungen abgeleitet, nicht aus {0}."
+"A pattern of the numbers of your own sales invoices, such as ACC-SINV-\d{4}-\d{5}, where \d stands for a digit and {4} for four of them; empty, an invoice is found by its whole number.","Ein Muster der Nummern Ihrer eigenen Ausgangsrechnungen, etwa ACC-SINV-\d{4}-\d{5}, wobei \d für eine Ziffer steht und {4} für vier davon; leer wird eine Rechnung an ihrer vollständigen Nummer erkannt."
+"A pattern of the numbers your suppliers give their invoices, such as RE-?\d+, where \d+ stands for one or more digits and ? makes the hyphen optional; empty, an invoice is found by its whole number.","Ein Muster der Nummern, die Ihre Lieferanten ihren Rechnungen geben, etwa RE-?\d+, wobei \d+ für eine oder mehrere Ziffern steht und ? den Bindestrich freistellt; leer wird eine Rechnung an ihrer vollständigen Nummer erkannt."
+Advanced: Patterns of Invoice Numbers,Erweitert: Muster der Rechnungsnummern
+An invoice whose number the pattern does not match is not found by its number in the text of a bank row.,"Eine Rechnung, deren Nummer nicht zum Muster passt, wird im Text eines Bankumsatzes nicht an ihrer Nummer erkannt."
+Derive from My Invoices,Aus meinen Rechnungen ableiten
+Numbers like these: {0},Nummern wie diese: {0}
+Pattern,Muster
+Pattern from Your Invoices,Muster aus Ihren Rechnungen
+Rarely needed. A payment from a customer or supplier whose IBAN is on one of their Bank Accounts is matched to them without a pattern. A pattern only helps to find invoice numbers in the text of rows from payers the books do not know. Derive from My Invoices proposes one from the numbers you already have.,"Selten nötig. Eine Zahlung eines Kunden oder Lieferanten, dessen IBAN auf einem seiner Bankkonten hinterlegt ist, wird ihm ohne Muster zugeordnet. Ein Muster hilft nur, Rechnungsnummern im Text von Umsätzen zu finden, deren Zahler die Bücher nicht kennen. Aus meinen Rechnungen ableiten schlägt eines aus den Nummern vor, die Sie schon haben."
+There are no invoices of this kind to derive a pattern from.,"Es gibt keine Rechnungen dieser Art, aus denen sich ein Muster ableiten ließe."
+This pattern matches {0} of your {1} invoice numbers ({2} %).,Dieses Muster passt auf {0} Ihrer {1} Rechnungsnummern ({2} %).
+Use This Pattern,Dieses Muster übernehmen
