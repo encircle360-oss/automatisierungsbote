@@ -302,3 +302,22 @@ def liabilities_summary(stored: object) -> dict[str, list[dict[str, object]]] | 
 def liability_account_allowed(company: str, account: AccountInfo) -> bool:
 	"""Whether the settings take an account as a liability account of the company, as the editor offers it."""
 	return not account_problems(company, [(LIABILITIES, account)])
+
+
+def labelled_roles(
+	rows: Iterable[Mapping[str, object]], labels: Mapping[str, str]
+) -> list[dict[str, object]]:
+	"""The rows of the liability accounts with the label of each role the pack knows in place of the role, as the
+	table of the editor shows them; a role of its own stays as it is."""
+	return [{**row, "role": labels.get(str(row.get("role")), row.get("role"))} for row in rows]
+
+
+def stored_roles(rows: Iterable[Mapping[str, object]], labels: Mapping[str, str]) -> list[dict[str, object]]:
+	"""The rows of the editor with the role of each label in place of the label, and any other role as typed."""
+	roles = {label: role for role, label in labels.items()}
+	return [
+		{**row, "role": roles.get(row["role"].strip(), row["role"].strip())}
+		if isinstance(row.get("role"), str)
+		else dict(row)
+		for row in rows
+	]
