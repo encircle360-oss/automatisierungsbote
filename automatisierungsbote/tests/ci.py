@@ -21,7 +21,7 @@ DOCTYPES = (
 )
 # The custom fields of the accounting pack: the decision a voucher was posted for.
 CUSTOM_FIELDS = ("Journal Entry-automation_decision", "Payment Entry-automation_decision")
-ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote")
+ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote Reviewer", "Automatisierungsbote")
 REPORTS = ("Automatic Postings by Month", "Open Money in Transit", "Rule Register", "Shadow Comparison")
 PRINT_FORMAT = "Rule Sheet"
 # The note the step before the removal makes a decision about; the step after it deletes the note.
@@ -74,6 +74,7 @@ def leave_a_decision_on_the_site():
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a step of its own between two bench commands
 	assert frappe.db.exists("Automation Decision", {"subject": note})
 	assert frappe.db.exists("Has Role", {"role": "Automatisierungsbote"})
+	assert frappe.db.exists("Has Role", {"role": "Automatisierungsbote Reviewer"})
 	assert frappe.db.exists("Scheduled Job Type", {"method": SWEEP})
 
 

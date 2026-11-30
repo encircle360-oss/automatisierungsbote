@@ -16,6 +16,7 @@ MATRIX = {
 		DECISION: {"read"},
 		SETTINGS: {"read", "write", "create"},
 	},
+	"reviewer": {RULE: {"read", "create"}, DECISION: {"read"}, SETTINGS: {"read"}},
 	"engine": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: {"read"}},
 	"accounts_manager": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: set()},
 	"accounts_user": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: set()},
@@ -31,7 +32,11 @@ class RolesTest(IntegrationTestCase):
 		super().setUpClass()
 		helpers.make_data()
 
-	def test_the_two_roles_of_the_app_exist_with_access_to_the_desk(self):
+	def test_the_three_roles_of_the_app_exist_with_access_to_the_desk(self):
+		self.assertEqual(
+			install.ROLES,
+			("Automatisierungsbote Manager", "Automatisierungsbote Reviewer", "Automatisierungsbote"),
+		)
 		for role in install.ROLES:
 			with self.subTest(role=role):
 				self.assertEqual(frappe.db.get_value("Role", role, "desk_access"), 1)
@@ -60,4 +65,11 @@ class RolesTest(IntegrationTestCase):
 		frappe.db.delete("Role", {"name": install.ENGINE_ROLE})
 		install.after_migrate()
 		self.assertTrue(frappe.db.exists("Role", install.ENGINE_ROLE))
+		frappe.db.rollback()
+
+	def test_the_reviewer_role_is_made_on_a_site_that_had_only_the_other_two(self):
+		frappe.db.delete("Has Role", {"role": install.REVIEWER_ROLE})
+		frappe.db.delete("Role", {"name": install.REVIEWER_ROLE})
+		install.after_migrate()
+		self.assertEqual(frappe.db.get_value("Role", install.REVIEWER_ROLE, "desk_access"), 1)
 		frappe.db.rollback()
