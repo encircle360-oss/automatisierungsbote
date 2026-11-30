@@ -209,7 +209,7 @@ class RowTest(TestCase):
 	def test_the_summary_for_the_list(self):
 		summary = views.describe_row(row_facts()).summary
 		self.assertEqual(
-			(summary.date, summary.amount, summary.party, summary.text),
+			(summary.day, summary.amount, summary.party, summary.text),
 			(
 				date(2026, 11, 27),
 				Money(Decimal("-12.9"), "EUR"),

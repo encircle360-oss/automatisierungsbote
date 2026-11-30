@@ -440,11 +440,11 @@ class PresentationTest(DecisionTestCase):
 			view["happened"],
 		)
 		self.assertTrue(any(item["text"].startswith("Confirmed by ") for item in view["happened"]))
-		rejected = decisions.record(proposal(make_note(), self.rule), company=COMPANY)
-		subject = frappe.db.get_value(DECISION, rejected, "subject")
+		earlier = decisions.record(proposal(make_note(), self.rule), company=COMPANY)
+		subject = frappe.db.get_value(DECISION, earlier, "subject")
 		later = decisions.record(proposal(subject, self.rule, generation=2), company=COMPANY)
 		with as_user(user("auditor")):
-			view = decisions.presentation(rejected)
+			view = decisions.presentation(earlier)
 		self.assertEqual(view["status"]["label"], "Superseded")
 		self.assertIn(
 			{

@@ -573,7 +573,7 @@ def describe_row(facts: Mapping[str, object]) -> DocumentView:
 	if money is not None and facts.get("direction") in LEADS:
 		signed = Money(-amount if facts["direction"] == WITHDRAWAL else amount, currency)  # type: ignore[operator]
 	summary = Summary(
-		date=day,
+		day=day,
 		amount=signed or money,
 		party=counterparty,
 		text=shorten(description, SUMMARY_TEXT) if description else None,

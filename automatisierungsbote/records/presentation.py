@@ -552,7 +552,8 @@ def summarise(
 	document, the title of the rule, and all of it in one line."""
 	decision = _Decision(fields, registry, formatter, Circumstances())
 	summary = decision.document.summary
-	parts = {key: decision.say(getattr(summary, key)) for key in ("date", "amount", "party", "text")}
+	values = {"date": summary.day, "amount": summary.amount, "party": summary.party, "text": summary.text}
+	parts = {key: decision.say(value) for key, value in values.items()}
 	return {
 		"name": str(fields.get("name") or ""),
 		**parts,

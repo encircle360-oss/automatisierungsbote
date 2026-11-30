@@ -185,7 +185,7 @@ class Summary:
 	"""What a row of the list of decisions shows of the document: its date, its amount, its counterparty and a short
 	text. Each is a value, or None when the document has none."""
 
-	date: object = None
+	day: object = None
 	amount: object = None
 	party: object = None
 	text: object = None
