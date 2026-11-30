@@ -381,6 +381,31 @@ class RecordManualTest(ProviderTestCase):
 		self.assertEqual(closed["status"]["label"], "Done by Hand")
 		self.assertIn(done["decision"], [(item["link"] or {}).get("name") for item in closed["happened"]])
 		self.assertNotIn(open_proposal, [row.name for row in decisions.open_proposals(COMPANY, limit=1000)])
+		self.assertIs(closed["waiting"], False)
+		with as_user(RECONCILER):
+			(summary,) = decisions.summaries(json.dumps([open_proposal]))
+			counted = decisions.open_proposal_count()["route_options"]["name"][1]
+		self.assertEqual(summary["status"]["label"], "Done by Hand")
+		self.assertNotIn(open_proposal, counted)
+
+	def test_a_proposal_whose_row_was_reconciled_by_other_means_is_no_longer_open(self):
+		"""What the queue, the number card, the workbench and the form count as open agree: a proposal of a row a
+		person reconciled without the workbench recording it waits for nobody."""
+		row = fee_row()
+		waiting = proposal(row, self.rule)
+		with as_user(RECONCILER):
+			self.assertIs(decisions.presentation(waiting)["waiting"], True)
+			self.assertIn(waiting, decisions.open_proposal_count()["route_options"]["name"][1])
+		by_hand(row)
+		with as_user(RECONCILER):
+			view = decisions.presentation(waiting)
+			(summary,) = decisions.summaries(json.dumps([waiting]))
+			self.assertIsNone(PROVIDER.proposals([row])["rows"][row])
+			self.assertNotIn(waiting, decisions.open_proposal_count()["route_options"]["name"][1])
+		self.assertIs(view["waiting"], False)
+		self.assertEqual(view["status"], {"label": "No longer open", "color": "gray"})
+		self.assertEqual(summary["status"]["label"], "No longer open")
+		self.assertNotIn(waiting, [item.name for item in decisions.open_proposals(COMPANY, limit=1000)])
 
 	def test_a_payment_of_several_invoices_records_every_chosen_candidate(self):
 		row = fee_row()

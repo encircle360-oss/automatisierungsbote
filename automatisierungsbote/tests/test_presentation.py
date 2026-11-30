@@ -1304,3 +1304,25 @@ class ReasonStatesTest(TestCase):
 		self.assertEqual(
 			shown(by_hand())["proposal"]["why_states"], ["info"] * len(shown(by_hand())["proposal"]["why"])
 		)
+
+
+class SettledTest(TestCase):
+	"""A proposal or candidate whose document no longer waits for a person, such as a bank row reconciled by other
+	means, reads as no longer open, in the form and in the list."""
+
+	def test_a_settled_proposal_is_no_longer_open(self):
+		fields, checks = stored(fee_preview())
+		self.assertEqual(shown((fields, checks))["status"]["label"], "Open Proposal")
+		self.assertEqual(
+			shown((fields, checks), settled=True)["status"], {"label": "No longer open", "color": "gray"}
+		)
+		self.assertEqual(
+			summarise(fields, REGISTRY, FORMATTER, "Bank fees", Circumstances(settled=True))["status"][
+				"label"
+			],
+			"No longer open",
+		)
+		superseded = Circumstances(superseded_by="AD-2", superseded_by_hand=True)
+		self.assertEqual(
+			summarise(fields, REGISTRY, FORMATTER, None, superseded)["status"]["label"], "Done by Hand"
+		)

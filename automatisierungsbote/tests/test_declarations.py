@@ -332,6 +332,29 @@ class ValidationTest(TestCase):
 				self.assertRefused(Action, "fee", build_preview, execute, undo, title=title)
 				self.assertRefused(PromptTemplate, "kind", 1, (), render, title=title)
 
+	def test_a_trigger_may_say_from_fields_of_its_document_whether_it_still_waits_for_a_person(self):
+		"""A proposal about a document that no longer waits, such as a bank row reconciled by other means, is no
+		longer open; the trigger says so from the fields it names, read from the document."""
+		self.assertEqual((TRIGGER.pending, TRIGGER.pending_fields), (None, ()))
+
+		def waits(values):
+			return values.get("docstatus") == 1
+
+		trigger = Trigger(
+			"submitted", "Bank Transaction", "on_submit", applies, pending=waits, pending_fields=["docstatus"]
+		)
+		self.assertEqual(trigger.pending_fields, ("docstatus",))
+		self.assertTrue(trigger.pending({"docstatus": 1}))
+		for keywords in (
+			{"pending": waits},
+			{"pending_fields": ("docstatus",)},
+			{"pending": "waits", "pending_fields": ("docstatus",)},
+			{"pending": waits, "pending_fields": ("Doc Status",)},
+			{"pending": waits, "pending_fields": "docstatus"},
+		):
+			with self.subTest(keywords=keywords):
+				self.assertRefused(Trigger, "submitted", "Bank Transaction", "on_submit", applies, **keywords)
+
 	def test_a_trigger_has_a_document_type_an_event_and_a_filter(self):
 		self.assertRefused(Trigger, "Bad Name", "Bank Transaction", "on_submit", applies)
 		for document_type in ("", " ", None, "Bank:Transaction"):
