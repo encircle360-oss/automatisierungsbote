@@ -3,11 +3,14 @@ proposal of its action.
 
 A pack never formats a value and never translates a text itself. It gives English source texts with named
 placeholders (`Sentence`) and typed values: an amount as `Decimal` or `Money`, a date as `date`, a word the user
-interface translates as `Term`, a document as `Link`. `render` translates the text and fills it with the values,
-each formatted by the `Formatter` the site gives, so that the same view reads in the language and with the number
-and date formats of the person who reads it. Nothing here produces markup: every text is plain and is escaped where
-it is shown."""
+interface translates as `Term`, a document as `Link`, and a document as a stored value names it as `Reference`.
+`render` translates the text and fills it with the values, each formatted by the `Formatter` the site gives, so that
+the same view reads in the language and with the number and date formats of the person who reads it; the site also
+looks a reference up, so that a party reads with its name and an invoice as ERPNext names it. Nothing here produces
+markup: every text is plain and is escaped where it is shown, and `parts` gives a sentence as pieces of text with the
+document each links to."""
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -22,7 +25,8 @@ class InvalidView(ValueError):
 
 @dataclass(frozen=True)
 class Money:
-	"""An amount with its currency, shown as the number followed by the currency code."""
+	"""An amount with its currency, shown as the number followed by the currency code; without one, with the currency
+	the formatter gives for the document it is about."""
 
 	amount: Decimal
 	currency: str | None = None
@@ -45,6 +49,44 @@ class Link:
 
 
 @dataclass(frozen=True)
+class Reference:
+	"""A document as a stored value names it, which the site looks up when it is shown: in each place, a document type
+	and the field that holds the value (`name` for the name), in order. It is shown as the site finds it, with the
+	title of the document when `titled`, and linked to it; as the stored value when the site finds none or the reader
+	may not read it. What the site finds is never stored."""
+
+	value: str
+	places: tuple[tuple[str, str], ...]
+	titled: bool = False
+
+	def __post_init__(self) -> None:
+		if not isinstance(self.value, str) or not self.value.strip():
+			raise InvalidView("a reference has a value")
+		if (
+			not isinstance(self.places, tuple)
+			or not self.places
+			or not all(
+				isinstance(place, tuple)
+				and len(place) == 2
+				and all(isinstance(part, str) and part.strip() for part in place)
+				for place in self.places
+			)
+		):
+			raise InvalidView("the places of a reference are pairs of a document type and a field")
+
+
+@dataclass(frozen=True)
+class Found:
+	"""The document the site finds for a reference: its type and name, the value as the document holds it, and its
+	title."""
+
+	doctype: str
+	name: str
+	value: str
+	title: str | None = None
+
+
+@dataclass(frozen=True)
 class Sentence:
 	"""An English source text with placeholders by name, such as `{amount}`, and the value of each."""
 
@@ -61,6 +103,10 @@ class Sentence:
 
 def _identity(value: str) -> str:
 	return value
+
+
+def _nowhere(reference: Reference) -> Found | None:
+	return None
 
 
 def number_text(
@@ -89,12 +135,34 @@ def number_text(
 
 @dataclass(frozen=True)
 class Formatter:
-	"""How the site translates a text and formats a date, a point in time and a number for the person reading."""
+	"""How the site translates a text, formats a date, a point in time and a number, and finds the document of a
+	reference for the person reading; and the currency of an amount that comes without one."""
 
 	translate: Callable[[str], str] = _identity
 	day: Callable[[date], str] = date.isoformat
 	moment: Callable[[datetime], str] = datetime.isoformat
 	number: Callable[[Decimal], str] = number_text
+	find: Callable[[Reference], Found | None] = _nowhere
+	currency: str | None = None
+
+
+def _found(reference: Reference, formatter: Formatter) -> Found | None:
+	"""What the site finds for a reference, or None when it finds nothing, fails or answers with something else."""
+	try:
+		found = formatter.find(reference)
+	except Exception:
+		return None
+	return found if isinstance(found, Found) else None
+
+
+def _reference_text(reference: Reference, formatter: Formatter) -> str:
+	found = _found(reference, formatter)
+	if found is None:
+		return reference.value
+	title = found.title.strip() if isinstance(found.title, str) else ""
+	if reference.titled and title and title != found.value:
+		return f"{title} ({found.value})"
+	return found.value
 
 
 def text(value: object, formatter: Formatter) -> str:
@@ -114,11 +182,13 @@ def text(value: object, formatter: Formatter) -> str:
 	if isinstance(value, date):
 		return formatter.day(value)
 	if isinstance(value, Money):
-		return f"{formatter.number(value.amount)} {value.currency or ''}".strip()
+		return f"{formatter.number(value.amount)} {value.currency or formatter.currency or ''}".strip()
 	if isinstance(value, Term):
 		return formatter.translate(value.text)
 	if isinstance(value, Link):
 		return value.label or value.name
+	if isinstance(value, Reference):
+		return _reference_text(value, formatter)
 	if isinstance(value, Sentence):
 		return render(value, formatter)
 	if isinstance(value, list | tuple):
@@ -131,24 +201,69 @@ class _Filled(dict):
 		return ELLIPSIS
 
 
-def render(sentence: Sentence, formatter: Formatter) -> str:
-	"""The sentence translated and filled with its values. A placeholder without a value shows an ellipsis; a
-	translation that cannot be filled falls back to the English text, and that to the text as it is."""
-	values = _Filled({key: text(value, formatter) for key, value in sentence.values.items()})
+def _fill(sentence: Sentence, formatter: Formatter, values: Mapping[str, str]) -> str:
+	filled = _Filled(values)
 	for template in (formatter.translate(sentence.text), sentence.text):
 		try:
-			return template.format_map(values)
+			return template.format_map(filled)
 		except ValueError, AttributeError, IndexError, KeyError, TypeError:
 			continue
 	return sentence.text
 
 
+def render(sentence: Sentence, formatter: Formatter) -> str:
+	"""The sentence translated and filled with its values. A placeholder without a value shows an ellipsis; a
+	translation that cannot be filled falls back to the English text, and that to the text as it is."""
+	return _fill(sentence, formatter, {key: text(value, formatter) for key, value in sentence.values.items()})
+
+
+def _link_of(value: object, formatter: Formatter) -> dict[str, str] | None:
+	if isinstance(value, Link):
+		return {"doctype": value.doctype, "name": value.name}
+	if isinstance(value, Reference):
+		found = _found(value, formatter)
+		return {"doctype": found.doctype, "name": found.name} if found is not None else None
+	return None
+
+
 def cell(value: object, formatter: Formatter) -> dict[str, object]:
 	"""A value for a table: its text, the document it links to, and whether it is an amount, which a table aligns
 	to the right."""
-	link = {"doctype": value.doctype, "name": value.name} if isinstance(value, Link) else None
 	amount = isinstance(value, Money | Decimal)
-	return {"text": text(value, formatter), "link": link, "amount": amount}
+	return {"text": text(value, formatter), "link": _link_of(value, formatter), "amount": amount}
+
+
+MARKER = re.compile(r"\x00(\d+)\x00")
+
+
+def _pieces(value: object, formatter: Formatter) -> list[tuple[str, dict[str, str] | None]]:
+	if isinstance(value, Sentence):
+		pieces = [_pieces(item, formatter) for item in value.values.values()]
+		markers = {key: f"\x00{index}\x00" for index, key in enumerate(value.values)}
+		found: list[tuple[str, dict[str, str] | None]] = []
+		for index, piece in enumerate(MARKER.split(_fill(value, formatter, markers))):
+			found += pieces[int(piece)] if index % 2 else [(piece, None)]
+		return found
+	if isinstance(value, list | tuple):
+		joined: list[tuple[str, dict[str, str] | None]] = []
+		for index, item in enumerate(value):
+			joined += ([(", ", None)] if index else []) + _pieces(item, formatter)
+		return joined
+	return [(text(value, formatter), _link_of(value, formatter))]
+
+
+def parts(value: object, formatter: Formatter) -> list[dict[str, object]]:
+	"""A value as `text` shows it, in pieces: each piece of text with the document it links to, or None; pieces of
+	plain text that follow each other are one, and empty ones are left out."""
+	found: list[dict[str, object]] = []
+	for piece, link in _pieces(value, formatter):
+		if not piece:
+			continue
+		if link is None and found and found[-1]["link"] is None:
+			found[-1]["text"] += piece  # type: ignore[operator]
+		else:
+			found.append({"text": piece, "link": link})
+	return found
 
 
 def shorten(value: str, limit: int) -> str:
@@ -238,16 +353,21 @@ class VoucherView:
 @dataclass(frozen=True)
 class ProposalView:
 	"""What the action of a decision proposes: a headline, the voucher or None, the reasons of the pack in
-	sentences, and the checks that could judge nothing because nothing was proposed."""
+	sentences, and the checks that could judge nothing because nothing was proposed. `what`, when given, says what the
+	voucher is without saying whether it is proposed, so that the presentation says whether it was posted, taken back
+	or would be posted."""
 
 	headline: Sentence
 	voucher: VoucherView | None = None
 	why: tuple[Sentence, ...] = ()
 	not_evaluated: frozenset[str] = frozenset()
+	what: Sentence | None = None
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.headline, Sentence):
 			raise InvalidView("a proposal view has a sentence as its headline")
+		if self.what is not None and not isinstance(self.what, Sentence):
+			raise InvalidView("what a proposal view's voucher is, is a sentence")
 		if self.voucher is not None and not isinstance(self.voucher, VoucherView):
 			raise InvalidView("the voucher of a proposal view is a voucher view")
 		_tuple_of("reasons of a proposal view", self.why, Sentence)
