@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 f381f62753080df04965db0d4ec7b615d0e6b2720e6967f07af3b8340ef52345 -->
+<!-- translated from CHANGELOG.md sha256 07f26d0f976ebbcefe77bbafe377a864a52da852c48aa3d3a80fb3e9a0f883ec -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,11 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Die Vergleiche ist keiner von (`not_in`) und ist nicht (`not_equals`) für die Bedingungen einer Regel, angeboten, wo ist einer von und ist gleich angeboten werden, außer ist nicht für einen Wahrheitswert: wahr nur für einen Wert, der bekannt und keiner der Werte ist oder sich vom Wert unterscheidet; nie für einen Wert, der unbekannt oder bekannt leer ist. Aus den Zeilen wählen, die Bedingungstabelle und das Regelblatt behandeln sie wie ihre Gegenstücke. Gespeicherte Bedingungen und die Hashes freigegebener Regeln ändern sich nicht ([Regelmodell](docs/de/rules.md#bedingungen)).
+- Der Fakt `counterparty_known_as` sagt, als was das Unternehmen die Gegenseite einer Zeile kennt, gelesen aus seinen eigenen Bankkonten und seinen Einstellungen beim Auswerten der Zeile: ein eigenes Bankkonto, der Zahlungsdienst, ein Empfänger seiner Verbindlichkeiten nach IBAN oder Gläubiger-ID, oder eine andere Gegenseite. Die Startregeln einer Partei (`supplier_payment`, `customer_payment`, `shared_supplier_payment`) überlassen die ersten drei den eigenen Regeln, sodass ein Finanzamt, eine Krankenkasse, ein Zahlungsdienst oder ein eigenes Konto, das zugleich als Partei mit Bankkonto erfasst ist, mit seinen Zeilen nicht mehr zwei Regeln trifft; eine Rücklastschrift vom Konto eines Lieferanten geht weiterhin an eine Person. Einer Site, die diese Startregeln früher geladen hat, wird ihre neuere Startversion angeboten ([Paket Buchhaltung](docs/de/accounting.md#die-partei-der-gegenseite)).
 
 ## [0.5.0] - 2026-11-30
 

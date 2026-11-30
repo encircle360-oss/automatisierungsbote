@@ -41,6 +41,7 @@ from automatisierungsbote.packs.accounting.settings import (
 	BankPostingSettings,
 	LiabilityAccount,
 	OwnBank,
+	named_counterparties,
 )
 from automatisierungsbote.packs.accounting.starter import starter_rules
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
@@ -311,6 +312,7 @@ def provider(settings: BankPostingSettings):
 			own_ibans=[account.iban for account in ACCOUNTS if account.iban],
 			stopped_ibans=settings.stopped_ibans,
 			party_accounts=MASTER_DATA,
+			named=named_counterparties(settings),
 		)
 
 	return provide

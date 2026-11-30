@@ -83,6 +83,8 @@ class PhrasesTest(TestCase):
 		expected = {
 			"equals": "Direction (deposit or withdrawal) is “withdrawal”",
 			"is one of": "Direction (deposit or withdrawal) is one of “a”, “b”",
+			"is not one of": "Direction (deposit or withdrawal) is not one of “a”, “b”",
+			"is not": "Direction (deposit or withdrawal) is not “withdrawal”",
 			"starts with": "Direction (deposit or withdrawal) starts with “a”",
 			"ends with": "Direction (deposit or withdrawal) ends with “a”",
 			"contains": "Direction (deposit or withdrawal) contains “a”",
@@ -94,7 +96,12 @@ class PhrasesTest(TestCase):
 			"is not set": "Direction (deposit or withdrawal) is known to be empty",
 		}
 		for option in OPERATORS.values():
-			value = {"is one of": "a\nb", "equals": "withdrawal"}.get(option, "a")
+			value = {
+				"is one of": "a\nb",
+				"is not one of": "a\nb",
+				"equals": "withdrawal",
+				"is not": "withdrawal",
+			}.get(option, "a")
 			with self.subTest(option=option):
 				self.assertEqual(
 					condition_text(row(1, "direction", option, value, "b"), LABELLED, None, FORMATTER),
@@ -111,6 +118,10 @@ class PhrasesTest(TestCase):
 				"Direction (deposit or withdrawal) is one of “Eingang”, “Ausgang”, “refund”"
 			),
 			("equals", "refund"): "Direction (deposit or withdrawal) is “refund”",
+			("is not one of", "deposit\nrefund"): (
+				"Direction (deposit or withdrawal) is not one of “Eingang”, “refund”"
+			),
+			("is not", "withdrawal"): "Direction (deposit or withdrawal) is not “Ausgang”",
 		}
 		for (option, value), expected in cases.items():
 			with self.subTest(option=option, value=value):

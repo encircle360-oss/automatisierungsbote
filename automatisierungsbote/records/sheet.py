@@ -42,7 +42,9 @@ from automatisierungsbote.records.values import StoredValueError
 
 PHRASES: Mapping[Operator, str] = {
 	Operator.EQUALS: "{fact} is {value}",
+	Operator.NOT_EQUALS: "{fact} is not {value}",
 	Operator.IN: "{fact} is one of {value}",
+	Operator.NOT_IN: "{fact} is not one of {value}",
 	Operator.STARTS_WITH: "{fact} starts with {value}",
 	Operator.ENDS_WITH: "{fact} ends with {value}",
 	Operator.CONTAINS: "{fact} contains {value}",
@@ -193,7 +195,7 @@ def condition_text(
 	if operator is None:
 		values = {"fact": fact, "operator": option, "value": _quoted(value)}
 		return _say(Sentence(UNKNOWN_PHRASE, values), formatter)
-	if operator == Operator.IN:
+	if operator in (Operator.IN, Operator.NOT_IN):
 		shown: object = tuple(_value(line.strip(), offered) for line in value.splitlines() if line.strip())
 	else:
 		shown = _value(value, offered)

@@ -24,7 +24,12 @@ from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.pattern import PatternError, compile_pattern
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.normalise import is_unknown, normalise_iban
-from automatisierungsbote.packs.accounting.reading import GRANULARITIES, site_amount, site_date
+from automatisierungsbote.packs.accounting.reading import (
+	GRANULARITIES,
+	NamedCounterparties,
+	site_amount,
+	site_date,
+)
 
 DEFAULT_WINDOW_DAYS = 5
 SEPARATOR = re.compile(r"[\n,;]")
@@ -117,6 +122,16 @@ class BankPostingSettings:
 
 	def liability_account(self, role: str) -> LiabilityAccount | None:
 		return next((item for item in self.liability_accounts if item.role == role), None)
+
+
+def named_counterparties(settings: BankPostingSettings) -> NamedCounterparties:
+	"""The counterparties the settings name for rules of their own, each once: the IBANs of the payment service and
+	the IBANs and creditor ids of the payees of the liabilities."""
+	return NamedCounterparties(
+		tuple(dict.fromkeys(settings.service_counterparty_ibans)),
+		tuple(dict.fromkeys(iban for payee in settings.payees for iban in payee.ibans)),
+		tuple(dict.fromkeys(item for payee in settings.payees for item in payee.creditor_ids)),
+	)
 
 
 def lines(value: object) -> tuple[str, ...]:

@@ -14,6 +14,7 @@ row's IBAN or account number (`counterparty_identifier`); which of them count is
 import math
 import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
@@ -109,6 +110,32 @@ NOT_PROVIDED = "NOTPROVIDED"
 
 SOURCES = ((FROM_FIELD, "Structured field"), (FROM_DESCRIPTION, "Description"))
 
+OWN_ACCOUNT, PAYMENT_SERVICE, LIABILITY_PAYEE, OTHER = (
+	"own_account",
+	"payment_service",
+	"liability_payee",
+	"other",
+)
+KNOWN_AS = (
+	(OWN_ACCOUNT, "Own Bank Account"),
+	(PAYMENT_SERVICE, "Payment service"),
+	(LIABILITY_PAYEE, "Payee of liabilities"),
+	(OTHER, "Another counterparty"),
+)
+"""What the company knows a counterparty as, in this order: an own Bank Account, the payment service of its
+settings, a payee of the liabilities of its settings, or another counterparty."""
+
+
+@dataclass(frozen=True)
+class NamedCounterparties:
+	"""The counterparties the settings of a company name for rules of their own: the IBANs from which the payment
+	service collects and pays out, and the IBANs and creditor ids of the payees of the liabilities."""
+
+	service_ibans: tuple[str, ...] = ()
+	payee_ibans: tuple[str, ...] = ()
+	payee_creditor_ids: tuple[str, ...] = ()
+
+
 FACTS = (
 	Fact("bank_transaction", FactType.CODE, "Bank Transaction", document_type="Bank Transaction"),
 	Fact("bank_account", FactType.TEXT, "Bank Account", document_type="Bank Account"),
@@ -162,6 +189,7 @@ FACTS = (
 		choices=tuple((party_type, party_type) for party_type in PARTY_TYPES),
 	),
 	Fact("counterparty_party_count", FactType.NUMBER, "Parties with the counterparty's account"),
+	Fact("counterparty_known_as", FactType.CODE, "Counterparty known as", choices=KNOWN_AS),
 )
 """The facts of a Bank Transaction that a rule may test; a form offers the two directions as a choice, links the
 facts that name a document and offers the values of the observed facts from the company's rows: the counterparty's
@@ -374,6 +402,7 @@ def facts(
 	own_ibans: Iterable[str],
 	stopped_ibans: Iterable[str] | None,
 	party_accounts: Iterable[Mapping[str, object]] | None = None,
+	named: NamedCounterparties | None = None,
 ) -> dict[str, object]:
 	"""The facts of a Bank Transaction. A fact whose field is empty or cannot be read is left out, so it is unknown;
 	without a stop list (`None`, for a company without settings) whether the counterparty is stopped is unknown.
@@ -381,7 +410,8 @@ def facts(
 	An end-to-end reference, mandate reference or creditor id whose field is missing or empty is read from the tags
 	of the description, and the fact `<name>_source` says where each known one came from. The party facts follow
 	`party_facts` from the Bank Accounts the site looked up for the row (`party_accounts`); without them the party
-	is unknown.
+	is unknown. What the company knows the counterparty as follows `known_as` with the counterparties its settings
+	name (`named`); without them, for a company without settings, it is unknown.
 
 	The facts of a payment service (`SERVICE_FACTS`) are passed as known to be empty (`None`) for a row on another
 	Bank Account than the one the settings name for the service: such a row is no record of the service, so it has
@@ -434,7 +464,35 @@ def facts(
 		known |= party_facts(counterparty_identifier(values), party_accounts, row.company)
 	if service_account is not None and row.account and row.account != service_account:
 		known |= dict.fromkeys(SERVICE_FACTS)
+	if named is not None:
+		kind = known_as(
+			iban,
+			known.get("creditor_id"),
+			named,
+			own=found.get("counterparty_is_own_account") is True,
+			identified=counterparty_identifier(values) is not None,
+		)
+		if kind is not None:
+			known["counterparty_known_as"] = kind
 	return known
+
+
+def known_as(
+	iban: str | None, creditor_id: object, named: NamedCounterparties, *, own: bool, identified: bool
+) -> str | None:
+	"""What the company knows a counterparty as: an own Bank Account, the payment service by the IBAN, a payee of
+	the liabilities by the IBAN or the creditor id, or another counterparty where the row names the counterparty's
+	account (`identified`) and it is none of them; None, unknown, where the row names neither."""
+	if own:
+		return OWN_ACCOUNT
+	if iban is not None and iban in {normalise_iban(item) for item in named.service_ibans}:
+		return PAYMENT_SERVICE
+	creditor = normalise_identifier(creditor_id)
+	if (iban is not None and iban in {normalise_iban(item) for item in named.payee_ibans}) or (
+		creditor is not None and creditor in {normalise_identifier(item) for item in named.payee_creditor_ids}
+	):
+		return LIABILITY_PAYEE
+	return OTHER if identified else None
 
 
 def own_account(values: Mapping[str, object]) -> OwnAccount:

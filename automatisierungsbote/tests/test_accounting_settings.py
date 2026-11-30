@@ -8,16 +8,19 @@ from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
+from automatisierungsbote.packs.accounting.reading import NamedCounterparties
 from automatisierungsbote.packs.accounting.settings import (
 	ACCOUNT_FIELDS,
 	TEXTS,
 	AccountInfo,
+	BankPostingSettings,
 	LiabilityAccount,
 	OwnBank,
 	Problem,
 	account_problems,
 	bank_account_problems,
 	lines,
+	named_counterparties,
 	problems,
 	read_settings,
 )
@@ -141,6 +144,24 @@ class ReadSettingsTest(TestCase):
 		self.assertEqual(lines("a\n b ,c;;\n"), ("a", "b", "c"))
 		self.assertEqual(lines(None), ())
 		self.assertEqual(lines(["x", " ", 3]), ("x",))
+
+
+class NamedCounterpartiesTest(TestCase):
+	def test_the_counterparties_the_settings_name_for_rules_of_their_own(self):
+		settings = BankPostingSettings(
+			company=COMPANY,
+			service_counterparty_ibans=(SERVICE_IBAN,),
+			payees=(
+				LiabilityPayee(("wage_tax",), (TAX_OFFICE_IBAN,)),
+				LiabilityPayee(("social_security",), (), ("DE98ZZZ09999999999",)),
+				LiabilityPayee(("net_wages",), (EMPLOYEE_IBAN, TAX_OFFICE_IBAN), party="EMP-0001"),
+			),
+		)
+		self.assertEqual(
+			named_counterparties(settings),
+			NamedCounterparties((SERVICE_IBAN,), (TAX_OFFICE_IBAN, EMPLOYEE_IBAN), ("DE98ZZZ09999999999",)),
+		)
+		self.assertEqual(named_counterparties(BankPostingSettings(company=COMPANY)), NamedCounterparties())
 
 
 class ProblemsTest(TestCase):

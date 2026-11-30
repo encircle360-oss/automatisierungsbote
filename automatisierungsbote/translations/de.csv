@@ -247,9 +247,11 @@ between,zwischen
 contains,enthält
 ends with,endet mit
 equals,ist gleich
+is not,ist nicht
 greater than,größer als
 is not set,ist nicht gesetzt
 is one of,ist einer von
+is not one of,ist keiner von
 is set,ist gesetzt
 less than,kleiner als
 matches pattern,passt auf Muster
@@ -816,6 +818,8 @@ or,oder
 this sheet,dieses Blatt
 {fact} is {value},{fact} ist {value}
 {fact} is one of {value},{fact} ist eines von {value}
+{fact} is not one of {value},{fact} ist keines von {value}
+{fact} is not {value},{fact} ist nicht {value}
 {fact} starts with {value},{fact} beginnt mit {value}
 {fact} ends with {value},{fact} endet mit {value}
 {fact} contains {value},{fact} enthält {value}
@@ -897,7 +901,7 @@ Values,Werte
 "A pattern of the safe subset that the numbers of the own sales invoices match, such as ^ACC-SINV-\d{4}-\d{5}$: . for any character, \d for a digit, [a-z] for a class, * + ? and {4} for repeats, | between alternatives, ^ and $ for the start and the end.","Ein Muster der sicheren Teilmenge, dem die Nummern der eigenen Ausgangsrechnungen entsprechen, etwa ^ACC-SINV-\d{4}-\d{5}$: . für ein beliebiges Zeichen, \d für eine Ziffer, [a-z] für eine Klasse, * + ? und {4} für Wiederholungen, | zwischen Alternativen, ^ und $ für Anfang und Ende."
 "A pattern of the safe subset that the suppliers' invoice numbers match, such as RE-?\d+; empty: the number of an open purchase invoice is found as it is written.","Ein Muster der sicheren Teilmenge, dem die Rechnungsnummern der Lieferanten entsprechen, etwa RE-?\d+; leer: die Nummer einer offenen Eingangsrechnung wird so gefunden, wie sie geschrieben ist."
 "A plain name for the valid answer, such as row_kind: lower case words joined by _. The conditions test it as a fact and the action may read it; choosing a template proposes one.","Ein schlichter Name für die gültige Antwort, etwa row_kind: kleingeschriebene Wörter, mit _ verbunden. Die Bedingungen prüfen ihn als Fakt, und die Aktion kann ihn lesen; die Wahl einer Vorlage schlägt einen vor."
-"Add Condition and Edit Condition offer a control that fits the fact. Typed here: for is one of, one value per line; for between, the lowest value; a number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.","Bedingung hinzufügen und Bedingung bearbeiten bieten ein Eingabefeld, das zum Fakt passt. Hier getippt: für ist einer von ein Wert je Zeile; für zwischen der niedrigste Wert; eine Zahl mit Punkt oder Komma, ein Datum als JJJJ-MM-TT, ein Wahrheitswert als ja oder nein."
+"Add Condition and Edit Condition offer a control that fits the fact. Typed here: for is one of and is not one of, one value per line; for between, the lowest value; a number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.","Bedingung hinzufügen und Bedingung bearbeiten bieten ein Eingabefeld, das zum Fakt passt. Hier getippt: für ist einer von und ist keiner von ein Wert je Zeile; für zwischen der niedrigste Wert; eine Zahl mit Punkt oder Komma, ein Datum als JJJJ-MM-TT, ein Wahrheitswert als ja oder nein."
 "The IBAN of the counterparty, such as DE87 1234 5678 0000 0000 99; it is saved without blanks.","Die IBAN der Gegenseite, etwa DE87 1234 5678 0000 0000 99; sie wird ohne Leerzeichen gespeichert."
 "The IBANs the payment service shows on the rows of the bank, one per line, such as DE87 1234 5678 0000 0000 02; blanks do not matter.","Die IBANs, die der Zahlungsdienst auf den Zeilen der Bank zeigt, eine je Zeile, etwa DE87 1234 5678 0000 0000 02; Leerzeichen spielen keine Rolle."
 "The checks the rule names, one name per line; Choose Checks offers them by title. The checks of the action run in any case.","Die Prüfungen, die die Regel nennt, ein Name je Zeile; Prüfungen wählen bietet sie mit ihrem Titel an. Die Prüfungen der Aktion laufen in jedem Fall."
@@ -1183,3 +1187,8 @@ liability or expense accounts,Verbindlichkeits- oder Aufwandskonten
 "{0} ({1}) is not loaded, because {2} ({3}) takes over its rows.","{0} ({1}) wird nicht geladen, weil {2} ({3}) seine Zeilen übernimmt."
 "{0} ({1}) stays as it is and keeps working. {2} ({3}) takes over its rows: retire {1} before you release {3}, or both rules match the same rows and leave each of them to a person.","{0} ({1}) bleibt, wie sie ist, und arbeitet weiter. {2} ({3}) übernimmt ihre Zeilen: setzen Sie {1} außer Kraft, bevor Sie {3} freigeben, sonst treffen beide Regeln dieselben Zeilen und überlassen jede davon einer Person."
 Taken over by another starter rule:,Von einer anderen Starterregel übernommen:
+Counterparty known as,Gegenseite bekannt als
+Own Bank Account,Eigenes Bankkonto
+Payment service,Zahlungsdienst
+Payee of liabilities,Empfänger von Verbindlichkeiten
+Another counterparty,Andere Gegenseite
