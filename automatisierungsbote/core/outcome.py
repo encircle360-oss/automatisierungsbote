@@ -11,8 +11,9 @@ The classes, from strongest to weakest:
 - none: no rule matches, and none is a candidate.
 
 A rule whose conditions are unknown and not supported is no candidate: nothing it tests is known to hold more than
-it is missing, so the case is not worth a look for that rule. Whatever the class, the verdict names each such rule
-with the facts it lacked (`rule_not_evaluated`).
+it is missing, so the case is not worth a look for that rule. When no rule matches, the verdict names each such rule
+with the facts it lacked (`rule_not_evaluated`); beside a rule that matches it is not named, as no rule that could
+match is.
 
 Only rules that are released and not off take part. The effective mode is the mode of the matching rule, capped at
 `proposal` by the master switch of the company (when it does not allow automatic execution) and always capped at
@@ -111,6 +112,8 @@ def derive_outcome(evaluations: Iterable[RuleEvaluation], *, automatic_allowed: 
 		if item.match == Truth.UNKNOWN and not item.supported
 	)
 	verdict = _verdict(active, automatic_allowed=automatic_allowed)
+	if verdict.outcome not in (Outcome.NONE, Outcome.CANDIDATE):
+		return verdict
 	return replace(verdict, reasons=verdict.reasons + unevaluated)
 
 
