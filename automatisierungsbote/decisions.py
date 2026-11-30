@@ -96,6 +96,7 @@ from automatisierungsbote.records.values import (
 	parse_object,
 	restore,
 )
+from automatisierungsbote.transactions import rollback_to
 
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
@@ -139,7 +140,7 @@ def record(decision: Decision, *, company: str, handled: Mapping[str, object] | 
 		with writing():
 			doc.insert(ignore_permissions=True)
 	except frappe.UniqueValidationError, frappe.DuplicateEntryError:
-		frappe.db.rollback(save_point=SAVEPOINT)
+		rollback_to(SAVEPOINT)
 		if frappe.local.message_log:
 			frappe.local.message_log.pop()
 		raise DecisionExists(_(messages.DECISION_EXISTS)) from None
@@ -524,7 +525,7 @@ def _execute(doc, rule, action, preview, remedies: Mapping[str, object] | None =
 			**review,
 		)
 	except Exception:
-		frappe.db.rollback(save_point=SAVEPOINT)
+		rollback_to(SAVEPOINT)
 		raise
 
 

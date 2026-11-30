@@ -234,6 +234,15 @@ class HookTest(EngineTestCase):
 		hooks = frappe.get_hooks("doc_events", app_name="automatisierungsbote")
 		self.assertEqual(set(hooks["*"]), {"on_submit"}, hooks)
 
+	def test_a_transaction_the_database_ended_is_not_hidden_from_the_submit(self):
+		"""On a deadlock the database has rolled back what the submit wrote; the hook must not let the submit go on
+		as if it had not."""
+		with (
+			mock.patch.object(engine, "_schedule", side_effect=frappe.QueryDeadlockError("the test")),
+			self.assertRaises(frappe.QueryDeadlockError),
+		):
+			engine.on_document_event(frappe._dict(doctype="Bank Transaction", name="x"), "on_submit")
+
 	def test_a_failing_registry_pack_or_settings_read_never_fails_the_submit(self):
 		def refuse(*arguments):
 			raise RuntimeError("the test pack refuses")
@@ -419,6 +428,22 @@ class JobTest(EngineTestCase):
 		self.assertEqual((row.outcome, row.executed), ("Candidate", 0))
 		self.assertIn("fact_provider_failed", codes(row))
 		self.assertIn("step_failed", self.log.events())
+
+	def test_a_transaction_the_database_ended_in_a_step_fails_the_evaluation_without_raising(self):
+		"""A deadlock ends the whole transaction and its savepoints: the job neither raises the error of rolling back
+		to a savepoint that is gone nor goes on evaluating without the lock it held."""
+
+		def deadlocked(document):
+			frappe.db._cursor.execute("rollback")
+			raise frappe.QueryDeadlockError("the test ends the transaction")
+
+		transaction_rule("Proposal")
+		name = transaction()
+		self.use_registry(pack.engine_registry(provide_transaction=deadlocked))
+		self.assertIsNone(self.evaluate(name))
+		self.assertEqual(self.log.events()[-1], "evaluation_failed")
+		self.assertIn("error=QueryDeadlockError", self.log.lines[-1])
+		self.assertEqual(frappe.session.user, "Administrator")
 
 	def test_several_matching_rules_make_a_proposal(self):
 		self.settings(automatic_allowed=1)

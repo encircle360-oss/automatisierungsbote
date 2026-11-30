@@ -24,6 +24,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ### Fixed
 
+- A deadlock, or a conflict of snapshot isolation, that the database answers by rolling back the whole transaction no longer turns into the error "SAVEPOINT … does not exist" in the app: rolling back to a savepoint of the app that is gone rolls back the transaction on Frappe's side too (`transactions.rollback_to`). The evaluation job then fails as an error of the engine without raising, the sweep goes on with the next document, and the hook on submit passes the deadlock on to the request instead of hiding it, so that a submit never goes on after the database dropped what it wrote ([Engine](docs/en/engine.md#transactions-and-savepoints)).
 - A liability payment that was undone no longer counts as paid: the open liabilities of a row net a cancelled voucher and its reversal out exactly, also with ERPNext's immutable ledger, which posts the reversal on the day of the undo, after the row's date. Before, the row evaluated again found no liability that matched its amount ([Accounting pack](docs/en/accounting.md#what-the-pack-reads)).
 
 ## [0.4.0] - 2026-11-30
