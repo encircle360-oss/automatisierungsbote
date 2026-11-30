@@ -58,6 +58,7 @@ from automatisierungsbote.records.conditions import (
 	SHAPES,
 	ConditionRow,
 	InvalidRows,
+	offered,
 	to_conditions,
 )
 from automatisierungsbote.records.parameters import (
@@ -446,12 +447,14 @@ def _templates() -> list[dict]:
 
 
 def _fact(fact) -> dict:
-	"""A fact for the form: its key, label and type, and the values it offers or the document type of its values."""
+	"""A fact for the form: its key, label and type, the values it offers or the document type of its values, and
+	the comparisons the form offers for it."""
 	found = {"value": fact.key, "label": _(fact.label), "type": str(fact.type)}
 	if fact.choices:
 		found["choices"] = [{"value": value, "label": _(label)} for value, label in fact.choices]
 	if fact.document_type:
 		found["document_type"] = fact.document_type
+	found["operators"] = list(offered(fact.type, chosen=bool(fact.choices or fact.document_type)))
 	return found
 
 

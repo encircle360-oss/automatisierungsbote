@@ -146,7 +146,8 @@
    "fieldname": "action",
    "fieldtype": "Autocomplete",
    "label": "Action",
-   "reqd": 1
+   "reqd": 1,
+   "in_list_view": 1
   },
   {
    "description": "A JSON object for the action, such as {\"account\": \"4970\"}; numbers are read exactly.",
@@ -156,7 +157,7 @@
    "options": "JSON"
   },
   {
-   "description": "The checks the rule names, one name per line; Choose Checks offers them by title. The checks of the action run in any case.",
+   "description": "The checks this rule depends on, one name per line; Choose Checks offers them by title. Naming a check adds none: the checks of the action run in any case. It keeps the rule from being released, or from working, should the check no longer exist for its action.",
    "fieldname": "checks",
    "fieldtype": "Small Text",
    "label": "Additional Checks"
@@ -202,7 +203,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-30 20:00:00.000000",
+ "modified": "2026-12-01 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Rule",

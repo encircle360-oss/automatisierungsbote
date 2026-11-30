@@ -39,14 +39,31 @@ function show_model_step(frm) {
 }
 
 // An Autocomplete reads its options once, when its input is made, which is before the options arrive; so they go
-// to its control as well, which then shows the label of the value and offers the list on focus.
+// to its control as well, which then shows the label of the value and offers the list on focus. A field that cannot
+// be edited, as on a released rule, shows its value through the formatter of the field, which gets the labels too.
 function offer(frm, fieldname, options) {
 	frm.set_df_property(fieldname, "options", options);
+	const labels = Object.fromEntries(options.map((item) => [item.value, item.label]));
+	const df = frm.get_docfield(fieldname);
+	if (df) {
+		df.formatter = (value) => html(value && labels[value] ? labels[value] : value);
+	}
 	const control = frm.get_field(fieldname);
 	if (control && control.set_data) {
 		control.set_data(options.map((item) => ({ ...item })));
-		control.refresh();
 	}
+	frm.refresh_field(fieldname);
+}
+
+// What the chosen action produces, below the field, on a draft as on a released rule.
+function describe_action(frm) {
+	const action = ((frm.rule_options && frm.rule_options.actions) || []).find((item) => item.value === frm.doc.action);
+	const what = action && action.description ? action.description : "";
+	frm.set_df_property(
+		"action",
+		"description",
+		what || __("What the rule does when its conditions hold; the list shows what each action produces.")
+	);
 }
 
 // The value of a condition as the table shows it: the label of each value the fact offers, the text otherwise.
@@ -80,6 +97,7 @@ function load_options(frm) {
 			offer(frm, "rule_trigger", message.triggers);
 			offer(frm, "action", message.actions);
 			offer(frm, "prompt_template", message.templates);
+			describe_action(frm);
 			if (frm.is_new() && !frm.doc.rule_trigger && message.triggers.length === 1) {
 				frm.set_value("rule_trigger", message.triggers[0].value);
 			}
@@ -241,7 +259,10 @@ function edit_condition(frm, row) {
 	});
 	const show_operators = () => {
 		const fact = fact_of(frm, dialog.get_value("fact"));
-		const allowed = fact ? options.operators[fact.type] || [] : [];
+		const offered = fact ? fact.operators || options.operators[fact.type] || [] : [];
+		// A stored condition keeps a comparison the form no longer offers for its fact, so that it shows unchanged.
+		const kept = row && fact && fact.value === row.fact && row.operator && !offered.includes(row.operator);
+		const allowed = kept ? [...offered, row.operator] : offered;
 		const field = dialog.get_field("operator");
 		field.df.options = allowed.map((option) => ({ value: option, label: __(option) }));
 		field.refresh();
@@ -330,16 +351,16 @@ function show_checks(frm) {
 		const running = options.checks.map((check) => html(check.label));
 		lines.push(
 			`<p class="text-muted" style="margin-bottom: var(--margin-xs);">${html(
-				__("The checks of the action always run:")
+				__("These checks of the action always run:")
 			)}</p><ul>${running.map((title) => `<li>${title}</li>`).join("")}</ul>`
 		);
 	}
 	lines.push(
 		added.length
-			? `<p style="margin-bottom: var(--margin-xs);">${html(__("Named by this rule:"))}</p><ul>${added
+			? `<p style="margin-bottom: var(--margin-xs);">${html(__("This rule depends on:"))}</p><ul>${added
 					.map((name) => `<li>${html(titles[name] || name)}</li>`)
 					.join("")}</ul>`
-			: `<p class="text-muted">${html(__("This rule names no check of its own."))}</p>`
+			: `<p class="text-muted">${html(__("This rule depends on no particular check."))}</p>`
 	);
 	area.html(`${lines.join("")}<div class="automation-buttons" style="margin-bottom: var(--margin-sm);"></div>`);
 	const buttons = area.find(".automation-buttons");
@@ -368,15 +389,21 @@ function show_checks(frm) {
 
 function choose_checks(frm, added) {
 	const dialog = new frappe.ui.Dialog({
-		title: __("Checks Named by the Rule"),
+		title: __("Checks the Rule Depends On"),
 		fields: [
 			{
 				fieldtype: "HTML",
-				options: `<p class="text-muted">${html(
+				options: [
+					__("Ticking a check adds no check: every check listed here runs for this action anyway."),
 					__(
-						"Each check listed already runs for the action. A check named here must keep applying to the action: should a later version of the pack drop it, the rule can no longer be released."
-					)
-				)}</p>`,
+						"It is a safeguard. The rule can only be released, and only keeps working, as long as the ticked check exists for its action. Should a later version of the app drop that check, the rule stops instead of going on without it."
+					),
+					__(
+						"Tick a check when the rule is only right because of it, for example the stop list for a rule that is to post on its own. Otherwise leave all boxes empty."
+					),
+				]
+					.map((text) => `<p class="text-muted">${html(text)}</p>`)
+					.join(""),
 			},
 			{
 				fieldtype: "MultiCheck",
