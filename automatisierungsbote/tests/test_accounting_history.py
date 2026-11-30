@@ -137,7 +137,7 @@ class ShapeTest(TestCase):
 
 
 class ThresholdsTest(TestCase):
-	def test_the_owners_thresholds_by_default(self):
+	def test_the_default_thresholds(self):
 		self.assertEqual(thresholds({}), Thresholds(2, 5, 400))
 		self.assertEqual(
 			thresholds({"min_history": 3, "window": "4", "max_age_days": Decimal(30)}), Thresholds(3, 4, 30)

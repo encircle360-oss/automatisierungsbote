@@ -26,7 +26,7 @@ PARTY_TYPES = ("Customer", "Supplier")
 """The party types a payment from history is proposed for, as the payment to the party of an IBAN pays them."""
 JOURNAL_ENTRY, PAYMENT_ENTRY = "Journal Entry", "Payment Entry"
 MIN_HISTORY, WINDOW, MAX_AGE_DAYS = 2, 5, 400
-"""The owner's thresholds: at least two earlier bookings, unanimous over the last five, none older than 400 days."""
+"""The default thresholds: at least two earlier bookings, unanimous over the last five, none older than 400 days."""
 LIMITS = {"min_history": (1, 20), "window": (1, 20), "max_age_days": (1, 3660)}
 """The values each threshold may take, both included."""
 
@@ -126,7 +126,7 @@ def _whole(value: object) -> int | None:
 
 
 def thresholds(parameters: Mapping[str, object]) -> Thresholds | Reason:
-	"""The thresholds a rule gives, each a whole number within its limits; a missing one is the owner's; the
+	"""The thresholds a rule gives, each a whole number within its limits; a missing one takes its default; the
 	least number of bookings is at most the window."""
 	found = {}
 	for key, default in (("min_history", MIN_HISTORY), ("window", WINDOW), ("max_age_days", MAX_AGE_DAYS)):
