@@ -335,6 +335,15 @@ SUMMARIES: Mapping[str, str] = {
 	LABEL: "Shows the kind of the row on its proposal and posts nothing.",
 }
 """What each action of the pack produces, in general terms, for the rule sheet."""
+ACTION_TITLES: Mapping[str, str] = {
+	TRANSFER_LEG: "Transfer between own accounts",
+	INVOICE_PAYMENT: "Payment of an invoice",
+	FEE: "Bank fee",
+	INTEREST: "Interest",
+	LIABILITY_PAYMENT: "Payment of liabilities",
+	LABEL: "Label of the row kind",
+}
+"""The name a person picks each action of the pack by."""
 
 PROPOSED = "Proposed: {what}"
 WHAT: Mapping[str, str] = {

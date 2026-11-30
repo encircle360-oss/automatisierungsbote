@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\": \"abcard001\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Proposals\", \"col\": 4}}, {\"id\": \"abshort002\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Decisions\", \"col\": 3}}, {\"id\": \"abshort003\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Rules\", \"col\": 3}}, {\"id\": \"abshort004\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Settings\", \"col\": 3}}, {\"id\": \"abshort005\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bank Postings\", \"col\": 3}}, {\"id\": \"abcard002\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports\", \"col\": 4}}, {\"id\": \"abspace001\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ababout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Automatisierungsbote\", \"col\": 12}}]",
+ "content": "[{\"id\": \"abcard001\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Proposals\", \"col\": 4}}, {\"id\": \"abshort002\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Decisions\", \"col\": 4}}, {\"id\": \"abshort003\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Rules\", \"col\": 4}}, {\"id\": \"abcard003\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 6}}, {\"id\": \"abcard002\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports\", \"col\": 6}}, {\"id\": \"abspace001\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ababout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Automatisierungsbote\", \"col\": 12}}]",
  "creation": "2026-11-29 12:00:00.000000",
  "custom_blocks": [
   {
@@ -17,6 +17,36 @@
  "is_hidden": 0,
  "label": "Automatisierungsbote",
  "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Setup",
+   "link_count": 2,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "icon": "settings",
+   "is_query_report": 0,
+   "label": "Settings",
+   "link_count": 0,
+   "link_to": "Automation Company Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "icon": "landmark",
+   "is_query_report": 0,
+   "label": "Bank Postings",
+   "link_count": 0,
+   "link_to": "Bank Posting Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
   {
    "hidden": 0,
    "is_query_report": 0,
@@ -74,7 +104,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-30 12:00:00.000000",
+ "modified": "2026-11-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automatisierungsbote",
@@ -120,20 +150,6 @@
    "doc_view": "List",
    "label": "Rules",
    "link_to": "Automation Rule",
-   "type": "DocType"
-  },
-  {
-   "color": "Grey",
-   "doc_view": "List",
-   "label": "Settings",
-   "link_to": "Automation Company Settings",
-   "type": "DocType"
-  },
-  {
-   "color": "Grey",
-   "doc_view": "List",
-   "label": "Bank Postings",
-   "link_to": "Bank Posting Settings",
    "type": "DocType"
   }
  ],

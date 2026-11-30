@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 4fc343c98f375eae17b615fb184ce7c3933efd8e1e34acf8cc386c54eb4148c2 -->
+<!-- translated from docs/en/data-model.md sha256 c57e6583122683a64271154633f0000a593547bcdd2c1cc397d2fb05dd9c01fb -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -30,17 +30,17 @@ Ein Regeldokument ist eine Version einer Regel, benannt nach Schlüssel und Vers
 | Regelmodus | aus, Schatten, Vorschlag oder Automatisch; beim Anlegen gewählt, danach nur über die Aktion Modus ändern geändert |
 | Inhalts-Hash | der SHA-256 des kanonischen Inhalts |
 | Begründung der letzten Änderung | die Begründung der letzten Änderung von Zustand oder Modus; nur von diesen Änderungen geschrieben |
-| Auslöser | der Auslöser, den ein Paket erklärt |
+| Auslöser | der Auslöser, den ein Paket erklärt, in Worten angeboten, etwa Wenn ein Dokument vom Typ Banktransaktion gebucht wird |
 | Bedingungen | die Zeilen von Automation Rule Condition |
-| Aktion, Parameter | die Aktion, die ein Paket erklärt, und ihre Parameter als JSON-Objekt; Zahlen werden exakt gelesen; das Formular bearbeitet die Parameter, die die Aktion erklärt ([Regelmodell](rules.md#parameter)) |
-| Zusätzliche Prüfungen | Prüfungen, eine je Zeile, die zusätzlich zu denen bestehen müssen, die für die Aktion gelten |
+| Aktion, Parameter | die Aktion, die ein Paket erklärt, mit ihrem Titel und dem, was sie erzeugt, angeboten, und ihre Parameter als JSON-Objekt; Zahlen werden exakt gelesen; das Formular bearbeitet die Parameter, die die Aktion erklärt ([Regelmodell](rules.md#parameter)) |
+| Zusätzliche Prüfungen | Prüfungen, die die Regel nennt, ein Name je Zeile; das Formular zeigt sie mit ihrem Titel und bietet sie unter Prüfungen wählen an. Die Prüfungen, die für die Aktion gelten, laufen in jedem Fall; eine hier genannte Prüfung macht nur die Freigabe von ihr abhängig |
 | Prompt-Vorlage, Version der Vorlage, Antwort als | der Modellschritt, wenn die Regel einen hat: die Vorlage, ihre Version und der Name, den ihre Antwort erhält |
 
 Der Inhalt einer Regel ist ihr Auslöser, ihre Bedingungen, ihre Aktion mit Parametern, ihre zusätzlichen Prüfungen und ihr Modellschritt. Der Hash deckt genau den Inhalt ab; Titel, Zustand und Modus gehören nicht dazu.
 
 ### Bedingungen
 
-Eine Zeile der Bedingungen hat eine Gruppennummer, einen Fakt des Auslösers, einen Vergleich, einen Wert und einen zweiten Wert. Alle Zeilen einer Gruppe müssen zutreffen; eine der Gruppen muss zutreffen. Das Formular bietet die Fakten an, die der Auslöser erklärt, und zeigt jeden mit seiner Bezeichnung.
+Eine Zeile der Bedingungen hat eine Gruppennummer, einen Fakt des Auslösers, einen Vergleich, einen Wert und einen zweiten Wert. Alle Zeilen einer Gruppe müssen zutreffen; eine der Gruppen muss zutreffen. Das Formular bietet die Fakten an, die der Auslöser erklärt, und zeigt jeden mit seiner Bezeichnung. **Bedingung hinzufügen** und **Bedingung bearbeiten** unter der Tabelle (letzteres für die eine angehakte Zeile) öffnen einen Dialog mit der Gruppe, dem Fakt mit seiner Bezeichnung, den Vergleichen, die sein Typ erlaubt, und einem Eingabefeld für den Wert, das dem Fakt und dem Vergleich folgt: eine Auswahl für einen Fakt mit einer festen Menge von Werten, etwa die Richtung, mit übersetzten Werten; eine Verknüpfung für einen Fakt, der ein Dokument nennt, etwa das Bankkonto; ein Datumsfeld, ein Zahlenfeld oder Ja und Nein für einen Wahrheitswert; Kästchen zum Anhaken oder ein Wert je Zeile für ist einer von; ein niedrigster und ein höchster Wert für zwischen; und kein Wert für ist gesetzt und ist nicht gesetzt. Übernehmen schreibt die Zeile so, wie die Tabelle sie hält, und das Speichern prüft sie wie immer. Die Tabelle zeigt einen Wert, den der Fakt anbietet, mit seiner Bezeichnung, und eine Zeile lässt sich weiter direkt in die Tabelle tippen, wobei ein Test auf Vorhandensein ihren Wert leert.
 
 | Vergleich | Wert | Zweiter Wert |
 |---|---|---|
@@ -114,12 +114,12 @@ Ein Dokument je Unternehmen, benannt nach dem Unternehmen.
 | Dokumente auswerten | ob die Dokumente des Unternehmens überhaupt ausgewertet werden |
 | Auswerten ab | Dokumente mit einem Datum vor diesem Tag werden nicht ausgewertet |
 | Automatische Ausführung erlauben | der Hauptschalter: Solange er aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag |
-| Handelnder Benutzer | der Benutzer, in dessen Namen die App Dokumente erzeugt |
-| Modellschritte erlauben, Modell | ob Regeln mit Modellschritt freigegeben werden dürfen und welches Flow Model sie verwenden |
+| Handelnder Benutzer | der Benutzer, in dessen Namen die App Dokumente erzeugt; das Feld bietet nur die Benutzer an, die handeln dürfen |
+| Modellschritte erlauben, Modell | ob Regeln mit Modellschritt freigegeben werden dürfen und welches Flow Model sie verwenden, gewählt aus der Liste der Modelle der Site |
 
 Um Dokumente auszuwerten, braucht es einen handelnden Benutzer und den Tag, ab dem ausgewertet wird. Der handelnde Benutzer ist ein aktiver Systembenutzer mit der Rolle Automatisierungsbote; der Administrator und der Gast werden zurückgewiesen. Der handelnde Benutzer wird jedes Mal neu geprüft, wenn die App handelt, so dass ein Benutzer, der seit dem Speichern der Einstellungen deaktiviert wurde oder die Rolle verloren hat, nicht mehr handelt.
 
-Das Modell ist ein Flow Model des Flow-Moduls von Frappe, das aktiv ist und nicht für Embeddings gedacht. Auf einer Site, deren Frappe kein Flow-Modul hat, lässt sich die App installieren und arbeitet wie sonst, aber Modellschritte können nicht erlaubt und kein Modell gewählt werden.
+Das Modell ist ein Flow Model des Flow-Moduls von Frappe, das aktiv ist und nicht für Embeddings gedacht. Das Feld Modell listet diese auf, sobald es sichtbar ist, auch bei einem neuen Dokument; hat die Site keines, sagt seine Beschreibung das. Auf einer Site, deren Frappe kein Flow-Modul hat, lässt sich die App installieren und arbeitet wie sonst, aber Modellschritte können nicht erlaubt und kein Modell gewählt werden.
 
 ## Wer was tun darf
 

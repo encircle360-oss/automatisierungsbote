@@ -41,6 +41,18 @@ OPERATORS: Mapping[Operator, str] = {
 
 _BY_OPTION = {option: operator for operator, option in OPERATORS.items()}
 _PRESENCE = frozenset({Operator.IS_SET, Operator.IS_NOT_SET})
+SHAPES: Mapping[str, str] = {
+	option: "none"
+	if operator in _PRESENCE
+	else "lines"
+	if operator == Operator.IN
+	else "range"
+	if operator == Operator.BETWEEN
+	else "one"
+	for operator, option in OPERATORS.items()
+}
+"""The values each option takes, so that the form of a condition shows the controls it needs: none, one value per
+line, a lowest and a highest value, or one value."""
 _NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TRUE = frozenset({"yes", "true", "1", "ja"})

@@ -29,17 +29,17 @@ A rule document is one version of one rule, named by its key and version, such a
 | Rule Mode | Off, Shadow, Proposal or Automatic; chosen when the rule is made, then changed only by the action Change Mode |
 | Content Hash | the SHA-256 of the canonical content |
 | Reason for the Last Change | the reason given with the last change of state or mode; written only by those changes |
-| Trigger | the trigger a pack declares |
+| Trigger | the trigger a pack declares, offered in words, such as When a Bank Transaction is submitted |
 | Conditions | the rows of Automation Rule Condition |
-| Action, Parameters | the action a pack declares and its parameters as a JSON object; numbers are read exactly; the form edits the parameters the action declares ([Rule model](rules.md#parameters)) |
-| Additional Checks | checks, one per line, that must pass in addition to those that apply to the action |
+| Action, Parameters | the action a pack declares, offered by its title with what it produces, and its parameters as a JSON object; numbers are read exactly; the form edits the parameters the action declares ([Rule model](rules.md#parameters)) |
+| Additional Checks | checks the rule names, one name per line; the form shows them by title and offers them under Choose Checks. The checks that apply to the action run in any case, so a check named here only makes the release depend on it |
 | Prompt Template, Template Version, Answer As | the model step, if the rule has one: the template, its version and the name its answer takes |
 
 The content of a rule is its trigger, its conditions, its action with its parameters, its additional checks and its model step. The hash covers exactly the content; the title, the state and the mode are not part of it.
 
 ### Conditions
 
-A row of the conditions has a group number, a fact of the trigger, a comparison, a value and a second value. The rows of a group must all hold; one of the groups must hold. The form offers the facts the trigger declares and shows each with its label.
+A row of the conditions has a group number, a fact of the trigger, a comparison, a value and a second value. The rows of a group must all hold; one of the groups must hold. The form offers the facts the trigger declares and shows each with its label. **Add Condition** and **Edit Condition** below the table (the latter for the one row ticked) open a dialog with the group, the fact by its label, the comparisons its type allows, and a control for the value that follows the fact and the comparison: a choice for a fact with a closed set of values, such as the direction, with its values translated; a link for a fact that names a document, such as the Bank Account; a date field, a number field, or Yes and No for a boolean; boxes to tick or one value per line for is one of; a lowest and a highest value for between; and no value for is set and is not set. Apply writes the row as the table holds it, and saving checks it as always. The table shows a value the fact offers by its label, and a row can still be typed into the table, where a test of presence clears its value.
 
 | Comparison | Value | Second value |
 |---|---|---|
@@ -113,12 +113,12 @@ One document per company, named by the company.
 | Evaluate Documents | whether the documents of the company are evaluated at all |
 | Evaluate From | documents dated before this day are not evaluated |
 | Allow Automatic Execution | the master switch: while it is off, every rule of the company goes at most as far as a proposal |
-| Acting User | the user under whose name the app creates documents |
-| Allow Model Steps, Model | whether rules with a model step may be released, and the Flow Model they use |
+| Acting User | the user under whose name the app creates documents; the field offers only the users who may act |
+| Allow Model Steps, Model | whether rules with a model step may be released, and the Flow Model they use, picked from the list of the site's models |
 
 Evaluating documents needs an acting user and the day from which documents are evaluated. The acting user is an enabled system user with the role Automatisierungsbote; the Administrator and the Guest are refused. The acting user is checked again each time the app acts, so a user who was disabled or lost the role since the settings were saved no longer acts.
 
-The model is a Flow Model of Frappe's Flow module that is enabled and not meant for embeddings. On a site whose Frappe has no Flow module, the app installs and works as before, but model steps cannot be allowed and no model can be chosen.
+The model is a Flow Model of Frappe's Flow module that is enabled and not meant for embeddings. The field Model lists these as soon as it is shown, on a new document as well; when the site has none, its description says so. On a site whose Frappe has no Flow module, the app installs and works as before, but model steps cannot be allowed and no model can be chosen.
 
 ## Who may do what
 

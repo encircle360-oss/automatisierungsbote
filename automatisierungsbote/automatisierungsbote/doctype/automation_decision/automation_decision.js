@@ -4,8 +4,10 @@
 // proposal when they disagree, and last and collapsed the technical details. Every text from the server is escaped
 // here; markup is only what this script writes. The manager handles an open proposal, undoes an executed decision,
 // has the document evaluated again and is offered the new decision once it exists, or makes a draft rule from a
-// decision no rule matched; every reader can verify it against its canonical form and digest.
+// decision no rule matched; every reader can verify it against its canonical form and digest. Change shows a control
+// for each parameter the action declares, filled with the rule's values.
 const DECISIONS = "automatisierungsbote.decisions";
+const RULES = "automatisierungsbote.rules";
 const COLORS = ["orange", "green", "gray", "blue", "red"];
 const STYLE_ID = "automatisierungsbote-decision-style";
 // After Evaluate Again the form asks this often, this many milliseconds apart, whether the new decision exists.
@@ -290,6 +292,135 @@ function parameters_html(view) {
 	return `${intro_html}<br>${e(__("The action takes:"))}<ul>${items_html}</ul>`;
 }
 
+// Change asks for the own values as JSON when the parameters of the rule do not read as controls.
+function change_as_json(frm) {
+	frappe.prompt(
+		[
+			{
+				fieldname: "values",
+				fieldtype: "Code",
+				options: "JSON",
+				label: __("Own Values"),
+				description: parameters_html(frm.automatisierungsbote_view),
+				reqd: 1,
+			},
+		],
+		({ values }) => call(frm, "change", { values }),
+		__("Change"),
+		__("Execute")
+	);
+}
+
+function own_value_field(parameter, value) {
+	const help = [parameter.help];
+	if (parameter.type === "number") {
+		help.push(__("An exact number such as 100.50, without thousands separators."));
+	}
+	if (parameter.type === "lines") {
+		help.push(__("One per line."));
+	}
+	if (parameter.placeholders.length) {
+		help.push(__("Placeholders: {0}", [parameter.placeholders.join(", ")]));
+	}
+	const field = {
+		fieldname: parameter.key,
+		label: e(parameter.label),
+		description: e(help.filter(Boolean).join(" ")),
+		default: value,
+	};
+	if (parameter.type === "check") {
+		return { ...field, fieldtype: "Check", default: value ? 1 : 0 };
+	}
+	return { ...field, fieldtype: parameter.type === "number" ? "Data" : "Small Text" };
+}
+
+function same_value(parameter, before, after) {
+	if (parameter.type === "check") {
+		return Boolean(before) === Boolean(after);
+	}
+	return String(before == null ? "" : before).trim() === String(after == null ? "" : after).trim();
+}
+
+// The own values in a control for each parameter the action declares, filled with what the rule gives; only the
+// values a person changes replace those of the rule, and they are what the decision records.
+function change(frm) {
+	frappe.db
+		.get_value("Automation Rule", frm.doc.rule, ["action", "parameters"])
+		.then(({ message }) => {
+			const rule = message || {};
+			return frappe
+				.call(RULES + ".parameter_form", { action: rule.action || null, parameters: rule.parameters || null })
+				.then(({ message: form }) => {
+					if (form.values === null || (!form.parameters.length && !form.other)) {
+						change_as_json(frm);
+						return;
+					}
+					change_in_controls(frm, rule, form);
+				});
+		});
+}
+
+function change_in_controls(frm, rule, form) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Change"),
+		size: "large",
+		fields: [
+			{
+				fieldtype: "HTML",
+				fieldname: "problems",
+				options: `<p class="text-muted">${e(
+					__("The values of the rule are filled in. Only what you change replaces them for this document.")
+				)}</p>`,
+			},
+			...form.parameters.map((parameter) => own_value_field(parameter, form.values[parameter.key])),
+			{ fieldtype: "Section Break", label: __("Other Values"), collapsible: 1 },
+			{
+				fieldtype: "Code",
+				fieldname: "other",
+				label: __("Other Values"),
+				options: "JSON",
+				description: e(__("Values the action does not declare, as a JSON object; usually empty.")),
+			},
+		],
+		primary_action_label: __("Execute"),
+		primary_action() {
+			const values = dialog.get_values(true) || {};
+			const changed = {};
+			for (const parameter of form.parameters) {
+				if (!same_value(parameter, form.values[parameter.key], values[parameter.key])) {
+					changed[parameter.key] = values[parameter.key] ?? "";
+				}
+			}
+			if (!Object.keys(changed).length && !(values.other || "").trim()) {
+				frappe.msgprint(__("Change at least one value; the others stay as the rule gives them."));
+				return;
+			}
+			frappe
+				.call({
+					method: RULES + ".parameters_from_form",
+					args: { action: rule.action, values: JSON.stringify(changed), other: values.other || "" },
+					freeze: true,
+				})
+				.then(({ message }) => {
+					if (message.problems.length) {
+						const items_html = message.problems.map((problem) => `<li>${e(problem)}</li>`).join("");
+						dialog.fields_dict.problems.$wrapper.html(
+							`<div class="alert alert-danger" role="alert"><ul>${items_html}</ul></div>`
+						);
+						return;
+					}
+					if (!message.parameters) {
+						frappe.msgprint(__("Change at least one value; the others stay as the rule gives them."));
+						return;
+					}
+					dialog.hide();
+					call(frm, "change", { values: message.parameters });
+				});
+		},
+	});
+	dialog.show();
+}
+
 function call(frm, method, args) {
 	return frappe.call({ method: DECISIONS + "." + method, args: { decision: frm.doc.name, ...args } }).then(() => frm.reload_doc());
 }
@@ -393,23 +524,7 @@ frappe.ui.form.on("Automation Decision", {
 			frm.add_custom_button(__("Confirm"), () =>
 				frappe.confirm(confirm_html(frm.automatisierungsbote_view), () => call(frm, "confirm", {}))
 			);
-			frm.add_custom_button(__("Change"), () =>
-				frappe.prompt(
-					[
-						{
-							fieldname: "values",
-							fieldtype: "Code",
-							options: "JSON",
-							label: __("Own Values"),
-							description: parameters_html(frm.automatisierungsbote_view),
-							reqd: 1,
-						},
-					],
-					({ values }) => call(frm, "change", { values }),
-					__("Change"),
-					__("Execute")
-				)
-			);
+			frm.add_custom_button(__("Change"), () => change(frm));
 		}
 		if (open && ["Proposal", "Candidate"].includes(frm.doc.outcome)) {
 			frm.add_custom_button(__("Reject"), () => ask(frm, "reject", __("Reject")));

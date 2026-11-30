@@ -49,7 +49,10 @@ def render(facts: Mapping[str, object]) -> str:
 	)
 
 
-TEMPLATE = PromptTemplate(ROW_KIND, 1, SENT, render, answer=Classification(KINDS), required=("description",))
+TITLE = "Kind of a bank row"
+TEMPLATE = PromptTemplate(
+	ROW_KIND, 1, SENT, render, answer=Classification(KINDS), required=("description",), title=TITLE
+)
 
 
 def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:

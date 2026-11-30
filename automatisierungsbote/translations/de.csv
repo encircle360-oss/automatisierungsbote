@@ -80,7 +80,6 @@ Facts Sent,Gesendete Fakten
 Facts Used,Verwendete Fakten
 Facts and Checks,Fakten und Prüfungen
 For between: the highest value.,Für zwischen: der höchste Wert.
-"For is one of: one value per line. For between: the lowest value. A number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.","Für ist einer von: ein Wert je Zeile. Für zwischen: der niedrigste Wert. Eine Zahl mit Punkt oder Komma, ein Datum als JJJJ-MM-TT, ein Wahrheitswert als ja oder nein."
 Hit-Rate Gate,Trefferquoten-Schwelle
 "How far the rule may go. After the rule is saved, the mode changes only by the button Change Mode, with a reason.","Wie weit die Regel gehen darf. Nach dem Speichern ändert sich der Modus nur über die Schaltfläche Modus ändern, mit Begründung."
 Model,Modell
@@ -97,7 +96,6 @@ No pack declares the check {0}.,Kein Paket kennt die Prüfung {0}.
 No pack declares the trigger {0}.,Kein Paket kennt den Auslöser {0}.
 None,Keine
 Off,aus
-One check per line. They must pass in addition to the checks that apply to the action.,Eine Prüfung je Zeile. Sie müssen zusätzlich zu den Prüfungen der Aktion bestehen.
 One of the latest shadow decisions disagrees with what the person did.,"Eine der jüngsten Schattenentscheidungen weicht davon ab, was die Person getan hat."
 "One row of the conditions of a rule: a fact, how it is compared and with what.","Eine Zeile der Bedingungen einer Regel: ein Fakt, wie er verglichen wird und womit."
 "One version of a rule: what starts it, the conditions it tests, what it does and how far it may go. Released by submitting; a change of a released rule is a new version.","Eine Version einer Regel: was sie auslöst, welche Bedingungen sie prüft, was sie tut und wie weit sie gehen darf. Freigegeben durch Buchen; eine Änderung einer freigegebenen Regel ist eine neue Version."
@@ -200,7 +198,6 @@ The document {0} {1} of the decision does not exist.,Das Dokument {0} {1} der En
 "The master switch: while it is off, every rule of the company goes at most as far as a proposal.","Der Hauptschalter: solange er aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag."
 The mode of a retired rule cannot change.,Der Modus einer außer Kraft gesetzten Regel kann sich nicht ändern.
 "The name of this rule version is its key and version, {0}.","Der Name dieser Regelversion ist ihr Schlüssel mit Version, {0}."
-"The name the valid answer takes, as a fact or as a parameter of the action.","Der Name, den die gültige Antwort erhält, als Fakt oder als Parameter der Aktion."
 The own values are not a JSON object whose numbers are exact.,Die eigenen Werte sind kein JSON-Objekt mit exakten Zahlen.
 The parameters are not a JSON object whose numbers are exact.,Die Parameter sind kein JSON-Objekt mit exakten Zahlen.
 "The parameters of the action that replace those of the rule, as a JSON object.","Die Parameter der Aktion, die die der Regel ersetzen, als JSON-Objekt."
@@ -215,7 +212,6 @@ The settings of the company {0} name no acting user.,Die Einstellungen des Unter
 The shadow decisions do not yet span the required calendar months.,Die Schattenentscheidungen umfassen noch nicht die geforderten Kalendermonate.
 The shadow decisions pass the hit-rate gate.,Die Schattenentscheidungen passieren die Trefferquoten-Schwelle.
 "The state and the mode of a rule change only through the actions of the rule, with a reason.","Zustand und Modus einer Regel ändern sich nur über die Aktionen der Regel, mit Begründung."
-The trigger a pack declares: which document type and event start an evaluation.,Der Auslöser eines Pakets: welcher Dokumententyp und welches Ereignis eine Auswertung starten.
 "The user under whose name the app creates documents: an enabled system user with the role Automatisierungsbote, not the Administrator.","Der Benutzer, in dessen Namen die App Dokumente erzeugt: ein aktiver Systembenutzer mit der Rolle Automatisierungsbote, nicht der Administrator."
 The values the person chose in place of the proposed ones.,"Die Werte, die die Person anstelle der vorgeschlagenen gewählt hat."
 The version of a rule is a whole number from 1 up.,Die Version einer Regel ist eine ganze Zahl ab 1.
@@ -320,8 +316,6 @@ Note,Anmerkung
 Other,Andere
 Reference,Referenz
 Start Date,Startdatum
-A pattern of the safe subset that the numbers of the own sales invoices match.,"Ein Muster der sicheren Teilmenge, dem die Nummern der eigenen Ausgangsrechnungen entsprechen."
-A pattern of the safe subset that the suppliers' invoice numbers match; empty: the number of an open purchase invoice as it is.,"Ein Muster der sicheren Teilmenge, dem die Rechnungsnummern der Lieferanten entsprechen; leer: die Nummer einer offenen Eingangsrechnung, wie sie ist."
 A row above this amount is never posted automatically.,Eine Zeile über diesem Betrag wird nie automatisch gebucht.
 Addition to the bank transaction code,Ergänzung zum Geschäftsvorfallcode
 Bank Account of the Payment Service,Bankkonto des Zahlungsdienstes
@@ -404,8 +398,6 @@ Rows from or to these IBANs always go to review.,Zeilen von oder an diese IBANs 
 Stop List,Sperrliste
 Stopped Counterparties,Gesperrte Gegenseiten
 The Bank Account that holds the balance of the payment service.,"Das Bankkonto, das das Guthaben des Zahlungsdienstes führt."
-"The IBANs the payment service shows on the rows of the bank, one per line.","Die IBANs, die der Zahlungsdienst auf den Zeilen der Bank zeigt, eine je Zeile."
-"The event codes of the payment service's transfers to and from the bank, one per line.","Die Ereigniscodes der Umbuchungen des Zahlungsdienstes zur Bank und von der Bank, einer je Zeile."
 The ledger account of money in transit between own accounts; not a Bank or Cash account.,Das Sachkonto für Geld unterwegs zwischen eigenen Konten; kein Bank- oder Kassenkonto.
 The liability accounts by role and the payees of their liabilities.,Die Verbindlichkeitskonten nach Rolle und die Empfänger ihrer Verbindlichkeiten.
 Transaction type,Transaktionsart
@@ -850,3 +842,47 @@ The document has been evaluated again; the new decision supersedes this one.,Das
 Open the New Decision,Neue Entscheidung öffnen
 The new decision is not there yet; reload the form to find it under What happened.,Die neue Entscheidung ist noch nicht da; laden Sie das Formular neu und finden Sie sie unter „Was geschah“.
 Create Rule from This Decision,Regel daraus anlegen
+Transfer between own accounts,Umbuchung zwischen eigenen Konten
+Payment of an invoice,Zahlung einer Rechnung
+Bank fee,Bankgebühr
+Interest,Zinsen
+Payment of liabilities,Zahlung von Verbindlichkeiten
+Label of the row kind,Kennzeichnung der Umsatzart
+Kind of a bank row,Art eines Bankumsatzes
+"This site has no enabled Flow Model yet. Create one under Flow Model, then choose it here.",Diese Website hat noch kein aktives Flow Model. Legen Sie eines unter Flow Model an und wählen Sie es dann hier.
+"A pattern of the safe subset, without regard to case, such as fee|charge or ^RE-\d+$: . for any character, \d for a digit, [a-z] for a class, * + and ? for repeats, | between alternatives, ^ and $ for the start and the end.","Ein Muster der sicheren Teilmenge, ohne Rücksicht auf Groß- und Kleinschreibung, etwa gebühr|entgelt oder ^RE-\d+$: . für ein beliebiges Zeichen, \d für eine Ziffer, [a-z] für eine Klasse, * + und ? für Wiederholungen, | zwischen Alternativen, ^ und $ für Anfang und Ende."
+Add Condition,Bedingung hinzufügen
+"An exact number such as 12.50 or -3,5, without thousands separators.","Eine genaue Zahl wie 12,50 oder -3.5, ohne Tausendertrennzeichen."
+Checks Named by the Rule,Von der Regel genannte Prüfungen
+Choose Checks,Prüfungen wählen
+Choose the trigger first; the conditions test the facts it declares.,"Wählen Sie zuerst den Auslöser; die Bedingungen prüfen die Fakten, die er bereitstellt."
+"Each check listed already runs for the action. A check named here must keep applying to the action: should a later version of the pack drop it, the rule can no longer be released.","Jede aufgeführte Prüfung läuft für die Aktion ohnehin. Eine hier genannte Prüfung muss weiter für die Aktion gelten: Entfällt sie in einer späteren Version des Pakets, kann die Regel nicht mehr freigegeben werden."
+Edit Condition,Bedingung bearbeiten
+Enter the value the comparison takes.,"Geben Sie den Wert ein, den der Vergleich braucht."
+Hide Text,Text ausblenden
+Highest Value,Höchster Wert
+Lowest Value,Niedrigster Wert
+Named by this rule:,Von dieser Regel genannt:
+"One name per line, as the document is named.","Ein Name je Zeile, so wie das Dokument heißt."
+Show as Text,Als Text anzeigen
+The checks of the action always run:,Die Prüfungen der Aktion laufen immer:
+This comparison takes no value.,Dieser Vergleich braucht keinen Wert.
+This rule names no check of its own.,Diese Regel nennt keine eigene Prüfung.
+Tick the box of the one condition to edit.,"Haken Sie die eine Bedingung an, die Sie bearbeiten wollen."
+Values,Werte
+"A pattern of the safe subset that the numbers of the own sales invoices match, such as ^ACC-SINV-\d{4}-\d{5}$: . for any character, \d for a digit, [a-z] for a class, * + ? and {4} for repeats, | between alternatives, ^ and $ for the start and the end.","Ein Muster der sicheren Teilmenge, dem die Nummern der eigenen Ausgangsrechnungen entsprechen, etwa ^ACC-SINV-\d{4}-\d{5}$: . für ein beliebiges Zeichen, \d für eine Ziffer, [a-z] für eine Klasse, * + ? und {4} für Wiederholungen, | zwischen Alternativen, ^ und $ für Anfang und Ende."
+"A pattern of the safe subset that the suppliers' invoice numbers match, such as RE-?\d+; empty: the number of an open purchase invoice is found as it is written.","Ein Muster der sicheren Teilmenge, dem die Rechnungsnummern der Lieferanten entsprechen, etwa RE-?\d+; leer: die Nummer einer offenen Eingangsrechnung wird so gefunden, wie sie geschrieben ist."
+"A plain name for the valid answer, such as row_kind: lower case words joined by _. The conditions test it as a fact and the action may read it; choosing a template proposes one.","Ein schlichter Name für die gültige Antwort, etwa row_kind: kleingeschriebene Wörter, mit _ verbunden. Die Bedingungen prüfen ihn als Fakt, und die Aktion kann ihn lesen; die Wahl einer Vorlage schlägt einen vor."
+"Add Condition and Edit Condition offer a control that fits the fact. Typed here: for is one of, one value per line; for between, the lowest value; a number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.","Bedingung hinzufügen und Bedingung bearbeiten bieten ein Eingabefeld, das zum Fakt passt. Hier getippt: für ist einer von ein Wert je Zeile; für zwischen der niedrigste Wert; eine Zahl mit Punkt oder Komma, ein Datum als JJJJ-MM-TT, ein Wahrheitswert als ja oder nein."
+"The IBAN of the counterparty, such as DE87 1234 5678 0000 0000 99; it is saved without blanks.","Die IBAN der Gegenseite, etwa DE87 1234 5678 0000 0000 99; sie wird ohne Leerzeichen gespeichert."
+"The IBANs the payment service shows on the rows of the bank, one per line, such as DE87 1234 5678 0000 0000 02; blanks do not matter.","Die IBANs, die der Zahlungsdienst auf den Zeilen der Bank zeigt, eine je Zeile, etwa DE87 1234 5678 0000 0000 02; Leerzeichen spielen keine Rolle."
+"The checks the rule names, one name per line; Choose Checks offers them by title. The checks of the action run in any case.","Die Prüfungen, die die Regel nennt, ein Name je Zeile; Prüfungen wählen bietet sie mit ihrem Titel an. Die Prüfungen der Aktion laufen in jedem Fall."
+"The event codes of the payment service's transfers to and from the bank, one per line, as its rows show them in the field Transaction Type.","Die Ereigniscodes der Umbuchungen des Zahlungsdienstes zur Bank und von der Bank, einer je Zeile, so wie seine Zeilen sie im Feld Transaktionstyp zeigen."
+The rows of a group must all hold; one of the groups must hold. Add Condition and Edit Condition below the table offer the values each fact takes.,"Alle Zeilen einer Gruppe müssen zutreffen; eine der Gruppen muss zutreffen. Bedingung hinzufügen und Bedingung bearbeiten unter der Tabelle bieten die Werte an, die ein Fakt annehmen kann."
+What the rule does when its conditions hold; the list shows what each action produces.,"Was die Regel tut, wenn ihre Bedingungen zutreffen; die Liste zeigt, was jede Aktion erzeugt."
+"Which document and event start an evaluation, such as the submit of a Bank Transaction.","Welches Dokument und welches Ereignis eine Auswertung starten, etwa das Buchen einer Banktransaktion."
+Change at least one value; the others stay as the rule gives them.,"Ändern Sie mindestens einen Wert; die übrigen bleiben, wie die Regel sie vorgibt."
+Other Values,Weitere Werte
+The values of the rule are filled in. Only what you change replaces them for this document.,"Die Werte der Regel sind eingetragen. Nur was Sie ändern, ersetzt sie für dieses Dokument."
+"Values the action does not declare, as a JSON object; usually empty.","Werte, die die Aktion nicht vorsieht, als JSON-Objekt; meist leer."
+Setup,Einrichtung

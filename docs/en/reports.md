@@ -2,7 +2,7 @@
 
 [Deutsch](../de/reports.md)
 
-This page describes the four reports of the app and the rule sheet: what each shows, how each figure is defined, and what it does not show. They are in the workspace under the card Reports and in the sidebar under the section Reports; the rule sheet opens from the button Rule Sheet on the form of a rule and from its print dialog. Nothing of it writes anything: a report only reads the decision log, the rules, their history and the general ledger.
+This page describes the four reports of the app and the rule sheet: what each shows, how each figure is defined, and what it does not show. They are in the workspace under the card Reports and in the sidebar under the section Reports; the rule sheet opens from the button Rule Sheet on the form of a rule and from its print dialog. Nothing of it writes anything: a report only reads the decision log, the rules, their history and the general ledger. A column Rule shows the title of the rule version and opens it.
 
 The figures are computed by pure functions over plain records (`records/reports.py`, `records/sheet.py` and `packs/accounting/transit.py`), which the tests without a bench cover; `automatisierungsbote/reports.py` reads the site into these records.
 
@@ -114,7 +114,7 @@ The sheet holds, in the language of the reader:
 
 - the title, key, version, company, state, mode and content hash;
 - **what starts it**: the document type and the event of its trigger;
-- **the conditions in words**, group by group: each row as a sentence with the label of the fact, the phrase of its comparison and the values as written in the condition table, such as "Direction (deposit or withdrawal) is “withdrawal” and Description matches the pattern “kontoführung|entgelt”"; the rows of a group must all hold, and one of the groups must hold;
+- **the conditions in words**, group by group: each row as a sentence with the label of the fact, the phrase of its comparison and the values as written in the condition table, a value the fact offers by its label, such as "Direction (deposit or withdrawal) is “Withdrawal” and Description matches the pattern “kontoführung|entgelt”"; the rows of a group must all hold, and one of the groups must hold;
 - **what it does**: the action, what it produces in general terms where its pack says so (such as the Bank Entry of a fee with its debit and credit), and each parameter the action declares by its label with its value; the other parameters as JSON;
 - **the checks** that apply to the action and those the rule adds, by their titles;
 - **the model step**, where the rule has one: the template, its version, the name of its answer, the facts it sends, the answers it allows and the text of its question with each fact as a placeholder, where the template renders one;

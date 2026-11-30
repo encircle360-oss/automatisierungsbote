@@ -230,6 +230,63 @@ class ValidationTest(TestCase):
 		self.assertRefused(Fact, "amount", FactType.NUMBER, " ")
 		self.assertRefused(Fact, "amount", FactType.NUMBER, None)
 
+	def test_a_fact_may_offer_its_values_with_labels_or_name_the_document_type_of_its_value(self):
+		"""A form offers such a fact's values as a choice or as a link; the label of a value is English, as every
+		label of the registry, and the user interface translates it."""
+		plain = Fact("amount", FactType.NUMBER, "Amount")
+		self.assertEqual((plain.choices, plain.document_type), ((), None))
+		direction = Fact(
+			"direction",
+			FactType.CODE,
+			"Direction",
+			choices=[("deposit", "Deposit"), ("withdrawal", "Withdrawal")],
+		)
+		self.assertEqual(direction.choices, (("deposit", "Deposit"), ("withdrawal", "Withdrawal")))
+		self.assertEqual(direction.choice_label("withdrawal"), "Withdrawal")
+		self.assertIsNone(direction.choice_label("refund"))
+		self.assertEqual(hash(direction), hash(replace(direction)))
+		account = Fact("bank_account", FactType.TEXT, "Bank Account", document_type="Bank Account")
+		self.assertEqual(account.document_type, "Bank Account")
+		self.assertIsNone(account.choice_label("Main"))
+		for choices in (
+			"deposit",
+			None,
+			("deposit",),
+			(("deposit",),),
+			(("deposit", "Deposit"), ("deposit", "Deposit again")),
+			(("", "Empty"),),
+			((" deposit", "Deposit"),),
+			(("deposit", " "),),
+			(("deposit", None),),
+			((1, "One"),),
+		):
+			with self.subTest(choices=choices):
+				self.assertRefused(Fact, "direction", FactType.CODE, "Direction", choices=choices)
+		for document_type in ("", " ", "Bank:Account", 1):
+			with self.subTest(document_type=document_type):
+				self.assertRefused(
+					Fact, "bank_account", FactType.TEXT, "Bank Account", document_type=document_type
+				)
+		for fact_type in (FactType.NUMBER, FactType.DATE, FactType.BOOLEAN):
+			with self.subTest(fact_type=fact_type):
+				self.assertRefused(Fact, "fact", fact_type, "Fact", choices=(("a", "A"),))
+				self.assertRefused(Fact, "fact", fact_type, "Fact", document_type="Company")
+		self.assertRefused(
+			Fact, "fact", FactType.CODE, "Fact", choices=(("a", "A"),), document_type="Company"
+		)
+
+	def test_an_action_and_a_prompt_template_may_have_a_title(self):
+		"""The title is what a person picks the entry by; without one the name is shown."""
+		self.assertIsNone(ACTION.title)
+		self.assertIsNone(TEMPLATE.title)
+		action = Action("fee", build_preview, execute, undo, title="Bank fee")
+		template = PromptTemplate("kind", 1, (), render, title="Kind of a row")
+		self.assertEqual((action.title, template.title), ("Bank fee", "Kind of a row"))
+		for title in ("", " ", 1):
+			with self.subTest(title=title):
+				self.assertRefused(Action, "fee", build_preview, execute, undo, title=title)
+				self.assertRefused(PromptTemplate, "kind", 1, (), render, title=title)
+
 	def test_a_trigger_has_a_document_type_an_event_and_a_filter(self):
 		self.assertRefused(Trigger, "Bad Name", "Bank Transaction", "on_submit", applies)
 		for document_type in ("", " ", None, "Bank:Transaction"):

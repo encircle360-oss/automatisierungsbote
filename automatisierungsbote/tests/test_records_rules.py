@@ -136,3 +136,40 @@ class NamesAndRolesTest(TestCase):
 		for mode in Mode:
 			with self.subTest(mode=mode):
 				self.assertIs(amended_mode(mode), Mode.SHADOW if mode == Mode.AUTOMATIC else mode)
+
+
+class StoredHashTest(TestCase):
+	def test_a_rule_as_its_document_stores_it_keeps_the_hash_it_was_released_with(self):
+		"""The fields of a released rule are read as they were stored before the form offered controls for them: the
+		checks one per line, the parameters as JSON and the values of the conditions as text. The hash of such a rule
+		is pinned here, so that a change of how the form edits a field never changes the hash of a released rule."""
+		from automatisierungsbote.core.registry import FactType
+		from automatisierungsbote.core.rules import rule_hash
+		from automatisierungsbote.records.conditions import ConditionRow, to_conditions
+
+		rows = [
+			ConditionRow(1, "direction", "equals", "withdrawal"),
+			ConditionRow(1, "amount", "between", "0,01", "50"),
+			ConditionRow(
+				2, "counterparty_iban", "is one of", "DE89 1234 5678 0000 0000 01\nDE02123456780000000002"
+			),
+			ConditionRow(2, "reference", "is not set"),
+		]
+		types = {
+			"direction": FactType.CODE,
+			"amount": FactType.NUMBER,
+			"counterparty_iban": FactType.CODE,
+			"reference": FactType.TEXT,
+		}
+		fields = {
+			"rule_key": "bank.fee.ex",
+			"version": 3,
+			"trigger": "bank.transaction_submitted",
+			"action": "bank.fee",
+			"parameters": '{"max_amount": 50.00, "phrases": ["Entgelt"], "remark": "Fee {bank_transaction}"}',
+			"checks": "bank.stop_list\nbank.amount_cap\n",
+		}
+		self.assertEqual(
+			rule_hash(rule_from_fields(fields, to_conditions(rows, types))),
+			"6c9c980c02db057f5aba594340ab23c3a125c5ca653246af0fd975875a44ec99",
+		)

@@ -23,6 +23,7 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 from automatisierungsbote.core.canonical import written_json
 from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
 from automatisierungsbote.core.conditions import Operator
+from automatisierungsbote.core.display import Formatter
 from automatisierungsbote.core.gate import GateSubject, GateVerdict, hit_rate_gate
 from automatisierungsbote.core.lifecycle import (
 	MANAGER,
@@ -45,7 +46,13 @@ from automatisierungsbote.core.rules import (
 )
 from automatisierungsbote.decisions import shadow_records
 from automatisierungsbote.guard import writing
-from automatisierungsbote.records.conditions import OPERATORS, ConditionRow, InvalidRows, to_conditions
+from automatisierungsbote.records.conditions import (
+	OPERATORS,
+	SHAPES,
+	ConditionRow,
+	InvalidRows,
+	to_conditions,
+)
 from automatisierungsbote.records.parameters import (
 	OTHER,
 	InvalidParameters,
@@ -63,6 +70,7 @@ from automatisierungsbote.records.rules import (
 	rule_name,
 	state_target,
 )
+from automatisierungsbote.records.sheet import trigger_text
 from automatisierungsbote.records.values import MODES, STATES, StoredValueError, from_stored
 
 RULE = "Automation Rule"
@@ -340,16 +348,60 @@ def amend(rule: str) -> str:
 	return draft.name
 
 
-def _named(kind: Kind) -> list[dict]:
-	return [{"value": name, "label": name} for name in site_registry.registry().names(kind)]
+def _titled(name: str, title: str | None) -> str:
+	return _(title) if title else name
+
+
+def _triggers() -> list[dict]:
+	registry = site_registry.registry()
+	formatter = Formatter(translate=_)
+	return [
+		{"value": name, "label": trigger_text(name, registry, formatter)}
+		for name in registry.names(Kind.TRIGGER)
+	]
+
+
+def _actions() -> list[dict]:
+	registry = site_registry.registry()
+	found = []
+	for name in registry.names(Kind.ACTION):
+		action = registry.action(name)
+		found.append(
+			{
+				"value": name,
+				"label": _titled(name, action.title),
+				"description": _(action.summary) if action.summary else "",
+			}
+		)
+	return found
+
+
+def _checks(entries) -> list[dict]:
+	"""The checks of registry entries or declarations, each by its translated title or its name."""
+	found = []
+	for entry in entries:
+		check = getattr(entry, "declaration", entry)
+		found.append({"value": entry.name, "label": _titled(entry.name, getattr(check, "title", None))})
+	return found
 
 
 def _templates() -> list[dict]:
 	registry = site_registry.registry()
-	return [
-		{"value": name, "label": name, "version": registry.prompt_template(name).version}
-		for name in registry.names(Kind.PROMPT_TEMPLATE)
-	]
+	found = []
+	for name in registry.names(Kind.PROMPT_TEMPLATE):
+		template = registry.prompt_template(name)
+		found.append({"value": name, "label": _titled(name, template.title), "version": template.version})
+	return found
+
+
+def _fact(fact) -> dict:
+	"""A fact for the form: its key, label and type, and the values it offers or the document type of its values."""
+	found = {"value": fact.key, "label": _(fact.label), "type": str(fact.type)}
+	if fact.choices:
+		found["choices"] = [{"value": value, "label": _(label)} for value, label in fact.choices]
+	if fact.document_type:
+		found["document_type"] = fact.document_type
+	return found
 
 
 @frappe.whitelist()
@@ -360,17 +412,16 @@ def rule_options(
 	template: str | None = None,
 	answer_as: str | None = None,
 ) -> dict:
-	"""What the form of a rule offers: the triggers, actions, checks and prompt templates the packs declare, each
-	template with its version, whether the company allows model steps, the facts of the trigger with their translated
-	labels and those the answer of the model step adds, and the comparisons each type of fact allows."""
+	"""What the form of a rule offers: the triggers in words, the actions, checks and prompt templates the packs
+	declare by their translated titles, each action with what it produces and each template with its version,
+	whether the company allows model steps, the facts of the trigger with their translated labels, the values each
+	offers or the document type of its values, and those the answer of the model step adds, the comparisons each type
+	of fact allows, and which values each comparison takes."""
 	frappe.has_permission(RULE, "read", throw=True)
 	registry = site_registry.registry()
 	facts = []
 	if trigger and trigger in registry.names(Kind.TRIGGER):
-		facts = [
-			{"value": fact.key, "label": _(fact.label), "type": str(fact.type)}
-			for fact in registry.facts(trigger)
-		]
+		facts = [_fact(fact) for fact in registry.facts(trigger)]
 		step = model_step_of(
 			{
 				"prompt_template": template,
@@ -382,12 +433,12 @@ def rule_options(
 			{"value": key, "label": _(messages.ANSWER_FACT).format(key), "type": str(fact_type)}
 			for key, fact_type in answer_facts(step, registry, trigger).items()
 		]
-	checks = _named(Kind.CHECK)
+	checks = _checks(registry.entries(Kind.CHECK))
 	if action and action in registry.names(Kind.ACTION):
-		checks = [{"value": check.name, "label": check.name} for check in registry.checks_for(action)]
+		checks = _checks(registry.checks_for(action))
 	return {
-		"triggers": _named(Kind.TRIGGER),
-		"actions": _named(Kind.ACTION),
+		"triggers": _triggers(),
+		"actions": _actions(),
 		"checks": checks,
 		"templates": _templates(),
 		"model_steps": bool(company) and model_steps_allowed(company),
@@ -396,6 +447,7 @@ def rule_options(
 			str(fact_type): [label for operator, label in OPERATORS.items() if operator in ALLOWED[fact_type]]
 			for fact_type in FactType
 		},
+		"shapes": dict(SHAPES),
 	}
 
 

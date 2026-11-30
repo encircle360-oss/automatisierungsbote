@@ -473,6 +473,43 @@ class OptionsTest(RuleTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			make_rule(new_key(), conditions=[answer])
 
+	def test_the_form_names_each_entry_by_its_title_and_offers_the_values_of_a_fact(self):
+		"""A person picks a trigger by what starts it, an action, a check and a template by their titles, and the
+		value of a fact from its choices or as a document of its type; the form learns which values each comparison
+		takes."""
+		from automatisierungsbote.packs.accounting import labels, views
+		from automatisierungsbote.packs.accounting.plans import FEE
+
+		with site_registry.using(build(PACKS)), as_user(user("manager")):
+			options = rules.rule_options("bank.transaction_submitted", FEE)
+			registry = site_registry.registry()
+		self.assertEqual(
+			options["triggers"],
+			[{"value": "bank.transaction_submitted", "label": "When a Bank Transaction is submitted"}],
+		)
+		(fee,) = [item for item in options["actions"] if item["value"] == FEE]
+		self.assertEqual(fee, {"value": FEE, "label": "Bank fee", "description": views.SUMMARIES[FEE]})
+		self.assertEqual(
+			{item["value"]: item["label"] for item in options["checks"]},
+			{check.name: check.title for check in registry.checks_for(FEE)},
+		)
+		self.assertEqual(
+			options["templates"], [{"value": labels.ROW_KIND, "label": labels.TITLE, "version": 1}]
+		)
+		facts = {item["value"]: item for item in options["facts"]}
+		self.assertEqual(
+			facts["direction"]["choices"],
+			[{"value": "deposit", "label": "Deposit"}, {"value": "withdrawal", "label": "Withdrawal"}],
+		)
+		self.assertEqual(facts["bank_account"]["document_type"], "Bank Account")
+		self.assertNotIn("choices", facts["amount"])
+		self.assertNotIn("document_type", facts["amount"])
+		self.assertEqual(
+			{option: options["shapes"][option] for option in ("is set", "is one of", "between", "equals")},
+			{"is set": "none", "is one of": "lines", "between": "range", "equals": "one"},
+		)
+		json.dumps(options)
+
 	def test_a_person_without_access_to_rules_gets_no_options(self):
 		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
 			rules.rule_options()

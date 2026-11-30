@@ -259,6 +259,11 @@ class RuleDefinitionTest(TestCase):
 			["company", "rule_key"],
 		)
 
+	def test_a_rule_is_shown_by_its_title_where_it_is_linked(self):
+		"""A link to a rule, in a decision or a column of a report, reads as its title and still opens the version."""
+		document = definition("Automation Rule")
+		self.assertEqual((document["title_field"], document["show_title_field_in_link"]), ("title", 1))
+
 	def test_a_draft_starts_in_shadow(self):
 		fields = data_fields("Automation Rule")
 		self.assertEqual((fields["state"]["default"], fields["mode"]["default"]), ("Draft", "Shadow"))
