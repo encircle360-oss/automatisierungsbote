@@ -1,12 +1,16 @@
 // The form of a decision: nothing in it can be edited. Above the fields it shows what a person needs to judge the
-// decision, as the server presents it in the language of the user: the headline, the document, the proposed voucher,
-// why, the checks, what happened, and last and collapsed the technical details. Every text from the server is
-// escaped here; markup is only what this script writes. The manager handles an open proposal, undoes an executed
-// decision or has the document evaluated again with the buttons; every reader can verify it against its canonical
-// form and digest.
+// decision, as the server presents it in the language of the user: the headline, the document, the voucher as
+// proposed, posted or as it would be posted, why, the checks, what happened, the voucher a person posted next to the
+// proposal when they disagree, and last and collapsed the technical details. Every text from the server is escaped
+// here; markup is only what this script writes. The manager handles an open proposal, undoes an executed decision,
+// has the document evaluated again and is offered the new decision once it exists, or makes a draft rule from a
+// decision no rule matched; every reader can verify it against its canonical form and digest.
 const DECISIONS = "automatisierungsbote.decisions";
 const COLORS = ["orange", "green", "gray", "blue", "red"];
 const STYLE_ID = "automatisierungsbote-decision-style";
+// After Evaluate Again the form asks this often, this many milliseconds apart, whether the new decision exists.
+const LATER_TRIES = 10;
+const LATER_WAIT = 3000;
 const STYLE = `
 .abote-decision { display: flex; flex-direction: column; gap: var(--padding-lg, 20px); color: var(--text-color); }
 .abote-decision .abote-head { display: flex; flex-direction: column; gap: var(--padding-xs, 5px); }
@@ -26,6 +30,7 @@ const STYLE = `
 .abote-decision .abote-group { margin-top: var(--padding-sm, 8px); }
 .abote-decision .abote-group-title { font-weight: var(--weight-semibold, 600); }
 .abote-decision pre { white-space: pre-wrap; word-break: break-word; }
+.abote-decision .abote-mark { font-weight: var(--weight-semibold, 600); }
 `;
 
 function e(value) {
@@ -60,36 +65,52 @@ function cell_class_html(cell) {
 	return cell && cell.amount ? ' class="abote-amount"' : "";
 }
 
-function rows_html(rows) {
+function mark_html(item) {
+	return item.mark ? `<span class="abote-mark">${e(item.mark)}</span>` : "";
+}
+
+function rows_html(rows, mark_label) {
 	if (!rows || !rows.length) {
 		return "";
 	}
+	const marked = Boolean(mark_label);
+	const head_html = marked
+		? `<thead><tr><th scope="col"></th><th scope="col"></th><th scope="col">${e(mark_label)}</th></tr></thead>`
+		: "";
+	const row_mark_html = (row) => (marked ? `<td>${mark_html(row)}</td>` : "");
 	const body_html = rows
-		.map((row) => `<tr><th scope="row">${e(row.label)}</th><td${cell_class_html(row.value)}>${cell_html(row.value)}</td></tr>`)
+		.map(
+			(row) =>
+				`<tr><th scope="row">${e(row.label)}</th><td${cell_class_html(row.value)}>${cell_html(row.value)}</td>${row_mark_html(row)}</tr>`
+		)
 		.join("");
-	return `<table class="table table-sm table-bordered"><tbody>${body_html}</tbody></table>`;
+	return `<table class="table table-sm table-bordered">${head_html}<tbody>${body_html}</tbody></table>`;
 }
 
-function lines_html(voucher) {
+function lines_html(voucher, mark_label) {
 	if (!voucher.lines || !voucher.lines.length) {
 		return "";
 	}
 	const parties = voucher.lines.some((line) => line.party && line.party.text);
+	const marked = Boolean(mark_label);
 	const columns = [
 		[__("Account"), false],
 		[__("Debit"), true],
 		[__("Credit"), true],
-	].concat(parties ? [[__("Party"), false]] : []);
+	]
+		.concat(parties ? [[__("Party"), false]] : [])
+		.concat(marked ? [[mark_label, false]] : []);
 	const head_html = columns.map(([label, amount]) => `<th scope="col"${cell_class_html({ amount })}>${e(label)}</th>`).join("");
 	const party_html = (line) => (parties ? `<td>${cell_html(line.party)}</td>` : "");
+	const line_mark_html = (line) => (marked ? `<td>${mark_html(line)}</td>` : "");
 	const body_html = voucher.lines
 		.map(
 			(line) =>
 				`<tr><td>${cell_html(line.account)}</td><td class="abote-amount">${cell_html(line.debit)}</td>` +
-				`<td class="abote-amount">${cell_html(line.credit)}</td>${party_html(line)}</tr>`
+				`<td class="abote-amount">${cell_html(line.credit)}</td>${party_html(line)}${line_mark_html(line)}</tr>`
 		)
 		.join("");
-	const empty_html = parties ? "<td></td>" : "";
+	const empty_html = (parties ? "<td></td>" : "") + (marked ? "<td></td>" : "");
 	const totals_html = voucher.totals
 		? `<tfoot><tr><td>${e(__("Sum"))}</td><td class="abote-amount">${cell_html(voucher.totals.debit)}</td>` +
 			`<td class="abote-amount">${cell_html(voucher.totals.credit)}</td>${empty_html}</tr></tfoot>`
@@ -97,13 +118,35 @@ function lines_html(voucher) {
 	return `<table class="table table-sm table-bordered"><thead><tr>${head_html}</tr></thead><tbody>${body_html}</tbody>${totals_html}</table>`;
 }
 
+function posted_voucher_html(voucher, mark_label) {
+	const remark_html = voucher.remark ? `<p class="abote-note">${e(__("Remark"))}: ${e(voucher.remark)}</p>` : "";
+	const name_html = voucher.link ? " " + link_html({ doctype: voucher.link.doctype, name: voucher.link.name }, voucher.link.name) : "";
+	const first_html = e(voucher.title) + name_html;
+	return `<p>${first_html}</p>${rows_html(voucher.rows, mark_label)}${lines_html(voucher, mark_label)}${remark_html}`;
+}
+
 function voucher_html(proposal) {
 	if (!proposal.voucher) {
 		return proposal.no_voucher ? `<p>${e(proposal.no_voucher)}</p>` : `<p class="abote-note">${e(__("Nothing is proposed."))}</p>`;
 	}
-	const voucher = proposal.voucher;
-	const remark_html = voucher.remark ? `<p class="abote-note">${e(__("Remark"))}: ${e(voucher.remark)}</p>` : "";
-	return `<p>${e(voucher.title)}</p>${rows_html(voucher.rows)}${lines_html(voucher)}${remark_html}`;
+	return posted_voucher_html(proposal.voucher, "");
+}
+
+function comparison_html(comparison) {
+	if (!comparison) {
+		return "";
+	}
+	const proposed_html = comparison.proposed
+		? posted_voucher_html(comparison.proposed, comparison.mark_label)
+		: `<p class="abote-note">${e(__("Nothing is proposed."))}</p>`;
+	const difference_html = comparison.difference ? `<p>${e(comparison.difference)}</p>` : "";
+	return (
+		difference_html +
+		`<div class="abote-columns">` +
+		section_html(comparison.proposed_title, proposed_html) +
+		section_html(comparison.posted_title, posted_voucher_html(comparison.posted, comparison.mark_label)) +
+		`</div>`
+	);
 }
 
 function document_html(view) {
@@ -112,17 +155,22 @@ function document_html(view) {
 	return `<p>${doctype_html} ${link_html(view.document.link, view.document.link.name)}</p>${rows_html(view.document.rows)}${unknown_html}`;
 }
 
+// A sentence in pieces, each a text or a link to the document it names.
+function parts_html(parts) {
+	return (parts || []).map((part) => (part.link ? link_html(part.link, part.text) : e(part.text))).join("");
+}
+
 function list_html(items) {
 	if (!items || !items.length) {
 		return "";
 	}
-	const items_html = items.map((item) => `<li>${e(item)}</li>`).join("");
+	const items_html = items.map((parts) => `<li>${parts_html(parts)}</li>`).join("");
 	return `<ul>${items_html}</ul>`;
 }
 
 function check_items_html(items) {
 	const items_html = items
-		.map((item) => `<li><span title="${e(item.name)}">${e(item.title)}</span>: ${e(item.text)}</li>`)
+		.map((item) => `<li><span title="${e(item.name)}">${e(item.title)}</span>: ${parts_html(item.parts)}</li>`)
 		.join("");
 	return `<ul>${items_html}</ul>`;
 }
@@ -194,11 +242,12 @@ function presentation_html(frm, view) {
 		`<div class="abote-headline">${e(view.headline[0])}</div><div class="abote-proposed">${e(view.headline[1])}</div></div>` +
 		`<div class="abote-columns">` +
 		section_html(__("The document"), document_html(view)) +
-		section_html(__("Proposed voucher"), voucher_html(view.proposal)) +
+		section_html(view.proposal.title, voucher_html(view.proposal)) +
 		`</div>` +
-		section_html(__("Why"), list_html(view.proposal.why)) +
+		section_html(__("Why"), list_html(view.proposal.why_parts)) +
 		section_html(__("Checks"), checks_html(view.checks)) +
 		section_html(__("What happened"), happened_html(view.happened)) +
+		section_html(__("Compared with what a person posted"), comparison_html(view.comparison)) +
 		technical_html(frm) +
 		`</div>`
 	);
@@ -252,6 +301,47 @@ function ask(frm, method, title) {
 		title,
 		__("Confirm")
 	);
+}
+
+// After a new evaluation was scheduled, asks a bounded number of times whether its decision exists and offers to
+// open it; without it in time, the form says that a reload shows it under What happened.
+function offer_later(frm, tries) {
+	const name = frm.doc.name;
+	frappe.call({ method: DECISIONS + ".later_decision", args: { decision: name } }).then(({ message }) => {
+		if (frm.doc.name !== name) {
+			return;
+		}
+		if (message) {
+			frappe.msgprint({
+				title: __("Evaluate Again"),
+				indicator: "green",
+				message: e(__("The document has been evaluated again.")),
+				primary_action: {
+					label: __("Open the New Decision"),
+					action: () => frappe.set_route("Form", "Automation Decision", message),
+				},
+			});
+		} else if (tries > 1) {
+			setTimeout(() => offer_later(frm, tries - 1), LATER_WAIT);
+		} else {
+			frappe.show_alert({ message: __("The new decision is not there yet; reload the form to find it under What happened."), indicator: "orange" });
+		}
+	});
+}
+
+// A new draft rule of the decision's company from what the server prefills; nothing is saved until the person saves.
+function new_rule(frm) {
+	frappe.call({ method: DECISIONS + ".rule_draft", args: { decision: frm.doc.name } }).then(({ message }) => {
+		frappe.model.with_doctype("Automation Rule", () => {
+			const rule = frappe.model.get_new_doc("Automation Rule");
+			Object.assign(rule, message.fields);
+			for (const condition of message.conditions) {
+				Object.assign(frappe.model.add_child(rule, "Automation Rule Condition", "conditions"), condition);
+			}
+			frappe.automatisierungsbote_rule_notes = { [rule.name]: message.notes };
+			frappe.set_route("Form", "Automation Rule", rule.name);
+		});
+	});
 }
 
 function show(frm) {
@@ -333,9 +423,15 @@ frappe.ui.form.on("Automation Decision", {
 							method: "automatisierungsbote.engine.reevaluate",
 							args: { subject_type: frm.doc.subject_type, subject: frm.doc.subject },
 						})
-						.then(() => frappe.show_alert(__("The document will be evaluated again shortly.")))
+						.then(() => {
+							frappe.show_alert(__("The document will be evaluated again shortly."));
+							setTimeout(() => offer_later(frm, LATER_TRIES), LATER_WAIT);
+						})
 				)
 			);
+		}
+		if (["None", "Candidate"].includes(frm.doc.outcome) || frm.doc.compared_document) {
+			frm.add_custom_button(__("Create Rule from This Decision"), () => new_rule(frm));
 		}
 	},
 });
