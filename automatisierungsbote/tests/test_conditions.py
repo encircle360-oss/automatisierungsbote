@@ -196,6 +196,21 @@ class LogicTest(TestCase):
 		self.assertEqual(evaluation.facts_used, {"amount", "description"})
 		self.assertEqual(evaluation.unknown, {"description"})
 
+	def test_unknown_conditions_are_supported_when_a_group_holds_more_than_it_lacks(self):
+		t, f, u = self.TRUE_ROW, self.FALSE_ROW, self.UNKNOWN_ROW
+		other = Row("counterparty_iban", "equals", "de1")
+		self.assertTrue(self.evaluate((t, t, u)).supported)
+		self.assertTrue(self.evaluate((f,), (t, t, u)).supported)
+		self.assertFalse(self.evaluate((u,)).supported)
+		self.assertFalse(self.evaluate((t, u)).supported)
+		self.assertFalse(self.evaluate((t, t, u, other)).supported)
+		self.assertFalse(self.evaluate((t, t, f, u)).supported)
+
+	def test_known_conditions_are_never_called_supported(self):
+		t, f, u = self.TRUE_ROW, self.FALSE_ROW, self.UNKNOWN_ROW
+		self.assertFalse(self.evaluate((t,)).supported)
+		self.assertFalse(self.evaluate((f, u)).supported)
+
 
 class PropertyTest(TestCase):
 	"""Random conditions over random facts: evaluation never raises, a missing fact never makes the result true, and
