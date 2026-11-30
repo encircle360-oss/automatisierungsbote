@@ -29,3 +29,7 @@ Keep reconciling the rows by hand as before. Every 15 minutes the sweep compares
 ## 6. Undo
 
 When a voucher of a decision was wrong, **Undo** on the decision cancels it, with a reason, and the row is unreconciled again. If the rule itself was wrong, suspend it, amend it into a new version, and let it prove itself in shadow again.
+
+## 7. Review each month
+
+At the end of each month, open Automatic Postings by Month with List the Postings for the list of what was posted automatically, and Open Money in Transit for the legs of transfers whose other leg is still missing; Shadow Comparison shows how the rules in shadow compare with what was posted by hand. File the Rule Register and a rule sheet of each released rule with the documentation of the procedure ([Reports](reports.md)).

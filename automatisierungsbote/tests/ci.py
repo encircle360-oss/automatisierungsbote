@@ -22,6 +22,8 @@ DOCTYPES = (
 # The custom fields of the accounting pack: the decision a voucher was posted for.
 CUSTOM_FIELDS = ("Journal Entry-automation_decision", "Payment Entry-automation_decision")
 ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote")
+REPORTS = ("Automatic Postings by Month", "Open Money in Transit", "Rule Register", "Shadow Comparison")
+PRINT_FORMAT = "Rule Sheet"
 # The note the step before the removal makes a decision about; the step after it deletes the note.
 NOTE = "Automatisierungsbote CI note"
 SWEEP = "automatisierungsbote.engine.sweep"
@@ -37,6 +39,9 @@ def check_the_site_with_the_app():
 	assert frappe.db.count("Dock", {"app": "automatisierungsbote"}) == 1
 	assert frappe.db.count("Custom HTML Block", {"name": BLOCK}) == 1
 	assert sorted(frappe.get_all("DocType", filters={"module": MODULE}, pluck="name")) == sorted(DOCTYPES)
+	assert sorted(frappe.get_all("Report", filters={"module": MODULE}, pluck="name")) == sorted(REPORTS)
+	assert frappe.get_all("Print Format", filters={"module": MODULE}, pluck="name") == [PRINT_FORMAT]
+	assert frappe.db.get_value("Print Format", PRINT_FORMAT, "doc_type") == "Automation Rule"
 	for role in ROLES:
 		assert frappe.db.count("Role", {"name": role}) == 1, role
 	unique = frappe.db.sql(
@@ -79,6 +84,8 @@ def check_the_site_without_the_app():
 	assert not frappe.db.exists("Workspace", MODULE)
 	assert not frappe.db.exists("Number Card", {"module": MODULE})
 	assert not frappe.db.exists("Sidebar", MODULE)
+	assert not frappe.db.exists("Report", {"module": MODULE})
+	assert not frappe.db.exists("Print Format", {"module": MODULE})
 	assert not frappe.db.exists("Custom HTML Block", BLOCK)
 	assert not frappe.db.exists("Dock Item", {"link_type": "Sidebar", "link_to": MODULE})
 	assert not frappe.db.exists("Dock", {"app": "automatisierungsbote"})

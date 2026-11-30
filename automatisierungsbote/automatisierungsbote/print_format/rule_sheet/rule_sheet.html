@@ -1,0 +1,120 @@
+{#- The rule sheet: the content comes from automatisierungsbote.reports.sheet_of, set by the controller before the
+print; every value goes through the filter e, which escapes it. -#}
+{%- set s = doc.rule_sheet if doc.rule_sheet is defined else None -%}
+<style>
+	@page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+	.ab-sheet { font-family: Helvetica, Arial, sans-serif; font-size: 9.5pt; line-height: 1.35; color: #000; background: #fff; }
+	.ab-sheet h1 { font-size: 15pt; font-weight: bold; margin: 0 0 1mm 0; }
+	.ab-sheet h2 { font-size: 11pt; font-weight: bold; margin: 5mm 0 1.5mm 0; padding-bottom: 0.8mm; border-bottom: 0.3mm solid #000; page-break-after: avoid; break-after: avoid; }
+	.ab-sheet h3 { font-size: 9.5pt; font-weight: bold; margin: 2mm 0 0.5mm 0; page-break-after: avoid; break-after: avoid; }
+	.ab-sheet p { margin: 0 0 1.5mm 0; }
+	.ab-sheet table { width: 100%; border-collapse: collapse; margin: 0 0 1.5mm 0; }
+	.ab-sheet th, .ab-sheet td { text-align: left; vertical-align: top; padding: 0.8mm 2mm 0.8mm 0; border-bottom: 0.2mm solid #999; }
+	.ab-sheet th { font-weight: bold; }
+	.ab-sheet tr { page-break-inside: avoid; break-inside: avoid; }
+	.ab-sheet .ab-head th { width: 32%; font-weight: normal; color: #333; }
+	.ab-sheet .ab-code { font-family: "Courier New", Courier, monospace; font-size: 8.5pt; word-break: break-all; }
+	.ab-sheet .ab-text { white-space: pre-wrap; font-family: "Courier New", Courier, monospace; font-size: 8.5pt; border: 0.2mm solid #999; padding: 1.5mm; }
+	.ab-sheet .ab-note { color: #333; font-style: italic; }
+	.ab-sheet .ab-or { margin: 1mm 0; font-weight: bold; }
+	.ab-sheet .ab-printed { margin-top: 5mm; color: #333; font-size: 8pt; }
+</style>
+{%- if s %}
+<div class="ab-sheet">
+	<h1>{{ s.labels.sheet | e }}: {{ s.title | e }}</h1>
+	<table class="ab-head">
+		<tr><th>{{ s.labels.key | e }}</th><td class="ab-code">{{ s.key | e }}</td></tr>
+		<tr><th>{{ s.labels.version | e }}</th><td>{{ s.version | e }}</td></tr>
+		<tr><th>{{ s.labels.company | e }}</th><td>{{ s.company | e }}</td></tr>
+		<tr><th>{{ s.labels.state | e }}</th><td>{{ s.state | e }}</td></tr>
+		<tr><th>{{ s.labels.mode | e }}</th><td>{{ s.mode | e }}</td></tr>
+		<tr><th>{{ s.labels.hash | e }}</th><td class="ab-code">{{ s.hash | e }}</td></tr>
+	</table>
+
+	<h2>{{ s.labels.trigger_section | e }}</h2>
+	<p>{{ s.trigger.text | e }} <span class="ab-code">({{ s.trigger.name | e }})</span></p>
+
+	<h2>{{ s.labels.conditions_section | e }}</h2>
+	{%- if s.no_conditions %}
+	<p>{{ s.no_conditions | e }}</p>
+	{%- else %}
+	<p class="ab-note">{{ s.groups_note | e }}</p>
+	{%- for group in s.conditions %}
+	{%- if not loop.first %}<p class="ab-or">{{ s.or | e }}</p>{% endif %}
+	<h3>{{ group.title | e }}</h3>
+	<p>{{ group.text | e }}</p>
+	{%- endfor %}
+	{%- endif %}
+
+	<h2>{{ s.labels.action_section | e }}</h2>
+	<p><strong>{{ s.labels.action | e }}:</strong> <span class="ab-code">{{ s.action.name | e }}</span></p>
+	{%- if s.action.summary %}
+	<p>{{ s.action.summary | e }}</p>
+	{%- endif %}
+	{%- if s.action.problem %}
+	<p class="ab-note">{{ s.action.problem | e }}</p>
+	{%- endif %}
+	{%- if s.action.parameters %}
+	<h3>{{ s.labels.parameters | e }}</h3>
+	<table>
+		{%- for item in s.action.parameters %}
+		<tr><th>{{ item.label | e }}</th><td>{{ item.value | e }}</td></tr>
+		{%- endfor %}
+	</table>
+	{%- endif %}
+	{%- if s.action.other %}
+	<h3>{{ s.labels.other | e }}</h3>
+	<table>
+		{%- for item in s.action.other %}
+		<tr><th class="ab-code">{{ item.label | e }}</th><td class="ab-text">{{ item.value | e }}</td></tr>
+		{%- endfor %}
+	</table>
+	{%- endif %}
+
+	<h2>{{ s.labels.checks_section | e }}</h2>
+	<table>
+		{%- for check in s.checks %}
+		<tr>
+			<td>{{ check.title | e }}{% if check.note %} <span class="ab-note">({{ check.note | e }})</span>{% endif %}</td>
+			<td class="ab-code">{{ check.name | e }}</td>
+		</tr>
+		{%- endfor %}
+	</table>
+
+	{%- if s.model_step %}
+	<h2>{{ s.labels.model_section | e }}</h2>
+	<table class="ab-head">
+		<tr><th>{{ s.labels.template | e }}</th><td class="ab-code">{{ s.model_step.template | e }}</td></tr>
+		<tr><th>{{ s.labels.template_version | e }}</th><td>{{ s.model_step.version | e }}</td></tr>
+		<tr><th>{{ s.labels.answer_as | e }}</th><td class="ab-code">{{ s.model_step.answer_as | e }}</td></tr>
+		<tr><th>{{ s.labels.facts_sent | e }}</th><td>{{ s.model_step.facts | join(", ") | e }}</td></tr>
+		<tr><th>{{ s.labels.answers | e }}</th><td>{{ s.model_step.answers | e }}</td></tr>
+	</table>
+	{%- if s.model_step.question %}
+	<h3>{{ s.labels.question | e }}</h3>
+	<div class="ab-text">{{ s.model_step.question | e }}</div>
+	{%- endif %}
+	{%- endif %}
+
+	<h2>{{ s.labels.history_section | e }}</h2>
+	<table>
+		<tr><th>{{ s.labels.when | e }}</th><th>{{ s.labels.who | e }}</th><th>{{ s.labels.what | e }}</th><th>{{ s.labels.reason | e }}</th></tr>
+		{%- for item in s.history %}
+		<tr><td>{{ item.when | e }}</td><td>{{ item.who | e }}</td><td>{{ item.what | e }}</td><td>{{ item.reason | e }}</td></tr>
+		{%- endfor %}
+	</table>
+
+	<h2>{{ s.labels.versions_section | e }}</h2>
+	<table>
+		<tr><th>{{ s.labels.version | e }}</th><th>{{ s.labels.state | e }}</th><th>{{ s.labels.mode | e }}</th><th>{{ s.labels.hash | e }}</th><th></th></tr>
+		{%- for item in s.versions %}
+		<tr>
+			<td>{{ item.version | e }}</td><td>{{ item.state | e }}</td><td>{{ item.mode | e }}</td>
+			<td class="ab-code">{{ item.hash | e }}</td><td>{% if item.this %}{{ s.labels.this_version | e }}{% endif %}</td>
+		</tr>
+		{%- endfor %}
+	</table>
+
+	<p class="ab-printed">{{ s.printed | e }}</p>
+</div>
+{%- endif %}

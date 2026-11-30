@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 a529c91f5215640dbc83a579138db5b2ff0d40a4177d4fce85d865b47f7aa96f -->
+<!-- translated from README.md sha256 0ff1ec418ef861ad650d1e82dbbb65af12d676cc7d7013a1fa1b24ae3966946b -->
 # Automatisierungsbote
 
 [English](README.md)
@@ -14,6 +14,7 @@ Automatisierungsbote automatisiert Geschäftsvorfälle in ERPNext nach Regeln. J
 - Das Regelmodell des Kerns als reines Python: Bedingungen mit drei Werten, Regelversionen mit Hash, Zustände und Modi, Ergebnisklassen, der Entscheidungsdatensatz und die Trefferquoten-Schwelle vom Schatten- in den automatischen Modus.
 - Die DocTypes des Kerns: Regelversionen, die ein Manager schreibt, freigibt, aussetzt, außer Kraft setzt und fortschreibt und die ihren Inhalt nach der Freigabe behalten; das Entscheidungsprotokoll, das nur die App schreibt und niemand ändern kann, mit Bestätigen, Ändern, Ablehnen und Rückgängigmachen einer Entscheidung; und die Einstellungen jedes Unternehmens mit seinem handelnden Benutzer. Die Engine wertet gebuchte Dokumente im Hintergrund aus, hält je Auswertung eine Entscheidung fest und führt nur aus, was sicher und automatisch ist.
 - Das Paket Buchhaltung: seine Entscheidungen über Bankdaten als reine Funktionen, seine Einstellungen je Unternehmen und die Aktionen, die einen Teil einer Umbuchung, eine Rechnungszahlung, eine Gebühr, Zinsen oder eine Zahlung auf Verbindlichkeiten in ERPNext buchen, mit ihrer Banktransaktion abgleichen und rückgängig machen; ein Beleg, den es bucht, verweist auf die Entscheidung, für die er gebucht wurde. Von sich aus ruft sie noch nichts auf.
+- Vier Auswertungen und ein Druckformat für die Prüfung und die Dokumentation des Verfahrens: die automatischen Buchungen je Monat mit ihrer Monatsliste, das offene Geld im Transit, der Schattenvergleich, das Regelverzeichnis und das Regelblatt einer Regelversion ([Auswertungen](docs/de/reports.md)).
 
 Was die App werden soll, beschreibt [Architektur](docs/de/architecture.md) in allgemeinen Worten.
 

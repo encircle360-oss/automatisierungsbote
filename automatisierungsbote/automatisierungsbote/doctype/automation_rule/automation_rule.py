@@ -95,6 +95,12 @@ class AutomationRule(Document):
 		if before is None or rules.content_snapshot(before) != rules.content_snapshot(self):
 			frappe.throw(_(messages.CONTENT_CHANGED))
 
+	def before_print(self, settings=None) -> None:
+		"""The content of the print format Rule Sheet, which only lays it out."""
+		from automatisierungsbote import reports
+
+		self.rule_sheet = reports.sheet_of(self)
+
 	def before_cancel(self) -> None:
 		frappe.throw(_(messages.CANNOT_CANCEL))
 

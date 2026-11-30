@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 29bb3c4d5fe065fa956b4c6e209910bdb3a30097bc94397eef7f991ba3fa932d -->
+<!-- translated from docs/en/index.md sha256 6e8eddeaf3ee457ff39d59d541b2c60b9a6bb4f33dc59d0f4c83659e16a75f76 -->
 # Dokumentation von Automatisierungsbote
 
 [English](../en/index.md)
@@ -15,6 +15,7 @@ Automatisierungsbote ist eine Frappe-App für ERPNext 16, die Geschäftsvorfäll
 - [Betrieb](operation.md): die Rollen, die Einstellungen eines Unternehmens, die Arbeit mit Regeln und was eine Person mit einer Entscheidung tut.
 - [Erste Schritte für die Buchhaltung](first-steps.md): von den Einstellungen und den Startregeln über den Schatten und den Vergleich bis zur automatischen Buchung und ihrem Rückgängigmachen.
 - [Paket Buchhaltung](accounting.md): die Entscheidungen über Bankdaten und ihre Grundcodes, was das Paket auf einer Site liest, seine Einstellungen, die Belege, die seine Aktionen buchen und rückgängig machen, den Schattenvergleich und die Startregeln.
+- [Auswertungen](reports.md): die automatischen Buchungen je Monat und ihre Liste, das offene Geld im Transit, der Schattenvergleich, das Regelverzeichnis und das Regelblatt, mit der Bedeutung jeder Zahl und dem, was ein Unternehmen zur Dokumentation seines Verfahrens ablegt.
 - [Entwicklung](development.md): wie Tests und Linter laufen, wie die Übersetzungen gleich gehalten werden und wie eine Änderung nach `main` kommt.
 
 ## Stand

@@ -722,3 +722,99 @@ The parameter {0} is not a list of the values the model may choose from.,"Der Pa
 Answer of the model step: {0},Antwort des Modellschritts: {0}
 The settings of the company do not allow model steps.,Die Einstellungen des Unternehmens erlauben keine Modellschritte.
 The pack declares version {0} of this template.,Das Paket legt Version {0} dieser Vorlage fest.
+"One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and credits the transit account.","Ein Teil einer Umbuchung zwischen eigenen Konten: eine Bankbuchung am Datum der Zeile, mit ihr abgeglichen; ein Abgang bucht das Geldtransitkonto im Soll und das Bankkonto im Haben, ein Eingang das Bankkonto im Soll und das Geldtransitkonto im Haben."
+"The payment of one open invoice: a Payment Entry on the date of the row, received for a sales invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and reconciled with the row.","Die Zahlung einer offenen Rechnung: eine Zahlung am Datum der Zeile, erhalten für eine Ausgangsrechnung oder geleistet für eine Eingangsrechnung, zwischen dem Bankkonto und der Partei, dieser Rechnung zugeordnet und mit der Zeile abgeglichen."
+"A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.","Eine Bankgebühr: eine Bankbuchung am Datum der Zeile, die das Gebührenkonto im Soll und das Bankkonto im Haben bucht, mit der Zeile abgeglichen."
+"Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.","Zinsen: eine Bankbuchung am Datum der Zeile, die das Bankkonto im Soll und das Zinsertragskonto im Haben bucht, mit der Zeile abgeglichen; immer nur vorgeschlagen."
+"The payment of posted liabilities: a Bank Entry on the date of the row that debits each liability account it pays, with its party where it has one, and credits the bank account, reconciled with the row.","Die Zahlung gebuchter Verbindlichkeiten: eine Bankbuchung am Datum der Zeile, die jedes bezahlte Verbindlichkeitskonto im Soll bucht, mit seiner Partei, wo es eine hat, und das Bankkonto im Haben, mit der Zeile abgeglichen."
+Shows the kind of the row on its proposal and posts nothing.,Zeigt die Art der Zeile in ihrem Vorschlag und bucht nichts.
+Automatic Postings by Month,Automatische Buchungen je Monat
+Open Money in Transit,Geldtransit offen
+Rule Register,Regelverzeichnis
+Rule Sheet,Regelblatt
+Postings by Month,Buchungen je Monat
+Reports,Auswertungen
+Answers,Antworten
+Answers Agreed in Shadow,Davon im Schatten übereinstimmend
+Balance in the general ledger,Saldo im Hauptbuch
+Created,Angelegt
+Created At,Angelegt am
+Created By,Angelegt von
+Date,Datum
+Days Open,Tage offen
+Decided At,Entschieden am
+Decision,Entscheidung
+Deposit,Eingang
+Withdrawal,Ausgang
+Difference,Differenz
+Direction,Richtung
+Discarded,Verworfen
+Executed Amount,Ausgeführter Betrag
+Executed At,Ausgeführt am
+Executed Automatically,Automatisch ausgeführt
+Executed By,Ausgeführt von
+First Decision,Erste Entscheidung
+Last Decision,Letzte Entscheidung
+First Difference,Erste Abweichung
+From Month,Ab Monat
+To Month,Bis Monat
+Group {number},Gruppe {number}
+History,Verlauf
+Key Date,Stichtag
+Line,Zeile
+List the Disagreements,Abweichungen auflisten
+List the Postings,Buchungen auflisten
+Mode changed from {before} to {after},Modus geändert von {before} zu {after}
+State changed from {before} to {after},Zustand geändert von {before} zu {after}
+Model Answers,Modellantworten
+Month Ends From,Monatsenden ab
+Month Ends To,Monatsenden bis
+No single rule,Keine einzelne Regel
+One of: {labels},Eines von: {labels}
+One value of the fact {name},Ein Wert des Fakts {name}
+One value of the parameter {name},Ein Wert des Parameters {name}
+The fields {fields},Die Felder {fields}
+"Only the first {0} records are shown: narrow the filters to see the rest, and do not add up these rows.","Es werden nur die ersten {0} Datensätze gezeigt: Grenzen Sie die Filter ein, um den Rest zu sehen, und addieren Sie diese Zeilen nicht."
+The Bank Posting Settings of {0} name no transit account.,Die Einstellungen für Bankbuchungen von {0} nennen kein Geldtransitkonto.
+Open leg,Offener Teil
+Open legs,Offene Teile
+Posted by hand or by something else,Von Hand oder anders gebucht
+Pending,Ausstehend
+Posted Instead,Stattdessen gebucht
+Posting Date,Buchungsdatum
+Printed on {moment} by {person},Gedruckt am {moment} von {person}
+Proposed,Vorgeschlagen
+Question,Frage
+Released At,Freigegeben am
+Released By,Freigegeben von
+Resumed,Fortgesetzt
+Shadow Decisions,Schattenentscheidungen
+Suspended or Retired,Suspendiert oder außer Kraft
+Suspended or Retired At,Suspendiert oder außer Kraft am
+The rule has no conditions yet.,Die Regel hat noch keine Bedingungen.
+Total,Summe
+Versions of the Key,Versionen des Schlüssels
+Voucher Type,Belegart
+What,Was
+When,Wann
+Who,Wer
+Why Not,Warum nicht
+When a {doctype} is submitted,Wenn ein Dokument vom Typ {doctype} gebucht wird
+When the event {event} of a {doctype} occurs,Wenn das Ereignis {event} eines Dokuments vom Typ {doctype} eintritt
+added by the rule,von der Regel hinzugefügt
+and,und
+or,oder
+this sheet,dieses Blatt
+{fact} is {value},{fact} ist {value}
+{fact} is one of {value},{fact} ist eines von {value}
+{fact} starts with {value},{fact} beginnt mit {value}
+{fact} ends with {value},{fact} endet mit {value}
+{fact} contains {value},{fact} enthält {value}
+{fact} matches the pattern {value},{fact} passt auf das Muster {value}
+{fact} is between {value} and {second},{fact} liegt zwischen {value} und {second}
+{fact} is greater than {value},{fact} ist größer als {value}
+{fact} is less than {value},{fact} ist kleiner als {value}
+{fact} is set,{fact} ist gesetzt
+{fact} is known to be empty,{fact} ist bekanntermaßen leer
+{fact} {operator} {value},{fact} {operator} {value}
+“{value}”,„{value}“
