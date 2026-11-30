@@ -15,6 +15,7 @@ from automatisierungsbote.packs.accounting.reading import (
 	bank_reference_in_description,
 	bank_row,
 	facts,
+	ledger_until,
 	open_invoice,
 	open_liabilities,
 	own_account,
@@ -437,3 +438,126 @@ class OpenLiabilitiesTest(TestCase):
 
 	def test_the_module_imports_no_frappe(self):
 		self.assertFalse(hasattr(reading, "frappe"))
+
+
+class LedgerUntilTest(TestCase):
+	"""The entries of a liability account up to a row's date, with a cancelled voucher and its reversal netted out,
+	as ERPNext leaves them with the immutable ledger: the original lines stay on their date and the reversal is posted
+	on the day of the cancellation."""
+
+	def entry(self, day, voucher, credit=0.0, debit=0.0, party=None, party_type=None):
+		return {
+			"posting_date": day,
+			"voucher_type": "Journal Entry",
+			"voucher_no": voucher,
+			"credit": credit,
+			"debit": debit,
+			"party": party,
+			"party_type": party_type,
+		}
+
+	def test_an_undone_payment_and_its_reversal_count_for_nothing(self):
+		entries = [
+			self.entry(date(2026, 12, 31), "PAYROLL-1", credit=500.0),
+			self.entry(date(2027, 1, 10), "PAYMENT-1", debit=500.0),
+			self.entry(date(2027, 3, 3), "PAYMENT-1", credit=500.0),
+		]
+		for until in (date(2027, 1, 10), date(2027, 3, 31)):
+			found = ledger_until(entries, until)
+			self.assertEqual(
+				found,
+				[
+					{
+						"posting_date": date(2026, 12, 31),
+						"credit": Decimal("500.0"),
+						"debit": Decimal(0),
+						"party": None,
+						"party_type": None,
+					}
+				],
+			)
+			self.assertEqual(
+				open_liabilities(found, "wage_tax", COMPANY, "month"),
+				(OpenLiability("wage_tax", COMPANY, Decimal("500.0"), "2026-12"),),
+			)
+
+	def test_a_cancelled_liability_is_no_liability_and_its_reversal_no_credit_of_a_later_period(self):
+		entries = [
+			self.entry(date(2026, 12, 31), "PAYROLL-1", credit=500.0),
+			self.entry(date(2027, 2, 1), "PAYROLL-1", debit=500.0),
+			self.entry(date(2027, 2, 28), "PAYROLL-2", credit=300.0),
+		]
+		self.assertEqual(ledger_until(entries, date(2027, 1, 15)), [])
+		self.assertEqual(
+			open_liabilities(ledger_until(entries, date(2027, 3, 10)), "wage_tax", COMPANY, "month"),
+			(OpenLiability("wage_tax", COMPANY, Decimal("300.0"), "2027-02"),),
+		)
+
+	def test_a_voucher_on_one_day_stays_as_it_is_and_later_ones_are_left_out(self):
+		entries = [
+			self.entry("2026-12-31", "PAYROLL-1", credit=500.0, party="EMP-1", party_type="Employee"),
+			self.entry("2026-12-31", "PAYROLL-1", debit=100.0, party="EMP-1", party_type="Employee"),
+			self.entry(date(2027, 1, 20), "PAYMENT-1", debit=400.0, party="EMP-1", party_type="Employee"),
+		]
+		self.assertEqual(
+			ledger_until(entries, date(2027, 1, 10)),
+			[
+				{
+					"posting_date": date(2026, 12, 31),
+					"credit": Decimal("500.0"),
+					"debit": Decimal(0),
+					"party": "EMP-1",
+					"party_type": "Employee",
+				},
+				{
+					"posting_date": date(2026, 12, 31),
+					"credit": Decimal(0),
+					"debit": Decimal("100.0"),
+					"party": "EMP-1",
+					"party_type": "Employee",
+				},
+			],
+		)
+
+	def test_a_part_taken_back_later_is_netted_on_the_first_day_by_party(self):
+		entries = [
+			self.entry(date(2026, 12, 31), "PAYROLL-1", credit=100.0, party="EMP-1", party_type="Employee"),
+			self.entry(date(2026, 12, 31), "PAYROLL-1", credit=70.0, party="EMP-2", party_type="Employee"),
+			self.entry(date(2027, 1, 5), "PAYROLL-1", debit=40.0, party="EMP-1", party_type="Employee"),
+			self.entry(date(2027, 1, 5), "PAYROLL-1", debit=90.0, party="EMP-2", party_type="Employee"),
+		]
+		self.assertEqual(
+			ledger_until(entries, date(2027, 1, 10)),
+			[
+				{
+					"posting_date": date(2026, 12, 31),
+					"credit": Decimal("60.0"),
+					"debit": Decimal(0),
+					"party": "EMP-1",
+					"party_type": "Employee",
+				},
+				{
+					"posting_date": date(2026, 12, 31),
+					"credit": Decimal(0),
+					"debit": Decimal("20.0"),
+					"party": "EMP-2",
+					"party_type": "Employee",
+				},
+			],
+		)
+
+	def test_an_entry_without_a_voucher_stands_alone(self):
+		entries = [
+			{"posting_date": date(2026, 12, 31), "credit": 10.0, "debit": 0.0},
+			{"posting_date": date(2027, 1, 2), "credit": 0.0, "debit": 10.0},
+		]
+		self.assertEqual(len(ledger_until(entries, date(2027, 1, 10))), 2)
+
+	def test_an_entry_that_cannot_be_read(self):
+		self.assertIsNone(ledger_until([self.entry(None, "PAYROLL-1", credit=1.0)], date(2027, 1, 1)))
+		self.assertIsNone(
+			ledger_until([self.entry(date(2027, 1, 1), "PAYROLL-1", credit="x")], date(2027, 1, 1))
+		)
+		self.assertIsNone(
+			ledger_until([self.entry(date(2027, 1, 1), "PAYROLL-1", debit=float("nan"))], date(2027, 1, 1))
+		)

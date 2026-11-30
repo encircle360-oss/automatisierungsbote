@@ -144,13 +144,13 @@ def purchase_invoice(amount, number: str) -> str:
 	return document.name
 
 
-def post_liability(liability: str, amount, party_type=None, party=None) -> None:
-	"""The payroll's Journal Entry that leaves a liability open, two days before the rows."""
+def post_liability(liability: str, amount, party_type=None, party=None, day=None):
+	"""The payroll's Journal Entry that leaves a liability open, by default two days before the rows."""
 	document = frappe.get_doc(
 		{
 			"doctype": "Journal Entry",
 			"company": COMPANY,
-			"posting_date": add_days(DAY, -2),
+			"posting_date": day or add_days(DAY, -2),
 			"accounts": [
 				{
 					"account": account("Wages"),
@@ -167,6 +167,7 @@ def post_liability(liability: str, amount, party_type=None, party=None) -> None:
 		}
 	).insert()
 	document.submit()
+	return document
 
 
 def reasons(decision) -> list[tuple[str, str]]:
@@ -479,6 +480,45 @@ class PositiveScenarioTest(ScenarioTestCase):
 			ledger("Journal Entry", decision.result_document),
 		)
 		self.undo(decision, "2345.67")
+
+	def test_a_liability_payment_undone_is_paid_again_when_its_row_is_evaluated_again(self):
+		"""Wage tax, social security and net wages with the employee as party, with ERPNext's immutable ledger on and
+		off: after the undo, the row evaluated again finds its liability open and is posted again, because the
+		cancelled payment and its reversal, which the immutable ledger posts on the day of the undo, count for
+		nothing. The liabilities lie in a month of their own and are cancelled at the end of each case, so that no
+		other liability adds to them in their period."""
+		self.use("Automatic", automatic=True)
+		before = frappe.db.get_single_value("Accounts Settings", "enable_immutable_ledger")
+		self.addCleanup(frappe.db.set_single_value, "Accounts Settings", "enable_immutable_ledger", before)
+		cases = (
+			("wage_tax", account("Wage tax payable"), TAX_OFFICE_IBAN, None, None),
+			("social_security", account("Social security payable"), INSURER_IBAN, None, None),
+			("net_wages", account("Net wages payable"), EMPLOYEE_IBAN, "Employee", self.person),
+		)
+		amounts = iter(("611.13", "622.24", "633.35", "644.46", "655.57", "666.68"))
+		for immutable in (1, 0):
+			for case, liability, iban, party_type, party in cases:
+				with self.subTest(case=case, immutable_ledger=immutable):
+					frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", immutable)
+					amount = next(amounts)
+					payroll = post_liability(
+						liability, float(amount), party_type, party, day=add_days(DAY, -40)
+					)
+					name = self.row(
+						GIRO, DAY, withdrawal=float(amount), bank_party_iban=iban, description="Lohn"
+					)
+					self.undo(self.assert_executed(name, case), amount)
+					with as_user(user("manager")):
+						engine.reevaluate("Bank Transaction", name)
+					self.drain()
+					again = self.assert_executed(name, case)
+					self.assertEqual(again.generation, 2)
+					self.assertIn(
+						(liability, Decimal(amount), Decimal(0), party, DAY),
+						ledger("Journal Entry", again.result_document),
+					)
+					self.undo(again, amount)
+					payroll.cancel()
 
 
 class NearMissScenarioTest(ScenarioTestCase):

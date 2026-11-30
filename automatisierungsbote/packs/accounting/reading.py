@@ -454,6 +454,49 @@ def _period(day: date, granularity: str) -> str:
 	return f"{day.year}-Q{(day.month - 1) // 3 + 1}"
 
 
+def ledger_until(entries: Iterable[Mapping[str, object]], until: date) -> list[dict[str, object]] | None:
+	"""The general ledger entries of one account up to a day, with each cancelled voucher taken out exactly: the entries
+	of one voucher and party that lie on more than one day are a voucher and the reversal of its cancellation, which
+	ERPNext's immutable ledger posts on the day of the cancellation, and they are added up into one entry on the
+	voucher's first day, or into none when they cancel out. So a reversal never counts as a posting of a later period,
+	and a payment that was undone is no longer paid, whenever the undo happened. The entries of a voucher on one day
+	stay as they are, and what lies after `until` by its first day is left out. Each entry keeps its party and party
+	type; `None` when an entry cannot be read."""
+	groups: dict[object, list[tuple[date, Decimal, Decimal, Mapping[str, object]]]] = {}
+	for index, entry in enumerate(entries):
+		day = site_date(entry.get("posting_date"))
+		credit, debit = site_amount(entry.get("credit") or 0), site_amount(entry.get("debit") or 0)
+		if day is None or credit is None or debit is None:
+			return None
+		voucher = (_text(entry.get("voucher_type")), _text(entry.get("voucher_no")))
+		key = (*voucher, _text(entry.get("party"))) if voucher[1] else index
+		groups.setdefault(key, []).append((day, credit, debit, entry))
+	found = []
+	for lines in groups.values():
+		first = min(line[0] for line in lines)
+		if first > until:
+			continue
+		if len({line[0] for line in lines}) == 1:
+			found += [_ledger_entry(day, credit, debit, entry) for day, credit, debit, entry in lines]
+			continue
+		net = sum((line[1] - line[2] for line in lines), Decimal(0))
+		if net:
+			found.append(_ledger_entry(first, max(net, Decimal(0)), max(-net, Decimal(0)), lines[0][3]))
+	return sorted(found, key=lambda item: item["posting_date"])  # type: ignore[arg-type,return-value]
+
+
+def _ledger_entry(
+	day: date, credit: Decimal, debit: Decimal, entry: Mapping[str, object]
+) -> dict[str, object]:
+	return {
+		"posting_date": day,
+		"credit": credit,
+		"debit": debit,
+		"party": _text(entry.get("party")),
+		"party_type": _text(entry.get("party_type")),
+	}
+
+
 def open_liabilities(
 	entries: Iterable[Mapping[str, object]], role: str, company: str, granularity: str
 ) -> tuple[OpenLiability, ...] | None:
