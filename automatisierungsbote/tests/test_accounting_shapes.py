@@ -412,10 +412,11 @@ class StarterRulesOnRealisticRowsTest(TestCase):
 					self.assertNotEqual(outcome, "candidate", cases)
 
 	def test_a_row_that_no_rule_decides_names_the_rules_that_could_not_be_evaluated(self):
+		"""Net wages are not among them: a text without the word of a salary tells that the row is none."""
 		decided = decide(WITH_SERVICE, ("card-payment", "closing", "direct-debit"))
 		self.assertEqual(
 			decided["card-payment"][2],
-			("no_rule_matches", *("rule_not_evaluated",) * 5),
+			("no_rule_matches", *("rule_not_evaluated",) * 4),
 		)
 		self.assertNotIn("rule_not_evaluated", decided["closing"][2])
 		self.assertEqual(decided["direct-debit"][2], ("no_rule_matches",))

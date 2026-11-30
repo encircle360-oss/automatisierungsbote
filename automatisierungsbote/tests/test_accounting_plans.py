@@ -528,6 +528,21 @@ class NearestLiabilityPaymentTest(TestCase):
 		preview = build_liability_payment(built, PARAMETERS | {"propose_nearest": True})
 		self.assertEqual((preview["status"], preview["proposal_only"]), ("certain", False))
 
+	def test_the_managing_director_on_the_stop_list_is_only_proposed(self):
+		"""The IBAN of a managing director stays on the stop list: the salary is proposed, never posted alone."""
+		payout = row(amount=Decimal("-2500.00"), counterparty_iban=EMPLOYEE_IBAN, text="Gehalt 12/2026")
+		built = context(
+			payout,
+			settings=replace(SETTINGS, stopped_ibans=(EMPLOYEE_IBAN,)),
+			site=replace(SITE, unallocated=Decimal("2500.00")),
+			liabilities=(WAGES,),
+			party_types=EMPLOYEE_TYPES,
+		)
+		preview = build_liability_payment(built, PARAMETERS | {"propose_nearest": True})
+		self.assertEqual(preview["status"], "certain")
+		results = {check.name: check.evaluate({}, preview) for check in CHECKS}
+		self.assertEqual([name for name, result in results.items() if not result.passed], ["bank.stop_list"])
+
 	def test_the_creditor_id_from_the_description(self):
 		"""A fund that collects from changing accounts is known by its creditor id, which older rows carry only in
 		their description."""
