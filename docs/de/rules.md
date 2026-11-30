@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 1001a7a601eead5862ab446f3a5b89fce718b5f8aee626e199071ad23b161c6c -->
+<!-- translated from docs/en/rules.md sha256 81e99ad1a1b8a3f960d69e799e87d59290f9e27efdd5238ff6cfc092bf3c1da4 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -69,6 +69,21 @@ Eine Regel hat einen festen Schlüssel wie `bank.fees`, den sie über Änderunge
 - Eine Änderung des Inhalts ist eine **neue Version**: Eine Änderung behält den Schlüssel und bekommt die nächste Version. Eine Änderung des Zustands oder des Modus ist keine neue Version, weil keiner von beiden zum Inhalt gehört.
 - Jedes Problem von Bedingungen und einer Regel gegen das Register trägt neben seiner englischen Meldung einen einfachen Code und das, worum es geht, so dass die Benutzeroberfläche es in der Sprache des Benutzers formuliert.
 - Vor der Freigabe wird eine Regel gegen das Register geprüft: Ihr Auslöser, ihre Aktion, ihre Prüfungen und ihre Prompt-Vorlage müssen erklärt sein, jede Prüfung muss für die Aktion gelten, die Vorlage muss die Version haben, die die Regel nennt, darf nur Fakten senden, die der Auslöser erklärt, und muss eine Antwort festlegen, eine Auswahl aus einem Parameter muss den Parameter als Liste von Werten finden, die Antwort darf keinen Namen eines Fakts erhalten, den der Auslöser erklärt, und die Bedingungen müssen sich übersetzen lassen, wobei sie die Fakten prüfen dürfen, die die Antwort hinzufügt ([Modellschritte](model-steps.md)).
+
+## Parameter
+
+Die Parameter einer Regel sind ein JSON-Objekt, das ihre Aktion liest; Zahlen werden exakt gelesen, eine Zahl mit Nachkommastellen als `Decimal`. Eine Aktion erklärt die Parameter, die sie nimmt, jeden als `Parameter` mit seinem Schlüssel, seinem Typ, einer englischen Beschriftung und Hilfe und bei einem Text den Platzhaltern, die er verwenden darf ([Architektur](architecture.md#das-register)). Der Typ sagt, wie das Formular einer Regel ihn bearbeitet:
+
+| Typ | Feld | Gespeichert als |
+|---|---|---|
+| `check` | ein Ankreuzfeld | `true`; nicht angekreuzt fehlt der Parameter |
+| `number` | ein Feld, das exakt gelesen wird: Ziffern mit höchstens einem Dezimalpunkt oder Dezimalkomma, ohne Tausendertrennzeichen | ohne Nachkommastellen geschrieben eine ganze Zahl, mit Nachkommastellen ein `Decimal` |
+| `lines` | ein Text mit einem Eintrag je Zeile | eine Liste von Zeichenketten, ohne leere Zeilen |
+| `text` | ein Text; mit Platzhaltern muss jedes `{name}` einer von ihnen sein, und keine andere geschweifte Klammer darf vorkommen | eine Zeichenkette |
+
+Das Formular zeigt die Parameter als Tabelle ihrer Beschriftungen und Werte. Bei einem Entwurf öffnet **Parameter bearbeiten** einen Dialog mit einem Feld für jeden Parameter, den die Aktion erklärt, und unter Weitere Parameter einem JSON-Objekt mit allem anderen, was die Parameter enthalten, auch einem Wert, den ein Feld verändern würde, etwa einer Zahl, die als Zeichenkette geschrieben ist; so geht nichts verloren, was von Hand geschrieben wurde. Übernehmen fragt den Server nach dem Text des Feldes und setzt das Feld, oder es zeigt die Probleme in der Sprache des Benutzers und ändert nichts; die Regel wird wie gewohnt gespeichert und wie immer geprüft. Eine freigegebene Regel zeigt nur die Tabelle. **Als JSON anzeigen** zeigt das Feld selbst.
+
+Der Text, den das Formular schreibt, ist das JSON, das ein Mensch schreiben würde: Schlüssel sortiert, zwei Leerzeichen Einrückung, ein Eintrag je Zeile, Zeichen, wie sie sind, ein leeres Feld weggelassen. Er liest sich als dieselben Parameter zurück, sodass eine Regel, die unverändert durch das Formular geht, ihren Hash behält; nur ein Ankreuzfeld, das als nicht angekreuzt gespeichert ist, fällt weg. Die Methoden sind `automatisierungsbote.rules.parameter_form(action, parameters)` und `parameters_from_form(action, values, other)` (POST); keine von ihnen speichert etwas.
 
 ## Zustände und Modi
 

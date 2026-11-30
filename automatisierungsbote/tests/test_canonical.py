@@ -1,6 +1,7 @@
 """The canonical form of stored and hashed values: sorted keys, no whitespace, exact decimals, tagged dates, no
 floats; the same content gives the same text and hash whatever the order of the keys."""
 
+import json
 import random
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -15,6 +16,7 @@ from automatisierungsbote.core.canonical import (
 	digest,
 	freeze,
 	plain,
+	written_json,
 )
 from automatisierungsbote.core.names import NAME, is_name
 
@@ -154,3 +156,46 @@ class FreezeTest(TestCase):
 	def test_a_value_without_canonical_form_is_not_frozen(self):
 		with self.assertRaises(CanonicalError):
 			freeze({"a": 1.0})
+
+
+class WrittenJsonTest(TestCase):
+	"""The JSON a person would write for a value, as the editors of the desk store it: keys sorted, two spaces of
+	indentation, one item per line, characters as they are, and a Decimal as the number it is."""
+
+	def test_the_layout_is_that_of_the_json_module_with_sorted_keys_and_two_spaces(self):
+		values = (
+			{},
+			[],
+			{"b": [1, "zwei", None, True], "a": {"names": ["Gebühr"], "ibans": []}, "c": False},
+			[{"z": 1, "y": [[]]}, "x"],
+			'Kontoführung "Giro"\n',
+			-7,
+			None,
+		)
+		for value in values:
+			with self.subTest(value=value):
+				self.assertEqual(
+					written_json(value), json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2)
+				)
+		self.assertEqual(written_json({"b": 1, "a": [2]}), '{\n  "a": [\n    2\n  ],\n  "b": 1\n}')
+
+	def test_a_decimal_is_written_as_its_exact_number_and_a_whole_one_keeps_a_fraction(self):
+		self.assertEqual(written_json({"max_amount": Decimal("100.50")}), '{\n  "max_amount": 100.5\n}')
+		self.assertEqual(
+			written_json([Decimal("-0.010"), Decimal("100"), Decimal("1E+2")]),
+			"[\n  -0.01,\n  100.0,\n  100.0\n]",
+		)
+		self.assertEqual(written_json(Decimal("0.00")), "0.0")
+
+	def test_what_has_no_canonical_form_or_is_no_json_is_refused(self):
+		for value in (
+			1.5,
+			{"$decimal": "1"},
+			{1: "a"},
+			date(2027, 1, 1),
+			datetime(2027, 1, 1, tzinfo=UTC),
+			Decimal("NaN"),
+			object(),
+		):
+			with self.subTest(value=value), self.assertRaises(CanonicalError):
+				written_json(value)

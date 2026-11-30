@@ -69,6 +69,21 @@ A rule has a stable key, such as `bank.fees`, that it keeps across amendments, a
 - Every problem of conditions and of a rule against the registry carries a plain code and what it is about, besides its English message, so that the user interface words it in the language of the user.
 - Before release a rule is checked against the registry: its trigger, action, checks and prompt template must be declared, every check must apply to the action, the template must be at the version the rule names, send only facts the trigger declares and declare an answer, a choice from a parameter must find the parameter as a list of values, the answer must take no name of a fact the trigger declares, and the conditions must compile, where they may test the facts the answer adds ([Model steps](model-steps.md)).
 
+## Parameters
+
+The parameters of a rule are a JSON object that its action reads; numbers are read exactly, a number with a fraction as a `Decimal`. An action declares the parameters it takes, each a `Parameter` with its key, its type, an English label and help text, and for a text the placeholders it may use ([Architecture](architecture.md#the-registry)). The type says how the form of a rule edits it:
+
+| Type | Control | Stored as |
+|---|---|---|
+| `check` | a check box | `true`; off leaves the parameter out |
+| `number` | a field read exactly: digits with at most one decimal point or comma, no thousands separators | written without a fraction, an integer; with one, a `Decimal` |
+| `lines` | a text with one entry per line | a list of strings, without empty lines |
+| `text` | a text; with placeholders, each `{name}` must be one of them and no other brace may appear | a string |
+
+The form shows the parameters as a table of their labels and values. On a draft, **Edit Parameters** opens a dialog with a control for each parameter the action declares and, under Other Parameters, a JSON object with everything else the parameters hold, including a value that a control would change, such as a number written as a string; so nothing written by hand is lost. Apply asks the server for the text of the field and sets the field, or shows the problems in the language of the user and changes nothing; the rule is saved as usual and checked as always. A released rule shows the table only. **Show as JSON** shows the field itself.
+
+The text the form writes is the JSON a person would write: keys sorted, two spaces of indentation, one item per line, characters as they are, an empty control left out. It reads back as the same parameters, so a rule that goes through the form unchanged keeps its hash; only a check stored as off is left out. The methods are `automatisierungsbote.rules.parameter_form(action, parameters)` and `parameters_from_form(action, values, other)` (POST); neither saves anything.
+
 ## States and modes
 
 A rule version has a state and a mode. The state says whether it takes part at all; the mode says how far it may go. The roles are names here and are checked against the person elsewhere: `Automatisierungsbote Manager` is the manager, and `Automatisierungsbote` is the acting user of the engine.

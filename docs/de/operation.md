@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 197f97851f5cbaa9e0552ef991dc83695c3a0f35849bd225bc7614ed95c5170f -->
+<!-- translated from docs/en/operation.md sha256 6905b9d3109c6db9ea9d6e60664350f974aaa082b67b84b50e38bcbafbcb5c51 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -25,7 +25,7 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 
 ## Regeln
 
-Ein Manager schreibt eine Regel als Entwurf: den Schlüssel, den Titel, das Unternehmen, den Auslöser, die Bedingungen, die Aktion mit ihren Parametern und den Modus, in dem sie beginnt (aus, Schatten oder Vorschlag). Beim Speichern werden die Bedingungen gegen die Fakten des Auslösers geprüft. Das Buchen gibt die Regel frei, nachdem sie gegen alles geprüft wurde, was die Pakete erklären.
+Ein Manager schreibt eine Regel als Entwurf: den Schlüssel, den Titel, das Unternehmen, den Auslöser, die Bedingungen, die Aktion mit ihren Parametern und den Modus, in dem sie beginnt (aus, Schatten oder Vorschlag). Die Parameter erscheinen als Tabelle; **Parameter bearbeiten** bearbeitet jeden Parameter, den die Aktion erklärt, in einem eigenen Feld und behält alles andere als JSON ([Regelmodell](rules.md#parameter)). Beim Speichern werden die Bedingungen gegen die Fakten des Auslösers geprüft. Das Buchen gibt die Regel frei, nachdem sie gegen alles geprüft wurde, was die Pakete erklären.
 
 Eine Freigabe, die die Regel nicht besteht, nennt jedes Problem in der Sprache des Benutzers. Die Schaltflächen unter Aktionen ändern eine freigegebene Regel: Aussetzen, Fortsetzen und Außer Kraft setzen mit einer Begründung, Modus ändern mit dem neuen Modus und einer Begründung, und Trefferquoten-Schwelle, die zeigt, ob ihre Schattenentscheidungen den Wechsel zu Automatisch erlauben. Neue Version legt einen Entwurf der nächsten Version an; seine Freigabe setzt die Version davor außer Kraft. Ein Entwurf kann verworfen werden. Die Begründung jeder Änderung steht an der Regel als Begründung der letzten Änderung, und ihre Historie listet jede Änderung mit ihrer Begründung.
 
@@ -46,7 +46,7 @@ Das Formular einer Entscheidung beginnt mit dem, was ein Mensch braucht, um sie 
 Ein Paket bestimmt, wie sein Dokument und sein Vorschlag sich lesen ([Architektur](architecture.md#das-register)); für ein Paket, das es nicht tut, zeigt das Formular die Fakten mit ihren Bezeichnungen und die Vorschau als Tabelle. Ein Manager bearbeitet eine Entscheidung mit einer Schaltfläche:
 
 - **Bestätigen** zeigt den vorgeschlagenen Beleg noch einmal und fragt nach, führt dann die Prüfungen auf den gespeicherten Fakten erneut aus und führt die vorgeschlagene Aktion als handelnder Benutzer aus. Die Entscheidung hält das erzeugte Dokument fest, wer bestätigt hat und wann.
-- **Ändern** fragt nach den eigenen Werten der Person als JSON-Objekt anstelle der Parameter der Regel, wobei sie die Parameter nennt, die die Aktion nimmt, baut die Aktion neu, führt die Prüfungen aus und führt sie als handelnder Benutzer aus. Die Entscheidung behält die vorgeschlagene Aktion und hält die Werte der Person daneben fest.
+- **Ändern** fragt nach den eigenen Werten der Person als JSON-Objekt anstelle der Parameter der Regel, wobei sie die Parameter, die die Aktion nimmt, mit ihren Beschriftungen und Hilfen auflistet, baut die Aktion neu, führt die Prüfungen aus und führt sie als handelnder Benutzer aus. Die Entscheidung behält die vorgeschlagene Aktion und hält die Werte der Person daneben fest.
 - **Ablehnen** fragt nach einer Begründung und führt nichts aus; das Dokument bleibt für eine Person zur Bearbeitung. Ein Kandidat, auf den keine Regel mit bekannten Fakten passt, kann nur abgelehnt werden.
 - **Erneut auswerten** lässt das Dokument in der nächsten Generation neu auswerten, mit den jetzt freigegebenen Regeln; abgelehnt wird es, solange eine ausgeführte Entscheidung zu dem Dokument nicht rückgängig gemacht ist. Einen Vorschlag, den eine spätere Auswertung ersetzt, kann niemand mehr bestätigen oder ändern.
 - **Rückgängig machen** nimmt eine ausgeführte Entscheidung mit dem Rückgängigmachen ihrer Aktion zurück, als handelnder Benutzer, und hält fest, wer es getan hat, wann und warum. Was Rückgängigmachen bedeutet, hängt von der Aktion ab; ein Dokument, das storniert werden kann, storniert die Aktion ausdrücklich.

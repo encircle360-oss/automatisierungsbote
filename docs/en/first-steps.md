@@ -7,7 +7,7 @@ This page leads a bookkeeper from an empty company to the first rows that Automa
 ## 1. Settings
 
 - **Automation Company Settings** of the company: Evaluate From, the day from which documents are evaluated; the acting user, a system user with the roles Automatisierungsbote and Accounts User; Allow Automatic Execution stays off for now.
-- **Bank Posting Settings** of the company: the start date, the transit account, the most a row may be to be posted automatically, the patterns of the invoice numbers, the accounts of fees and interest, the own banks of the Bank Accounts, the payment service, the liability accounts with their payees, and the stop list. A setting left empty only means that the rules which need it are not loaded.
+- **Bank Posting Settings** of the company: the start date, the transit account, the most a row may be to be posted automatically, the patterns of the invoice numbers, the accounts of fees and interest, the own banks of the Bank Accounts, the payment service, the liability accounts with their payees, and the stop list. A setting left empty only means that the rules which need it are not loaded. The own banks and the liabilities show a summary with **Edit**: one section per Bank Account of the company for the names and IBANs of its bank, and a table of the liability accounts by role with the list of their payees. Apply checks the entries as saving does and names each problem with its row.
 
 ## 2. Load the starter rules
 
@@ -15,7 +15,7 @@ In the Bank Posting Settings, **Load Starter Rules** loads one rule for each cas
 
 ## 3. Review and release in shadow
 
-Open each draft under Rules: its conditions, its parameters such as the phrases and the largest fee, and the remark of its voucher. Change what does not fit the bank of the company, discard what is not wanted, and release the rest (Submit). A released rule in the mode Shadow decides every row it matches and posts nothing.
+Open each draft under Rules: its conditions, its parameters such as the phrases and the largest fee, and the remark of its voucher; **Edit Parameters** edits them with a field for each. Change what does not fit the bank of the company, discard what is not wanted, and release the rest (Submit). A released rule in the mode Shadow decides every row it matches and posts nothing.
 
 ## 4. Compare
 

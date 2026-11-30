@@ -386,9 +386,7 @@ class RegisteredTest(TestCase):
 			with self.subTest(action=name):
 				action = registry.action(name)
 				self.assertIs(action.describe, views.describe_proposal)
-				self.assertEqual(action.parameters, views.PARAMETERS[name])
 		self.assertIs(registry.action(labels.LABEL).describe, views.describe_label)
-		self.assertEqual(registry.action(labels.LABEL).parameters, ())
 		self.assertIs(registry.comparer(accounting.COMPARER).explain, views.explain_comparison)
 
 	def test_every_check_has_a_title_and_explains_its_reasons(self):
@@ -398,12 +396,6 @@ class RegisteredTest(TestCase):
 			with self.subTest(check=check.name):
 				self.assertEqual(check.title, views.TITLES[check.name])
 				self.assertIs(check.explain, views.explain_check)
-
-	def test_a_fee_takes_the_parameters_its_build_reads(self):
-		self.assertEqual(
-			[parameter.name for parameter in views.PARAMETERS["bank.fee"]],
-			["codes", "phrases", "max_amount", "accept_unknown_counterparty", "remark"],
-		)
 
 
 class TextsTest(TestCase):

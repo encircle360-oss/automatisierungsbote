@@ -14,6 +14,22 @@ FIELD_PROBLEMS = {
 	"of its answer.",
 }
 
+# The parameters of a rule as its form edits them (records.parameters.ParameterProblem), with the label of the
+# parameter as {0} and the value at fault as {1}.
+PARAMETER_PROBLEMS = {
+	"number_invalid": "{0}: {1} is not a number; write digits with at most one decimal point or comma.",
+	"check_invalid": "{0}: {1} is neither on nor off.",
+	"lines_invalid": "{0} is not a list of lines.",
+	"text_invalid": "{0} is not a text.",
+	"placeholder_unknown": "{0}: {1} is not one of the placeholders.",
+	"brace_invalid": "{0} has a brace that is not part of a placeholder.",
+	"parameter_unknown": "The action declares no parameter {0}.",
+	"other_invalid": "{0} is not a JSON object whose numbers are exact.",
+	"other_repeats": "{0} repeat {1}, which has a field of its own.",
+}
+OTHER_PARAMETERS = "Other Parameters"
+PARAMETERS_UNREADABLE = "The parameters are not a JSON object whose numbers are exact; correct them as JSON."
+
 # The rows of the condition table (records.conditions.RowProblem), with the row as {0} and what it is about as {1}.
 ROW_PROBLEMS = {
 	"group_invalid": "Condition row {0}: the group is a whole number from 1 up.",
@@ -174,6 +190,10 @@ MODEL_UNKNOWN = "{0} is not an enabled Flow Model of this site."
 STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
 STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 STARTER_ROLE = "{0} ({1})"
+OWN_BANK_PLACE = "{0}: {1}"
+LIABILITY_ACCOUNT_PLACE = "Liability account {0}: {1}"
+PAYEE_PLACE = "Payee {0}: {1}"
+SETTING_UNREADABLE = "{0} does not have the documented form; correct it as JSON."
 
 TEXTS = tuple(
 	text

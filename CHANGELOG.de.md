@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 161e86d6dbae8f8be09ed2e73acde60d5db4cf4d8c8b8728a6717e573fffd7fe -->
+<!-- translated from CHANGELOG.md sha256 3fc64e44888055b75333efc81c487d27ce92f0e714f2bdf039f7678425faed46 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,12 +10,14 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Hinzugefügt
 
 - Eine Entscheidung liest sich so, wie eine Buchhalterin sie beurteilt: Ihr Formular beginnt mit einer Überschrift in zwei Sätzen (was das Dokument ist, was vorgeschlagen wird), dem Dokument mit dem, was bekannt ist und was nicht, dem vorgeschlagenen Beleg mit seinen Zeilen in Soll und Haben und ihren Summen oder einem Satz, warum es keinen gibt, den Gründen in einfachen Sätzen, den Prüfungen mit den nicht bestandenen zuerst und denen, die nichts beurteilen konnten, für sich, dem, was geschah, und zuletzt den technischen Einzelheiten; in der Sprache des Benutzers, mit Beträgen und Daten so, wie die Site sie schreibt.
-- Freiwillige Erklärungen, mit denen ein Paket sagt, wie sich seine Entscheidungen lesen: `describe` an einem Auslöser und an einer Aktion, `parameters` an einer Aktion, `title` und `explain` an einer Prüfung und `explain` an einem Vergleicher; das Paket Buchhaltung erklärt sie alle, mit einem Satz zu jedem seiner Grundcodes, und ein Paket ohne sie wird aus seinen Fakten und seiner Vorschau gezeigt.
+- Freiwillige Erklärungen, mit denen ein Paket sagt, wie sich seine Entscheidungen lesen: `describe` an einem Auslöser und an einer Aktion, `title` und `explain` an einer Prüfung und `explain` an einem Vergleicher; das Paket Buchhaltung erklärt sie alle, mit einem Satz zu jedem seiner Grundcodes, und ein Paket ohne sie wird aus seinen Fakten und seiner Vorschau gezeigt.
 - Die Liste der Entscheidungen zeigt je Zeile Datum, Betrag, Gegenseite und einen kurzen Text des Dokuments und den Titel der Regel, einmal je Seite abgefragt.
+- Die eigenen Banken und die Verbindlichkeiten der Einstellungen für Bankbuchungen und die Parameter einer Regel werden bearbeitet, ohne JSON zu schreiben: eine Übersicht im Formular, bei den eigenen Banken mit gekürzten IBANs, und ein Editor in einem Dialog. Die eigenen Banken haben einen Abschnitt für jedes Firmenkonto des Unternehmens, die Verbindlichkeiten eine Tabelle der Konten nach Rolle mit einer Suche der Konten, die die Einstellungen annehmen, und die Liste der Zahlungsempfänger, die Parameter ein Feld für jeden Parameter, den die Aktion erklärt, exakt gelesen, und alles andere bleibt als JSON erhalten. Übernehmen nennt jedes Problem der Prüfung mit seiner Zeile in der Sprache des Benutzers und setzt nur das Feld; Als JSON anzeigen hält den gespeicherten Wert erreichbar, und sein Format bleibt unverändert.
+- Aktionen erklären ihre Parameter mit Schlüssel, Typ (Ankreuzfeld, Zahl, Zeilen oder Text), Beschriftung, Hilfe und Platzhaltern; die sechs Aktionen des Pakets Buchhaltung erklären ihre auf Englisch und Deutsch.
 
 ### Geändert
 
-- Bestätigen zeigt den vorgeschlagenen Beleg noch einmal, und Ändern nennt die Parameter, die die Aktion nimmt. Die gespeicherten Felder einer Entscheidung sind unter ihrer Darstellung zusammengefaltet.
+- Bestätigen zeigt den vorgeschlagenen Beleg noch einmal, und Ändern listet die Parameter, die die Aktion nimmt, mit ihren erklärten Beschriftungen und Hilfen. Die gespeicherten Felder einer Entscheidung sind unter ihrer Darstellung zusammengefaltet.
 
 ### Behoben
 

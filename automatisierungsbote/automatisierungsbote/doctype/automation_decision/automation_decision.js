@@ -227,12 +227,17 @@ function confirm_html(view) {
 	return `<p>${e(view.headline[1])}</p>${voucher_html(view.proposal)}${question_html}`;
 }
 
+function parameter_html(item) {
+	const help_html = item.text ? ": " + e(item.text) : "";
+	return `<strong>${e(item.label)}</strong> (<code>${e(item.name)}</code>)${help_html}`;
+}
+
 function parameters_html(view) {
 	const intro_html = e(__("The parameters of the action that replace those of the rule, as a JSON object."));
 	if (!view || !view.parameters.length) {
 		return intro_html;
 	}
-	const items_html = view.parameters.map((item) => `<li><code>${e(item.name)}</code>: ${e(item.text)}</li>`).join("");
+	const items_html = view.parameters.map((item) => `<li>${parameter_html(item)}</li>`).join("");
 	return `${intro_html}<br>${e(__("The action takes:"))}<ul>${items_html}</ul>`;
 }
 

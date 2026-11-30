@@ -33,6 +33,7 @@ __all__ = [
 	"InvalidEntry",
 	"Kind",
 	"Parameter",
+	"ParameterType",
 	"PromptTemplate",
 	"Registry",
 	"RegistryError",
@@ -56,6 +57,20 @@ class Kind(StrEnum):
 	CHECK = "check"
 	PROMPT_TEMPLATE = "prompt template"
 	COMPARER = "comparer"
+
+
+class ParameterType(StrEnum):
+	"""What a parameter of an action holds, and so how a form edits it: a check is true or false, a number is exact, a
+	list of lines is a list of strings, and a text is one string."""
+
+	CHECK = "check"
+	NUMBER = "number"
+	LINES = "lines"
+	TEXT = "text"
+
+
+RESERVED_PARAMETERS = frozenset({"rule"})
+"""The parameters the engine passes to every action itself (`evaluation.with_rule`)."""
 
 
 class RegistryError(Exception):
@@ -194,17 +209,30 @@ class FactProvider:
 
 @dataclass(frozen=True)
 class Parameter:
-	"""A parameter an action takes from its rule: its name and the English description the user interface
-	translates, which says what it means and what kind of value it takes."""
+	"""One parameter an action takes from the rule: its key, its type, the English label and help text the user
+	interface translates, and for a text the names of the placeholders `{name}` it may use."""
 
-	name: str
-	description: str
+	key: str
+	type: ParameterType
+	label: str
+	help: str = ""
+	placeholders: tuple[str, ...] = ()
 
 	def __post_init__(self) -> None:
-		if not is_name(self.name):
-			raise InvalidEntry(f"the parameter name {self.name!r} is not a valid name")
-		if not isinstance(self.description, str) or not self.description.strip():
-			raise InvalidEntry(f"the parameter {self.name!r} has no description")
+		if not is_name(self.key) or self.key in RESERVED_PARAMETERS:
+			raise InvalidEntry(f"the parameter key {self.key!r} is not a valid name or is reserved")
+		try:
+			object.__setattr__(self, "type", ParameterType(self.type))
+		except ValueError:
+			raise InvalidEntry(f"the parameter {self.key!r} has the unknown type {self.type!r}") from None
+		if not isinstance(self.label, str) or not self.label.strip():
+			raise InvalidEntry(f"the parameter {self.key!r} has no label")
+		if not isinstance(self.help, str):
+			raise InvalidEntry(f"the help of the parameter {self.key!r} is not a text")
+		owner = f"the parameter {self.key!r}"
+		object.__setattr__(self, "placeholders", _names(owner, "placeholders", self.placeholders))
+		if self.placeholders and self.type is not ParameterType.TEXT:
+			raise InvalidEntry(f"{owner} is no text and so has no placeholders")
 
 
 @dataclass(frozen=True)
@@ -219,7 +247,9 @@ class Action:
 	shows something on its proposal and never does anything has nothing a person's work could agree with, so it
 	declares `compared=False`, and the engine never asks a comparer about its decisions.
 
-	`parameters` lists the parameters the action takes, for the person who writes a rule or changes a proposal.
+	`parameters` declares the parameters the action takes, so that the form of a rule can edit them; a rule may
+	still hold others, which the action ignores or reads on its own.
+
 	`describe(preview)`, when given, returns the `display.ProposalView` of a preview: what a person reads as the
 	proposal, its voucher and its reasons."""
 
@@ -237,16 +267,18 @@ class Action:
 			_check_callable(Kind.ACTION, self.name, label, getattr(self, label))
 		if not isinstance(self.compared, bool):
 			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is compared")
+		owner = f"the action {self.name!r}"
 		if isinstance(self.parameters, str) or not isinstance(self.parameters, Iterable):
-			raise InvalidEntry(f"the parameters of the action {self.name!r} are not a list of parameters")
+			raise InvalidEntry(f"the parameters of {owner} are not a list of parameters")
 		parameters = tuple(self.parameters)
 		if not all(isinstance(item, Parameter) for item in parameters):
-			raise InvalidEntry(
-				f"the parameters of the action {self.name!r} hold something that is no parameter"
-			)
-		_names(f"the action {self.name!r}", "parameter names", (item.name for item in parameters))
+			raise InvalidEntry(f"{owner} declares something that is not a parameter")
+		_names(owner, "parameter keys", (item.key for item in parameters))
 		object.__setattr__(self, "parameters", parameters)
 		_check_optional_callable(Kind.ACTION, self.name, "description", self.describe)
+
+	def parameter(self, key: str) -> Parameter | None:
+		return next((item for item in self.parameters if item.key == key), None)
 
 
 @dataclass(frozen=True)

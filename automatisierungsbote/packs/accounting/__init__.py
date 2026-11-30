@@ -6,7 +6,7 @@ imports Frappe only inside its functions."""
 from automatisierungsbote.core.registry import Action, Comparer, FactProvider, Registry, Trigger
 from automatisierungsbote.packs.accounting import labels, site, views
 from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
-from automatisierungsbote.packs.accounting.plans import ACTIONS
+from automatisierungsbote.packs.accounting.plans import ACTIONS, PARAMETERS
 from automatisierungsbote.packs.accounting.reading import FACTS
 
 NAME = "accounting"
@@ -44,7 +44,7 @@ def register(registry: Registry) -> None:
 				site.Builder(name),
 				site.execute,
 				site.undo,
-				parameters=views.PARAMETERS[name],
+				parameters=PARAMETERS[name],
 				describe=views.describe_proposal,
 			),
 			pack=NAME,

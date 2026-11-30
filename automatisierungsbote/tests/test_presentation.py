@@ -198,7 +198,13 @@ class FeeProposalTest(TestCase):
 			["codes", "phrases", "max_amount", "accept_unknown_counterparty", "remark"],
 		)
 		self.assertEqual(
-			self.view["parameters"][2]["text"], "The largest amount the rule posts, as a number."
+			self.view["parameters"][2],
+			{
+				"name": "max_amount",
+				"label": "Largest Amount",
+				"text": "The most a row of this kind may be, in the currency of the row; without it no row is "
+				"certain.",
+			},
 		)
 
 
@@ -685,7 +691,7 @@ class CoreReasonsTest(TestCase):
 	def test_the_views_are_given_as_they_are_typed(self):
 		self.assertIsInstance(REGISTRY.trigger(accounting.TRIGGER).describe(FACTS), DocumentView)
 		self.assertIsInstance(REGISTRY.action("bank.fee").describe(fee_preview()), ProposalView)
-		self.assertIsInstance(Parameter("a", "b"), Parameter)
+		self.assertIsInstance(Parameter("a", "text", "A"), Parameter)
 		self.assertIsInstance(Sentence("x"), Sentence)
 
 

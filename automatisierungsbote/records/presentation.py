@@ -520,7 +520,11 @@ def _parameters(decision: _Decision) -> list[dict[str, str]]:
 	if action is None:
 		return []
 	return [
-		{"name": parameter.name, "text": decision.translated(parameter.description)}
+		{
+			"name": parameter.key,
+			"label": decision.translated(parameter.label),
+			"text": decision.translated(parameter.help) if parameter.help else "",
+		}
 		for parameter in action.parameters
 	]
 

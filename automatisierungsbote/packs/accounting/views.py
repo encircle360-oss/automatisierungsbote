@@ -23,11 +23,9 @@ from automatisierungsbote.core.display import (
 	VoucherView,
 	shorten,
 )
-from automatisierungsbote.core.registry import Parameter
 from automatisierungsbote.packs.accounting.plans import (
 	FEE,
 	INTEREST,
-	INVOICE_PAYMENT,
 	JOURNAL_ENTRY,
 	LIABILITY_PAYMENT,
 	PAYMENT_ENTRY,
@@ -303,30 +301,6 @@ PARTY_CHECK = "bank.counterparty_of_party"
 IBAN_CODES = frozenset(
 	{Code.COUNTERPARTY_IBAN_OF_PARTY, Code.COUNTERPARTY_IBAN_NOT_OF_PARTY, Code.COUNTERPARTY_IBAN_NOT_CHECKED}
 )
-
-REMARK = Parameter(
-	"remark",
-	"Template of the voucher's remark, as text; the placeholders rule_key, rule_version, bank_transaction, "
-	"posting_date, amount, currency and invoice are written in curly braces.",
-)
-CHARGE_PARAMETERS = (
-	Parameter("codes", "Bank transaction codes that mark the row, as a list of texts."),
-	Parameter("phrases", "Phrases of the text that mark the row, as a list of texts."),
-	Parameter("max_amount", "The largest amount the rule posts, as a number."),
-	Parameter(
-		"accept_unknown_counterparty",
-		"Whether a row without a counterparty is the bank's own, true or false.",
-	),
-	REMARK,
-)
-PARAMETERS: Mapping[str, tuple[Parameter, ...]] = {
-	TRANSFER_LEG: (REMARK,),
-	INVOICE_PAYMENT: (REMARK,),
-	FEE: CHARGE_PARAMETERS,
-	INTEREST: CHARGE_PARAMETERS,
-	LIABILITY_PAYMENT: (REMARK,),
-}
-"""The parameters each action of the pack takes from its rule, besides the rule the engine adds."""
 
 PROPOSED: Mapping[str, str] = {
 	FEE: "Proposed: bank fee, posted to {debit} against {credit}",
@@ -764,7 +738,6 @@ TEXTS = tuple(
 			*VARIANTS.values(),
 			*NAMES.values(),
 			*TITLES.values(),
-			*(parameter.description for parameters in PARAMETERS.values() for parameter in parameters),
 			*PROPOSED.values(),
 			PROPOSED_JOURNAL,
 			PROPOSED_RECEIPT,

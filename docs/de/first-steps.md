@@ -1,4 +1,4 @@
-<!-- translated from docs/en/first-steps.md sha256 6294f5185e06ff2b486af17ffadd76815b80ef6464851240bdbaef373a7356d9 -->
+<!-- translated from docs/en/first-steps.md sha256 a649819bf72f35c66ca1a44b5e48fc5f9f34810e6094387302108178ee0f89fa -->
 # Erste Schritte für die Buchhaltung
 
 [English](../en/first-steps.md)
@@ -8,7 +8,7 @@ Diese Seite führt die Buchhaltung von einem leeren Unternehmen bis zu den erste
 ## 1. Einstellungen
 
 - **Automatisierungs-Einstellungen** des Unternehmens: Auswerten ab, der Tag, ab dem Dokumente ausgewertet werden; der handelnde Benutzer, ein Systembenutzer mit den Rollen Automatisierungsbote und Accounts User; Automatische Ausführung erlauben bleibt vorerst aus.
-- **Einstellungen für Bankbuchungen** des Unternehmens: das Startdatum, das Geldtransitkonto, der höchste Betrag, bis zu dem eine Zeile automatisch gebucht wird, die Muster der Rechnungsnummern, die Konten für Gebühren und Zinsen, die eigenen Banken der Bankkonten, der Zahlungsdienst, die Verbindlichkeitskonten mit ihren Empfängern und die Sperrliste. Eine leere Einstellung bedeutet nur, dass die Regeln, die sie brauchen, nicht geladen werden.
+- **Einstellungen für Bankbuchungen** des Unternehmens: das Startdatum, das Geldtransitkonto, der höchste Betrag, bis zu dem eine Zeile automatisch gebucht wird, die Muster der Rechnungsnummern, die Konten für Gebühren und Zinsen, die eigenen Banken der Bankkonten, der Zahlungsdienst, die Verbindlichkeitskonten mit ihren Empfängern und die Sperrliste. Eine leere Einstellung bedeutet nur, dass die Regeln, die sie brauchen, nicht geladen werden. Die eigenen Banken und die Verbindlichkeiten zeigen eine Übersicht mit **Bearbeiten**: einen Abschnitt je Bankkonto des Unternehmens für die Namen und IBANs seiner Bank und eine Tabelle der Verbindlichkeitskonten nach Rolle mit der Liste ihrer Zahlungsempfänger. Übernehmen prüft die Einträge wie das Speichern und nennt jedes Problem mit seiner Zeile.
 
 ## 2. Startregeln laden
 
@@ -16,7 +16,7 @@ In den Einstellungen für Bankbuchungen lädt **Startregeln laden** je eine Rege
 
 ## 3. Prüfen und im Schatten freigeben
 
-Öffnen Sie jeden Entwurf unter Regeln: seine Bedingungen, seine Parameter wie die Wendungen und die höchste Gebühr, und die Bemerkung seines Belegs. Ändern Sie, was nicht zur Bank des Unternehmens passt, verwerfen Sie, was nicht gewollt ist, und geben Sie den Rest frei (Buchen). Eine freigegebene Regel im Modus Schatten entscheidet jede Zeile, die sie trifft, und bucht nichts.
+Öffnen Sie jeden Entwurf unter Regeln: seine Bedingungen, seine Parameter wie die Wendungen und die höchste Gebühr, und die Bemerkung seines Belegs; **Parameter bearbeiten** bearbeitet sie mit einem Feld für jeden. Ändern Sie, was nicht zur Bank des Unternehmens passt, verwerfen Sie, was nicht gewollt ist, und geben Sie den Rest frei (Buchen). Eine freigegebene Regel im Modus Schatten entscheidet jede Zeile, die sie trifft, und bucht nichts.
 
 ## 4. Vergleichen
 

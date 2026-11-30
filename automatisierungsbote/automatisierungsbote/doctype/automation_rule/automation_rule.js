@@ -1,7 +1,11 @@
 // The form of a rule. The fields Trigger, Action, Prompt Template and Fact offer what the packs declare, a condition
 // shows the label of its fact, and the state and mode change only by the buttons, each asking for a reason. The model
 // step can be chosen only while the settings of the company allow model steps; choosing a template sets its version.
+// The parameters show as a table of what the action declares, edited in a dialog with a control for each; the code
+// editor stays reachable with Show as JSON. The server reads and writes the values, and applying the dialog only sets
+// the field, which saving the rule validates as always.
 const RULES = "automatisierungsbote.rules";
+const html = (text) => frappe.utils.escape_html(text == null ? "" : String(text));
 const STATE_COLOURS = { Draft: "red", Released: "green", Suspended: "orange", Retired: "gray" };
 
 const MODEL_STEP = ["prompt_template", "template_version", "answer_as"];
@@ -106,6 +110,173 @@ function show_gate(frm) {
 	});
 }
 
+function show_parameters_later(frm) {
+	clearTimeout(frm.automation_parameters_timer);
+	frm.automation_parameters_timer = setTimeout(() => show_parameters(frm), 400);
+}
+
+function show_parameters(frm) {
+	frappe
+		.call(`${RULES}.parameter_form`, { action: frm.doc.action || null, parameters: frm.doc.parameters || null })
+		.then(({ message }) => render_parameters(frm, message));
+}
+
+function shown_value(parameter, value) {
+	if (parameter.type === "check") {
+		return html(value ? __("Yes") : __("No"));
+	}
+	if (value === "" || value == null) {
+		return `<span class="text-muted">${html(__("not set"))}</span>`;
+	}
+	return html(value).replace(/\n/g, "<br>");
+}
+
+// The table of the parameters above the code editor of the field, with Edit Parameters on a draft.
+function render_parameters(frm, form) {
+	const field = frm.fields_dict.parameters;
+	if (!field || !field.$wrapper) {
+		return;
+	}
+	let area = field.$wrapper.find(".automation-editor-area");
+	if (!area.length) {
+		area = $('<div class="automation-editor-area"></div>');
+		field.$wrapper.find(".control-input-wrapper").before(area);
+	}
+	const readable = form.values !== null;
+	let content = "";
+	if (!readable) {
+		content = `<p class="text-danger">${html(form.problem)}</p>`;
+	} else if (form.parameters.length || form.other) {
+		const rows = form.parameters.map(
+			(parameter) =>
+				`<tr><th scope="row" style="width: 40%; font-weight: var(--weight-medium);">${html(
+					parameter.label
+				)}</th><td>${shown_value(parameter, form.values[parameter.key])}</td></tr>`
+		);
+		if (form.other) {
+			rows.push(
+				`<tr><th scope="row" style="font-weight: var(--weight-medium);">${html(
+					__("Other Parameters")
+				)}</th><td><pre style="margin: 0; white-space: pre-wrap; background: none; padding: 0; color: var(--text-color);">${html(
+					form.other
+				)}</pre></td></tr>`
+			);
+		}
+		content = `<table class="table table-bordered" style="margin-bottom: var(--margin-sm);"><tbody>${rows.join(
+			""
+		)}</tbody></table>`;
+	} else {
+		content = `<p class="text-muted">${html(__("The action declares no parameters, and the rule gives none."))}</p>`;
+	}
+	area.html(`${content}<div class="automation-buttons" style="margin-bottom: var(--margin-sm);"></div>`);
+	const buttons = area.find(".automation-buttons");
+	if (readable && frm.doc.docstatus === 0 && frm.has_perm("write")) {
+		$(`<button type="button" class="btn btn-xs btn-default">${html(__("Edit Parameters"))}</button>`)
+			.on("click", () => edit_parameters(frm, form))
+			.appendTo(buttons);
+	}
+	const raw = field.$wrapper.find(".control-input-wrapper");
+	const shown = !readable || Boolean(field.automation_json_shown);
+	raw.toggle(shown);
+	if (readable) {
+		$(
+			`<button type="button" class="btn btn-xs btn-link" aria-expanded="${shown}">${html(
+				shown ? __("Hide JSON") : __("Show as JSON")
+			)}</button>`
+		)
+			.on("click", () => {
+				field.automation_json_shown = !shown;
+				render_parameters(frm, form);
+				field.editor?.resize?.();
+			})
+			.appendTo(buttons);
+	}
+}
+
+function parameter_field(parameter, value) {
+	const help = [parameter.help];
+	if (parameter.type === "number") {
+		help.push(__("An exact number such as 100.50, without thousands separators."));
+	}
+	if (parameter.type === "lines") {
+		help.push(__("One per line."));
+	}
+	if (parameter.placeholders.length) {
+		help.push(__("Placeholders: {0}", [parameter.placeholders.join(", ")]));
+	}
+	const field = {
+		fieldname: parameter.key,
+		label: html(parameter.label),
+		description: html(help.filter(Boolean).join(" ")),
+	};
+	if (parameter.type === "check") {
+		return { ...field, fieldtype: "Check", default: value ? 1 : 0 };
+	}
+	if (parameter.type === "number") {
+		return { ...field, fieldtype: "Data", default: value };
+	}
+	return { ...field, fieldtype: "Small Text", default: value };
+}
+
+function edit_parameters(frm, form) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Parameters of the Action"),
+		size: "large",
+		fields: [
+			{ fieldtype: "HTML", fieldname: "problems" },
+			...form.parameters.map((parameter) => parameter_field(parameter, form.values[parameter.key])),
+			{
+				fieldtype: "Section Break",
+				label: __("Other Parameters"),
+				collapsible: 1,
+				collapsible_depends_on: form.other ? "eval:true" : "",
+			},
+			{
+				fieldtype: "Code",
+				fieldname: "other",
+				label: __("Other Parameters"),
+				options: "JSON",
+				default: form.other,
+				description: html(
+					__("Parameters the action does not declare, as a JSON object; they are kept as they are.")
+				),
+			},
+		],
+		primary_action_label: __("Apply"),
+		primary_action() {
+			const values = dialog.get_values(true) || {};
+			const controls = Object.fromEntries(
+				form.parameters.map((parameter) => [parameter.key, values[parameter.key] ?? ""])
+			);
+			frappe
+				.call({
+					method: `${RULES}.parameters_from_form`,
+					args: {
+						action: frm.doc.action || null,
+						values: JSON.stringify(controls),
+						other: values.other || "",
+					},
+					freeze: true,
+				})
+				.then(({ message }) => {
+					const area = dialog.fields_dict.problems.$wrapper;
+					if (message.problems.length) {
+						area.html(
+							`<div class="alert alert-danger" role="alert"><ul style="margin: 0; padding-left: var(--padding-md);">${message.problems
+								.map((problem) => `<li>${html(problem)}</li>`)
+								.join("")}</ul></div>`
+						);
+						dialog.$wrapper.scrollTop(0);
+						return;
+					}
+					frm.set_value("parameters", message.parameters);
+					dialog.hide();
+				});
+		},
+	});
+	dialog.show();
+}
+
 frappe.ui.form.on("Automation Rule", {
 	onload(frm) {
 		load_options(frm);
@@ -115,6 +286,10 @@ frappe.ui.form.on("Automation Rule", {
 	},
 	action(frm) {
 		load_options(frm);
+		show_parameters(frm);
+	},
+	parameters(frm) {
+		show_parameters_later(frm);
 	},
 	company(frm) {
 		load_options(frm);
@@ -129,6 +304,7 @@ frappe.ui.form.on("Automation Rule", {
 	},
 	refresh(frm) {
 		show_model_step(frm);
+		show_parameters(frm);
 		frm.toggle_enable("mode", frm.is_new());
 		if (frm.is_new()) {
 			return;

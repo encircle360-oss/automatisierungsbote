@@ -18,6 +18,7 @@ from automatisierungsbote.core.registry import (
 	InvalidEntry,
 	Kind,
 	Parameter,
+	ParameterType,
 	PromptTemplate,
 	Registry,
 	Trigger,
@@ -246,6 +247,50 @@ class ValidationTest(TestCase):
 		self.assertFalse(Action("label", build_preview, execute, undo, compared=False).compared)
 		self.assertRefused(Action, "label", build_preview, execute, undo, compared=0)
 
+	def test_an_action_declares_its_parameters_and_none_by_default(self):
+		self.assertEqual(ACTION.parameters, ())
+		parameters = [
+			Parameter("max_amount", "number", "Largest amount", "The most a row may be."),
+			Parameter("phrases", ParameterType.LINES, "Phrases"),
+			Parameter("accept_unknown", ParameterType.CHECK, "Accept an unknown counterparty"),
+			Parameter("remark", ParameterType.TEXT, "Remark", placeholders=["rule_key", "amount"]),
+		]
+		action = Action("fee", build_preview, execute, undo, parameters=parameters)
+		self.assertEqual(action.parameters, tuple(parameters))
+		self.assertEqual(
+			[(item.key, item.type, item.help, item.placeholders) for item in action.parameters],
+			[
+				("max_amount", ParameterType.NUMBER, "The most a row may be.", ()),
+				("phrases", ParameterType.LINES, "", ()),
+				("accept_unknown", ParameterType.CHECK, "", ()),
+				("remark", ParameterType.TEXT, "", ("rule_key", "amount")),
+			],
+		)
+		self.assertEqual(action.parameter("phrases"), parameters[1])
+		self.assertIsNone(action.parameter("codes"))
+		self.assertEqual([item.value for item in ParameterType], ["check", "number", "lines", "text"])
+
+	def test_a_parameter_has_a_plain_key_a_known_type_a_label_and_placeholders_only_for_a_text(self):
+		self.assertRefused(Parameter, "Max Amount", "number", "Largest amount")
+		self.assertRefused(Parameter, "max_amount", "money", "Largest amount")
+		self.assertRefused(Parameter, "max_amount", "number", " ")
+		self.assertRefused(Parameter, "max_amount", "number", None)
+		self.assertRefused(Parameter, "max_amount", "number", "Largest amount", None)
+		self.assertRefused(Parameter, "max_amount", "number", "Largest amount", placeholders=("amount",))
+		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders="amount")
+		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders=("Amount",))
+		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders=("amount", "amount"))
+
+	def test_the_engine_reserves_the_parameter_rule(self):
+		"""The engine passes the rule an action runs for under `rule`, so no action declares a parameter of that name."""
+		self.assertRefused(Parameter, "rule", "text", "Rule")
+
+	def test_the_parameters_of_an_action_are_parameters_with_distinct_keys(self):
+		phrases = Parameter("phrases", "lines", "Phrases")
+		for parameters in ("phrases", None, ("phrases",), (phrases, phrases)):
+			with self.subTest(parameters=parameters):
+				self.assertRefused(Action, "fee", build_preview, execute, undo, parameters=parameters)
+
 	def test_a_check_has_an_evaluate_function_and_action_names(self):
 		self.assertEqual(Check("check", evaluate, ["journal_entry"]).actions, ("journal_entry",))
 		self.assertRefused(Check, "check", None)
@@ -404,11 +449,11 @@ def explain(*arguments):
 
 class PresentationTest(TestCase):
 	"""What a pack may declare so that a person reads a decision: how its document and its proposal are described,
-	the plain title of a check and the sentence of each reason, and the parameters an action takes."""
+	the plain title of a check and the sentence of each reason."""
 
 	def test_none_of_it_is_needed(self):
 		self.assertIsNone(TRIGGER.describe)
-		self.assertEqual((ACTION.parameters, ACTION.describe), ((), None))
+		self.assertIsNone(ACTION.describe)
 		self.assertEqual((CHECK.title, CHECK.explain), (None, None))
 		self.assertIsNone(COMPARER.explain)
 
@@ -419,16 +464,11 @@ class PresentationTest(TestCase):
 			build_preview,
 			execute,
 			undo,
-			parameters=(
-				Parameter("remark", "The remark of the voucher."),
-				Parameter("max_amount", "The most."),
-			),
 			describe=describe,
 		)
 		check = Check("amount_matches", evaluate, title="The amount matches", explain=explain)
 		comparer = Comparer("compared", "bank.booked", compare, explain=explain)
 		self.assertIs(trigger.describe, describe)
-		self.assertEqual([parameter.name for parameter in action.parameters], ["remark", "max_amount"])
 		self.assertIs(action.describe, describe)
 		self.assertEqual((check.title, check.explain), ("The amount matches", explain))
 		self.assertIs(comparer.explain, explain)
@@ -437,15 +477,6 @@ class PresentationTest(TestCase):
 		for make in (
 			lambda: Trigger("bank.booked", "Bank Transaction", "on_submit", applies, describe="text"),
 			lambda: Action("journal_entry", build_preview, execute, undo, describe=1),
-			lambda: Action("journal_entry", build_preview, execute, undo, parameters="remark"),
-			lambda: Action("journal_entry", build_preview, execute, undo, parameters=("remark",)),
-			lambda: Action(
-				"journal_entry",
-				build_preview,
-				execute,
-				undo,
-				parameters=(Parameter("remark", "One."), Parameter("remark", "Two.")),
-			),
 			lambda: Check("amount_matches", evaluate, title=" "),
 			lambda: Check("amount_matches", evaluate, title=3),
 			lambda: Check("amount_matches", evaluate, explain="sentence"),
@@ -453,12 +484,6 @@ class PresentationTest(TestCase):
 		):
 			with self.assertRaises(InvalidEntry):
 				make()
-
-	def test_a_parameter_has_a_plain_name_and_a_description(self):
-		self.assertEqual(Parameter("max_amount", "The most.").description, "The most.")
-		for name, description in (("Max", "The most."), ("max_amount", ""), ("max_amount", None)):
-			with self.subTest(name=name, description=description), self.assertRaises(InvalidEntry):
-				Parameter(name, description)  # type: ignore[arg-type]
 
 	def test_the_triggers_of_a_document_type(self):
 		registry = declared()

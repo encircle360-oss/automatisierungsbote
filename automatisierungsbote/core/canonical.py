@@ -85,6 +85,39 @@ def canonical_json(value: object) -> str:
 	)
 
 
+INDENT = "  "
+
+
+def written_json(value: object) -> str:
+	"""The JSON text a person would write for a value without dates: keys sorted, two spaces of indentation, one item
+	per line, characters as they are, and a `Decimal` as a number with its exact value, a whole one with `.0`, so that
+	it reads back as a `Decimal` (`records.values.parse_object`). Anything without a canonical form is refused."""
+	plain(value)
+	return _written(value, "")
+
+
+def _written(value: object, indent: str) -> str:
+	inner = indent + INDENT
+	if isinstance(value, Decimal):
+		text = decimal_text(value)
+		return text if "." in text else f"{text}.0"
+	if isinstance(value, Mapping):
+		if not value:
+			return "{}"
+		items = (
+			f"{inner}{json.dumps(key, ensure_ascii=False)}: {_written(value[key], inner)}"
+			for key in sorted(value)
+		)
+		return "{\n" + ",\n".join(items) + f"\n{indent}}}"
+	if isinstance(value, list | tuple):
+		if not value:
+			return "[]"
+		return "[\n" + ",\n".join(f"{inner}{_written(item, inner)}" for item in value) + f"\n{indent}]"
+	if isinstance(value, date):
+		raise CanonicalError("a date has no form a person writes as JSON")
+	return json.dumps(value, ensure_ascii=False)
+
+
 def digest(value: object) -> str:
 	"""The SHA-256 of the canonical JSON of a value, as 64 lower case hexadecimal digits."""
 	return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()

@@ -24,7 +24,7 @@ A manager makes one Automation Company Settings document per company:
 
 ## Rules
 
-A manager writes a rule as a draft: the key, the title, the company, the trigger, the conditions, the action with its parameters, and the mode it starts in (Off, Shadow or Proposal). Saving checks the conditions against the facts of the trigger. Submitting releases the rule after it has been checked against everything the packs declare.
+A manager writes a rule as a draft: the key, the title, the company, the trigger, the conditions, the action with its parameters, and the mode it starts in (Off, Shadow or Proposal). The parameters show as a table; **Edit Parameters** edits each parameter the action declares with a field of its own and keeps everything else as JSON ([Rule model](rules.md#parameters)). Saving checks the conditions against the facts of the trigger. Submitting releases the rule after it has been checked against everything the packs declare.
 
 A release that the rule does not pass names each problem in the language of the user. The buttons under Actions change a released rule: Suspend, Resume and Retire with a reason, Change Mode with the new mode and a reason, and Hit-Rate Gate, which shows whether its shadow decisions allow the switch to Automatic. New Version makes a draft of the next version; releasing it retires the version before it. A draft can be discarded. The reason of each change is shown on the rule as Reason for the Last Change, and its history lists every change with its reason.
 
@@ -45,7 +45,7 @@ The form of a decision begins with what a person needs to judge it, in the langu
 A pack decides how its document and its proposal read ([Architecture](architecture.md#the-registry)); for a pack that does not, the form shows the facts with their labels and the preview as a table. A manager handles a decision with a button:
 
 - **Confirm** shows the proposed voucher again and asks, then runs the checks again on the stored facts and executes the proposed action as the acting user. The decision records the document it created, who confirmed it and when.
-- **Change** asks for the person's own values, as a JSON object, in place of the rule's parameters, naming the parameters the action takes, builds the action anew, runs the checks and executes it as the acting user. The decision keeps the proposed action and records the person's values beside it.
+- **Change** asks for the person's own values, as a JSON object, in place of the rule's parameters, listing the parameters the action takes with their labels and help texts, builds the action anew, runs the checks and executes it as the acting user. The decision keeps the proposed action and records the person's values beside it.
 - **Reject** asks for a reason and executes nothing; the document stays for a person to handle. A candidate, which no rule matched on known facts, can only be rejected.
 - **Evaluate Again** has the document evaluated anew in the next generation, with the rules released now; it is refused while an executed decision about the document is not undone. A proposal that a later evaluation supersedes can no longer be confirmed or changed.
 - **Undo** takes an executed decision back with the undo of its action, as the acting user, and records who did it, when and why. What undo means depends on the action; for a document that can be cancelled, the action cancels it explicitly.
