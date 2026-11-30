@@ -120,7 +120,7 @@ def set_up_the_company() -> None:
 	if not frappe.db.exists("Company", COMPANY):
 		update_genders()
 		install("Germany")
-		for year in sorted({DAY.year, getdate(today()).year}):
+		for year in sorted({getdate(add_days(DAY, -75)).year, DAY.year, getdate(today()).year}):
 			if not frappe.db.exists("Fiscal Year", {"year_start_date": f"{year}-01-01"}):
 				frappe.get_doc(
 					{
@@ -714,12 +714,12 @@ class ChargeTest(AccountingSiteTestCase):
 
 
 class LiabilityPaymentTest(AccountingSiteTestCase):
-	def post_liability(self, liability: str, amount, party_type=None, party=None) -> None:
+	def post_liability(self, liability: str, amount, party_type=None, party=None, day=None) -> None:
 		document = frappe.get_doc(
 			{
 				"doctype": "Journal Entry",
 				"company": COMPANY,
-				"posting_date": add_days(DAY, -2),
+				"posting_date": day or add_days(DAY, -2),
 				"accounts": [
 					{
 						"account": account("Wages"),
@@ -761,14 +761,16 @@ class LiabilityPaymentTest(AccountingSiteTestCase):
 
 	def test_an_undone_payment_leaves_the_liability_open_again_with_and_without_the_immutable_ledger(self):
 		"""After the undo the row is evaluated again and finds its liability: the cancelled payment and the reversal
-		that the immutable ledger posts on the day of the undo, after the row's date, count for nothing."""
+		that the immutable ledger posts on the day of the undo, after the row's date, count for nothing. Each liability
+		is posted in a month of its own, more than a month before the row, so that no liability another test leaves
+		open on the account adds to it in its period."""
 		wage_tax = account("Wage tax payable")
 		before = frappe.db.get_single_value("Accounts Settings", "enable_immutable_ledger")
 		self.addCleanup(frappe.db.set_single_value, "Accounts Settings", "enable_immutable_ledger", before)
-		for immutable, amount in ((1, 523), (0, 537)):
+		for immutable, amount, days in ((1, 523, -40), (0, 537, -75)):
 			with self.subTest(immutable_ledger=immutable):
 				frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", immutable)
-				self.addCleanup(self.post_liability(wage_tax, amount).cancel)
+				self.addCleanup(self.post_liability(wage_tax, amount, day=add_days(DAY, days)).cancel)
 				name = transaction(
 					GIRO, DAY, withdrawal=amount, bank_party_iban=TAX_OFFICE_IBAN, description="Wage tax"
 				)
