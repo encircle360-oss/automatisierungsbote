@@ -38,6 +38,7 @@ PRESENTED = {
 		"no_voucher": "",
 		"why": ["The text names a fee."],
 		"why_parts": [[{"text": "The text names a fee.", "link": None}]],
+		"why_states": ["passed"],
 	},
 	"checks": {
 		"failed": [{"name": "bank.cap", "title": "Cap", "text": "Above the cap.", "parts": []}],
@@ -142,6 +143,7 @@ class ProposalViewTest(TestCase):
 				},
 				"no_voucher": "",
 				"reasons": ["The text names a fee."],
+				"reason_items": [{"text": "The text names a fee.", "state": "passed"}],
 				"notes": ["The rule runs in the mode Proposal, so a person confirms."],
 				"checks": {
 					"failed": [{"name": "bank.cap", "title": "Cap", "text": "Above the cap."}],

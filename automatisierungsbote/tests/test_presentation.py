@@ -57,6 +57,7 @@ from automatisierungsbote.records.presentation import (
 	checks_read,
 	comparison_basis,
 	document_amount,
+	named_rules,
 	present,
 	proposal_headline,
 	summarise,
@@ -210,7 +211,7 @@ class FeeProposalTest(TestCase):
 					"link": {
 						"doctype": "Automation Rule",
 						"name": "bank.fees-2",
-						"label": "Bank fees (bank.fees, version 2)",
+						"label": "Bank fees, version 2",
 					},
 				},
 			],
@@ -285,7 +286,14 @@ class OutcomeTest(TestCase):
 		self.assertEqual(view["status"], {"label": "No rule applies", "color": "gray"})
 		self.assertEqual(
 			view["proposal"],
-			{"title": "Proposed voucher", "voucher": None, "no_voucher": "", "why": [], "why_parts": []},
+			{
+				"title": "Proposed voucher",
+				"voucher": None,
+				"no_voucher": "",
+				"why": [],
+				"why_parts": [],
+				"why_states": [],
+			},
 		)
 		self.assertEqual(view["parameters"], [])
 		self.assertEqual(view["happened"], [{"text": "No released rule matches the document.", "link": None}])
@@ -548,7 +556,7 @@ class OutcomeTest(TestCase):
 
 	def test_a_rule_without_a_title_and_a_decision_on_several_rules(self):
 		view = shown(stored(fee_preview()))
-		self.assertEqual(view["happened"][-1]["link"]["label"], "bank.fees (bank.fees, version 2)")
+		self.assertEqual(view["happened"][-1]["link"]["label"], "bank.fees, version 2")
 		several = shown(
 			stored(
 				None,
@@ -1243,4 +1251,56 @@ class PartsTest(TestCase):
 		)
 		self.assertIn(
 			"The counterparty's IBAN belongs to Example Customer GmbH (10004).", view["proposal"]["why"]
+		)
+
+
+class RuleNamesTest(TestCase):
+	"""A sentence a person reads names a rule by its title and version, never by its key; a rule whose title the site
+	does not know keeps its key."""
+
+	def test_the_reasons_name_rules_by_title_and_version(self):
+		titles = {("bank.fees", 2): "Bank fees", ("bank.other", 1): "Other fees"}
+		several = shown(
+			stored(
+				None,
+				rules=(RULE, RuleRef("bank.other", 1, "b" * 64)),
+				reasons=(Reason("several_rules_match", "bank.fees v2, bank.other v1"),),
+			),
+			rule_titles=titles,
+		)
+		self.assertEqual(
+			several["headline"][1],
+			"Several rules match: Bank fees, version 2, Other fees, version 1. A person decides which applies.",
+		)
+		yields = shown(
+			stored(None, reasons=(Reason("model_step_yields", "bank.row_kind v1"),)),
+			rule_titles={("bank.row_kind", 1): "Kind of the row"},
+		)
+		self.assertIn(
+			"The rule Kind of the row, version 1 asks a model and yields to a rule that does not.",
+			[item["text"] for item in yields["happened"]],
+		)
+		unknown = shown(stored(None, reasons=(Reason("rule_not_evaluated", "bank.gone v3: amount"),)))
+		self.assertIn("bank.gone v3", unknown["headline"][1])
+
+	def test_the_rules_a_decision_names_in_its_reasons(self):
+		fields, _checks = stored(
+			None,
+			reasons=(
+				Reason("several_rules_match", "bank.fees v2, bank.other v1"),
+				Reason("rule_not_evaluated", "bank.gone v3: amount, currency"),
+				Reason("mode_proposal"),
+			),
+		)
+		self.assertEqual(named_rules(fields), {("bank.fees", 2), ("bank.other", 1), ("bank.gone", 3)})
+		self.assertEqual(named_rules({"reasons": "no json"}), set())
+
+
+class ReasonStatesTest(TestCase):
+	def test_each_reason_of_the_proposal_says_whether_it_speaks_for_or_against_it(self):
+		view = shown(stored(fee_preview()), action="bank.fee")
+		self.assertEqual(len(view["proposal"]["why_states"]), len(view["proposal"]["why"]))
+		self.assertLessEqual(set(view["proposal"]["why_states"]), {"passed", "failed", "info"})
+		self.assertEqual(
+			shown(by_hand())["proposal"]["why_states"], ["info"] * len(shown(by_hand())["proposal"]["why"])
 		)
