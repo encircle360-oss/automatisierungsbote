@@ -19,6 +19,7 @@ from automatisierungsbote.records.decisions import (
 	confirm_problem,
 	decision_fields,
 	document_reference,
+	latest_after,
 	next_generation,
 	reevaluation_problem,
 	reject_problem,
@@ -297,3 +298,17 @@ class SubjectTest(TestCase):
 			"undone_at": datetime(2026, 11, 3, tzinfo=UTC),
 		}
 		self.assertIsNone(subject_problem(mine, [mine, undone]))
+
+
+class LatestAfterTest(TestCase):
+	def test_the_latest_evaluation_after_a_decision(self):
+		rows = [
+			{"name": "dec-1", "generation": 1},
+			{"name": "dec-3", "generation": 3},
+			{"name": "dec-2", "generation": 2},
+		]
+		self.assertEqual(latest_after(rows, 1), "dec-3")
+		self.assertEqual(latest_after(rows, 2), "dec-3")
+		self.assertIsNone(latest_after(rows, 3))
+		self.assertIsNone(latest_after([], 1))
+		self.assertIsNone(latest_after([{"name": "dec-9", "generation": None}], 1))
