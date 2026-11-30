@@ -3,7 +3,9 @@ it, every reason code of the pack as a sentence, and a plain title for each chec
 
 Pure: everything is built from the facts and the preview a decision stored, as values of `core.display`, with English
 source texts that the site translates and fills in. The names of ERPNext's own document types (`ERPNEXT_TERMS`) are
-translated by ERPNext."""
+translated by ERPNext. A party and an invoice are references that the site looks up as the decision is shown, so that
+a party reads with its name and an invoice as ERPNext names it; an amount of a reason comes without its currency and
+reads with the currency of the row."""
 
 import re
 from collections.abc import Mapping
@@ -16,6 +18,7 @@ from automatisierungsbote.core.display import (
 	Link,
 	Money,
 	ProposalView,
+	Reference,
 	Row,
 	Sentence,
 	Summary,
@@ -202,6 +205,16 @@ VARIANTS: Mapping[tuple[Code, str, str], str] = {
 }
 """The sentence of a reason code for one value of one of its parameters, or for any value (`ANY`)."""
 
+PARTY_PLACES = (("Customer", "name"), ("Supplier", "name"))
+"""Where a party of an invoice is looked up when a reason names it without its type."""
+INVOICE_PLACES = (("Sales Invoice", "name"), ("Purchase Invoice", "bill_no"))
+"""Where an invoice number a text names is looked up: a sales invoice by its name, a purchase invoice by the number of
+the supplier."""
+INVOICE_KINDS = {"sales": INVOICE_PLACES[:1], "purchase": INVOICE_PLACES[1:]}
+INVOICE_CODES = frozenset(
+	{Code.INVOICE_NUMBER_FOUND, Code.SEVERAL_INVOICES_NAMED, Code.NAMED_INVOICE_NOT_OPEN}
+)
+
 AMOUNTS = frozenset({"amount", "outstanding", "bound", "cap", "debit", "credit"})
 DATES = frozenset({"date", "start"})
 LISTS = frozenset({"numbers", "quoted", "roles", "balances"})
@@ -322,16 +335,18 @@ SUMMARIES: Mapping[str, str] = {
 }
 """What each action of the pack produces, in general terms, for the rule sheet."""
 
-PROPOSED: Mapping[str, str] = {
-	FEE: "Proposed: bank fee, posted to {debit} against {credit}",
-	INTEREST: "Proposed: interest, posted to {debit} against {credit}",
-	TRANSFER_LEG: "Proposed: transfer between own accounts, posted to {debit} against {credit}",
-	LIABILITY_PAYMENT: "Proposed: payment of liabilities, posted to {debit} against {credit}",
+PROPOSED = "Proposed: {what}"
+WHAT: Mapping[str, str] = {
+	FEE: "bank fee, {debit} against {credit}",
+	INTEREST: "interest, {debit} against {credit}",
+	TRANSFER_LEG: "transfer between own accounts, {debit} against {credit}",
+	LIABILITY_PAYMENT: "payment of liabilities, {debit} against {credit}",
 }
-PROPOSED_JOURNAL = "Proposed: {voucher}, posted to {debit} against {credit}"
-PROPOSED_RECEIPT = "Proposed: payment received from {party} for {invoice}, {amount}"
-PROPOSED_PAYMENT = "Proposed: payment to {party} for {invoice}, {amount}"
-PROPOSED_VOUCHER = "Proposed: {voucher}"
+"""What the voucher of each action is, as a bookkeeper writes it: the accounts in debit against those in credit."""
+WHAT_JOURNAL = "{voucher}, {debit} against {credit}"
+WHAT_RECEIPT = "payment received from {party} for {invoice}, {amount}"
+WHAT_PAYMENT = "payment to {party} for {invoice}, {amount}"
+WHAT_VOUCHER = "{voucher}"
 NO_VOUCHER = {
 	Status.NOT_CERTAIN.value: "No voucher is proposed, because the posting is not certain: {reason}",
 	Status.NOT_APPLICABLE.value: "No voucher is proposed, because the row is no case of this action: {reason}",
@@ -453,9 +468,20 @@ def _day(value: object) -> date | object:
 		return value
 
 
+def _money_of(value: object) -> Money | object:
+	amount = _decimal(value)
+	return Money(amount) if isinstance(amount, Decimal) else amount
+
+
+def _party(party: str, party_type: str | None = None) -> Reference:
+	return Reference(party, ((party_type, "name"),) if party_type else PARTY_PLACES, titled=True)
+
+
 def _value(key: str, value: object) -> object:
 	if key in AMOUNTS:
-		return _decimal(value)
+		return _money_of(value)
+	if key == "party" and _text(value):
+		return _party(str(value))
 	if key in DATES:
 		return _day(value)
 	if key in LISTS:
@@ -471,7 +497,15 @@ def sentence(code: object, params: Mapping[str, object]) -> Sentence | None:
 	if member is None:
 		return None
 	plain = {str(key): str(value) for key, value in params.items()}
-	return Sentence(_template(member, plain), {key: _value(key, value) for key, value in plain.items()})
+	values = {key: _value(key, value) for key, value in plain.items()}
+	if member in INVOICE_CODES:
+		places = INVOICE_KINDS.get(plain.get("kind", ""), INVOICE_PLACES)
+		for key in ("numbers", "number"):
+			if key in values:
+				numbers = values[key] if isinstance(values[key], tuple) else (values[key],)
+				invoices = tuple(Reference(item, places) if _text(item) else item for item in numbers)
+				values[key] = invoices if key == "numbers" else invoices[0]
+	return Sentence(_template(member, plain), values)
 
 
 def parse_detail(detail: object) -> dict[str, str]:
@@ -643,7 +677,7 @@ def _journal(voucher: Mapping[str, object]) -> VoucherView:
 				_text(line.get("account")),
 				_side(line.get("debit"), currency),
 				_side(line.get("credit"), currency),
-				_text(line.get("party")),
+				_party(party, _text(line.get("party_type"))) if (party := _text(line.get("party"))) else None,
 			)
 			for line in lines
 		),
@@ -664,12 +698,7 @@ def _payment(voucher: Mapping[str, object]) -> VoucherView:
 	pairs = (
 		("Payment type", Term(kind) if kind else None),
 		("Posting date", voucher.get("posting_date")),
-		(
-			"Party of the payment",
-			Sentence("{type}: {party}", {"type": Term(party_type), "party": party})
-			if party and party_type
-			else party,
-		),
+		(party_type or "Party of the payment", _party(party, party_type) if party else None),
 		("Paid amount", _money(voucher.get("paid_amount"), currency)),
 		("Bank Account", _link("Bank Account", voucher.get("bank_account"))),
 		("Ledger account of the bank", _text(voucher.get("bank_ledger_account"))),
@@ -682,27 +711,36 @@ def _payment(voucher: Mapping[str, object]) -> VoucherView:
 	return VoucherView(Term(PAYMENT_ENTRY), rows, remark=_text(voucher.get("remarks")))
 
 
-def _proposed(action: object, voucher: Mapping[str, object]) -> Sentence:
+def _what(action: object, voucher: Mapping[str, object]) -> Sentence:
+	"""What a voucher is, without whether it is proposed or posted."""
 	if voucher.get("doctype") == PAYMENT_ENTRY:
-		template = PROPOSED_RECEIPT if voucher.get("payment_type") == "Receive" else PROPOSED_PAYMENT
+		template = WHAT_RECEIPT if voucher.get("payment_type") == "Receive" else WHAT_PAYMENT
+		party, invoice = _text(voucher.get("party")), _text(voucher.get("invoice"))
+		invoice_doctype = _text(voucher.get("invoice_doctype"))
 		return Sentence(
 			template,
 			{
-				"party": _text(voucher.get("party")),
-				"invoice": _text(voucher.get("invoice")),
+				"party": _party(party, _text(voucher.get("party_type"))) if party else None,
+				"invoice": Reference(invoice, ((invoice_doctype, "name"),))
+				if invoice and invoice_doctype
+				else invoice,
 				"amount": _money(voucher.get("paid_amount"), voucher.get("currency")),
 			},
 		)
 	if voucher.get("doctype") == JOURNAL_ENTRY:
 		lines = _lines(voucher)
 		values = {"debit": _accounts(lines, "debit"), "credit": _accounts(lines, "credit")}
-		if action in PROPOSED:
-			return Sentence(PROPOSED[action], values)  # type: ignore[index]
-		return Sentence(PROPOSED_JOURNAL, values | {"voucher": Term(JOURNAL_ENTRY)})
-	return Sentence(PROPOSED_VOUCHER, {"voucher": _text(voucher.get("doctype"))})
+		if action in WHAT:
+			return Sentence(WHAT[action], values)  # type: ignore[index]
+		return Sentence(WHAT_JOURNAL, values | {"voucher": Term(JOURNAL_ENTRY)})
+	return Sentence(WHAT_VOUCHER, {"voucher": _text(voucher.get("doctype"))})
 
 
-def _voucher(voucher: Mapping[str, object]) -> VoucherView | None:
+def describe_voucher(voucher: object) -> VoucherView | None:
+	"""A voucher in the form of a preview's voucher as a bookkeeper writes it, whether it is proposed or a person posted
+	it; None for a kind of voucher the pack does not show."""
+	if not isinstance(voucher, Mapping):
+		return None
 	if voucher.get("doctype") == JOURNAL_ENTRY:
 		return _journal(voucher)
 	if voucher.get("doctype") == PAYMENT_ENTRY:
@@ -728,7 +766,8 @@ def describe_proposal(preview: Mapping[str, object]) -> ProposalView:
 	why = tuple(_sentence_or_code(code, params) for code, params in reasons)
 	voucher = preview.get("voucher")
 	if isinstance(voucher, Mapping):
-		return ProposalView(_proposed(preview.get("action"), voucher), _voucher(voucher), why)
+		what = _what(preview.get("action"), voucher)
+		return ProposalView(Sentence(PROPOSED, {"what": what}), describe_voucher(voucher), why, what=what)
 	against = _against(reasons)
 	if against is None:
 		headline = Sentence(NO_VOUCHER_BARE)
@@ -759,11 +798,12 @@ TEXTS = tuple(
 			*NAMES.values(),
 			*TITLES.values(),
 			*SUMMARIES.values(),
-			*PROPOSED.values(),
-			PROPOSED_JOURNAL,
-			PROPOSED_RECEIPT,
-			PROPOSED_PAYMENT,
-			PROPOSED_VOUCHER,
+			PROPOSED,
+			*WHAT.values(),
+			WHAT_JOURNAL,
+			WHAT_RECEIPT,
+			WHAT_PAYMENT,
+			WHAT_VOUCHER,
 			*NO_VOUCHER.values(),
 			NO_VOUCHER_BARE,
 			NO_VOUCHER_WHY,
@@ -779,7 +819,6 @@ TEXTS = tuple(
 			VOUCHER_TITLE,
 			*PAYMENT_TYPES.values(),
 			*VOUCHER_LABELS,
-			"{type}: {party}",
 			*LABEL_KINDS.values(),
 			LABELLED,
 			UNLABELLED,

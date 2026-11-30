@@ -13,10 +13,15 @@ from automatisierungsbote.core.decision import Decision, Subject
 from automatisierungsbote.core.display import (
 	DocumentView,
 	Formatter,
+	Found,
+	Line,
 	Money,
 	ProposalView,
+	Row,
 	Sentence,
 	Summary,
+	Term,
+	VoucherView,
 	number_text,
 )
 from automatisierungsbote.core.lifecycle import Mode
@@ -127,7 +132,7 @@ class FeeProposalTest(TestCase):
 			self.view["headline"],
 			[
 				"Withdrawal of 7.50 EUR on 2027-01-11, Example Bank: Account fee 12/2026",
-				"Proposed: bank fee, posted to Bank charges against Giro account",
+				"Proposed: bank fee, Bank charges against Giro account",
 			],
 		)
 		self.assertEqual(self.view["status"], {"label": "Open Proposal", "color": "orange"})
@@ -184,6 +189,7 @@ class FeeProposalTest(TestCase):
 				"name": "bank.account_currency",
 				"title": "Currency of the bank account",
 				"text": "The row is in EUR, the currency of its bank account.",
+				"parts": [{"text": "The row is in EUR, the currency of its bank account.", "link": None}],
 			},
 		)
 
@@ -236,7 +242,7 @@ class NoVoucherTest(TestCase):
 		self.assertEqual(
 			view["headline"][1],
 			"No voucher is proposed, because the posting is not certain: "
-			"Less than the outstanding amount: 500.00 of 1,190.00.",
+			"Less than the outstanding amount: 500.00 EUR of 1,190.00 EUR.",
 		)
 		self.assertEqual(view["proposal"]["voucher"], None)
 		self.assertEqual(view["proposal"]["no_voucher"], view["headline"][1])
@@ -269,7 +275,10 @@ class OutcomeTest(TestCase):
 		)
 		self.assertEqual(view["headline"][1], "No released rule matches the document.")
 		self.assertEqual(view["status"], {"label": "No rule applies", "color": "gray"})
-		self.assertEqual(view["proposal"], {"voucher": None, "no_voucher": "", "why": []})
+		self.assertEqual(
+			view["proposal"],
+			{"title": "Proposed voucher", "voucher": None, "no_voucher": "", "why": [], "why_parts": []},
+		)
 		self.assertEqual(view["parameters"], [])
 		self.assertEqual(view["happened"], [{"text": "No released rule matches the document.", "link": None}])
 
@@ -302,11 +311,11 @@ class OutcomeTest(TestCase):
 		)
 		self.assertEqual(
 			shown(stored(outcome=Outcome.CERTAIN, mode=Mode.AUTOMATIC))["status"],
-			{"label": "Certain", "color": "gray"},
+			{"label": "Certain, not executed", "color": "gray"},
 		)
 		self.assertEqual(
 			shown(stored(outcome=Outcome.CANDIDATE, mode=Mode.SHADOW))["status"],
-			{"label": "Shadow: Unknown", "color": "gray"},
+			{"label": "Shadow: not compared yet", "color": "gray"},
 		)
 
 	def test_any_decision_a_later_evaluation_supersedes_shows_as_superseded_unless_it_was_handled(self):
@@ -334,11 +343,18 @@ class OutcomeTest(TestCase):
 				compared_document="JV-1",
 			)
 		)
-		self.assertEqual(agreed["status"], {"label": "Shadow: Agreed", "color": "green"})
+		self.assertEqual(agreed["status"], {"label": "Shadow: agrees", "color": "green"})
 		self.assertIn(
 			{
-				"text": "Shadow: nothing was posted. A person posted the same voucher, so the decision agrees:",
-				"link": {"doctype": "Journal Entry", "name": "JV-1", "label": None},
+				"text": "Shadow: nothing was posted. A person posted the same voucher, so the decision agrees.",
+				"link": None,
+			},
+			agreed["happened"],
+		)
+		self.assertIn(
+			{
+				"text": "The voucher a person posted:",
+				"link": {"doctype": "Journal Entry", "name": "JV-1", "label": "Journal Entry JV-1"},
 			},
 			agreed["happened"],
 		)
@@ -352,7 +368,7 @@ class OutcomeTest(TestCase):
 				compared_document="JV-2",
 			)
 		)
-		self.assertEqual(disagreed["status"]["color"], "red")
+		self.assertEqual(disagreed["status"], {"label": "Shadow: disagrees", "color": "red"})
 		self.assertIn(
 			"Shadow: nothing was posted. A person posted another voucher, so the decision disagrees: "
 			"Other accounts were posted.",
@@ -538,10 +554,17 @@ class GenericTest(TestCase):
 		checks = view["checks"]
 		self.assertEqual(
 			checks["passed"],
-			[{"name": "todo.described", "title": "Described", "text": "described: with a detail"}],
+			[
+				{
+					"name": "todo.described",
+					"title": "Described",
+					"text": "described: with a detail",
+					"parts": [{"text": "described: with a detail", "link": None}],
+				}
+			],
 		)
 		self.assertEqual(
-			checks["failed"],
+			[{key: value for key, value in item.items() if key != "parts"} for item in checks["failed"]],
 			[
 				{
 					"name": "engine.preview",
@@ -584,7 +607,7 @@ class GenericTest(TestCase):
 			registry=registry,
 			action="todo.create",
 		)
-		self.assertEqual(view["headline"], ["Note note-1", "Proposed: todo.create"])
+		self.assertEqual(view["headline"], ["Note note-1", "Would be posted: todo.create"])
 		self.assertEqual(view["checks"]["failed"][0]["text"], "odd")
 		self.assertIn("disagrees: odd", view["happened"][1]["text"])
 
@@ -634,9 +657,7 @@ class GenericTest(TestCase):
 
 	def test_the_action_comes_from_the_preview_when_the_site_names_none(self):
 		view = shown(stored(fee_preview()))
-		self.assertEqual(
-			view["headline"][1], "Proposed: bank fee, posted to Bank charges against Giro account"
-		)
+		self.assertEqual(view["headline"][1], "Proposed: bank fee, Bank charges against Giro account")
 		view = shown(stored({"action": 3}))
 		self.assertEqual(view["headline"][1], "Proposed: …")
 
@@ -654,6 +675,7 @@ class SummaryTest(TestCase):
 				"text": "Account fee 12/2026",
 				"rule": "Bank fees",
 				"line": "2027-01-11 · -7.50 EUR · Example Bank · Account fee 12/2026",
+				"status": {"label": "Open Proposal", "color": "orange"},
 			},
 		)
 
@@ -805,7 +827,7 @@ class ReportHelpersTest(TestCase):
 		fields, _checks = stored(fee_preview())
 		self.assertEqual(
 			proposal_headline(fields, REGISTRY, FORMATTER),
-			"Proposed: bank fee, posted to Bank charges against Giro account",
+			"Proposed: bank fee, Bank charges against Giro account",
 		)
 		self.assertEqual(proposal_headline(stored(None)[0], REGISTRY, FORMATTER), "")
 		generic = stored({"description": "x"}, facts={}, subject=("Note", "note-1"))[0]
@@ -822,3 +844,167 @@ class ReportHelpersTest(TestCase):
 		odd = stored(None, facts={}, subject=("Note", "note-1"), comparison_basis="nothing_yet")[0]
 		self.assertEqual(comparison_basis(odd, note_pack(), FORMATTER), "nothing_yet")
 		self.assertEqual(comparison_basis(stored(None)[0], REGISTRY, FORMATTER), "")
+
+
+POSTED = {"result_type": "Journal Entry", "result_document": "JV-7"}
+NO_RULE_TEXT = "The rule runs in the mode Proposal, so a person confirms."
+
+
+class StateTest(TestCase):
+	"""Whether the voucher was proposed, posted, posted and taken back, posted with own values, or would be posted."""
+
+	def view(self, **changes):
+		return shown(stored(fee_preview(), **changes), action="bank.fee")
+
+	def test_an_open_proposal_proposes(self):
+		view = self.view()
+		self.assertEqual(view["headline"][1], "Proposed: bank fee, Bank charges against Giro account")
+		self.assertEqual(view["proposal"]["title"], "Proposed voucher")
+		self.assertIsNone(view["proposal"]["voucher"]["link"])
+
+	def test_an_executed_decision_says_what_was_posted_and_links_the_voucher(self):
+		view = self.view(executed=1, review="Confirmed", **POSTED)
+		self.assertEqual(view["headline"][1], "Posted: bank fee, Bank charges against Giro account")
+		self.assertEqual(view["proposal"]["title"], "Posted voucher")
+		self.assertEqual(
+			view["proposal"]["voucher"]["link"],
+			{"doctype": "Journal Entry", "name": "JV-7", "label": "Journal Entry JV-7"},
+		)
+
+	def test_an_undone_decision_says_it_was_posted_and_taken_back(self):
+		view = self.view(executed=1, undone_at=datetime(2027, 1, 12, 9, 0), **POSTED)
+		self.assertEqual(
+			view["headline"][1], "Posted and taken back: bank fee, Bank charges against Giro account"
+		)
+		self.assertEqual(view["proposal"]["title"], "Posted voucher, taken back")
+		self.assertEqual(view["proposal"]["voucher"]["link"]["name"], "JV-7")
+
+	def test_a_decision_executed_with_own_values_says_what_was_proposed(self):
+		view = self.view(executed=1, review="Changed", **POSTED)
+		self.assertEqual(
+			view["headline"][1],
+			"Posted with own values in place of the proposal: bank fee, Bank charges against Giro account",
+		)
+		self.assertEqual(view["proposal"]["title"], "Proposed voucher")
+		self.assertIsNone(view["proposal"]["voucher"]["link"])
+
+	def test_a_shadow_decision_says_what_would_be_posted(self):
+		view = shown(stored(fee_preview(), mode=Mode.SHADOW, outcome=Outcome.CERTAIN), action="bank.fee")
+		self.assertEqual(view["headline"][1], "Would be posted: bank fee, Bank charges against Giro account")
+		self.assertEqual(view["proposal"]["title"], "Voucher that would be posted")
+
+	def test_without_a_voucher_the_headline_stays_and_a_generic_action_says_its_state(self):
+		self.assertEqual(shown(stored(None, executed=1))["headline"][1], NO_RULE_TEXT)
+		self.assertEqual(shown(stored(None))["proposal"]["title"], "Proposed voucher")
+		generic = shown(stored({"action": "todo.create", "x": 1}, executed=1, **POSTED), note_pack())
+		self.assertEqual(generic["headline"][1], "Posted: todo.create")
+		bare = shown(stored({"x": 1}, executed=1, **POSTED), note_pack())
+		self.assertEqual(bare["headline"][1], "Proposed: …")
+
+
+PERSON_VOUCHER = VoucherView(
+	Term("Journal Entry"),
+	lines=(
+		Line("Office costs", Money(Decimal("7.50"), "EUR"), None),
+		Line("Giro account", None, Money(Decimal("7.50"), "EUR")),
+	),
+	totals=(Money(Decimal("7.50"), "EUR"), Money(Decimal("7.50"), "EUR")),
+)
+DISAGREED = {
+	"outcome": Outcome.CERTAIN,
+	"mode": Mode.SHADOW,
+	"reasons": (Reason("shadow"),),
+	"shadow_agreement": "Disagreed",
+	"comparison_basis": "other_accounts",
+	"compared_type": "Journal Entry",
+	"compared_document": "JV-2",
+}
+
+
+class ComparisonTest(TestCase):
+	"""The voucher a person posted next to the proposed one, with the lines that differ named in words."""
+
+	def test_the_two_vouchers_side_by_side_with_the_lines_that_differ(self):
+		view = shown(stored(fee_preview(), **DISAGREED), action="bank.fee", compared=PERSON_VOUCHER)
+		comparison = view["comparison"]
+		self.assertEqual(comparison["difference"], "Other accounts were posted.")
+		self.assertEqual(
+			(comparison["proposed"]["title"], comparison["posted"]["title"]),
+			("Journal Entry, Bank Entry", "Journal Entry"),
+		)
+		self.assertEqual(
+			(comparison["proposed_title"], comparison["posted_title"], comparison["mark_label"]),
+			("Voucher that would be posted", "The voucher a person posted", "Comparison"),
+		)
+		self.assertEqual(
+			comparison["posted"]["link"],
+			{"doctype": "Journal Entry", "name": "JV-2", "label": "Journal Entry JV-2"},
+		)
+		self.assertEqual(
+			[(line["account"]["text"], line["mark"]) for line in comparison["proposed"]["lines"]],
+			[("Bank charges", "Differs: not in the voucher a person posted"), ("Giro account", "")],
+		)
+		self.assertEqual(
+			[(line["account"]["text"], line["mark"]) for line in comparison["posted"]["lines"]],
+			[("Office costs", "Differs: not in the proposal"), ("Giro account", "")],
+		)
+
+	def test_rows_that_differ_are_named(self):
+		person = VoucherView(
+			Term("Payment Entry"), rows=(Row("Posting date", date(2027, 1, 12)), Row("Reference", "row-1"))
+		)
+		comparison = shown(stored(fee_preview(), **DISAGREED), compared=person)["comparison"]
+		self.assertEqual(
+			[(row["label"], row["mark"]) for row in comparison["posted"]["rows"]],
+			[("Posting date", "Differs"), ("Reference", "")],
+		)
+		self.assertEqual(
+			[(row["label"], row["mark"]) for row in comparison["proposed"]["rows"]],
+			[("Posting date", "Differs"), ("Reference", "")],
+		)
+
+	def test_without_a_proposed_voucher_only_the_person_s_is_shown(self):
+		fields = DISAGREED | {"comparison_basis": "no_voucher_proposed"}
+		comparison = shown(stored({"action": "bank.fee", "reasons": []}, **fields), compared=PERSON_VOUCHER)[
+			"comparison"
+		]
+		self.assertIsNone(comparison["proposed"])
+		self.assertEqual([line["mark"] for line in comparison["posted"]["lines"]], ["", ""])
+
+	def test_no_comparison_without_the_person_s_voucher_or_when_they_agree(self):
+		self.assertIsNone(shown(stored(fee_preview(), **DISAGREED))["comparison"])
+		agreed = DISAGREED | {"shadow_agreement": "Agreed", "comparison_basis": "voucher_agrees"}
+		self.assertIsNone(shown(stored(fee_preview(), **agreed), compared=PERSON_VOUCHER)["comparison"])
+
+	def test_the_disagreement_names_the_person_s_voucher_by_a_labelled_link(self):
+		view = shown(stored(fee_preview(), **DISAGREED))
+		self.assertIn(
+			{
+				"text": "The voucher a person posted:",
+				"link": {"doctype": "Journal Entry", "name": "JV-2", "label": "Journal Entry JV-2"},
+			},
+			view["happened"],
+		)
+
+
+def finder(reference):
+	if reference.value == "Example Customer":
+		return Found("Customer", "10004", "10004", "Example Customer GmbH")
+	return None
+
+
+class PartsTest(TestCase):
+	def test_a_reason_links_the_documents_it_names(self):
+		deposit = row(amount=Decimal("500.00"), text="Payment RE-2027-0001", counterparty_iban=CUSTOMER_IBAN)
+		preview = build_invoice_payment(context(deposit, invoices=(SALES,)), PARAMETERS)
+		fields, checks = stored(preview)
+		formatter = Formatter(number=number_text, find=finder)
+		view = present(fields, checks, REGISTRY, formatter, Circumstances(action="bank.invoice_payment"))
+		self.assertEqual(len(view["proposal"]["why_parts"]), len(view["proposal"]["why"]))
+		owner = next(parts for parts in view["proposal"]["why_parts"] if any(part["link"] for part in parts))
+		self.assertIn(
+			{"text": "Example Customer GmbH (10004)", "link": {"doctype": "Customer", "name": "10004"}}, owner
+		)
+		self.assertIn(
+			"The counterparty's IBAN belongs to Example Customer GmbH (10004).", view["proposal"]["why"]
+		)

@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 
-from automatisierungsbote.packs.accounting import comparison, reading
+from automatisierungsbote.packs.accounting import comparison, reading, suggestions, views
 from automatisierungsbote.packs.accounting.checks import CHECKS, REQUIRED_TO_EXECUTE, no_tax_line
 from automatisierungsbote.packs.accounting.plans import (
 	BUILDERS,
@@ -610,6 +610,91 @@ def compare(document, preview: Mapping[str, object]):
 			name, values.docstatus == 2, reading.site_amount(values.unallocated_amount), vouchers
 		),
 	)
+
+
+def posted_voucher(doctype: str, name: str) -> dict[str, object] | None:
+	"""A submitted Journal Entry or Payment Entry in the form of a preview's voucher, for the views and the suggestion
+	of an action; None for another kind of document or one that is not submitted."""
+	import frappe
+
+	if doctype not in (JOURNAL_ENTRY, PAYMENT_ENTRY) or not frappe.db.exists(doctype, name):
+		return None
+	document = frappe.get_doc(doctype, name)
+	if document.docstatus != 1:
+		return None
+	posting_date = reading.site_date(document.get("posting_date"))
+	if doctype == JOURNAL_ENTRY:
+		return {
+			"doctype": doctype,
+			"voucher_type": document.voucher_type,
+			"posting_date": posting_date,
+			"cheque_no": document.get("cheque_no"),
+			"currency": next(
+				(row.account_currency for row in document.accounts if row.account_currency), None
+			),
+			"lines": [
+				{
+					"account": row.account,
+					"debit": _exact(row.debit_in_account_currency),
+					"credit": _exact(row.credit_in_account_currency),
+					"party_type": row.party_type or None,
+					"party": row.party or None,
+				}
+				for row in document.accounts
+			],
+			"user_remark": document.get("user_remark"),
+		}
+	receive = document.payment_type == "Receive"
+	reference = document.references[0] if document.references else None
+	return {
+		"doctype": doctype,
+		"payment_type": document.payment_type,
+		"posting_date": posting_date,
+		"party_type": document.party_type or None,
+		"party": document.party or None,
+		"paid_amount": _exact(document.received_amount if receive else document.paid_amount),
+		"currency": document.paid_to_account_currency if receive else document.paid_from_account_currency,
+		"bank_account": document.get("bank_account"),
+		"bank_ledger_account": document.paid_to if receive else document.paid_from,
+		"invoice_doctype": reference.reference_doctype if reference else None,
+		"invoice": reference.reference_name if reference else None,
+		"allocated_amount": _exact(reference.allocated_amount) if reference else None,
+		"reference_no": document.get("reference_no"),
+		"remarks": document.get("remarks"),
+	}
+
+
+def describe_compared(doctype: str, name: str):
+	"""The voucher a person posted for a row, as the form of its shadow decision shows it next to the proposal; the
+	app asks only for a reader who may read the voucher."""
+	return views.describe_voucher(posted_voucher(doctype, name))
+
+
+def suggest(document) -> str | None:
+	"""The action whose form the one voucher a person posted for the row has, for a rule made from its decision; None
+	when the row has no such voucher, several, or one the user may not read. Reads only."""
+	import frappe
+
+	links = frappe.get_all(
+		"Bank Transaction Payments",
+		filters={"parent": document.name, "parenttype": BANK_TRANSACTION},
+		fields=["payment_document", "payment_entry"],
+		order_by="idx",
+	)
+	vouchers = [
+		voucher
+		for link in links
+		if frappe.has_permission(link.payment_document, "read", doc=link.payment_entry)
+		and (voucher := posted_voucher(link.payment_document, link.payment_entry)) is not None
+	]
+	if len(vouchers) != 1:
+		return None
+	bank_ledger = (
+		frappe.db.get_value("Bank Account", document.bank_account, "account")
+		if document.bank_account
+		else None
+	)
+	return suggestions.suggested_action(vouchers[0], load_settings(document.company), bank_ledger)
 
 
 def make_custom_fields() -> None:

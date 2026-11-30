@@ -445,3 +445,25 @@ class RolesTest(TestCase):
 		)
 		self.assertLessEqual(set(editors.ROLE_LABELS.values()), set(starter.TITLES.values()))
 		self.assertEqual(editors.PERIODS, ("month", "quarter"))
+
+
+ROLE_LABELS = {"wage_tax": "Lohnsteuer", "net_wages": "Nettolöhne"}
+
+
+class RoleLabelsTest(TestCase):
+	"""The table of liability accounts shows the label of a role the pack knows and takes any other role as typed."""
+
+	def test_the_rows_show_the_label_of_a_known_role(self):
+		rows = [{"role": "wage_tax", "account": "A", "period": "month"}, {"role": "vat", "account": "B"}]
+		self.assertEqual(
+			editors.labelled_roles(rows, ROLE_LABELS),
+			[{"role": "Lohnsteuer", "account": "A", "period": "month"}, {"role": "vat", "account": "B"}],
+		)
+		self.assertEqual(rows[0]["role"], "wage_tax")
+
+	def test_a_label_is_written_as_its_role_and_a_free_role_as_typed(self):
+		rows = [{"role": " Lohnsteuer "}, {"role": "vat"}, {"role": ""}, {"account": "C"}]
+		self.assertEqual(
+			[row.get("role") for row in editors.stored_roles(rows, ROLE_LABELS)],
+			["wage_tax", "vat", "", None],
+		)

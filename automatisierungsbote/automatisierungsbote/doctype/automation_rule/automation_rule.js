@@ -288,6 +288,14 @@ function open_rule_sheet(frm) {
 	window.open(`/printview?${query.toString()}`, "_blank", "noopener");
 }
 
+// A draft made from a decision carries notes from the server: what is only a suggestion and what is still to choose.
+function show_draft_notes(frm) {
+	const notes = (frappe.automatisierungsbote_rule_notes || {})[frm.doc.name];
+	if (notes && notes.length) {
+		frm.set_intro(notes.map((note) => html(note)).join("<br>"), "blue");
+	}
+}
+
 frappe.ui.form.on("Automation Rule", {
 	onload(frm) {
 		load_options(frm);
@@ -318,6 +326,7 @@ frappe.ui.form.on("Automation Rule", {
 		show_parameters(frm);
 		frm.toggle_enable("mode", frm.is_new());
 		if (frm.is_new()) {
+			show_draft_notes(frm);
 			return;
 		}
 		const state = frm.doc.state;

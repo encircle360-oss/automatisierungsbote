@@ -296,6 +296,21 @@ class DecisionDefinitionTest(TestCase):
 		}
 		self.assertEqual(sections, dict.fromkeys(sections, 1))
 
+	def test_the_list_of_decisions_gives_the_summary_the_room(self):
+		"""The list shows the summary of the document as its title, the status and the mode with the rule's title in a
+		column of fixed width; the outcome is in the status, and the ID is hidden by the list's settings."""
+		fields = definition("Automation Decision")["fields"]
+		self.assertEqual(definition("Automation Decision")["title_field"], "subject")
+		self.assertEqual(
+			[field["fieldname"] for field in fields if field.get("in_list_view")], ["subject", "mode"]
+		)
+		widths = {field["fieldname"]: field.get("width") for field in fields if field.get("in_list_view")}
+		self.assertEqual(widths["mode"], "220px")
+		script = (DOCTYPES / "automation_decision" / "automation_decision_list.js").read_text(
+			encoding="utf-8"
+		)
+		self.assertIn("hide_name_column: true", script)
+
 	def test_a_shadow_comparison_starts_unknown(self):
 		self.assertEqual(data_fields("Automation Decision")["shadow_agreement"]["default"], "Unknown")
 

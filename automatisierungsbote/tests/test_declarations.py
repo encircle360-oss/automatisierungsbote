@@ -2,6 +2,7 @@
 validated when it is declared, found by name and kind, and the registry refuses declarations that do not fit
 together."""
 
+from dataclasses import replace
 from types import ModuleType
 from unittest import TestCase
 
@@ -15,6 +16,7 @@ from automatisierungsbote.core.registry import (
 	Fact,
 	FactProvider,
 	FactType,
+	Identity,
 	InvalidEntry,
 	Kind,
 	Parameter,
@@ -496,3 +498,62 @@ class PresentationTest(TestCase):
 		registry.declare(later, pack="accounting")
 		self.assertEqual(registry.triggers_of("Bank Transaction"), (TRIGGER, later))
 		self.assertEqual(registry.triggers_of("Journal Entry"), ())
+
+
+class IdentityTest(TestCase):
+	"""Which facts identify a case of a trigger, for a rule made from a decision."""
+
+	def test_a_trigger_declares_which_facts_identify_a_case(self):
+		identity = Identity(
+			always=("direction",), first_of=("counterparty_iban", "creditor_id"), suggested=("description",)
+		)
+		trigger = Trigger("bank.booked", "Bank Transaction", "on_submit", applies, identity=identity)
+		self.assertEqual(trigger.identity.first_of, ("counterparty_iban", "creditor_id"))
+		self.assertIsNone(TRIGGER.identity)
+		self.assertEqual(Identity().always, ())
+
+	def test_an_identity_names_distinct_plain_facts(self):
+		for arguments in (
+			{"always": ("Direction",)},
+			{"first_of": ("iban", "iban")},
+			{"suggested": "description"},
+		):
+			with self.subTest(arguments=arguments), self.assertRaises(InvalidEntry):
+				Identity(**arguments)
+		with self.assertRaises(InvalidEntry):
+			Trigger("bank.booked", "Bank Transaction", "on_submit", applies, identity=("direction",))
+
+	def test_a_fact_the_identity_names_must_be_a_fact_of_the_trigger(self):
+		registry = Registry()
+		identity = Identity(
+			always=("amount",), first_of=("counterparty_iban", "creditor_id"), suggested=("memo",)
+		)
+		registry.declare(replace(TRIGGER, identity=identity), pack="accounting")
+		registry.declare(PROVIDER, pack="accounting")
+		self.assertEqual(
+			registry.problems(),
+			(
+				"the trigger 'bank_transaction.submitted' identifies a case by the unknown fact 'creditor_id'",
+				"the trigger 'bank_transaction.submitted' identifies a case by the unknown fact 'memo'",
+			),
+		)
+
+
+class ComparerReadsTest(TestCase):
+	"""What a comparer may also tell of the document a person posted: how it reads, and which action it suggests."""
+
+	def test_a_comparer_may_describe_and_suggest(self):
+		def describe(doctype, name):
+			return None
+
+		def suggest(document):
+			return None
+
+		comparer = Comparer("compared", "bank.booked", compare, describe=describe, suggest=suggest)
+		self.assertIs(comparer.describe, describe)
+		self.assertIs(comparer.suggest, suggest)
+		self.assertIsNone(COMPARER.describe)
+		self.assertIsNone(COMPARER.suggest)
+		for arguments in ({"describe": "x"}, {"suggest": 1}):
+			with self.subTest(arguments=arguments), self.assertRaises(InvalidEntry):
+				Comparer("compared", "bank.booked", compare, **arguments)

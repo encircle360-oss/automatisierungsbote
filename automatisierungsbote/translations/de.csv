@@ -521,17 +521,9 @@ Posting period open,Buchungszeitraum offen
 Proposal of the action,Vorschlag der Aktion
 Proposed action,Vorgeschlagene Aktion
 Proposed voucher,Vorgeschlagener Beleg
-"Proposed: bank fee, posted to {debit} against {credit}","Vorschlag: Bankgebühr, {debit} an {credit}"
-"Proposed: interest, posted to {debit} against {credit}","Vorschlag: Zinsen, {debit} an {credit}"
 "Proposed: only a label, but the model gave no kind that can be used","Vorschlag: nur eine Kennzeichnung, aber das Modell nannte keine verwendbare Art"
 Proposed: only a label; the model reads the row as {kind},Vorschlag: nur eine Kennzeichnung; das Modell liest die Zeile als {kind}
-"Proposed: payment of liabilities, posted to {debit} against {credit}","Vorschlag: Zahlung von Verbindlichkeiten, {debit} an {credit}"
-"Proposed: payment received from {party} for {invoice}, {amount}","Vorschlag: Zahlungseingang von {party} für {invoice}, {amount}"
-"Proposed: payment to {party} for {invoice}, {amount}","Vorschlag: Zahlungsausgang an {party} für {invoice}, {amount}"
-"Proposed: transfer between own accounts, posted to {debit} against {credit}","Vorschlag: Umbuchung zwischen eigenen Konten, {debit} an {credit}"
 Proposed: {action},Vorschlag: {action}
-Proposed: {voucher},Vorschlag: {voucher}
-"Proposed: {voucher}, posted to {debit} against {credit}","Vorschlag: {voucher}, {debit} an {credit}"
 Reason code {code}.,Begründungscode {code}.
 Rejected by {person} on {moment}: {reason},Abgelehnt von {person} am {moment}: {reason}
 Remark,Bemerkung
@@ -541,8 +533,6 @@ Several rules match: {detail}. A person decides which applies.,"Mehrere Regeln p
 "Shadow: nothing was posted, and it is not compared yet.","Schatten: Es wurde nichts gebucht, und verglichen ist noch nicht."
 "Shadow: nothing was posted, and it is not compared yet: {basis}","Schatten: Es wurde nichts gebucht, und verglichen ist noch nicht: {basis}"
 "Shadow: nothing was posted. A person posted another voucher, so the decision disagrees: {basis}","Schatten: Es wurde nichts gebucht. Ein Mensch hat einen anderen Beleg gebucht, die Entscheidung weicht also ab: {basis}"
-"Shadow: nothing was posted. A person posted the same voucher, so the decision agrees:","Schatten: Es wurde nichts gebucht. Ein Mensch hat denselben Beleg gebucht, die Entscheidung stimmt also überein:"
-Shadow: {agreement},Schatten: {agreement}
 Sum,Summe
 Summaries are given for a list of the names of at most {0} decisions.,Zusammenfassungen gibt es für eine Liste der Namen von höchstens {0} Entscheidungen.
 Superseded,Ersetzt
@@ -687,7 +677,6 @@ wages or salary,Lohn oder Gehalt
 "{lead}, {counterparty}: {text}","{lead}, {counterparty}: {text}"
 {lead}: {text},{lead}: {text}
 "{title} ({key}, version {version})","{title} ({key}, Version {version})"
-{type}: {party},{type}: {party}
 {vouchers} vouchers are linked to the row already.,Mit der Zeile sind bereits {vouchers} Belege verknüpft.
 Evaluate the document again with the rules released now?,Das Dokument mit den jetzt freigegebenen Regeln erneut auswerten?
 The document will be evaluated again shortly.,Das Dokument wird in Kürze erneut ausgewertet.
@@ -724,6 +713,15 @@ The parameter {0} is not a list of the values the model may choose from.,"Der Pa
 Answer of the model step: {0},Antwort des Modellschritts: {0}
 The settings of the company do not allow model steps.,Die Einstellungen des Unternehmens erlauben keine Modellschritte.
 The pack declares version {0} of this template.,Das Paket legt Version {0} dieser Vorlage fest.
+Proposed: {what},Vorschlag: {what}
+"bank fee, {debit} against {credit}","Bankgebühr, {debit} an {credit}"
+"interest, {debit} against {credit}","Zinsen, {debit} an {credit}"
+"transfer between own accounts, {debit} against {credit}","Umbuchung zwischen eigenen Konten, {debit} an {credit}"
+"payment of liabilities, {debit} against {credit}","Zahlung von Verbindlichkeiten, {debit} an {credit}"
+"{voucher}, {debit} against {credit}","{voucher}, {debit} an {credit}"
+"payment received from {party} for {invoice}, {amount}","Zahlungseingang von {party} für {invoice}, {amount}"
+"payment to {party} for {invoice}, {amount}","Zahlungsausgang an {party} für {invoice}, {amount}"
+{voucher},{voucher}
 "One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and credits the transit account.","Ein Teil einer Umbuchung zwischen eigenen Konten: eine Bankbuchung am Datum der Zeile, mit ihr abgeglichen; ein Abgang bucht das Geldtransitkonto im Soll und das Bankkonto im Haben, ein Eingang das Bankkonto im Soll und das Geldtransitkonto im Haben."
 "The payment of one open invoice: a Payment Entry on the date of the row, received for a sales invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and reconciled with the row.","Die Zahlung einer offenen Rechnung: eine Zahlung am Datum der Zeile, erhalten für eine Ausgangsrechnung oder geleistet für eine Eingangsrechnung, zwischen dem Bankkonto und der Partei, dieser Rechnung zugeordnet und mit der Zeile abgeglichen."
 "A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.","Eine Bankgebühr: eine Bankbuchung am Datum der Zeile, die das Gebührenkonto im Soll und das Bankkonto im Haben bucht, mit der Zeile abgeglichen."
@@ -820,3 +818,30 @@ this sheet,dieses Blatt
 {fact} is known to be empty,{fact} ist bekanntermaßen leer
 {fact} {operator} {value},{fact} {operator} {value}
 “{value}”,„{value}“
+"Shadow: nothing was posted. A person posted the same voucher, so the decision agrees.","Schatten: Es wurde nichts gebucht. Ein Mensch hat denselben Beleg gebucht, die Entscheidung stimmt also überein."
+Shadow: agrees,Schatten: stimmt überein
+Shadow: disagrees,Schatten: weicht ab
+Shadow: not compared yet,Schatten: noch nicht verglichen
+"Certain, not executed","Sicher, nicht ausgeführt"
+Posted: {what},Gebucht: {what}
+Posted voucher,Gebuchter Beleg
+Posted and taken back: {what},Gebucht und zurückgenommen: {what}
+"Posted voucher, taken back","Gebuchter Beleg, zurückgenommen"
+Posted with own values in place of the proposal: {what},Mit eigenen Werten statt des Vorschlags gebucht: {what}
+Would be posted: {what},Würde gebucht: {what}
+Voucher that would be posted,"Beleg, der gebucht würde"
+The voucher a person posted:,"Der Beleg, den ein Mensch gebucht hat:"
+The voucher a person posted,"Der Beleg, den ein Mensch gebucht hat"
+Differs,Weicht ab
+Differs: not in the voucher a person posted,"Weicht ab: nicht im Beleg, den ein Mensch gebucht hat"
+Differs: not in the proposal,Weicht ab: nicht im Vorschlag
+Not a condition: {fact} reads “{value}”. Add a condition on it only if words of it identify every such case.,"Keine Bedingung: {fact} lautet „{value}“. Legen Sie dazu nur dann eine Bedingung an, wenn Wörter daraus jeden solchen Fall erkennen."
+"No action is chosen: choose the action the rule takes, and its parameters.",Keine Aktion gewählt: Wählen Sie die Aktion der Regel und ihre Parameter.
+No fact identifies the case: add the conditions that do yourself.,"Kein Fakt erkennt den Fall: Legen Sie die Bedingungen, die ihn erkennen, selbst an."
+"A rule is made only from a decision on which no rule matched, or whose document a person posted.","Eine Regel wird nur aus einer Entscheidung angelegt, auf die keine Regel zutraf, oder zu deren Dokument ein Mensch einen Beleg gebucht hat."
+No trigger the packs declare reads documents of the type {0}.,Kein Auslöser der Pakete liest Dokumente des Typs {0}.
+Compared with what a person posted,Verglichen mit dem Beleg eines Menschen
+The document has been evaluated again; the new decision supersedes this one.,Das Dokument wurde erneut ausgewertet; die neue Entscheidung ersetzt diese.
+Open the New Decision,Neue Entscheidung öffnen
+The new decision is not there yet; reload the form to find it under What happened.,Die neue Entscheidung ist noch nicht da; laden Sie das Formular neu und finden Sie sie unter „Was geschah“.
+Create Rule from This Decision,Regel daraus anlegen

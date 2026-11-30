@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 0c165f404c69aa4df2920589fc5f2c4bfcabe2f207ca828bbeccf4bfc96ef478 -->
+<!-- translated from CHANGELOG.md sha256 8a80308c04834f04ad9180c1abd5b16920ae057e25ddecf07d7a916bd04054ee -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -13,11 +13,19 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Das Druckformat Regelblatt an Regel, geöffnet über die Schaltfläche Regelblatt: eine Regelversion für die Verfahrensdokumentation, mit ihren Bedingungen in Worten, ihrer Aktion und ihren Parametern, ihren Prüfungen, ihrem Modellschritt, ihrem Verlauf und den übrigen Versionen ihres Schlüssels.
 - Eine Aktion kann in einem Satz sagen, was sie erzeugt (`summary`); die Aktionen des Pakets Buchhaltung tun es.
 - Der Durchlauf sieht die offenen Entscheidungen der letzten 60 Tage von sich aus erneut an, etwa die Bankzeile einer Umbuchung, die vor dem Datensatz des Zahlungsdienstes kam, eine Zahlung, bevor ihre Rechnung oder ihre Verbindlichkeit gebucht ist: Er wertet sie ohne zu schreiben erneut aus, höchstens 25 je Unternehmen und Mal und der Reihe nach, und hält die nächste Generation mit dem Grund `sweep_result_changed` nur fest, wenn sich das Ergebnis in der Sache unterscheidet; in Automatisch bucht er, was sicher geworden ist, wie es eine erste Auswertung täte. Er fragt nie ein Modell und lässt Entscheidungen, die eine Person bearbeitet hat, Dokumente mit einer ausgeführten oder rückgängig gemachten Entscheidung und fehlgeschlagene Ausführungen in Ruhe. `run_sweep` meldet `rechecked` und `changed`, `health` die offenen Entscheidungen jenseits der Altersgrenze als `left_for_person` ([Engine](docs/de/engine.md#zweiter-blick-auf-offene-entscheidungen)).
+- Regel daraus anlegen: Auf einer Entscheidung, auf die keine Regel zutraf, oder zu deren Dokument ein Mensch einen Beleg gebucht hat, öffnet der Manager einen neuen Regelentwurf im Modus Schatten, vorbelegt mit dem Auslöser, Bedingungen auf den Fakten, die den Fall erkennen, der Aktion, die der gebuchte Beleg nahelegt, und einem Schlüssel; nichts wird gespeichert, bis der Manager speichert. Ein Auslöser erklärt die Fakten, die einen Fall erkennen (`identity`), und ein Vergleicher kann den Beleg eines Menschen beschreiben (`describe`) und seine Aktion nahelegen (`suggest`).
 
 ### Geändert
 
 - Eine Entscheidung, die eine spätere Auswertung ersetzt, zeigt sich in jedem Modus als Ersetzt, und das Bestätigen oder Ändern eines ersetzten Vorschlags nennt die neuere Entscheidung.
 - Der Stand in README, Dokumentation und Sicherheitsrichtlinie sagt nicht mehr, dass die App nichts automatisiert und kein Release hat: Sie entscheidet gebuchte Banktransaktionen nach Regeln, ist noch nicht einsatzfähig und bisher nur auf Testsites gelaufen.
+- Eine Entscheidung sagt in ihrer Überschrift und im Titel ihres Belegs, ob der Beleg vorgeschlagen, gebucht, gebucht und zurückgenommen, mit eigenen Werten gebucht ist oder im Modus Schatten gebucht würde; ein gebuchter Beleg ist in der ersten Zeile des Blocks verlinkt.
+- Eine Partei steht mit Namen und Nummer da, etwa Example Customer GmbH (10004), und eine Rechnung so, wie ERPNext sie benennt, beide verlinkt, wo immer eine Entscheidung sie nennt; die Namen werden gelesen, wenn die Entscheidung erscheint, nur soweit der Benutzer sie lesen darf, und nie gespeichert. Jeder Betrag in einem Satz trägt seine Währung.
+- Der Status einer Schattenentscheidung sagt stimmt überein, weicht ab oder noch nicht verglichen, und die Liste zeigt den Status in den Worten des Formulars.
+- Eine abweichende Schattenentscheidung verlinkt den Beleg, den ein Mensch gebucht hat, und zeigt ihn neben dem Beleg, der gebucht worden wäre, mit jeder abweichenden Zeile in Worten gekennzeichnet, für einen Benutzer, der ihn lesen darf.
+- Nach Erneut auswerten bietet das Formular an, die neue Entscheidung zu öffnen, sobald sie da ist.
+- Die Liste der Entscheidungen gibt der Zusammenfassung des Dokuments den Platz: Ergebnis und ID sind keine Spalten mehr, und der Modus mit dem Titel der Regel hat eine feste Breite.
+- Der Editor der eigenen Banken bietet nur aktive Firmenkonten an und hält seine Textfelder knapp; die Tabelle der Verbindlichkeitskonten zeigt die Bezeichnung einer Rolle.
 
 ## [0.2.0] - 2026-11-30
 

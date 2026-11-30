@@ -185,6 +185,12 @@ function apply(frm, dialog, fieldname, method, args) {
 	});
 }
 
+// A text area of the editor as tall as its lines and one more, between two and six lines.
+function compact_height(text) {
+	const lines = (text || "").split("\n").length + 1;
+	return `${Math.min(6, Math.max(2, lines)) * 1.6}em`;
+}
+
 function edit_own_banks(frm) {
 	frappe
 		.call(`${SETTINGS}.own_banks_editor`, { company: frm.doc.company, own_banks: frm.doc.own_banks || null })
@@ -218,6 +224,7 @@ function edit_own_banks(frm) {
 						fieldname: `names_${index}`,
 						label: __("Names of the Bank"),
 						default: row.names,
+						max_height: compact_height(row.names),
 						description: html(
 							__("How the bank appears as the counterparty of its fees and interest, one per line.")
 						),
@@ -228,6 +235,7 @@ function edit_own_banks(frm) {
 						fieldname: `ibans_${index}`,
 						label: __("IBANs of the Bank"),
 						default: row.ibans,
+						max_height: compact_height(row.ibans),
 						description: html(__("One per line.")),
 					}
 				);
@@ -262,6 +270,8 @@ function edit_liabilities(frm) {
 				return;
 			}
 			const labels = Object.fromEntries(message.roles.map((role) => [role.value, role.label]));
+			// The table holds the label of a role; the server writes it as the role, and a role of its own as typed.
+			const roles_of = Object.fromEntries(message.roles.map((role) => [role.label, role.value]));
 			const payees = message.rows.payees.map((payee) => ({ ...payee }));
 			const dialog = new frappe.ui.Dialog({
 				title: __("Liability Accounts and Payees"),
@@ -289,7 +299,7 @@ function edit_liabilities(frm) {
 								fieldtype: "Autocomplete",
 								fieldname: "role",
 								label: __("Role"),
-								options: message.roles,
+								options: message.roles.map((role) => role.label),
 								in_list_view: 1,
 								columns: 3,
 							},
@@ -345,7 +355,7 @@ function edit_liabilities(frm) {
 				},
 			});
 			const roles_with_accounts = () =>
-				(dialog.get_value("accounts") || []).map((row) => row.role).filter(Boolean);
+				(dialog.get_value("accounts") || []).map((row) => roles_of[row.role] || row.role).filter(Boolean);
 			const render_payees = () =>
 				render_payee_list(dialog, payees, labels, (index) =>
 					edit_payee(payees, index, roles_with_accounts(), labels, render_payees)
