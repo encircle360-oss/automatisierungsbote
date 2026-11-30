@@ -59,6 +59,9 @@ CORE_REASONS: Mapping[str, str] = {
 	"fact_provider_failed": "The facts of the document could not all be read ({detail}).",
 	"rule_invalid": "The rule {detail} no longer fits what the packs declare and was left out.",
 	"model_step_yields": "The rule {detail} asks a model and yields to a rule that does not.",
+	"fallback_yields": "The rule {detail} is a fallback and yields to a rule that applies or could apply.",
+	"fallback_proposal_only": "The action of the rule is a fallback, which is only ever proposed, so a person "
+	"confirms.",
 	"model_choices_unknown": "The model step was not asked: the values it may choose from are not known.",
 	"model_prompt_failed": "The model step was not asked: its question could not be put.",
 	"model_adapter_missing": "The model step was not asked: this site has no way to ask a model.",

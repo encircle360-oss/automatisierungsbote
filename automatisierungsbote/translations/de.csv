@@ -116,6 +116,10 @@ Other Parameters,Weitere Parameter
 "The action declares no parameters, and the rule gives none.","Die Aktion sieht keine Parameter vor, und die Regel gibt keine an."
 "An exact number such as 100.50, without thousands separators.","Eine genaue Zahl wie 100,50, ohne Tausendertrennzeichen."
 Placeholders: {0},Platzhalter: {0}
+"The action of the rule is a fallback, which is only ever proposed, so a person confirms.","Die Aktion der Regel ist ein Rückfall, der nur vorgeschlagen wird, daher bestätigt ein Mensch."
+"The action of this rule is a fallback, which is only ever proposed, so Automatic is not offered.","Die Aktion dieser Regel ist ein Rückfall, der nur vorgeschlagen wird, daher wird Automatisch nicht angeboten."
+"The action of this rule is a fallback, which is only ever proposed, so the rule never runs in the mode Automatic. Choose Proposal or Shadow.","Die Aktion dieser Regel ist ein Rückfall, der nur vorgeschlagen wird, daher läuft die Regel nie im Modus Automatisch. Wählen Sie Vorschlag oder Schatten."
+The rule {detail} is a fallback and yields to a rule that applies or could apply.,"Die Regel {detail} ist ein Rückfall und weicht einer Regel, die zutrifft oder zutreffen könnte."
 Yes,Ja
 No,Nein
 not set,nicht angegeben
