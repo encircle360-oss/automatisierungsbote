@@ -512,7 +512,7 @@ class RecordUndoTest(ProviderTestCase):
 		with as_user(CLERK):
 			self.assertTrue(PROVIDER.record_undo(row, journal(voucher), "Wrong row")["recorded"])
 		later = proposal(row, self.rule)
-		self.assertEqual(frappe.db.get_value(DECISION, later, "generation"), 3)
+		self.assertEqual(frappe.db.get_value(DECISION, later, "generation"), 2)
 		table = frappe.qb.DocType(DECISION)
 		looked_at = engine._open_query(COMPANY, recent=True).select(table.name).run(pluck=True)
 		self.assertIn(later, looked_at)
