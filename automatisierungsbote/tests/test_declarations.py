@@ -7,7 +7,16 @@ from types import ModuleType
 from unittest import TestCase
 
 from automatisierungsbote.core.display import Formatter, Found, InvalidView, Reference, text
-from automatisierungsbote.core.questions import Choice, Classification, Extraction, Field
+from automatisierungsbote.core.questions import (
+	MAX_TOKENS,
+	MAX_TOKENS_LIMIT,
+	TIMEOUT_LIMIT,
+	TIMEOUT_SECONDS,
+	Choice,
+	Classification,
+	Extraction,
+	Field,
+)
 from automatisierungsbote.core.registry import (
 	RULE_COMPANY,
 	Action,
@@ -530,6 +539,26 @@ class ValidationTest(TestCase):
 		for changes in wrong:
 			with self.subTest(changes=changes):
 				self.assertRefused(PromptTemplate, "t", 1, ("description",), render, **changes)
+
+	def test_a_prompt_template_declares_the_limits_of_its_call_within_the_bounds_of_the_core(self):
+		plain = PromptTemplate("plain", 1, (), render)
+		self.assertEqual((plain.max_tokens, plain.timeout_seconds), (MAX_TOKENS, TIMEOUT_SECONDS))
+		declared = PromptTemplate(
+			"t", 1, (), render, max_tokens=MAX_TOKENS_LIMIT, timeout_seconds=TIMEOUT_LIMIT
+		)
+		self.assertEqual((declared.max_tokens, declared.timeout_seconds), (MAX_TOKENS_LIMIT, TIMEOUT_LIMIT))
+		for changes in (
+			{"max_tokens": 0},
+			{"max_tokens": MAX_TOKENS_LIMIT + 1},
+			{"max_tokens": True},
+			{"max_tokens": "4096"},
+			{"timeout_seconds": 0},
+			{"timeout_seconds": TIMEOUT_LIMIT + 1},
+			{"timeout_seconds": 30.0},
+			{"timeout_seconds": None},
+		):
+			with self.subTest(changes=changes):
+				self.assertRefused(PromptTemplate, "t", 1, (), render, **changes)
 
 
 class ResultTest(TestCase):
