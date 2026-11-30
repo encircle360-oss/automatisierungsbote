@@ -423,6 +423,7 @@ Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen
 {0} names an account of the wrong root type.,{0} nennt ein Konto der falschen Kontenart.
 {0} names an account that does not exist.,"{0} nennt ein Konto, das es nicht gibt."
 A later evaluation of the document supersedes this decision.,Eine spätere Auswertung des Dokuments ersetzt diese Entscheidung.
+A newer decision about the document supersedes this one: {0}. Handle that decision instead.,Eine neuere Entscheidung über das Dokument ersetzt diese: {0}. Bearbeiten Sie stattdessen jene Entscheidung.
 Another decision about the document was executed and is not undone.,Eine andere Entscheidung zu dem Dokument wurde ausgeführt und ist nicht rückgängig gemacht.
 The document has an executed decision that is not undone; undo it before the document is evaluated again.,"Das Dokument hat eine ausgeführte Entscheidung, die nicht rückgängig gemacht ist; machen Sie sie rückgängig, bevor das Dokument erneut ausgewertet wird."
 No trigger of a pack applies to the document {0} {1}.,Kein Auslöser eines Pakets gilt für das Dokument {0} {1}.

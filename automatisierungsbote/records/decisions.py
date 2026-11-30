@@ -176,7 +176,8 @@ def reevaluation_problem(rows: Iterable[Mapping[str, object]]) -> str | None:
 def recheck_problem(fields: Mapping[str, object], rows: Iterable[Mapping[str, object]]) -> str | None:
 	"""Why the sweep does not evaluate the document of a decision again, or None when the decision is open: the
 	latest of its document (`rows`, which may hold the decision itself), nothing executed for the document, also
-	nothing undone since, not handled by a person, not certain, and without a model step."""
+	nothing undone since, not handled by a person, not certain, without a model step, and not a proposal left by an
+	execution that failed, which is never tried again."""
 	others = [row for row in rows if row.get("name") != fields.get("name")]
 	if any(int(row["generation"]) > int(fields["generation"]) for row in others):  # type: ignore[call-overload]
 		return "superseded"
@@ -188,7 +189,20 @@ def recheck_problem(fields: Mapping[str, object], rows: Iterable[Mapping[str, ob
 		return "certain"
 	if fields.get("prompt_template"):
 		return "model_step"
+	if "execution_failed" in _reason_codes(fields.get("reasons")):
+		return "execution_failed"
 	return None
+
+
+def _reason_codes(value: object) -> set[str]:
+	"""The codes of the reasons of a decision as the log stores them; none for a value of another form."""
+	try:
+		items = json.loads(value) if isinstance(value, str) else None
+	except ValueError:
+		return set()
+	if not isinstance(items, list):
+		return set()
+	return {item.get("code") for item in items if isinstance(item, Mapping)}  # type: ignore[misc]
 
 
 def subject_problem(fields: Mapping[str, object], rows: Iterable[Mapping[str, object]]) -> str | None:

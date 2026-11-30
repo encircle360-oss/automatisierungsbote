@@ -13,14 +13,17 @@ and automatic, an executed action.
   The job never raises: an error of the engine itself rolls back what the job did and leaves an Error Log entry
   with ids only.
 - `sweep` runs every 15 minutes (hooks.scheduler_events). It schedules the first evaluation of every document a
-  trigger applies to that has no decision yet, oldest first and in bounded batches, and asks the comparers of the
-  packs about shadow decisions that are not compared yet, and again about those whose compared document is gone.
+  trigger applies to that has no decision yet, oldest first and in bounded batches; it evaluates again the documents
+  whose latest decision is open (`_recheck`), without writing, and records the next generation only when the result
+  differs in substance (`core.recheck`); and it asks the comparers of the packs about shadow decisions that are not
+  compared yet, and again about those whose compared document is gone.
 - `reevaluate`, `run_sweep` and `health` are for the manager in the desk.
 
-A generation is the count of the evaluations of one document. The hook and the sweep ask for generation 1; a
-manager asking for the document to be evaluated again asks for the generation after the highest one recorded. A job
-for a generation that has a decision records nothing, so a retry or a second worker never records twice; the
-unique index of the decision log holds this even when two workers race.
+A generation is the count of the evaluations of one document. The hook and the sweep ask for generation 1 of a
+document without a decision; a manager asking for the document to be evaluated again, and the sweep looking again at
+an open decision, ask for the generation after the highest one recorded. A job for a generation that has a decision
+records nothing, so a retry or a second worker never records twice; the unique index of the decision log holds this
+even when two workers race.
 
 The log of the engine holds one line per event with ids, classes, codes and counts only (`core.evaluation.log_line`);
 the facts, the preview and the details of the reasons are in the decision and never in the log."""
@@ -28,6 +31,7 @@ the facts, the preview and the details of the reasons are in the decision and ne
 import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass, replace
 from functools import partial
 
 import frappe
@@ -55,16 +59,19 @@ from automatisierungsbote.core.evaluation import (
 	withheld,
 )
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
+from automatisierungsbote.core.outcome import Outcome
+from automatisierungsbote.core.recheck import differs, rechecked
 from automatisierungsbote.core.registry import Kind, Registry, Trigger
 from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import RuleRef, condition_fact_types
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
-from automatisierungsbote.records.decisions import next_generation, reevaluation_problem
+from automatisierungsbote.records.decisions import next_generation, recheck_problem, reevaluation_problem
 from automatisierungsbote.records.rules import model_step_of, rule_from_fields
 from automatisierungsbote.records.settings import scope_problem
 from automatisierungsbote.records.values import (
 	AGREEMENTS,
 	MODES,
+	OUTCOMES,
 	STATES,
 	StoredValueError,
 	from_stored,
@@ -85,7 +92,22 @@ SCAN_FACTOR = 5
 COMPARISON_BATCH = 100
 """How many shadow decisions the sweep compares at most each time."""
 HEALTH_LIMIT = 10000
-"""Up to how many documents without a decision the health counts per company and trigger."""
+"""Up to how many documents without a decision the health counts per company and trigger, and how many open
+decisions past the age limit per company."""
+RECHECK_BATCH = 25
+"""How many open decisions of one company the sweep evaluates again at most each time."""
+RECHECK_DAYS = 60
+"""For how many days after the first evaluation of a document the sweep looks again at its open decision. What a
+document waits for usually arrives within the month after it: the other leg of a transfer, the invoice a payment
+pays, the posting of a liability, the IBAN entered on a party, a period opened again at the closing of the month.
+Sixty days cover that month and the closing after it; a decision still open then waits for a person, and the sweep
+does not evaluate it every quarter of an hour for ever."""
+RECHECK_CURSOR = "automatisierungsbote:recheck:{company}"
+"""The cache key of where the second look of the sweep stopped in a company; losing it starts again from the
+oldest."""
+# What a second look at an open decision came to: skipped (locked, no longer open, out of scope, or it needs a
+# model step), the same result again, or a change that was recorded.
+SKIPPED, SAME, CHANGED = "skipped", "same", "changed"
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
 SETTINGS_FIELDS = ("evaluation_enabled", "evaluate_from", "automatic_allowed", "model_steps_allowed")
@@ -96,6 +118,7 @@ JOB_STEP = "automatisierungsbote_job"
 STEP = "automatisierungsbote_step"
 RECORD = "automatisierungsbote_record"
 SWEEP = "automatisierungsbote_sweep"
+RECHECK = "automatisierungsbote_recheck"
 COMPARE = "automatisierungsbote_compare"
 
 
@@ -276,10 +299,39 @@ def _evaluate(subject_type: str, subject: str, generation: int) -> str | None:
 		_log("decision_exists", subject=key, generation=generation)
 		return None
 	registry = site_registry.registry()
+	scope = _scope(registry, subject_type, subject, generation, _log)
+	if scope is None:
+		return None
+	with _as(scope.user):
+		evaluated = _evaluated(registry, scope, generation, ask=True)
+		return _decide(registry, evaluated, scope.company, key)
+
+
+@dataclass(frozen=True)
+class _Scope:
+	"""A document a trigger applies to, in the scope of its company, with the company's settings and acting user."""
+
+	subject_type: str
+	subject: str
+	document: object
+	triggers: tuple[Trigger, ...]
+	company: str
+	settings: dict
+	user: str
+
+
+def _quiet(event: str, **fields: object) -> None:
+	"""The log of a second look by the sweep, which says nothing per document while nothing changes."""
+
+
+def _scope(registry: Registry, subject_type: str, subject: str, generation: int, log) -> _Scope | None:
+	"""The document in the scope of its company, or None after one line of `log` when no trigger applies to it,
+	it is out of the scope of its company, or the company has no valid acting user."""
+	key = _key(subject_type, subject)
 	document = frappe.get_doc(subject_type, subject)
 	triggers = _applying(registry, document, ENGINE_EVENTS, check=isolated)
 	if not triggers:
-		_log("not_a_case", subject=key, generation=generation)
+		log("not_a_case", subject=key, generation=generation)
 		return None
 	company, day = _scope_of(document, triggers[0])
 	settings = (
@@ -287,32 +339,37 @@ def _evaluate(subject_type: str, subject: str, generation: int) -> str | None:
 	)
 	problem = scope_problem(settings, day)
 	if problem:
-		_log("out_of_scope", subject=key, generation=generation, company=company, reason=problem)
+		log("out_of_scope", subject=key, generation=generation, company=company, reason=problem)
 		return None
 	count = _message_count()
 	try:
 		user = acting_user(company)
 	except frappe.ValidationError:
 		_drop_messages(count)
-		_log("acting_user_invalid", subject=key, generation=generation, company=company)
+		log("acting_user_invalid", subject=key, generation=generation, company=company)
 		return None
-	model = model_of(company) or ""
-	with _as(user):
-		case = Case(
-			subject=Subject(subject_type, subject),
-			generation=generation,
-			triggers=triggers,
-			document=document,
-			automatic_allowed=bool(settings.automatic_allowed),
-			model=flow_adapter.identity(model),
-			company=company,
-			ask=partial(flow_adapter.ask, model, user),
-			model_steps_allowed=bool(settings.model_steps_allowed),
-		)
-		evaluated = evaluate_case(
-			case, registry, _released_rules(registry, company, triggers), partial(_step, key)
-		)
-		return _decide(registry, evaluated, company, key)
+	return _Scope(subject_type, subject, document, triggers, company, settings, user)  # type: ignore[arg-type]
+
+
+def _evaluated(registry: Registry, scope: _Scope, generation: int, *, ask: bool) -> Evaluated:
+	"""The evaluation of a document in its scope, as the acting user; without `ask`, the case has no way to ask a
+	model, so that a model step of the evaluation gets no answer and nothing reaches a model."""
+	model = model_of(scope.company) or ""
+	case = Case(
+		subject=Subject(scope.subject_type, scope.subject),
+		generation=generation,
+		triggers=scope.triggers,
+		document=scope.document,
+		automatic_allowed=bool(scope.settings.automatic_allowed),  # type: ignore[attr-defined]
+		model=flow_adapter.identity(model),
+		company=scope.company,
+		ask=partial(flow_adapter.ask, model, scope.user) if ask else None,
+		model_steps_allowed=bool(scope.settings.model_steps_allowed),  # type: ignore[attr-defined]
+	)
+	key = _key(scope.subject_type, scope.subject)
+	return evaluate_case(
+		case, registry, _released_rules(registry, scope.company, scope.triggers), partial(_step, key)
+	)
 
 
 def _step(key: str, step: str, call: Callable[[], object]) -> object:
@@ -450,8 +507,8 @@ def _detail(error: Exception) -> str:
 
 
 def sweep() -> None:
-	"""The scheduled sweep: the missed documents of every company that evaluates, then the pending comparisons.
-	Never raises."""
+	"""The scheduled sweep: the missed documents and the open decisions of every company that evaluates, then the
+	pending comparisons. Never raises."""
 	try:
 		registry = site_registry.registry()
 		companies = frappe.get_all(
@@ -462,6 +519,7 @@ def sweep() -> None:
 		return
 	for company in companies:
 		_sweep_company(registry, company)
+		_recheck_company(registry, company)
 	try:
 		_compare_pending(registry, COMPARISON_BATCH)
 		_compare_again(registry, COMPARISON_BATCH)
@@ -568,6 +626,172 @@ def _missed_query(trigger: Trigger, company: str, start):
 	if trigger.event in SUBMITTED:
 		query = query.where(table.docstatus == SUBMITTED[trigger.event])
 	return query
+
+
+# A second look at open decisions
+
+
+def recheck_cursor(company: str) -> str:
+	return RECHECK_CURSOR.format(company=company)
+
+
+def _open_query(company: str, *, recent: bool):
+	"""The query of the open decisions of a company without its select: each the latest of its document, not
+	executed, not handled by a person, not certain, without a model step, not left by an execution that failed, for
+	a document nothing was ever executed for and whose evaluation did not fail in the last day; with `recent` those
+	whose document was first evaluated within RECHECK_DAYS, otherwise those first evaluated before."""
+	decision = frappe.qb.DocType(DECISION)
+	first, later, done = (frappe.qb.DocType(DECISION).as_(alias) for alias in ("first", "later", "done"))
+	errors = frappe.qb.DocType("Error Log")
+
+	def same_document(other):
+		return (other.subject_type == decision.subject_type) & (other.subject == decision.subject)
+
+	cutoff = add_to_date(now_datetime(), days=-RECHECK_DAYS)
+	query = (
+		frappe.qb.from_(decision)
+		.join(first)
+		.on(same_document(first) & (first.generation == 1))
+		.left_join(later)
+		.on(same_document(later) & (later.generation > decision.generation))
+		.left_join(done)
+		.on(same_document(done) & (done.executed == 1))
+		.left_join(errors)
+		.on(
+			(errors.reference_doctype == decision.subject_type)
+			& (errors.reference_name == decision.subject)
+			& (errors.method == ERROR_TITLE)
+			& (errors.creation > add_to_date(now_datetime(), days=-1))
+		)
+		.where(decision.company == company)
+		.where(decision.executed == 0)
+		.where(decision.outcome != OUTCOMES[Outcome.CERTAIN])
+		.where(decision.review.isnull() | (decision.review == ""))
+		.where(decision.prompt_template.isnull() | (decision.prompt_template == ""))
+		.where(decision.reasons.notlike('%"code":"execution_failed"%'))
+		.where(later.name.isnull())
+		.where(done.name.isnull())
+		.where(errors.name.isnull())
+	)
+	return query.where(first.creation > cutoff if recent else first.creation <= cutoff)
+
+
+OPEN_FIELDS = ("name", "subject_type", "subject", "generation", "creation")
+
+
+def _open_decisions(company: str, limit: int) -> list:
+	"""At most `limit` open decisions of the company, oldest first after where the last look stopped and then from
+	the oldest again, so that each gets its turn over several sweeps."""
+	decision = frappe.qb.DocType(DECISION)
+
+	def page(after, size: int) -> list:
+		query = _open_query(company, recent=True).select(*(decision[field] for field in OPEN_FIELDS))
+		if after:
+			query = query.where(
+				(decision.creation > after[0])
+				| ((decision.creation == after[0]) & (decision.name > after[1]))
+			)
+		return query.orderby(decision.creation).orderby(decision.name).limit(size).run(as_dict=True)
+
+	cursor = None
+	with suppress(Exception):
+		cursor = frappe.cache.get_value(recheck_cursor(company), use_local_cache=False)
+	rows = page(cursor, limit) if isinstance(cursor, list | tuple) and len(cursor) == 2 else []
+	if len(rows) < limit:
+		taken = {row.name for row in rows}
+		rows += [row for row in page(None, limit - len(rows)) if row.name not in taken]
+	return rows
+
+
+def _remember(company: str, row) -> None:
+	"""Where the look stopped; only an optimisation of the order, so a cache that cannot be written is ignored."""
+	with suppress(Exception):
+		frappe.cache.set_value(recheck_cursor(company), [str(row.creation), row.name])
+
+
+def _recheck_company(registry: Registry, company: str, limit: int = RECHECK_BATCH) -> tuple[int, int]:
+	"""Evaluates again the open decisions of one company, at most `limit`; returns how many it looked at and how
+	many of them it recorded anew because the result changed. An error in one document leaves the others."""
+	frappe.db.savepoint(SWEEP)
+	try:
+		settings = frappe.db.get_value(SETTINGS, company, list(SETTINGS_FIELDS), as_dict=True)
+		rows = [] if scope_problem(settings, settings.evaluate_from if settings else None) else None
+		if rows is None:
+			count = _message_count()
+			try:
+				acting_user(company)
+				rows = _open_decisions(company, limit)
+			except frappe.ValidationError:
+				_drop_messages(count)
+				_log("acting_user_invalid", company=company)
+				rows = []
+	except Exception as error:
+		frappe.db.rollback(save_point=SWEEP)
+		_log("sweep_failed", company=company, step="recheck", error=type(error).__name__)
+		return 0, 0
+	frappe.db.release_savepoint(SWEEP)
+	looked = changed = 0
+	for row in rows:
+		before = frappe.session.user
+		frappe.db.savepoint(RECHECK)
+		try:
+			result = _recheck(registry, row)
+		except Exception as error:
+			frappe.db.rollback(save_point=RECHECK)
+			_failed(row.subject_type, row.subject, row.generation + 1, error)
+			continue
+		finally:
+			frappe.set_user(before)  # nosemgrep: frappe-setuser -- restores the user the sweep runs as
+		frappe.db.release_savepoint(RECHECK)
+		looked += result in (SAME, CHANGED)
+		changed += result == CHANGED
+	if rows:
+		_remember(company, rows[-1])
+	_log("rechecked", company=company, count=looked)
+	return looked, changed
+
+
+RECHECK_FIELDS = (
+	"name",
+	"generation",
+	"outcome",
+	"executed",
+	"review",
+	"prompt_template",
+	"reasons",
+	"canonical_json",
+)
+
+
+def _recheck(registry: Registry, row) -> str:
+	"""Evaluates the document of an open decision again without writing, and records the next generation through
+	the same path as the job only when the result differs in substance. A decision or document another request
+	holds, such as a person confirming it, is skipped; a case that would need a model step is left to a person,
+	and nothing asks a model."""
+	key = _key(row.subject_type, row.subject)
+	fields = frappe.db.get_value(
+		DECISION, row.name, list(RECHECK_FIELDS), as_dict=True, for_update=True, skip_locked=True
+	)
+	if not fields or not frappe.db.exists("DocType", row.subject_type):
+		return SKIPPED
+	if not frappe.db.get_value(row.subject_type, row.subject, "name", for_update=True, skip_locked=True):
+		return SKIPPED
+	rows = decisions.decisions_of(row.subject_type, row.subject)
+	if recheck_problem(fields, rows):
+		return SKIPPED
+	generation = next_generation(rows)
+	scope = _scope(registry, row.subject_type, row.subject, generation, _quiet)
+	if scope is None:
+		return SKIPPED
+	with _as(scope.user):
+		evaluated = _evaluated(registry, scope, generation, ask=False)
+		if evaluated.decision.model_call is not None:
+			return SKIPPED
+		changed = differs(fields.canonical_json, evaluated.decision)
+		if changed is not True:
+			return SAME if changed is False else SKIPPED
+		evaluated = replace(evaluated, decision=rechecked(evaluated.decision))
+		return CHANGED if _decide(registry, evaluated, scope.company, key) else SKIPPED
 
 
 # Shadow comparisons
@@ -750,13 +974,18 @@ def reevaluate(subject_type: str, subject: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def run_sweep(company: str) -> dict:
-	"""Runs the sweep of one company now: schedules its missed documents and compares its shadow decisions."""
+	"""Runs the sweep of one company now: schedules its missed documents, evaluates its open decisions again and
+	compares its shadow decisions."""
 	frappe.only_for(MANAGER)
 	if not frappe.db.exists(SETTINGS, company):
 		frappe.throw(_(messages.NO_SETTINGS).format(company))
 	registry = site_registry.registry()
+	enqueued = _sweep_company(registry, company)
+	rechecked_count, changed = _recheck_company(registry, company)
 	return {
-		"enqueued": _sweep_company(registry, company),
+		"enqueued": enqueued,
+		"rechecked": rechecked_count,
+		"changed": changed,
 		"compared": _compare_pending(registry, COMPARISON_BATCH, company)
 		+ _compare_again(registry, COMPARISON_BATCH, company),
 	}
@@ -765,7 +994,8 @@ def run_sweep(company: str) -> dict:
 @frappe.whitelist()
 def health(company: str | None = None) -> dict:
 	"""For the workspace: the documents in scope still without a decision (before the triggers' own filters), the
-	decisions of the last day that name a failure, and the evaluations of the last day that failed outright."""
+	decisions of the last day that name a failure, the evaluations of the last day that failed outright, and the
+	open decisions the sweep no longer looks at because they are past the age limit, which wait for a person."""
 	frappe.only_for(MANAGER)
 	registry = site_registry.registry()
 	companies = (
@@ -774,8 +1004,12 @@ def health(company: str | None = None) -> dict:
 		else frappe.get_all(SETTINGS, filters={"evaluation_enabled": 1}, pluck="name", order_by="name asc")
 	)
 	since = add_to_date(now_datetime(), days=-1)
-	unevaluated = 0
+	unevaluated = left_for_person = 0
+	decision = frappe.qb.DocType(DECISION)
 	for name in companies:
+		left_for_person += len(
+			_open_query(name, recent=False).select(decision.name).limit(HEALTH_LIMIT).run(pluck=True)
+		)
 		start = frappe.db.get_value(SETTINGS, name, "evaluate_from")
 		if not start:
 			continue
@@ -791,4 +1025,9 @@ def health(company: str | None = None) -> dict:
 		pluck="name",
 	)
 	errors = frappe.db.count("Error Log", {"method": ERROR_TITLE, "creation": [">", since]})
-	return {"unevaluated": unevaluated, "failed": len(failed), "errors": errors}
+	return {
+		"unevaluated": unevaluated,
+		"failed": len(failed),
+		"errors": errors,
+		"left_for_person": left_for_person,
+	}

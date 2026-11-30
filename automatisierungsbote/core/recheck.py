@@ -21,6 +21,7 @@ same way."""
 import json
 from collections.abc import Mapping
 from dataclasses import replace
+from typing import Any
 
 from automatisierungsbote.core.decision import Decision
 from automatisierungsbote.core.results import Reason
@@ -29,7 +30,7 @@ SWEEP_REASON = "sweep_result_changed"
 """The reason a decision names when the sweep recorded it because the result of its document changed."""
 
 
-def substance(content: Mapping[str, object]) -> dict[str, object]:
+def substance(content: Mapping[str, Any]) -> dict[str, object]:
 	"""The substance of the canonical content of a decision, read as JSON; raises KeyError or TypeError for a
 	content that is not of that form."""
 	call = content["model_call"]
@@ -39,24 +40,24 @@ def substance(content: Mapping[str, object]) -> dict[str, object]:
 		"execute": content["execute"],
 		"rules": [
 			{"key": ref["key"], "version": ref["version"], "hash": ref["hash"]} for ref in content["rules"]
-		],  # type: ignore[attr-defined]
+		],
 		"preview": content["preview"],
 		"checks": [
 			{"check": item["check"], "passed": item["passed"], "code": item["code"], "detail": item["detail"]}
-			for item in content["checks"]  # type: ignore[attr-defined]
+			for item in content["checks"]
 		],
 		"reasons": [
 			{"code": item["code"], "detail": item["detail"]}
-			for item in content["reasons"]  # type: ignore[attr-defined]
+			for item in content["reasons"]
 			if item["code"] != SWEEP_REASON
 		],
 		"model_step": None
 		if call is None
 		else {
-			"template": call["template"],  # type: ignore[index]
-			"template_version": call["template_version"],  # type: ignore[index]
-			"answer": call["answer"],  # type: ignore[index]
-			"answer_facts": call["answer_facts"],  # type: ignore[index]
+			"template": call["template"],
+			"template_version": call["template_version"],
+			"answer": call["answer"],
+			"answer_facts": call["answer_facts"],
 		},
 	}
 

@@ -178,14 +178,15 @@ def open_proposal_count(filters: object = None) -> dict:
 	}
 
 
-def decisions_of(subject_type: str, subject: str) -> list[dict]:
-	"""Every decision about a document, by evaluation."""
-	return frappe.get_all(
-		DECISION,
-		filters={"subject_type": subject_type, "subject": subject},
-		fields=["name", "generation", "outcome", "mode", "executed", "review", "undone_at"],
-		order_by="generation asc",
-	)
+def decisions_of(subject_type: str, subject: str, *, lock: bool = False) -> list[dict]:
+	"""Every decision about a document, by evaluation; with `lock`, read with a lock on each of them."""
+	filters = {"subject_type": subject_type, "subject": subject}
+	fields = ["name", "generation", "outcome", "mode", "executed", "review", "undone_at"]
+	if lock:
+		return frappe.db.get_values(
+			DECISION, filters, fields, as_dict=True, order_by="generation asc", for_update=True
+		)
+	return frappe.get_all(DECISION, filters=filters, fields=fields, order_by="generation asc")
 
 
 def shadow_records(rule_hash: str) -> list[ShadowRecord]:
@@ -256,9 +257,16 @@ def _refuse(problem: str | None) -> None:
 
 
 def _refuse_open(doc) -> None:
-	"""Refuses to execute a proposal that is not open, or that another decision about its document overtook."""
+	"""Refuses to execute a proposal that is not open, or that another decision about its document overtook; a
+	newer decision is named. The other decisions are read with a lock, so that one the sweep has just recorded and
+	committed is seen."""
 	_refuse(confirm_problem(doc.as_dict()))
-	_refuse(subject_problem(doc.as_dict(), decisions_of(doc.subject_type, doc.subject)))
+	rows = decisions_of(doc.subject_type, doc.subject, lock=True)
+	problem = subject_problem(doc.as_dict(), rows)
+	if problem == "superseded":
+		newest = max(rows, key=lambda row: int(row.generation))
+		frappe.throw(_(messages.SUPERSEDED_BY).format(newest.name))
+	_refuse(problem)
 
 
 def _reason(reason: object) -> str:

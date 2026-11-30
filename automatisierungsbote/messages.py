@@ -77,6 +77,7 @@ DECISION_PROBLEMS = {
 	"superseded": "A later evaluation of the document supersedes this decision.",
 	"subject_handled": "Another decision about the document was executed and is not undone.",
 }
+SUPERSEDED_BY = "A newer decision about the document supersedes this one: {0}. Handle that decision instead."
 
 # Why a user cannot act for the app (records.settings), with the user as {0}.
 ACTING_USER_PROBLEMS = {
