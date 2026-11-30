@@ -319,7 +319,9 @@ INVOICE_CODES = frozenset(
 	}
 )
 
-AMOUNTS = frozenset({"amount", "outstanding", "difference", "bound", "cap", "debit", "credit", "original", "fee"})
+AMOUNTS = frozenset(
+	{"amount", "outstanding", "difference", "bound", "cap", "debit", "credit", "original", "fee"}
+)
 DATES = frozenset({"date", "start"})
 LISTS = frozenset({"numbers", "quoted", "roles", "balances"})
 NAMED = frozenset({"field", "setting"})
