@@ -508,7 +508,7 @@ class GuardResultsTest(TestCase):
 		self.assertEqual(found["bank.not_reconciled_elsewhere"], (True, "not_reconciled_elsewhere"))
 		self.assertEqual(
 			self.codes(context(settings=replace(SETTINGS, max_automatic_amount=None)))["bank.amount_cap"],
-			(False, "setting_invalid"),
+			(False, "amount_cap_not_set"),
 		)
 		self.assertEqual(
 			self.codes(context(), rule={"company": OTHER_COMPANY})["bank.company_of_rule"],
