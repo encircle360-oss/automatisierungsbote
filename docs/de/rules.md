@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 cbdadb3a91757da96eda03930c6dd74002353207c1b16606dc418222a6af57b1 -->
+<!-- translated from docs/en/rules.md sha256 d0a46172db687ab8d285ae8534b93d7bffe76f2054a7fefff8cb3bd332eea063 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -143,7 +143,7 @@ Der wirksame Modus ist der Modus der zutreffenden Regel. Der Hauptschalter begre
 
 ## Entscheidungsdatensatz
 
-Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Sie enthält den Gegenstand (Dokumenttyp und Name), die Generation der Auswertung, das Ergebnis, den wirksamen Modus und ob ausgeführt wird, die Regeln, auf denen sie beruht, mit Schlüssel, Version und Hash, die verwendeten Fakten, die Prüfergebnisse mit ihren Gründen, die Vorschau der Aktion und für einen Modellschritt den Aufruf, wie er geschah: Vorlage und Version, Modell, gesendete Fakten, Rohantwort, ob die Antwort gültig war, die Dauer, die Art der Frage mit ihren erlaubten Antworten und die Fakten, die eine gültige Antwort hinzugefügt hat.
+Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Sie enthält den Gegenstand (Dokumenttyp und Name), die Generation der Auswertung, das Ergebnis, den wirksamen Modus und ob ausgeführt wird, die Regeln, auf denen sie beruht, mit Schlüssel, Version und Hash, die verwendeten Fakten, die Prüfergebnisse mit ihren Gründen, die Vorschau der Aktion und für einen Modellschritt den Aufruf, wie er geschah: Vorlage und Version, Modell, gesendete Fakten, Rohantwort, ob die Antwort gültig war, die Dauer, die Art der Frage mit ihren erlaubten Antworten und den Grenzen des Aufrufs und die Fakten, die eine gültige Antwort hinzugefügt hat.
 
 - Ihr kanonisches JSON wird gespeichert, und ihr SHA-256 kennzeichnet sie.
 - Ihr Duplikatschlüssel `<Dokumenttyp>:<Name>:<Generation>` erlaubt eine Entscheidung je Gegenstand und Generation.
