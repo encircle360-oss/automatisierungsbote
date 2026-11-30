@@ -143,14 +143,117 @@ class PartyPaymentTest(TestCase):
 		self.assertEqual(result.status, Status.CERTAIN)
 		self.assertEqual(result.value, Allocation("Customer", "Customer One", ((SALE, Decimal("238.00")),)))
 
-	def test_several_open_invoices_of_the_amount_are_never_picked(self):
-		twin = replace(BILL, number="INV 79/2026", posting_date=DAY - timedelta(days=30))
-		result = self.allocate(replace(PAYMENT, text=None), invoices=(BILL, twin))
+	def test_several_open_invoices_of_the_amount_are_never_picked_without_a_period(self):
+		older = replace(BILL, number="INV 70/2026", posting_date=date(2026, 11, 12))
+		twin = replace(BILL, number="INV 79/2026", posting_date=date(2026, 12, 12))
+		result = self.allocate(replace(PAYMENT, text=None), invoices=(older, twin))
 		self.assertEqual(
 			(result.status, result.reasons[-1], result.value),
 			(Status.NOT_CERTAIN, reason(Code.SEVERAL_INVOICES_FIT, count=2, amount="59.50"), None),
 		)
-		self.assertEqual(result.candidates, (BILL, twin))
+		self.assertEqual(result.candidates, (older, twin))
+
+	def test_several_open_invoices_of_the_amount_are_told_apart_by_the_period(self):
+		monthly = tuple(
+			replace(
+				SALE,
+				number=f"ACC-SINV-2027-000{day.month:02d}",
+				outstanding=Decimal("49.00"),
+				posting_date=day,
+			)
+			for day in (date(2026, 12, 1), date(2027, 1, 1))
+		)
+		december, january = monthly
+		standing = row(amount=Decimal("49.00"), text=None)
+		cases = {
+			"the month of the row's date, proposed only": (
+				standing,
+				january,
+				Code.INVOICE_OF_BOOKING_MONTH,
+				True,
+			),
+			"a phrase of the current month": (
+				replace(standing, text="Fee for the current month"),
+				january,
+				Code.INVOICE_OF_NAMED_PERIOD,
+				False,
+			),
+			"a month by number and year": (
+				replace(standing, text="Beitrag 12/2026"),
+				december,
+				Code.INVOICE_OF_NAMED_PERIOD,
+				False,
+			),
+			"a month by name and year": (
+				replace(standing, reference="Dezember 2026"),
+				december,
+				Code.INVOICE_OF_NAMED_PERIOD,
+				False,
+			),
+			"an abbreviated name": (
+				replace(standing, text="Dec. 2026 membership"),
+				december,
+				Code.INVOICE_OF_NAMED_PERIOD,
+				False,
+			),
+		}
+		for name, (payment, expected, code, by_date) in cases.items():
+			with self.subTest(name):
+				result = self.allocate(payment, parties=(CUSTOMER,), invoices=monthly)
+				self.assertEqual(result.status, Status.CERTAIN)
+				self.assertEqual(result.value.invoices, ((expected, Decimal("49.00")),))
+				self.assertEqual((result.value.by_date, result.value.proposal_only), (by_date, by_date))
+				self.assertEqual(result.reasons[-1].code, code)
+				self.assertEqual(result.reasons[-1].param("period"), f"{expected.posting_date:%Y-%m}")
+
+	def test_a_period_that_names_no_single_invoice_decides_nothing(self):
+		monthly = tuple(
+			replace(SALE, number=f"ACC-SINV-2027-000{index}", outstanding=Decimal("49.00"), posting_date=day)
+			for index, day in enumerate((date(2026, 12, 1), date(2026, 12, 15), date(2027, 1, 1)))
+		)
+		standing = row(amount=Decimal("49.00"), text=None)
+		cases = {
+			"two invoices in the month named": replace(standing, text="12/2026"),
+			"two months named": replace(standing, text="12/2026 and 01/2027"),
+			"a month without an invoice": replace(standing, text="Oktober 2026"),
+			"a quarter is no month": replace(standing, text="Q4/2026"),
+		}
+		for name, payment in cases.items():
+			with self.subTest(name):
+				result = self.allocate(payment, parties=(CUSTOMER,), invoices=monthly)
+				self.assertEqual(self.outcome(result)[1][-1], Code.SEVERAL_INVOICES_FIT)
+		without_date = (
+			replace(monthly[2], posting_date=None),
+			replace(monthly[2], number="X-1", posting_date=None),
+		)
+		result = self.allocate(
+			standing, parties=(CUSTOMER,), invoices=without_date, window=PaymentWindow(31, None)
+		)
+		self.assertEqual(self.outcome(result)[1][-1], Code.PAYMENT_ON_ACCOUNT)
+
+	def test_the_phrases_of_the_current_month_are_the_rule_s(self):
+		monthly = tuple(
+			replace(
+				SALE,
+				number=f"ACC-SINV-2027-000{day.month:02d}",
+				outstanding=Decimal("49.00"),
+				posting_date=day,
+			)
+			for day in (date(2026, 12, 1), date(2027, 1, 1))
+		)
+		payment = row(amount=Decimal("49.00"), text="Beitrag lfd. Monat")
+		default = allocate_party_payment(payment, (CUSTOMER,), monthly, NO_PATTERNS, WINDOW, on_account=False)
+		self.assertEqual(default.reasons[-1].code, Code.INVOICE_OF_NAMED_PERIOD)
+		other = allocate_party_payment(
+			payment,
+			(CUSTOMER,),
+			monthly,
+			NO_PATTERNS,
+			WINDOW,
+			on_account=False,
+			period_phrases=("monthly fee",),
+		)
+		self.assertEqual(other.reasons[-1].code, Code.INVOICE_OF_BOOKING_MONTH)
 
 	def test_without_a_fitting_invoice_the_payment_waits_or_goes_on_account(self):
 		unknown = replace(PAYMENT, amount=Decimal("-12.34"), text=None)
