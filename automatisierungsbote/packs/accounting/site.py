@@ -9,14 +9,15 @@ vouchers and the reconciliation.
 The tests of this module run on a bench (`tests/test_accounting_site.py`)."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
 
 from automatisierungsbote.packs.accounting import comparison, reading, suggestions, views
-from automatisierungsbote.packs.accounting.actions import BUILDERS
+from automatisierungsbote.packs.accounting.actions import BUILDERS, PARAMETERS
 from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
+from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.actions.transfer_leg import TRANSFER_LEG
 from automatisierungsbote.packs.accounting.checks import CHECKS, REQUIRED_TO_EXECUTE, no_tax_line
 from automatisierungsbote.packs.accounting.plans import (
@@ -370,8 +371,21 @@ def _liabilities(settings: BankPostingSettings, until: date | None):
 	return tuple(liabilities), party_types
 
 
-def load_context(name: str, action: str) -> Context:
-	"""Everything the build of an action needs about one Bank Transaction."""
+def linked_accounts(action: str, parameters: Mapping[str, object]) -> tuple[str, ...]:
+	"""The accounts the parameters of a rule name through the link parameters of its action."""
+	found = []
+	for parameter in PARAMETERS.get(action, ()):
+		if parameter.document_type != "Account":
+			continue
+		value = parameters.get(parameter.key)
+		values = value if isinstance(value, list | tuple) else (value,)
+		found += [item for item in values if isinstance(item, str) and item]
+	return tuple(dict.fromkeys(found))
+
+
+def load_context(name: str, action: str, accounts: Iterable[str] = ()) -> Context:
+	"""Everything the build of an action needs about one Bank Transaction; `accounts` are the accounts its rule
+	names, whose account and root types the build reads."""
 	import frappe
 
 	values = transaction_values(name)
@@ -397,11 +411,12 @@ def load_context(name: str, action: str) -> Context:
 	candidates = _candidates(row, accounts, settings) if action == TRANSFER_LEG else ()
 	invoices = _invoices(company) if action == INVOICE_PAYMENT and company else ()
 	liabilities, party_types = (
-		_liabilities(settings, row.booking_date) if action == LIABILITY_PAYMENT else ((), {})
+		_liabilities(settings, row.booking_date) if action in (LIABILITY_PAYMENT, TAX_PAYMENT) else ((), {})
 	)
 	ledgers = {account.ledger_account for account in accounts if account.ledger_account}
 	ledgers |= {settings.transit_account, settings.fee_expense_account, settings.interest_income_account}
 	ledgers |= {item.account for item in settings.liability_accounts}
+	ledgers |= set(accounts)
 	kinds = {
 		account: frappe.get_cached_value("Account", account, ["account_type", "root_type"])
 		for account in ledgers
@@ -431,7 +446,8 @@ class Builder:
 		name = facts.get("bank_transaction")
 		if not isinstance(name, str) or not name:
 			raise Refused("the facts name no Bank Transaction")
-		return BUILDERS[self.action](load_context(name, self.action), parameters)
+		context = load_context(name, self.action, linked_accounts(self.action, parameters))
+		return BUILDERS[self.action](context, parameters)
 
 
 def _float(value: object) -> float:
@@ -453,16 +469,20 @@ def _verify_preview(preview: Mapping[str, object]) -> Mapping[str, object]:
 
 def _verify_tax_lines(preview: Mapping[str, object], lines) -> None:
 	"""The check `bank.no_tax_line` once more with what the site holds now instead of what the preview says: the
-	account type of each line's account, and the liability accounts of the company's settings with root type
-	Liability. An account that became a tax account, or a liability account the settings no longer name, since the
+	account type of each line's account, the liability accounts of the company's settings with root type Liability,
+	and for a tax payment the accounts of its rule the preview names, with the root type they have now. An account that became a tax account, or a liability account the settings no longer name, since the
 	preview was built is refused, and so is a tax line that the posted voucher has and the preview had not."""
 	import frappe
 
 	voucher = preview["voucher"]
 	settings = load_settings(voucher.get("company"))
 	named = {item.account for item in settings.liability_accounts} if settings else set()
+	of_rule = preview.get("tax_accounts") if preview.get("action") == TAX_PAYMENT else None
+	of_rule = (
+		{item for item in of_rule if isinstance(item, str)} if isinstance(of_rule, list | tuple) else set()
+	)
 	bank = voucher.get("bank_ledger_account")
-	accounts = {line["account"] for line in lines} | named | ({bank} if bank else set())
+	accounts = {line["account"] for line in lines} | named | of_rule | ({bank} if bank else set())
 	kinds = {
 		account: frappe.db.get_value("Account", account, ["account_type", "root_type"]) or ("", "")
 		for account in accounts
@@ -470,6 +490,7 @@ def _verify_tax_lines(preview: Mapping[str, object], lines) -> None:
 	current = {
 		**preview,
 		"liability_accounts": sorted(account for account in named if kinds[account][1] == "Liability"),
+		"tax_accounts": sorted(account for account in of_rule if kinds[account][1] == "Liability"),
 		"voucher": {
 			**voucher,
 			"account_type": kinds[bank][0] if bank else None,

@@ -16,7 +16,8 @@ the submitted vouchers reconciled with it, each as a plain `Voucher`. `compare_s
   voucher cannot be read (`field_invalid`).
 
 In substance means what reaches the general ledger and the open items. For a Journal Entry: its lines by account,
-side and amount, each line on its own, with lines of zero left out; the party of a line where the preview names one;
+side and amount, each line on its own, with lines of zero left out (for a payment to the tax office, the sum of each
+account and side); the party of a line where the preview names one;
 the cost center of a line where the preview names one; and the posting date. For a Payment Entry: its payment type,
 the bank's ledger account and no deduction, the paid amount, the party, exactly one invoice with an allocation, that
 allocation, and the posting date. Texts do not count: the remark, the reference and its date, and the voucher type
@@ -33,6 +34,9 @@ from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_E
 from automatisierungsbote.packs.accounting.results import Code
 
 BANK_TRANSACTION = "Bank Transaction"
+BY_ACCOUNT = frozenset({"bank.tax_payment"})
+"""The actions whose Journal Entry counts by the sum of each account and side: the parts of one tax on one account,
+such as two months of value added tax, may be posted as one line or as several."""
 
 
 @dataclass(frozen=True)
@@ -112,16 +116,16 @@ def compare_settlement(preview: object, settlement: Settlement) -> Comparison:
 	proposed = preview.get("voucher") if isinstance(preview, Mapping) else None
 	if not isinstance(proposed, Mapping):
 		return _decided(Agreement.DISAGREED, Code.NO_VOUCHER_PROPOSED, compared)
-	difference = _difference(proposed, first)
+	difference = _difference(proposed, first, preview.get("action"))
 	if difference is None:
 		return _decided(Agreement.AGREED, Code.VOUCHER_AGREES, compared)
 	return _decided(Agreement.DISAGREED, difference[0], compared, difference[1])
 
 
-def _difference(proposed: Mapping[str, object], voucher: Voucher) -> Difference:
+def _difference(proposed: Mapping[str, object], voucher: Voucher, action: object = None) -> Difference:
 	kind = proposed.get("doctype")
 	if kind == JOURNAL_ENTRY:
-		return _journal_difference(proposed, voucher)
+		return _journal_difference(proposed, voucher, action in BY_ACCOUNT)
 	if kind == PAYMENT_ENTRY:
 		return _payment_difference(proposed, voucher)
 	return Code.FIELD_INVALID, "doctype"
@@ -199,7 +203,18 @@ def _cost_center(line: VoucherLine) -> str | None:
 	return line.cost_center
 
 
-def _journal_difference(proposed: Mapping[str, object], voucher: Voucher) -> Difference:
+def _sums(lines: tuple[VoucherLine, ...]) -> Counter:
+	"""The debits and the credits of the lines, added up by account."""
+	found: Counter = Counter()
+	for line in lines:
+		found[(line.account, "debit")] += line.debit
+		found[(line.account, "credit")] += line.credit
+	return +found
+
+
+def _journal_difference(
+	proposed: Mapping[str, object], voucher: Voucher, by_account: bool = False
+) -> Difference:
 	if voucher.doctype != JOURNAL_ENTRY:
 		return Code.OTHER_VOUCHER_KIND, voucher.doctype
 	lines = _proposed_lines(proposed.get("lines"))
@@ -208,7 +223,10 @@ def _journal_difference(proposed: Mapping[str, object], voucher: Voucher) -> Dif
 	wanted, posted = _posted(lines), _posted(voucher.lines)
 	if {line.account for line in wanted} != {line.account for line in posted}:
 		return Code.OTHER_ACCOUNTS, ", ".join(sorted({line.account for line in posted}))
-	if Counter(_amounts(line) for line in wanted) != Counter(_amounts(line) for line in posted):
+	if by_account:
+		if _sums(wanted) != _sums(posted):
+			return Code.OTHER_AMOUNTS, ""
+	elif Counter(_amounts(line) for line in wanted) != Counter(_amounts(line) for line in posted):
 		return Code.OTHER_AMOUNTS, ""
 	if not _named_within(wanted, posted, _party):
 		return Code.OTHER_PARTY, ""

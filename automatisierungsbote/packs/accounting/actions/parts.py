@@ -46,13 +46,15 @@ type Built = StarterContent | tuple[str, ...]
 @dataclass(frozen=True)
 class StarterEntry:
 	"""One starter rule of an action: its case, its title and the template of its remark as English source texts, how
-	the settings of a company build it, and, for a liability, the role of the account it pays."""
+	the settings of a company build it, for a liability the role of the account it pays, and the cases whose rows it
+	takes over, which are not loaded where it is."""
 
 	case: str
 	title: str
 	remark: str
 	build: Callable[[BankPostingSettings], Built]
 	role: str | None = None
+	replaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

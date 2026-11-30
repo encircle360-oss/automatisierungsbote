@@ -36,6 +36,8 @@ LIABILITY_ROLES = {entry.case: entry.role for entry in ENTRIES if entry.role}
 BUILDERS: Mapping[str, Callable[[BankPostingSettings], Built]] = {
 	entry.case: entry.build for entry in ENTRIES
 }
+REPLACES: Mapping[str, tuple[str, ...]] = {entry.case: entry.replaces for entry in ENTRIES if entry.replaces}
+"""The cases whose rows another starter rule takes over, by the case that takes them over."""
 
 
 @dataclass(frozen=True)
@@ -62,13 +64,42 @@ class MissingSettings:
 	role: str | None = None
 
 
+@dataclass(frozen=True)
+class Superseded:
+	"""A starter rule that is not loaded because another one the settings allow takes over its rows: its case, key and
+	title, and the key and title of the rule that takes them over."""
+
+	case: str
+	key: str
+	title: str
+	by_key: str
+	by_title: str
+
+
+def superseded(settings: BankPostingSettings, suffix: str) -> tuple[Superseded, ...]:
+	"""The starter rules the settings of a company would allow but that another rule they allow takes over, such as
+	the wage tax where the rule of the tax office is loaded, which reads the wage tax and the value added tax of one
+	debit together; both on the same rows would leave every such row to a person."""
+	return tuple(
+		Superseded(case, f"bank.{case}.{suffix}", TITLES[case], f"bank.{by}.{suffix}", TITLES[by])
+		for by, cases in REPLACES.items()
+		if isinstance(BUILDERS[by](settings), StarterContent)
+		for case in cases
+		if isinstance(BUILDERS[case](settings), StarterContent)
+	)
+
+
 def starter_rules(
 	settings: BankPostingSettings, suffix: str
 ) -> tuple[tuple[StarterRule, ...], tuple[MissingSettings, ...]]:
 	"""The starter rules the settings of a company allow, in the order of `CASES`, and those they do not allow with
-	the settings each needs; `suffix` is the company's part of the keys (`key_suffix`)."""
+	the settings each needs; `suffix` is the company's part of the keys (`key_suffix`). A rule another one takes over
+	(`superseded`) is neither."""
 	rules, missing = [], []
+	replaced = {item.case for item in superseded(settings, suffix)}
 	for case in CASES:
+		if case in replaced:
+			continue
 		key = f"bank.{case}.{suffix}"
 		built = BUILDERS[case](settings)
 		if not isinstance(built, StarterContent):

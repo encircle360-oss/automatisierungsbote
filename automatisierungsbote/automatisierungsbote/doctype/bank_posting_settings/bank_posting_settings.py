@@ -410,15 +410,16 @@ def apply_service_ibans(
 def load_starter_rules(company: str) -> dict:
 	"""Loads the starter rules the settings of the company allow as drafts in the mode Shadow, with their titles and
 	remarks in the language of the manager. Nothing is released, and a key that exists, in any company and version,
-	is left as it is, so a second load changes nothing. Returns the keys loaded and kept, and the rules not loaded
-	with the settings they need."""
+	is left as it is, so a second load changes nothing. Returns the keys loaded and kept, the rules not loaded with the
+	settings they need, and the rules not loaded because another one takes over their rows, with what to do."""
 	frappe.only_for(MANAGER)
 	if not isinstance(company, str) or not frappe.db.exists(SETTINGS, company):
 		frappe.throw(_(messages.STARTER_NO_SETTINGS).format(company))
 	suffix = starter.key_suffix(frappe.db.get_value("Company", company, "abbr"))
 	if suffix is None:
 		frappe.throw(_(messages.STARTER_NO_KEY).format(company))
-	rules, missing = starter.starter_rules(site.load_settings(company), suffix)
+	settings = site.load_settings(company)
+	rules, missing = starter.starter_rules(settings, suffix)
 	loaded, existing = [], []
 	for rule in rules:
 		if frappe.db.exists(RULE, {"rule_key": rule.key}):
@@ -459,6 +460,20 @@ def load_starter_rules(company: str) -> dict:
 			}
 			for item in missing
 		],
+		"superseded": [_superseded(item) for item in starter.superseded(settings, suffix)],
+	}
+
+
+def _superseded(item: starter.Superseded) -> dict:
+	"""A starter rule another one takes over, and what the manager does: nothing where the key has no version, and
+	where it has one, which keeps working as it is, retire it before releasing the rule that takes over."""
+	kept = bool(frappe.db.exists(RULE, {"rule_key": item.key}))
+	message = messages.STARTER_SUPERSEDED_KEPT if kept else messages.STARTER_SUPERSEDED
+	return {
+		"key": item.key,
+		"by_key": item.by_key,
+		"kept": kept,
+		"message": _(message).format(_(item.title), item.key, _(item.by_title), item.by_key),
 	}
 
 

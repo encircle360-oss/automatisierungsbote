@@ -974,3 +974,60 @@ Automatisierungsbote Reviewer,Automatisierungsbote Prüfer
 "{0}: {1} does not fit, because the parameter takes only {2}; choose another one from the list.","{0}: {1} passt nicht, denn der Parameter nimmt nur {2}; wählen Sie ein anderes aus der Liste."
 "Nothing was executed, because a document the parameters name no longer fits; correct the rule in a new version, or use Change to execute with own values: {0}","Es wurde nichts ausgeführt, weil ein Dokument, das die Parameter nennen, nicht mehr passt; korrigieren Sie die Regel in einer neuen Version oder führen Sie mit Ändern und eigenen Werten aus: {0}"
 "You may not read {0}, so the list offers nothing to choose. Ask your administrator for one of the roles that may read {0}: {1}.","Sie dürfen {0} nicht lesen, daher bietet die Liste nichts zur Auswahl. Bitten Sie Ihre Administration um eine der Rollen, die {0} lesen dürfen: {1}."
+"A debit of the tax office or the municipality, or a refund from it: a Bank Entry on the date of the row that splits the amount over the accounts of the taxes its text names, by tax and period, reconciled with the row.","Eine Abbuchung des Finanzamts oder der Gemeinde oder eine Erstattung von ihnen: eine Bankbuchung am Datum der Zeile, die den Betrag nach Steuer und Zeitraum auf die Konten der Steuern aufteilt, die ihr Text nennt, mit der Zeile abgeglichen."
+A posted liability of {role} for the earlier period {period} is still open.,Eine gebuchte Verbindlichkeit von {role} für den früheren Zeitraum {period} ist noch offen.
+A refund on the account of the posted liabilities of {role} is left to a person.,Eine Erstattung auf das Konto der gebuchten Verbindlichkeiten von {role} bleibt einer Person überlassen.
+Church tax,Kirchensteuer
+Corporation Tax Account,Konto Körperschaftsteuer
+Corporation tax,Körperschaftsteuer
+Corporation tax and its solidarity surcharge for the years before the row.,Körperschaftsteuer und ihr Solidaritätszuschlag für die Jahre vor der Zeile.
+Income Taxes of Earlier Years Account,Konto Ertragsteuern früherer Jahre
+Late Payment Charges Account,Konto Säumniszuschläge
+Late payment charges,Säumniszuschläge
+No posted liability of {role} for {period} is open with the amount {amount}.,Keine gebuchte Verbindlichkeit von {role} für {period} ist mit dem Betrag {amount} offen.
+Solidarity Surcharge Account,Konto Solidaritätszuschlag
+Solidarity surcharge on corporation tax,Solidaritätszuschlag zur Körperschaftsteuer
+Solidarity surcharge on wage tax,Solidaritätszuschlag zur Lohnsteuer
+Tax office and municipality,Finanzamt und Gemeinde
+"Taxes, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Steuern, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+The late payment charges of the tax office.,Die Säumniszuschläge des Finanzamts.
+The payment clears the posted liabilities of {role} for {period} exactly: {amount}.,Die Zahlung gleicht die gebuchten Verbindlichkeiten von {role} für {period} genau aus: {amount}.
+The prepayments of corporation tax for a quarter of the year of the row.,Die Vorauszahlungen der Körperschaftsteuer für ein Quartal des Jahres der Zeile.
+The prepayments of the solidarity surcharge on corporation tax for a quarter of the year of the row.,Die Vorauszahlungen des Solidaritätszuschlags zur Körperschaftsteuer für ein Quartal des Jahres der Zeile.
+The special prepayment of value added tax for the year of the row.,Die Sondervorauszahlung der Umsatzsteuer für das Jahr der Zeile.
+"The taxes the text names add up to {total}, not to the amount {amount}.","Die Steuern, die der Text nennt, ergeben zusammen {total}, nicht den Betrag {amount}."
+The text does not name taxes with their periods and amounts in a form the rule reads.,"Der Text nennt keine Steuern mit Zeiträumen und Beträgen in einer Form, die die Regel liest."
+The text names a tax or a charge the rule does not know: {word}.,"Der Text nennt eine Steuer oder einen Zuschlag, den die Regel nicht kennt: {word}."
+The text names an amount that belongs to no tax: {amount}.,"Der Text nennt einen Betrag, der zu keiner Steuer gehört: {amount}."
+"The text names the tax {tax}, but not with a period and an amount in a form the rule reads.","Der Text nennt die Steuer {tax}, aber nicht mit Zeitraum und Betrag in einer Form, die die Regel liest."
+The text names {parts} taxes with their periods and amounts.,Der Text nennt {parts} Steuern mit Zeiträumen und Beträgen.
+"The trade tax names several due dates, which may belong to different years.","Die Gewerbesteuer nennt mehrere Fälligkeiten, die zu verschiedenen Jahren gehören können."
+The trade tax the municipality collects.,"Die Gewerbesteuer, die die Gemeinde einzieht."
+The voucher posts to tax accounts only those of the tax office its rule names: {accounts}.,"Der Beleg bucht auf Steuerkonten nur die des Finanzamts, die seine Regel nennt: {accounts}."
+Trade Tax Account,Konto Gewerbesteuer
+Trade tax,Gewerbesteuer
+VAT,Umsatzsteuer
+VAT Earlier Years Account,Konto Umsatzsteuer frühere Jahre
+VAT Prepayment Account,Konto Umsatzsteuer-Vorauszahlung
+VAT Prior Year Account,Konto Umsatzsteuer Vorjahr
+VAT Special Prepayment Account,Konto Umsatzsteuer-Sondervorauszahlung
+Value added tax of a month or a quarter of the year before the row.,Umsatzsteuer eines Monats oder Quartals des Jahres vor der Zeile.
+Value added tax of a month or a quarter of the year of the row.,Umsatzsteuer eines Monats oder Quartals des Jahres der Zeile.
+"Value added tax of older years, and the annual return of any year before the row.",Umsatzsteuer älterer Jahre und die Jahreserklärung jedes Jahres vor der Zeile.
+Wage Tax Account,Konto Lohnsteuer
+"Wage tax, church tax and the solidarity surcharge on wage tax. Where the liabilities of the settings name this account, the payment must clear the wage tax posted for its period exactly.","Lohnsteuer, Kirchensteuer und Solidaritätszuschlag zur Lohnsteuer. Nennen die Verbindlichkeiten der Einstellungen dieses Konto, muss die Zahlung die für ihren Zeitraum gebuchte Lohnsteuer genau ausgleichen."
+accounts of the company of the rule,Konten der Firma der Regel
+accounts that are no bank or cash account,"Konten, die kein Bank- oder Kassenkonto sind"
+accounts that are no group,"Konten, die keine Gruppe sind"
+expense accounts,Aufwandskonten
+liability accounts,Verbindlichkeitskonten
+liability or expense accounts,Verbindlichkeits- oder Aufwandskonten
+"taxes, {debit} against {credit}","Steuern, {debit} an {credit}"
+{tax} due on {period}: {amount} to {account}.,{tax} fällig am {period}: {amount} auf {account}.
+{tax} for {period} cannot be paid on the date of the row.,{tax} für {period} kann nicht am Datum der Zeile gezahlt werden.
+{tax} for {period}: {amount} to {account}.,{tax} für {period}: {amount} auf {account}.
+"{tax}, special prepayment for {period}: {amount} to {account}.","{tax}, Sondervorauszahlung für {period}: {amount} auf {account}."
+{tax}: {amount} to {account}.,{tax}: {amount} auf {account}.
+"{0} ({1}) is not loaded, because {2} ({3}) takes over its rows.","{0} ({1}) wird nicht geladen, weil {2} ({3}) seine Zeilen übernimmt."
+"{0} ({1}) stays as it is and keeps working. {2} ({3}) takes over its rows: retire {1} before you release {3}, or both rules match the same rows and leave each of them to a person.","{0} ({1}) bleibt, wie sie ist, und arbeitet weiter. {2} ({3}) übernimmt ihre Zeilen: setzen Sie {1} außer Kraft, bevor Sie {3} freigeben, sonst treffen beide Regeln dieselben Zeilen und überlassen jede davon einer Person."
+Taken over by another starter rule:,Von einer anderen Starterregel übernommen:

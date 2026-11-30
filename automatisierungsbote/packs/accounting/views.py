@@ -27,7 +27,7 @@ from automatisierungsbote.core.display import (
 	shorten,
 )
 from automatisierungsbote.packs.accounting import labels
-from automatisierungsbote.packs.accounting.actions import DECLARED
+from automatisierungsbote.packs.accounting.actions import DECLARED, tax_payment
 from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 from automatisierungsbote.packs.accounting.results import Code, Status
 
@@ -87,6 +87,20 @@ PHRASES: Mapping[Code, str] = {
 	Code.PERIOD_MATCHES_REFERENCE: "The text names the period {period}.",
 	Code.PERIOD_NOT_IN_REFERENCE: "The text names no period.",
 	Code.PERIOD_MISMATCH: "The text names the period {quoted}, which no open liability has.",
+	Code.TAX_TEXT_READ: "The text names {parts} taxes with their periods and amounts.",
+	Code.TAX_PART: "{tax} for {period}: {amount} to {account}.",
+	Code.TAX_TEXT_NOT_UNDERSTOOD: "The text does not name taxes with their periods and amounts in a form the rule "
+	"reads.",
+	Code.TAX_TYPE_UNKNOWN: "The text names a tax or a charge the rule does not know: {word}.",
+	Code.TAX_AMOUNT_NOT_ASSIGNED: "The text names an amount that belongs to no tax: {amount}.",
+	Code.TAX_PARTS_DO_NOT_ADD_UP: "The taxes the text names add up to {total}, not to the amount {amount}.",
+	Code.TAX_PERIOD_NOT_ALLOWED: "{tax} for {period} cannot be paid on the date of the row.",
+	Code.TRADE_TAX_SEVERAL_DUE_DATES: "The trade tax names several due dates, which may belong to different years.",
+	Code.TAX_LIABILITY_CLEARED: "The payment clears the posted liabilities of {role} for {period} exactly: {amount}.",
+	Code.TAX_LIABILITY_NOT_OPEN: "No posted liability of {role} for {period} is open with the amount {amount}.",
+	Code.OLDER_TAX_LIABILITY_OPEN: "A posted liability of {role} for the earlier period {period} is still open.",
+	Code.TAX_REFUND_OF_POSTED_LIABILITY: "A refund on the account of the posted liabilities of {role} is left to a "
+	"person.",
 	Code.COUNTERPARTY_STOPPED: "The counterparty is on the stop list.",
 	Code.COUNTERPARTY_NOT_STOPPED: "The counterparty is not on the stop list.",
 	Code.AMOUNT_WITHIN_CAP: "The amount {amount} is within the limit for automatic posting, {cap}.",
@@ -112,6 +126,8 @@ PHRASES: Mapping[Code, str] = {
 	Code.TAX_LINE: "The voucher posts to a tax account.",
 	Code.TAX_LIABILITY_DEBITED: "The voucher posts to a tax account only to pay a posted liability: {accounts} in "
 	"debit.",
+	Code.TAX_ACCOUNTS_OF_RULE: "The voucher posts to tax accounts only those of the tax office its rule names: "
+	"{accounts}.",
 	Code.ROW_NOT_RECONCILED: "The row is not reconciled yet.",
 	Code.ROW_PARTLY_RECONCILED: "The row is reconciled only in part.",
 	Code.ROW_CANCELLED: "The row was cancelled.",
@@ -196,6 +212,18 @@ VARIANTS: Mapping[tuple[Code, str, str], str] = {
 	): "The row has no counterparty IBAN, so the stop list does not apply.",
 	(Code.RECONCILED_ELSEWHERE, "reserved", "True"): "A voucher is reserved for the row already.",
 	(Code.VOUCHER_UNBALANCED, "debit", ANY): "The voucher does not balance: debit {debit}, credit {credit}.",
+	(
+		Code.TAX_PART,
+		"period_kind",
+		"special_prepayment",
+	): "{tax}, special prepayment for {period}: {amount} to {account}.",
+	(Code.TAX_PART, "period_kind", "due_date"): "{tax} due on {period}: {amount} to {account}.",
+	(Code.TAX_PART, "period_kind", ""): "{tax}: {amount} to {account}.",
+	(
+		Code.TAX_TEXT_NOT_UNDERSTOOD,
+		"tax",
+		ANY,
+	): "The text names the tax {tax}, but not with a period and an amount in a form the rule reads.",
 }
 """The sentence of a reason code for one value of one of its parameters, or for any value (`ANY`)."""
 
@@ -209,10 +237,13 @@ INVOICE_CODES = frozenset(
 	{Code.INVOICE_NUMBER_FOUND, Code.SEVERAL_INVOICES_NAMED, Code.NAMED_INVOICE_NOT_OPEN}
 )
 
-AMOUNTS = frozenset({"amount", "outstanding", "bound", "cap", "debit", "credit"})
+AMOUNTS = frozenset({"amount", "outstanding", "bound", "cap", "debit", "credit", "total"})
 DATES = frozenset({"date", "start"})
 LISTS = frozenset({"numbers", "quoted", "roles", "balances"})
 NAMED = frozenset({"field", "setting"})
+
+TAX_NAMES: Mapping[str, str] = {kind.value: name for kind, name in tax_payment.TAX_NAMES.items()}
+"""The plain name of each tax a reason names by its key."""
 
 NAMES: Mapping[str, str] = {
 	"amount": "Amount",
@@ -258,6 +289,11 @@ NAMES: Mapping[str, str] = {
 	"purchase_pattern": "Pattern of Purchase Invoice Numbers",
 	"on": "Date of the balance",
 	"service_account": "Bank Account of the Payment Service",
+	**{
+		parameter.key: parameter.label
+		for parameter in tax_payment.PARAMETERS
+		if parameter.key in tax_payment.ACCOUNT_KEYS
+	},
 }
 """The plain names of the fields and settings that a reason names by their key."""
 
@@ -281,6 +317,9 @@ EVIDENCE = frozenset(
 		Code.LIABILITY_MATCHED,
 		Code.PERIOD_MATCHES_REFERENCE,
 		Code.PERIOD_NOT_IN_REFERENCE,
+		Code.TAX_TEXT_READ,
+		Code.TAX_PART,
+		Code.TAX_LIABILITY_CLEARED,
 	}
 )
 """The codes that speak for a posting; the first reason of a decision that is not among them is why it is not
@@ -462,6 +501,8 @@ def _party(party: str, party_type: str | None = None) -> Reference:
 def _value(key: str, value: object) -> object:
 	if key in AMOUNTS:
 		return _money_of(value)
+	if key == "tax" and value in TAX_NAMES:
+		return Term(TAX_NAMES[value])  # type: ignore[index]
 	if key == "party" and _text(value):
 		return _party(str(value))
 	if key in DATES:
@@ -778,6 +819,7 @@ TEXTS = tuple(
 			*PHRASES.values(),
 			*VARIANTS.values(),
 			*NAMES.values(),
+			*TAX_NAMES.values(),
 			*TITLES.values(),
 			*SUMMARIES.values(),
 			PROPOSED,

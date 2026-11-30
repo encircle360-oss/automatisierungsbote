@@ -200,6 +200,11 @@ MODEL_UNKNOWN = "{0} is not an enabled Flow Model of this site."
 STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
 STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 STARTER_ROLE = "{0} ({1})"
+STARTER_SUPERSEDED = "{0} ({1}) is not loaded, because {2} ({3}) takes over its rows."
+STARTER_SUPERSEDED_KEPT = (
+	"{0} ({1}) stays as it is and keeps working. {2} ({3}) takes over its rows: retire {1} before you release {3}, "
+	"or both rules match the same rows and leave each of them to a person."
+)
 OWN_BANK_PLACE = "{0}: {1}"
 LIABILITY_ACCOUNT_PLACE = "Liability account {0}: {1}"
 PAYEE_PLACE = "Payee {0}: {1}"

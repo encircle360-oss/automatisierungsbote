@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 2e39d09f24d6466f3546030c21851195968e39384539f5b9d872213dc79e795b -->
+<!-- translated from docs/en/architecture.md sha256 7f4dc5675af56eb324f9dc4e45f63349297b7c95dbb3bf39f854b97de15c5e28 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -36,7 +36,7 @@ Das Paket Buchhaltung trägt einen Auslöser auf gebuchte Banktransaktionen, der
 
 ### Die Aktionen des Pakets Buchhaltung
 
-Jede Aktion des Pakets Buchhaltung liegt in einem eigenen Modul unter `packs/accounting/actions/` (`transfer_leg.py`, `invoice_payment.py`, `fee.py`, `interest.py`, `liability_payment.py`) und erklärt alles, was zu ihr gehört, als ein `PackAction` (`actions/parts.py`): ihren Namen, ihren reinen Aufbau, die Parameter, die sie aus ihrer Regel liest, ihren Titel und ihre Zusammenfassung, was ihr Buchungssatz ist, wie ein Buchhalter ihn schreibt, die Prüfungen, die sie neben denen jeder Aktion mitbringt (`ActionCheck`, etwa `bank.counterparty_of_party` der Zahlung einer Rechnung), ihre Startregeln (`StarterEntry`) und ob ein Beleg, den eine Person gebucht hat, sie für eine Regel aus dieser Entscheidung vorschlägt. `actions/__init__.py` führt die Module auf; ihre Reihenfolge ist die Reihenfolge der Startregeln und der Vorschläge.
+Jede Aktion des Pakets Buchhaltung liegt in einem eigenen Modul unter `packs/accounting/actions/` (`transfer_leg.py`, `invoice_payment.py`, `fee.py`, `interest.py`, `liability_payment.py`, `tax_payment.py`) und erklärt alles, was zu ihr gehört, als ein `PackAction` (`actions/parts.py`): ihren Namen, ihren reinen Aufbau, die Parameter, die sie aus ihrer Regel liest, ihren Titel und ihre Zusammenfassung, was ihr Buchungssatz ist, wie ein Buchhalter ihn schreibt, die Prüfungen, die sie neben denen jeder Aktion mitbringt (`ActionCheck`, etwa `bank.counterparty_of_party` der Zahlung einer Rechnung), ihre Startregeln (`StarterEntry`) und ob ein Beleg, den eine Person gebucht hat, sie für eine Regel aus dieser Entscheidung vorschlägt. `actions/__init__.py` führt die Module auf; ihre Reihenfolge ist die Reihenfolge der Startregeln und der Vorschläge.
 
 Die gemeinsamen Module halten nur, was geteilt ist, und lesen die Erklärungen aus dieser Liste: `plans.py` den Zusammenhang einer Zeile, die Sperren und die Teile, aus denen jede Vorschau gebaut wird; `checks.py` die Prüfungen jeder Aktion; `views.py` die Gründe, die Zeile und die Belege, wie eine Person sie liest; `starter.py` das Laden der Startregeln; `suggestions.py` die Identität einer Zeile und die Wahl der vorgeschlagenen Aktion; und `register` in `packs/accounting/__init__.py` die Schleife der Registrierung. Ein Modul einer Aktion importiert `actions/parts.py`, `plans.py` und die reinen Module der Entscheidungen, nie ein gemeinsames Modul, das die Liste liest. Der Anschluss an die Site (`site.py`) sammelt den Zusammenhang einer Zeile für jede Aktion und bleibt, wo er ist.
 

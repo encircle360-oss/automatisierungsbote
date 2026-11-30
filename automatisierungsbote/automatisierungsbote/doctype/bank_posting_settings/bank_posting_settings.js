@@ -51,6 +51,11 @@ function show_starter_rules(result) {
 	if (result.existing.length) {
 		parts.push(__("Already there and left as they are: {0}", [list(result.existing)]));
 	}
+	const superseded = result.superseded || [];
+	if (superseded.length) {
+		const rows = superseded.map((item) => `<li>${frappe.utils.escape_html(item.message)}</li>`);
+		parts.push(`${__("Taken over by another starter rule:")}<ul>${rows.join("")}</ul>`);
+	}
 	if (result.missing.length) {
 		const rows = result.missing.map(
 			(item) =>
@@ -64,7 +69,7 @@ function show_starter_rules(result) {
 	frappe.msgprint({
 		title: __("Starter Rules"),
 		message: parts.map((part) => `<p>${part}</p>`).join(""),
-		indicator: result.missing.length ? "orange" : "green",
+		indicator: result.missing.length || superseded.some((item) => item.kept) ? "orange" : "green",
 	});
 }
 

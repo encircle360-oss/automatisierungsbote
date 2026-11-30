@@ -2,7 +2,7 @@
 
 [Deutsch](../de/accounting.md)
 
-The accounting pack (`automatisierungsbote/packs/accounting/`) holds the decisions on bank data: whether a row is a transfer between own accounts, pays exactly one open invoice, is a bank fee or interest, or pays a posted liability, and which guards it passes. They are pure functions over plain records: they import no Frappe, read and write nothing, and always return the same result for the same input. On a site, the pack reads Bank Transactions and what belongs to them into these records, builds the vouchers of its actions from the decisions, and posts, reconciles and cancels them, as [On a site](#on-a-site) describes.
+The accounting pack (`automatisierungsbote/packs/accounting/`) holds the decisions on bank data: whether a row is a transfer between own accounts, pays exactly one open invoice, is a bank fee or interest, pays a posted liability, or pays taxes to the tax office or the municipality, and which guards it passes. They are pure functions over plain records: they import no Frappe, read and write nothing, and always return the same result for the same input. On a site, the pack reads Bank Transactions and what belongs to them into these records, builds the vouchers of its actions from the decisions, and posts, reconciles and cancels them, as [On a site](#on-a-site) describes.
 
 ## Results
 
@@ -14,7 +14,7 @@ Every function returns a `Result` (`results.py`) with one of three statuses:
 
 A result always carries `reasons`: each a reason code from `Code` with parameters as strings, such as `amount_above_cap` with `amount` and `cap`. A reason carries no free text, so it can be stored, counted and translated. A certain result names the evidence it rests on; a result that is not certain names what failed or is missing.
 
-A posting is data (`Posting`): a date, a currency, a flag `proposal_only` and lines (`PostingLine`) with side (`debit`, `credit`), an exact amount and the account by its **role**: `bank` (with the key of the own account as `qualifier`), `transit`, `fee_expense`, `interest_income` or `liability` (with the account role of the liability as `qualifier` and its `party`). The code names no account of a chart of accounts. Every posting balances.
+A posting is data (`Posting`): a date, a currency, a flag `proposal_only` and lines (`PostingLine`) with side (`debit`, `credit`), an exact amount and the account by its **role**: `bank` (with the key of the own account as `qualifier`), `transit`, `fee_expense`, `interest_income`, `liability` (with the account role of the liability as `qualifier` and its `party`) or `account` (with the account a rule names itself as `qualifier`). The code names no account of a chart of accounts. Every posting balances.
 
 ## Records
 
@@ -83,6 +83,41 @@ A fee debits `fee_expense` and credits `bank`; interest debits `bank` and credit
 
 The explanations of a payment are each open liability of a payee alone and, per period, the sum of all of the payee's open liabilities of that period; liabilities of different periods never add up. The result is **certain** (`liability_matched`) when exactly one explanation equals the amount exactly and, when the text or a reference quotes a period, its period is one of them (`period_matches_reference`, or `period_not_in_reference` when none is quoted). Not certain: no explanation with that amount (`no_liability_matches_amount`), several (`several_liabilities_match`, such as two open months of the same amount), or a quoted period that fits none (`period_mismatch`). A deposit is not applicable (`direction_does_not_fit`), and so is a counterparty that is no payee (`counterparty_not_a_payee`). The posting debits each `liability` with its amount and credits `bank` with the sum.
 
+## Tax office and municipality
+
+`taxes.py` reads what a tax office or a municipality writes into the purpose of a debit or a credit, and `match_tax_payment(row, accounts, liability_accounts, liabilities)` splits the row over the accounts of its taxes. A tax office collects several taxes in one debit and names each with its period and amount, such as `Lohnsteuer Okt.26 412,50 Umsatzsteuer Sep.26 1.190,00`; a municipality collects the trade tax and names its due date.
+
+**What is read** (`read_tax_text`), ignoring case, in the purpose of the text: what stands before the first SEPA tag (`EREF`, `MREF`, `CRED`, `KREF`, `IBAN`, `BIC`, `ABWA`, `ABWE`, `DEBT`), without the tag `SVWZ` itself.
+
+- A part is a tax, its period and its amount, in this order and separated by blanks.
+- The taxes: `Lohnsteuer` (wage tax), `Kirchensteuer` (church tax), `Solid.Zuschl.LSt` (solidarity surcharge on wage tax), `Umsatzsteuer` (value added tax), `Koerperschaftst.`, `Körperschaftst.`, `Koerperschaftsteuer` or `Körperschaftsteuer` (corporation tax), `Solid.Zuschl.KSt` (solidarity surcharge on corporation tax), `Säumniszuschläge`, `Saeumniszuschlaege`, `Säumniszuschlag` or `Säumniszuschl.` (late payment charges) and `Gewerbesteuer` (trade tax).
+- The periods: a month as `Okt.26`, `Okt. 2026`, `Mai 26`, `10/26`, `10/2026` or `10.2026`, with the names `Jan`, `Feb`, `Mär`, `Maer`, `Mrz`, `Apr`, `Mai`, `Jun`, `Jul`, `Aug`, `Sep`, `Sept`, `Okt`, `Nov` and `Dez`; a quarter as `IV.Vj.26`, `4.Vj.26` or `II. Vj. 2026`; a year as `26` or `2026`; the special prepayment of value added tax as `SVZ 26`. A year of two digits is one of this century.
+- The amounts: with a decimal comma and two decimals, with or without dots between the thousands, such as `1.190,00` or `1190,00`.
+- A municipality's demand of trade tax may name no amount: when the text names `Gewerbesteuer` once, no other tax and no amount, the part is the whole row, with its due date (`15.08.2026` or `15.08.26`) as the period where it names one.
+
+**Not understood, never guessed:** a tax without a period and an amount in this form (`tax_text_not_understood`, with the tax); a word that names a tax or a charge the reader does not know, such as interest on a tax, a delay charge or another tax (`tax_type_unknown`, with the word; `Steuernummer`, `Steuernr`, `Steuer-Nr`, `Steuerverwaltung` and `Steuerkasse` name the payer or the office and are no tax); an amount that belongs to no part or carries a minus sign (`tax_amount_not_assigned`); a text without any tax (`tax_text_not_understood`); and a demand of trade tax with two due dates or the word `mehrere`, `div.` or `diverse` (`trade_tax_several_due_dates`), since each due date may belong to another year.
+
+**The account of each part** (`tax_account_role`), by the date of the row; each account is a parameter of the rule:
+
+| Part | Account |
+|---|---|
+| wage tax, church tax and the solidarity surcharge on wage tax, of any period | `wage_tax_account` |
+| value added tax of a month or a quarter of the row's year | `vat_prepayment_account` |
+| value added tax of a month or a quarter of the year before | `vat_prior_year_account` |
+| value added tax of a month or a quarter of an older year, and of a whole year before the row's year (the annual return) | `vat_earlier_years_account` |
+| the special prepayment of value added tax for the row's year | `vat_special_prepayment_account` |
+| corporation tax of a quarter of the row's year | `corporate_tax_account` |
+| the solidarity surcharge on corporation tax of a quarter of the row's year | `solidarity_surcharge_account` |
+| corporation tax and its surcharge of any period of an earlier year | `income_tax_earlier_years_account` |
+| late payment charges | `late_payment_charge_account` |
+| trade tax | `trade_tax_account` |
+
+At the change of the year, the value added tax of December paid in January goes to the account of the prior year, the wage tax of December to the wage tax account, and the corporation tax of the fourth quarter paid in January to the account of earlier years. A period that begins after the row's date or more than ten years before its year, a month or a whole year of corporation tax in the row's year, the annual return of value added tax for the row's own year, the special prepayment of another year and a special prepayment of wage tax are `tax_period_not_allowed`.
+
+**The posting** is certain when the text is read, the parts add up to the row's amount exactly (otherwise `tax_parts_do_not_add_up`, with both sums) and the rule names the account of every part (otherwise `setting_invalid` with the parameter). A payment debits the account of each part with its amount, by the role `account`, and credits `bank` with the whole; a refund from the tax office credits them and debits `bank`. Each part is a reason `tax_part` with the tax, its period, the kind of the period, its amount and its account.
+
+**Posted liabilities.** Where the account of a part is one the liabilities of the settings name, the company posts that liability before it pays it, such as the wage tax from the payroll journal. The parts of each period on that account must then clear exactly the open liabilities of that period, as the general ledger counts them by month or quarter, and no liability of an older period of the account may be open, because the reader of the general ledger counts a payment against the oldest open period first (`tax_liability_cleared`; otherwise `tax_liability_not_open` or `older_tax_liability_open`). The posting debits these liabilities, each with its party, by the role `liability`. A part whose period the settings do not count in, such as a quarter on an account counted by month, finds nothing open. A refund to such an account is left to a person (`tax_refund_of_posted_liability`). A part on an account the settings do not name is posted directly to it.
+
 ## Guards
 
 `guards.py` holds predicates that must pass before a row may be posted automatically. Each is certain when it passes and not certain when it fails or cannot tell:
@@ -111,9 +146,10 @@ The pack registers its parts in the registry of the core through `register(regis
 | action | `bank.fee` | A bank fee. |
 | action | `bank.interest` | Interest, only ever proposed. |
 | action | `bank.liability_payment` | The payment of posted liabilities. |
+| action | `bank.tax_payment` | A payment to or a refund from the tax office or the municipality, split by its text. |
 | prompt template | `bank.row_kind` | The example of a model step: the kind of a row from its text, counterparty name and bank transaction code ([Model steps](model-steps.md#how-a-pack-adds-a-template)). |
 | action | `bank.label` | Shows the kind of the row on its proposal and posts nothing; executing it is refused, and its shadow decisions are not compared. |
-| check | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | See [Checks on a site](#checks-on-a-site); each applies to the five actions. |
+| check | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | See [Checks on a site](#checks-on-a-site); each applies to the six actions. |
 | check | `bank.counterparty_of_party` | See [Checks on a site](#checks-on-a-site); it applies to `bank.invoice_payment` only. |
 | comparer | `bank.reconciliation` | What a person did with a row of a shadow decision, see [Shadow comparison](#shadow-comparison). |
 
@@ -238,7 +274,7 @@ Each action has three steps. `build(facts, parameters)` gathers the context of t
 
 The parameters of an action are those of the rule. The engine adds `rule`, with the rule's `key`, `version` and `company`; without it nothing is decided. `remark` is an optional template of the voucher's remark, with the placeholders `{rule_key}`, `{rule_version}`, `{bank_transaction}`, `{posting_date}`, `{amount}`, `{currency}` and `{invoice}`; by default it is `Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}`.
 
-Every voucher is posted on the row's date, never moved, carries the row's name as its reference (`cheque_no` of a Journal Entry, `reference_no` of a Payment Entry) and the row's date as the reference date, and has no tax line other than the debit of a liability account that [Tax accounts](#tax-accounts) allows.
+Every voucher is posted on the row's date, never moved, carries the row's name as its reference (`cheque_no` of a Journal Entry, `reference_no` of a Payment Entry) and the row's date as the reference date, and has no tax line other than those [Tax accounts](#tax-accounts) allows.
 
 | Action | Voucher | Lines | How it is posted |
 |---|---|---|---|
@@ -247,6 +283,7 @@ Every voucher is posted on the row's date, never moved, carries the row's name a
 | `bank.fee` | Bank Entry | fee expense debit, bank credit | `create_bank_entry_and_reconcile` |
 | `bank.interest` | Bank Entry | bank debit, interest income credit | `create_bank_entry_and_reconcile` |
 | `bank.liability_payment` | Bank Entry | each liability account debit, with its party where it has one, bank credit | `create_bank_entry_and_reconcile` |
+| `bank.tax_payment` | Bank Entry | a payment: the account of each tax its text names debit, a posted liability with its party, bank credit; a refund: the other way round | `create_bank_entry_and_reconcile` |
 
 `bank.fee` and `bank.interest` take the parameters `codes` (bank transaction codes), `phrases` (phrases of the text), `max_amount` and `accept_unknown_counterparty`; the own bank comes from `own_banks`. Every action that posts takes `remark`; `bank.label` takes none. Each action declares its parameters with their types, labels and help texts in English and German, so that the form of a rule edits them ([Rule model](rules.md#parameters)). Each leg of a transfer is posted on its own, whether its other leg was found or not; the transit account comes back to zero once both legs are posted. A payment service transfer posts the service's record only when its event code is one of the settings', and the bank row only once the service's record is found; a bank row that came first is evaluated again by the sweep once the record has arrived.
 
@@ -258,7 +295,7 @@ Journal Entry and Payment Entry have the field `automation_decision` (Automation
 
 ### Checks on a site
 
-The checks read the preview. `bank.decision_certain` passes when the pack's decision is certain, with its first reason, and fails with the reason against it; `bank.automatic_allowed` fails for interest, which is only proposed; `bank.voucher_balances` fails for a Journal Entry whose debits and credits differ or are not the row's amount, and for a Payment Entry that allocates nothing, more than it pays or more than is outstanding; `bank.no_tax_line` fails for a line on a tax account, apart from the debit of a liability payment to a liability account of the settings (`tax_liability_debited`, see [Tax accounts](#tax-accounts)). The others report the guards on the row: the stop list, the amount cap, the start date, the open period, nothing allocated, the currency of the Bank Account's ledger account, a submitted row, the company of the rule (the row, its Bank Account and the settings), and no voucher linked to or reserved for the row by anything else.
+The checks read the preview. `bank.decision_certain` passes when the pack's decision is certain, with its first reason, and fails with the reason against it; `bank.automatic_allowed` fails for interest, which is only proposed; `bank.voucher_balances` fails for a Journal Entry whose debits and credits differ or are not the row's amount, and for a Payment Entry that allocates nothing, more than it pays or more than is outstanding; `bank.no_tax_line` fails for a line on a tax account, apart from the debit of a liability payment to a liability account of the settings (`tax_liability_debited`) and the lines of a tax payment on the accounts of its rule (`tax_accounts_of_rule`), see [Tax accounts](#tax-accounts). The others report the guards on the row: the stop list, the amount cap, the start date, the open period, nothing allocated, the currency of the Bank Account's ledger account, a submitted row, the company of the rule (the row, its Bank Account and the settings), and no voucher linked to or reserved for the row by anything else.
 
 `bank.counterparty_of_party` applies to the payment of an invoice only. It passes when the row's counterparty IBAN is an IBAN of the invoice's party (`counterparty_iban_of_party`), and fails when the row or the party has no IBAN (`counterparty_iban_not_checked`) or when the IBAN is another one (`counterparty_iban_not_of_party`). So a payer whom the books do not know is never taken for the party without a person. As a confirmation runs every check again, such a payment is posted by hand, or the payer's IBAN is first entered as a Bank Account of the party and the row evaluated again.
 
@@ -270,9 +307,10 @@ No voucher of the pack posts value added tax: a voucher without an invoice must 
 
 - A **liability account** of the settings (`liabilities`) may be an account of type Tax when its root type is Liability. The settings name it explicitly, per role.
 - The voucher of `bank.liability_payment` may debit such an account, and only an account the settings name in this way; `bank.no_tax_line` passes with `tax_liability_debited` and the accounts. The preview lists the liability accounts of the settings with root type Liability as `liability_accounts`.
-- Everything else stays refused: a tax account as the transit, fee or interest account, a tax account of another root type as a liability account, a tax line on the credit side, any tax line in the voucher of a transfer leg, a fee, interest or the payment of an invoice, and a bank ledger account of type Tax.
+- The voucher of `bank.tax_payment` may debit, and for a refund credit, an account of type Tax only when its rule names it as the account of a tax and its root type is Liability; `bank.no_tax_line` passes with `tax_accounts_of_rule` and the accounts. The preview lists the accounts of the rule with root type Liability as `tax_accounts`. A tax account of another root type stays refused, even when the rule names it: the input tax accounts (Asset) and the corporation and trade tax expense accounts SKR04 7600 and 7610 (Expense), whose payment a company with SKR04 posts by hand or to an account of another type.
+- Everything else stays refused: a tax account as the transit, fee or interest account, a tax account of another root type as a liability account, a tax line on the credit side other than the refund of a tax payment, any tax line in the voucher of a transfer leg, a fee, interest or the payment of an invoice, and a bank ledger account of type Tax.
 
-The settings, the check, the second check of `execute` before posting and the one after it apply the same rule. The shadow comparison reads the general ledger by account, side and amount, not account types: a person who pays the liability as the preview proposes agrees, a person who posts it to another account disagrees.
+The settings, the check, the second check of `execute` before posting, with the root types the accounts have then, and the one after it apply the same rule. The shadow comparison reads the general ledger by account, side and amount, not account types: a person who pays the liability as the preview proposes agrees, a person who posts it to another account disagrees.
 
 What ERPNext's German charts of accounts (version 16) type as Tax:
 
@@ -287,11 +325,25 @@ What ERPNext's German charts of accounts (version 16) type as Tax:
 The wage tax liability has no type there: SKR04 3730 Verb. aus Lohn- und Kirchensteuer has none, and SKR03 has no wage tax account, so a company adds one, such as 1741 Verbindlichkeiten aus Lohn- und Kirchensteuer, and may type it Tax like the other tax liabilities. Earlier years' value added tax (SKR03 1790, 1791), the special prepayment 1/11 (SKR03 1781, SKR04 3830) and the tax provisions (SKR04 3020, 3030, 3035) have no type either. So:
 
 - **Wage and church tax** can be paid against its posted liability whether the company types the account Tax or not.
-- **The VAT prepayment account** (SKR03 1780, SKR04 3820) is of type Tax with root type Liability, so the account type alone no longer keeps it out of the settings, and its payment is a liability payment in form: the debit goes to the prepayment account. The pack ships no rule for it, see [Starter rules](#starter-rules). The input tax accounts (root type Asset) and the trade and corporation tax expense accounts (root type Expense) stay refused.
+- **The VAT prepayment account** (SKR03 1780, SKR04 3820) is of type Tax with root type Liability, so the account type alone no longer keeps it out of the settings, and its payment is a liability payment in form: the debit goes to the prepayment account. The rule of the tax office pays it by the text of the debit, see [Tax office and municipality](#tax-office-and-municipality). The input tax accounts (root type Asset) and the trade and corporation tax expense accounts (root type Expense) stay refused.
+
+**The VAT return.** A payment to the tax office must not change what a VAT return reads from the general ledger. Choose for the parameters of value added tax the accounts a VAT return reads as payments made or as the settlement with the tax office, never an account of output tax or input tax: in SKR03 1780 Umsatzsteuer-Vorauszahlung, 1781 Umsatzsteuer-Vorauszahlung 1/11, 1790 Umsatzsteuer Vorjahr and 1791 Umsatzsteuer frühere Jahre; in SKR04 3820 and 3830 for the prepayments and the accounts of the prior and earlier years' value added tax. The prepayments 1780 and 1781 (SKR04 3820, 3830) carry no Kennzahl of the advance return and count in the annual return as prepayments made; the accounts of the prior and earlier years carry none either.
 
 For SKR03 with the wage tax account added, the liability accounts of the payroll read, for example: `{"accounts": [{"role": "wage_tax", "account": "1741 - Verbindlichkeiten aus Lohn- und Kirchensteuer - <Abbr>", "period": "month"}, {"role": "net_wages", "account": "1740 - Verbindlichkeiten aus Lohn und Gehalt - <Abbr>"}], "payees": [{"roles": ["wage_tax"], "ibans": ["<IBAN of the tax office>"]}]}`.
 
 `execute` and `undo` run as the session user and never switch users. They refuse a user without the role Automatisierungsbote, the role of the engine's acting user; the vouchers and the reconciliation then need the role Accounts User, whose permissions ERPNext checks.
+
+### The rule of the tax office
+
+The action `bank.tax_payment` takes the account of each tax as a link parameter: an Account of the rule's company that is no group, no bank or cash account and has a root type the table allows. The form of the rule offers only such accounts, and saving, releasing and executing check them again ([Link parameters](rules.md#link-parameters)).
+
+| Parameters | Root type |
+|---|---|
+| `wage_tax_account`, `vat_prepayment_account`, `vat_special_prepayment_account`, `vat_prior_year_account`, `vat_earlier_years_account` | Liability |
+| `corporate_tax_account`, `solidarity_surcharge_account`, `income_tax_earlier_years_account`, `trade_tax_account` | Liability or Expense |
+| `late_payment_charge_account` | Expense |
+
+A parameter left empty makes every row with a part of its tax not certain, with the parameter named. The remark of the voucher ends with the parts, each tax with its period and amount, such as `…: Wage tax 2026-10 412.50, VAT 2026-09 1190.00`. The build reads the account and root types of the accounts the rule names, and the open liabilities of the settings as for `bank.liability_payment`. In SKR03, the accounts are for example 1741 for the wage tax (added by the company), 1780, 1781, 1790 and 1791 for value added tax, 2200 and 2208 for the prepayments of corporation tax and its surcharge, a provision or an expense account of earlier years' income taxes, and 4320 for the trade tax.
 
 ### Undo
 
@@ -312,7 +364,7 @@ In substance means what reaches the general ledger and the open items:
 | Journal Entry | being a Journal Entry; its lines by account, side and amount, each line on its own; the party of a line where the preview names one; the cost center of a line where the preview names one; the posting date | the voucher type (Bank Entry or Journal Entry), the remark, the reference and its date, a line of zero, a party or cost center the preview does not name |
 | Payment Entry | being a Payment Entry of the same payment type; the bank's ledger account and no deduction; the paid amount; the party; exactly one invoice with an allocation, the same as the preview's; the allocated amount; the posting date | the remarks, the reference and its date, a reference that allocates nothing, a deduction of zero |
 
-The previews of the pack name no cost center, so a cost center never counts today. A person who splits a fee into two lines, posts it on the next day or pays two invoices with one payment disagrees, and so does a Payment Entry for a row whose preview is a Journal Entry.
+For a payment to the tax office, the lines count by the sum of each account and side, so that two months of value added tax on one account agree whether a person posts them as one line or as two. The previews of the pack name no cost center, so a cost center never counts today. A person who splits a fee into two lines, posts it on the next day or pays two invoices with one payment disagrees, and so does a Payment Entry for a row whose preview is a Journal Entry.
 
 ### Prerequisites
 
@@ -329,7 +381,7 @@ The previews of the pack name no cost center, so a cost center never counts toda
 
 The starter rules (`starter.py`) are one rule for each case the pack posts, as data. A manager loads them into a company with the button **Load Starter Rules** in its Bank Posting Settings, or with `automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings.load_starter_rules(company)` (POST, manager only). Each rule arrives as a draft in the mode Shadow, with its title and the template of its remark in the language of the manager; nothing is released. The key of a rule is `bank.<case>.<company>`, with the abbreviation of the company as a plain name, such as `bank.fee.ext`. A key that exists already, in any version, is left as it is, so loading again changes nothing.
 
-A starter rule names no account. Its action takes every account from the Bank Posting Settings by its role when it builds the voucher; where a condition needs a value of the company, such as the event codes of the payment service, the IBANs of the payees or the pattern of the invoice numbers, the value is taken from the settings when the rule is loaded. A rule whose settings are missing is not loaded; the answer names the rule and the setting it needs. The conditions read only facts that a typical row of the case has, because a rule that reads an unknown fact is at most a proposal, and they keep the cases apart: a typical row matches exactly one rule, and a row that matches two goes to a person (`several_rules_match`).
+A starter rule names no account. Its action takes every account from the Bank Posting Settings by its role when it builds the voucher, or, for the rule of the tax office, from the parameters the manager chooses before the release; where a condition needs a value of the company, such as the event codes of the payment service, the IBANs of the payees or the pattern of the invoice numbers, the value is taken from the settings when the rule is loaded. A rule whose settings are missing is not loaded; the answer names the rule and the setting it needs. The conditions read only facts that a typical row of the case has, because a rule that reads an unknown fact is at most a proposal, and they keep the cases apart: a typical row matches exactly one rule, and a row that matches two goes to a person (`several_rules_match`).
 
 | Key | Conditions | Action and parameters | Settings needed |
 |---|---|---|---|
@@ -340,9 +392,10 @@ A starter rule names no account. Its action takes every account from the Bank Po
 | `bank.purchase_invoice.<company>` | `direction` equals withdrawal; `description` matches the Pattern of Purchase Invoice Numbers | `bank.invoice_payment` | Pattern of Purchase Invoice Numbers |
 | `bank.fee.<company>` | `direction` equals withdrawal; `description` matches `kontoführung\|entgelt\|gebühr\|account fee\|abschluss[^a-zäöüß]\|abschluss$\|abschlussposten` | `bank.fee` with the phrases Kontoführung, Kontoführungsentgelt, Kontoführungsentgelte, Kontoführungsgebühr, Kontoführungsgebühren, Entgelt, Entgelte, Postenentgelt, Postenentgelte, Gebühr, Gebühren, Abschluss, Rechnungsabschluss, Abschlussposten, Kontoabschluss and Account fee; the phrases of interest of the interest rule and Sollzinsen, Überziehungszinsen and Zins as the phrases of the other kind; at most 100, a row without a counterparty accepted | Fee Expense Account |
 | `bank.interest.<company>` | `direction` equals deposit; `description` matches `zins\|interest` | `bank.interest` with the phrases Zinsen, Habenzinsen, Zinsgutschrift and Interest, at most 1000, a row without a counterparty accepted; always a proposal | Interest Income Account |
-| `bank.wage_tax.<company>` | `direction` equals withdrawal; `counterparty_iban` is one of the IBANs of the payees of `wage_tax` | `bank.liability_payment` | Liability Accounts and Payees: the account of `wage_tax` and a payee with an IBAN |
+| `bank.wage_tax.<company>` | `direction` equals withdrawal; `counterparty_iban` is one of the IBANs of the payees of `wage_tax` | `bank.liability_payment`; not loaded where the rule of the tax office is, see below | Liability Accounts and Payees: the account of `wage_tax` and a payee with an IBAN |
 | `bank.social_security.<company>` | the same with `social_security` | `bank.liability_payment` | Liability Accounts and Payees: the account of `social_security` and a payee with an IBAN |
 | `bank.net_wages.<company>` | the same with `net_wages` | `bank.liability_payment`: the employee is the party of the payee | Liability Accounts and Payees: the account of `net_wages` and a payee with an IBAN and the employee as party |
+| `bank.tax_office.<company>` | `counterparty_iban` is one of the IBANs of the payees of `wage_tax`, in both directions | `bank.tax_payment` without accounts: the manager chooses them before the release | Liability Accounts and Payees: the account of `wage_tax` and a payee with an IBAN |
 
 Every rule has the parameter `remark`, a template of the remark of its voucher such as `Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}`. A rule adds no check of its own: the checks of its action apply, the thirteen of [Checks on a site](#checks-on-a-site), and for an invoice also `bank.counterparty_of_party`. The phrases, the bounds and the patterns are parameters and conditions of a draft: a manager reviews them before the release and changes them where the bank of the company writes otherwise.
 
@@ -358,9 +411,13 @@ From a draft to automatic posting:
 
 The fee rule reads neither the transaction type nor the bank transaction code: banks fill the stock field `transaction_type` with words of their own, and rows delivered before the transport filled its fields have no code, so a condition on either would be unknown on many rows. A bank that writes its closing only into the transaction type is served by a second group of conditions in a new version, such as `direction` equals withdrawal and `transaction_type` matches `abschluss`; on rows without a transaction type that group is unknown and not supported, so it makes no candidates.
 
+**The tax office and the wage tax.** The tax office collects the wage tax and the value added tax in one debit, so the rule of the wage tax, which pays exactly one posted liability, would find no liability of that amount, and both rules would match the same rows and leave each of them to a person. Where the settings allow the rule of the tax office, the rule of the wage tax is therefore not loaded; the answer says so. A key of the wage tax that exists already stays as it is and keeps working: the answer says to retire it before releasing the rule of the tax office. The rule of the tax office pays the wage tax as before, against the liability the payroll journal posts, when its wage tax account is the account of `wage_tax` in the settings.
+
+**Before releasing the rule of the tax office**, the manager chooses its accounts with **Edit Parameters** (see [The rule of the tax office](#the-rule-of-the-tax-office)) and adds to its condition the IBANs from which the tax office refunds and the IBAN of the municipality, where they differ from the IBAN of the wage tax. A row whose text the rule does not read stays with a person and names why; the rule posts nothing it does not read completely.
+
 **A site that loaded the starter rules before.** Loading again leaves every key that exists as it is, so a rule loaded before keeps its conditions and parameters, and so does a key whose draft was discarded, because a retired version keeps its key. A draft of the fee rule is changed in place: enter the phrases, the phrases of the other kind and the pattern of the table above. For a released rule, make a new version with **New Version**, enter the same, and release it; as every new version, it starts the hit-rate gate from zero. Everything else applies without a change of the rules: the facts known to be empty, the rules that are no candidates, the reason of a cap that is not set, and the checks of confirmation in shadow.
 
-Interest is never posted automatically, whatever its mode. Not among the starter rules are the VAT prepayment: the settings take its account as a liability account (see [Tax accounts](#tax-accounts)), but its amount must equal the return filed, which the pack does not read, the posting that settles the return into the prepayment account may come after the payment, so that nothing is open to match yet, and its payee is often the same tax office as that of the wage tax, so that a rule by the IBAN could not tell the two apart; the withholding tax on interest, which the action does not split off; and invoice numbers that appear only in the reference of a row, because a condition on the reference would be unknown on most rows.
+Interest is never posted automatically, whatever its mode. The VAT prepayment is paid by the rule of the tax office by the text of the debit, not against a posted liability. Not among the starter rules are the withholding tax on interest, which the action does not split off; and invoice numbers that appear only in the reference of a row, because a condition on the reference would be unknown on most rows.
 
 ## Reason codes
 
@@ -415,6 +472,18 @@ Interest is never posted automatically, whatever its mode. Not among the starter
 | `period_matches_reference` | The liability's period is quoted in the row. |
 | `period_not_in_reference` | The row quotes no period. |
 | `period_mismatch` | The row quotes a period that fits no liability of that amount. |
+| `tax_text_read` | The text of a tax office or a municipality was read; `parts` says into how many parts. |
+| `tax_part` | One part of a tax payment: `tax`, `period`, `period_kind`, `amount` and `account`. |
+| `tax_text_not_understood` | The text names no tax, or a tax (`tax`) without a period and an amount in a form the reader knows. |
+| `tax_type_unknown` | The text names a tax or a charge the reader does not know; `word` names it. |
+| `tax_amount_not_assigned` | The text names an amount that belongs to no part, or a signed one. |
+| `tax_parts_do_not_add_up` | The parts add up to `total`, not to the row's `amount`. |
+| `tax_period_not_allowed` | A part's period cannot be paid on the row's date, or the tax cannot have it. |
+| `trade_tax_several_due_dates` | A demand of trade tax names several due dates. |
+| `tax_liability_cleared` | The parts of a period clear the posted liabilities of that period exactly. |
+| `tax_liability_not_open` | No posted liability of the part's period is open with its amount. |
+| `older_tax_liability_open` | A posted liability of an older period of the same account is still open. |
+| `tax_refund_of_posted_liability` | A refund to an account of posted liabilities is left to a person. |
 | `counterparty_stopped` | The counterparty IBAN is on the stop list. |
 | `counterparty_not_stopped` | The counterparty IBAN is not on the stop list, or unknown. |
 | `amount_within_cap` | The amount is at most the cap. |
@@ -439,6 +508,7 @@ Interest is never posted automatically, whatever its mode. Not among the starter
 | `no_tax_line` | The voucher has no line on a tax account. |
 | `tax_line` | The voucher has a line on a tax account that the rule of tax accounts does not allow. |
 | `tax_liability_debited` | The voucher's only lines on tax accounts are debits of liability accounts of the settings; `accounts` names them. |
+| `tax_accounts_of_rule` | The voucher of a tax payment posts to tax accounts only those its rule names with root type Liability; `accounts` names them. |
 | `row_not_reconciled` | The shadow comparison: no voucher is reconciled with the row yet. |
 | `row_partly_reconciled` | The shadow comparison: part of the row is still unallocated. |
 | `row_cancelled` | The shadow comparison: the row was cancelled. |
@@ -466,7 +536,8 @@ The pack names accounts only by their role and does not resolve them. For a comp
 | `interest_income` | 2650 Sonstige Zinsen und ähnliche Erträge |
 | `liability` `wage_tax` | 1741 Verbindlichkeiten aus Lohn- und Kirchensteuer, which ERPNext's chart does not have; the company adds it |
 | `liability` `social_security` | 1742 Verbindlichkeiten im Rahmen der sozialen Sicherheit |
-| `liability` `vat_prepayment` | 1780 Umsatzsteuer-Vorauszahlung, of type Tax (no starter rule) |
+| `liability` `vat_prepayment` | 1780 Umsatzsteuer-Vorauszahlung, of type Tax; the rule of the tax office names it as an account instead |
 | `liability` `net_wages` | 1740 Verbindlichkeiten aus Lohn und Gehalt |
+| `account` | the account a rule names, such as 1790 Umsatzsteuer Vorjahr in the rule of the tax office |
 
 For PayPal as a payment service, a deposit from the bank carries the event code `T0300`, and a withdrawal to the bank `T0400` or `T0403`. The codes are settings, not part of the code, so a site lists the ones its records carry.

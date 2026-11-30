@@ -1,9 +1,9 @@
-<!-- translated from docs/en/accounting.md sha256 137c93ca404289aee585dc1faf7d83786bcb5550286debce3691ddd9e73db104 -->
+<!-- translated from docs/en/accounting.md sha256 3b5c3d2793a18a0cce699832739a54d9988ad8152dc71819657def03307d66de -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
 
-Das Paket Buchhaltung (`automatisierungsbote/packs/accounting/`) enthält die Entscheidungen über Bankdaten: ob eine Zeile eine Umbuchung zwischen eigenen Konten ist, genau eine offene Rechnung bezahlt, eine Bankgebühr oder ein Zins ist oder eine gebuchte Verbindlichkeit bezahlt, und welche Sperren sie besteht. Es sind reine Funktionen über einfache Datensätze: Sie importieren kein Frappe, lesen und schreiben nichts und geben für dieselbe Eingabe immer dasselbe Ergebnis. Auf einer Site liest das Paket Banktransaktionen und was zu ihnen gehört in diese Datensätze, baut aus den Entscheidungen die Belege seiner Aktionen und bucht, gleicht ab und storniert sie, wie [Auf einer Site](#auf-einer-site) beschreibt.
+Das Paket Buchhaltung (`automatisierungsbote/packs/accounting/`) enthält die Entscheidungen über Bankdaten: ob eine Zeile eine Umbuchung zwischen eigenen Konten ist, genau eine offene Rechnung bezahlt, eine Bankgebühr oder ein Zins ist, eine gebuchte Verbindlichkeit bezahlt oder Steuern an das Finanzamt oder die Gemeinde zahlt, und welche Sperren sie besteht. Es sind reine Funktionen über einfache Datensätze: Sie importieren kein Frappe, lesen und schreiben nichts und geben für dieselbe Eingabe immer dasselbe Ergebnis. Auf einer Site liest das Paket Banktransaktionen und was zu ihnen gehört in diese Datensätze, baut aus den Entscheidungen die Belege seiner Aktionen und bucht, gleicht ab und storniert sie, wie [Auf einer Site](#auf-einer-site) beschreibt.
 
 ## Ergebnisse
 
@@ -15,7 +15,7 @@ Jede Funktion gibt ein `Result` (`results.py`) mit einem von drei Zuständen zur
 
 Ein Ergebnis trägt immer `reasons`: jeweils einen Grundcode aus `Code` mit Parametern als Zeichenketten, etwa `amount_above_cap` mit `amount` und `cap`. Ein Grund trägt keinen freien Text, so dass er gespeichert, gezählt und übersetzt werden kann. Ein sicheres Ergebnis nennt die Belege, auf denen es beruht; ein Ergebnis, das nicht sicher ist, nennt, was fehlschlug oder fehlt.
 
-Eine Buchung ist Daten (`Posting`): ein Datum, eine Währung, ein Merkmal `proposal_only` und Zeilen (`PostingLine`) mit Seite (`debit` Soll, `credit` Haben), einem genauen Betrag und dem Konto nach seiner **Rolle**: `bank` (mit dem Schlüssel des eigenen Kontos als `qualifier`), `transit`, `fee_expense`, `interest_income` oder `liability` (mit der Kontorolle der Verbindlichkeit als `qualifier` und ihrer `party`). Der Code nennt kein Konto eines Kontenrahmens. Jede Buchung ist ausgeglichen.
+Eine Buchung ist Daten (`Posting`): ein Datum, eine Währung, ein Merkmal `proposal_only` und Zeilen (`PostingLine`) mit Seite (`debit` Soll, `credit` Haben), einem genauen Betrag und dem Konto nach seiner **Rolle**: `bank` (mit dem Schlüssel des eigenen Kontos als `qualifier`), `transit`, `fee_expense`, `interest_income`, `liability` (mit der Kontorolle der Verbindlichkeit als `qualifier` und ihrer `party`) oder `account` (mit dem Konto, das eine Regel selbst nennt, als `qualifier`). Der Code nennt kein Konto eines Kontenrahmens. Jede Buchung ist ausgeglichen.
 
 ## Datensätze
 
@@ -84,6 +84,41 @@ Eine Gebühr bucht `fee_expense` im Soll und `bank` im Haben; ein Zins bucht `ba
 
 Die Erklärungen einer Zahlung sind jede offene Verbindlichkeit eines Empfängers allein und, je Zeitraum, die Summe aller offenen Verbindlichkeiten des Empfängers in diesem Zeitraum; Verbindlichkeiten verschiedener Zeiträume werden nie zusammengezählt. Das Ergebnis ist **sicher** (`liability_matched`), wenn genau eine Erklärung genau dem Betrag entspricht und, wenn der Text oder eine Referenz einen Zeitraum nennt, ihr Zeitraum einer davon ist (`period_matches_reference`, oder `period_not_in_reference`, wenn keiner genannt ist). Nicht sicher: keine Erklärung mit diesem Betrag (`no_liability_matches_amount`), mehrere (`several_liabilities_match`, etwa zwei offene Monate mit demselben Betrag), oder ein genannter Zeitraum, der zu keiner passt (`period_mismatch`). Eine Gutschrift ist nicht zutreffend (`direction_does_not_fit`), ebenso eine Gegenseite, die kein Empfänger ist (`counterparty_not_a_payee`). Die Buchung bucht jede `liability` mit ihrem Betrag im Soll und `bank` mit der Summe im Haben.
 
+## Finanzamt und Gemeinde
+
+`taxes.py` liest, was ein Finanzamt oder eine Gemeinde in den Verwendungszweck einer Abbuchung oder Gutschrift schreibt, und `match_tax_payment(row, accounts, liability_accounts, liabilities)` teilt die Zeile auf die Konten ihrer Steuern auf. Ein Finanzamt zieht mehrere Steuern in einer Abbuchung ein und nennt jede mit Zeitraum und Betrag, etwa `Lohnsteuer Okt.26 412,50 Umsatzsteuer Sep.26 1.190,00`; eine Gemeinde zieht die Gewerbesteuer ein und nennt ihre Fälligkeit.
+
+**Was gelesen wird** (`read_tax_text`), ohne Rücksicht auf Groß- und Kleinschreibung, im Verwendungszweck des Textes: was vor dem ersten SEPA-Kennzeichen steht (`EREF`, `MREF`, `CRED`, `KREF`, `IBAN`, `BIC`, `ABWA`, `ABWE`, `DEBT`), ohne das Kennzeichen `SVWZ` selbst.
+
+- Ein Teil ist eine Steuer, ihr Zeitraum und ihr Betrag, in dieser Reihenfolge und durch Leerzeichen getrennt.
+- Die Steuern: `Lohnsteuer`, `Kirchensteuer`, `Solid.Zuschl.LSt` (Solidaritätszuschlag zur Lohnsteuer), `Umsatzsteuer`, `Koerperschaftst.`, `Körperschaftst.`, `Koerperschaftsteuer` oder `Körperschaftsteuer`, `Solid.Zuschl.KSt` (Solidaritätszuschlag zur Körperschaftsteuer), `Säumniszuschläge`, `Saeumniszuschlaege`, `Säumniszuschlag` oder `Säumniszuschl.` und `Gewerbesteuer`.
+- Die Zeiträume: ein Monat als `Okt.26`, `Okt. 2026`, `Mai 26`, `10/26`, `10/2026` oder `10.2026`, mit den Namen `Jan`, `Feb`, `Mär`, `Maer`, `Mrz`, `Apr`, `Mai`, `Jun`, `Jul`, `Aug`, `Sep`, `Sept`, `Okt`, `Nov` und `Dez`; ein Quartal als `IV.Vj.26`, `4.Vj.26` oder `II. Vj. 2026`; ein Jahr als `26` oder `2026`; die Sondervorauszahlung der Umsatzsteuer als `SVZ 26`. Ein zweistelliges Jahr ist eines dieses Jahrhunderts.
+- Die Beträge: mit Dezimalkomma und zwei Nachkommastellen, mit oder ohne Punkte zwischen den Tausendern, etwa `1.190,00` oder `1190,00`.
+- Eine Forderung der Gemeinde über Gewerbesteuer darf keinen Betrag nennen: Nennt der Text `Gewerbesteuer` einmal, keine andere Steuer und keinen Betrag, ist der Teil die ganze Zeile, mit ihrer Fälligkeit (`15.08.2026` oder `15.08.26`) als Zeitraum, wo sie eine nennt.
+
+**Nicht verstanden, nie geraten:** eine Steuer ohne Zeitraum und Betrag in dieser Form (`tax_text_not_understood`, mit der Steuer); ein Wort, das eine Steuer oder einen Zuschlag nennt, den der Leser nicht kennt, etwa Zinsen zu einer Steuer, einen Verspätungszuschlag oder eine andere Steuer (`tax_type_unknown`, mit dem Wort; `Steuernummer`, `Steuernr`, `Steuer-Nr`, `Steuerverwaltung` und `Steuerkasse` nennen den Zahler oder das Amt und sind keine Steuer); ein Betrag, der zu keinem Teil gehört oder ein Minuszeichen trägt (`tax_amount_not_assigned`); ein Text ohne jede Steuer (`tax_text_not_understood`); und eine Forderung über Gewerbesteuer mit zwei Fälligkeiten oder dem Wort `mehrere`, `div.` oder `diverse` (`trade_tax_several_due_dates`), weil jede Fälligkeit zu einem anderen Jahr gehören kann.
+
+**Das Konto jedes Teils** (`tax_account_role`), nach dem Datum der Zeile; jedes Konto ist ein Parameter der Regel:
+
+| Teil | Konto |
+|---|---|
+| Lohnsteuer, Kirchensteuer und Solidaritätszuschlag zur Lohnsteuer, jedes Zeitraums | `wage_tax_account` |
+| Umsatzsteuer eines Monats oder Quartals des Jahres der Zeile | `vat_prepayment_account` |
+| Umsatzsteuer eines Monats oder Quartals des Vorjahres | `vat_prior_year_account` |
+| Umsatzsteuer eines Monats oder Quartals eines älteren Jahres und eines ganzen Jahres vor dem Jahr der Zeile (die Jahreserklärung) | `vat_earlier_years_account` |
+| die Sondervorauszahlung der Umsatzsteuer für das Jahr der Zeile | `vat_special_prepayment_account` |
+| Körperschaftsteuer eines Quartals des Jahres der Zeile | `corporate_tax_account` |
+| Solidaritätszuschlag zur Körperschaftsteuer eines Quartals des Jahres der Zeile | `solidarity_surcharge_account` |
+| Körperschaftsteuer und ihr Zuschlag jedes Zeitraums eines früheren Jahres | `income_tax_earlier_years_account` |
+| Säumniszuschläge | `late_payment_charge_account` |
+| Gewerbesteuer | `trade_tax_account` |
+
+Beim Jahreswechsel geht die im Januar gezahlte Umsatzsteuer des Dezembers auf das Konto des Vorjahres, die Lohnsteuer des Dezembers auf das Lohnsteuerkonto und die im Januar gezahlte Körperschaftsteuer des vierten Quartals auf das Konto früherer Jahre. Ein Zeitraum, der nach dem Datum der Zeile beginnt oder mehr als zehn Jahre vor ihrem Jahr liegt, ein Monat oder ein ganzes Jahr der Körperschaftsteuer im Jahr der Zeile, die Jahreserklärung der Umsatzsteuer für das Jahr der Zeile selbst, die Sondervorauszahlung eines anderen Jahres und eine Sondervorauszahlung der Lohnsteuer sind `tax_period_not_allowed`.
+
+**Die Buchung** ist sicher, wenn der Text gelesen ist, die Teile genau den Betrag der Zeile ergeben (sonst `tax_parts_do_not_add_up` mit beiden Summen) und die Regel das Konto jedes Teils nennt (sonst `setting_invalid` mit dem Parameter). Eine Zahlung bucht das Konto jedes Teils mit seinem Betrag im Soll, über die Rolle `account`, und `bank` mit dem Ganzen im Haben; eine Erstattung des Finanzamts bucht sie im Haben und `bank` im Soll. Jeder Teil ist ein Grund `tax_part` mit der Steuer, ihrem Zeitraum, der Art des Zeitraums, ihrem Betrag und ihrem Konto.
+
+**Gebuchte Verbindlichkeiten.** Ist das Konto eines Teils eines, das die Verbindlichkeiten der Einstellungen nennen, bucht das Unternehmen diese Verbindlichkeit, bevor es sie bezahlt, etwa die Lohnsteuer aus dem Lohnjournal. Die Teile jedes Zeitraums auf diesem Konto müssen dann die offenen Verbindlichkeiten dieses Zeitraums genau ausgleichen, so wie das Hauptbuch sie nach Monat oder Quartal zählt, und keine Verbindlichkeit eines älteren Zeitraums des Kontos darf offen sein, weil der Leser des Hauptbuchs eine Zahlung zuerst gegen den ältesten offenen Zeitraum rechnet (`tax_liability_cleared`; sonst `tax_liability_not_open` oder `older_tax_liability_open`). Die Buchung bucht diese Verbindlichkeiten im Soll, jede mit ihrer Partei, über die Rolle `liability`. Ein Teil, dessen Zeitraum die Einstellungen nicht zählen, etwa ein Quartal auf einem Konto, das nach Monaten zählt, findet nichts offen. Eine Erstattung auf ein solches Konto bleibt einer Person überlassen (`tax_refund_of_posted_liability`). Ein Teil auf einem Konto, das die Einstellungen nicht nennen, wird direkt darauf gebucht.
+
 ## Sperren
 
 `guards.py` enthält Prädikate, die bestehen müssen, bevor eine Zeile automatisch gebucht werden darf. Jedes ist sicher, wenn es besteht, und nicht sicher, wenn es fehlschlägt oder nicht entscheiden kann:
@@ -112,9 +147,10 @@ Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns 
 | Aktion | `bank.fee` | Eine Bankgebühr. |
 | Aktion | `bank.interest` | Zinsen, immer nur vorgeschlagen. |
 | Aktion | `bank.liability_payment` | Die Zahlung gebuchter Verbindlichkeiten. |
+| Aktion | `bank.tax_payment` | Eine Zahlung an das Finanzamt oder die Gemeinde oder eine Erstattung von ihnen, nach ihrem Text aufgeteilt. |
 | Prompt-Vorlage | `bank.row_kind` | Das Beispiel eines Modellschritts: die Art einer Zeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode ([Modellschritte](model-steps.md#wie-ein-paket-eine-vorlage-hinzufügt)). |
 | Aktion | `bank.label` | Zeigt die Art der Zeile an ihrem Vorschlag und bucht nichts; ihr Ausführen wird verweigert, und ihre Schattenentscheidungen werden nicht verglichen. |
-| Prüfung | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); jede gilt für die fünf Aktionen. |
+| Prüfung | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); jede gilt für die sechs Aktionen. |
 | Prüfung | `bank.counterparty_of_party` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); sie gilt nur für `bank.invoice_payment`. |
 | Vergleicher | `bank.reconciliation` | Was ein Mensch mit der Zeile einer Schattenentscheidung getan hat, siehe [Schattenvergleich](#schattenvergleich). |
 
@@ -239,7 +275,7 @@ Jede Aktion hat drei Schritte. `build(facts, parameters)` sammelt den Zusammenha
 
 Die Parameter einer Aktion sind die der Regel. Die Engine fügt `rule` hinzu, mit `key`, `version` und `company` der Regel; ohne das wird nichts entschieden. `remark` ist eine freiwillige Vorlage für die Bemerkung des Belegs, mit den Platzhaltern `{rule_key}`, `{rule_version}`, `{bank_transaction}`, `{posting_date}`, `{amount}`, `{currency}` und `{invoice}`; vorgegeben ist `Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}`.
 
-Jeder Beleg wird am Tag der Zeile gebucht, nie verschoben, trägt den Namen der Zeile als Referenz (`cheque_no` eines Buchungssatzes, `reference_no` einer Zahlung) und den Tag der Zeile als Referenzdatum und hat keine Steuerzeile außer der Sollbuchung auf einem Verbindlichkeitskonto, die [Steuerkonten](#steuerkonten) erlaubt.
+Jeder Beleg wird am Tag der Zeile gebucht, nie verschoben, trägt den Namen der Zeile als Referenz (`cheque_no` eines Buchungssatzes, `reference_no` einer Zahlung) und den Tag der Zeile als Referenzdatum und hat keine Steuerzeile außer denen, die [Steuerkonten](#steuerkonten) erlaubt.
 
 | Aktion | Beleg | Zeilen | Wie er gebucht wird |
 |---|---|---|---|
@@ -248,6 +284,7 @@ Jeder Beleg wird am Tag der Zeile gebucht, nie verschoben, trägt den Namen der 
 | `bank.fee` | Bankbuchung | Gebührenaufwand Soll, Bank Haben | `create_bank_entry_and_reconcile` |
 | `bank.interest` | Bankbuchung | Bank Soll, Zinsertrag Haben | `create_bank_entry_and_reconcile` |
 | `bank.liability_payment` | Bankbuchung | jedes Verbindlichkeitskonto Soll, mit seiner Partei, wo es eine hat, Bank Haben | `create_bank_entry_and_reconcile` |
+| `bank.tax_payment` | Bankbuchung | eine Zahlung: das Konto jeder Steuer, die ihr Text nennt, Soll, eine gebuchte Verbindlichkeit mit ihrer Partei, Bank Haben; eine Erstattung: umgekehrt | `create_bank_entry_and_reconcile` |
 
 `bank.fee` und `bank.interest` nehmen die Parameter `codes` (Geschäftsvorfallcodes), `phrases` (Wendungen des Textes), `max_amount` und `accept_unknown_counterparty`; die eigene Bank kommt aus `own_banks`. Jede Aktion, die bucht, nimmt `remark`; `bank.label` nimmt keinen. Jede Aktion erklärt ihre Parameter mit Typ, Beschriftung und Hilfe auf Englisch und Deutsch, damit das Formular einer Regel sie bearbeitet ([Regelmodell](rules.md#parameter)). Jeder Teil einer Umbuchung wird für sich gebucht, ob sein anderer Teil gefunden ist oder nicht; das Geldtransitkonto steht wieder auf null, wenn beide Teile gebucht sind. Bei einer Umbuchung des Zahlungsdienstes wird dessen Datensatz nur gebucht, wenn sein Ereigniscode einer der Einstellungen ist, und die Zeile der Bank erst, wenn der Datensatz des Zahlungsdienstes gefunden ist; eine Zeile der Bank, die zuerst kam, wertet der Durchlauf erneut aus, sobald der Datensatz da ist.
 
@@ -259,7 +296,7 @@ Buchungssatz und Zahlung haben das Feld `automation_decision` (Automation Decisi
 
 ### Prüfungen auf einer Site
 
-Die Prüfungen lesen die Vorschau. `bank.decision_certain` besteht, wenn die Entscheidung des Pakets sicher ist, mit ihrem ersten Grund, und schlägt mit dem Grund dagegen fehl; `bank.automatic_allowed` schlägt bei Zinsen fehl, die nur vorgeschlagen werden; `bank.voucher_balances` schlägt bei einem Buchungssatz fehl, dessen Soll und Haben verschieden sind oder nicht dem Betrag der Zeile entsprechen, und bei einer Zahlung, die nichts zuordnet, mehr als sie zahlt oder mehr als offen ist; `bank.no_tax_line` schlägt bei einer Zeile auf einem Steuerkonto fehl, außer bei der Sollbuchung einer Verbindlichkeitszahlung auf ein Verbindlichkeitskonto der Einstellungen (`tax_liability_debited`, siehe [Steuerkonten](#steuerkonten)). Die übrigen melden die Sperren auf der Zeile: die Sperrliste, den Höchstbetrag, das Startdatum, den offenen Zeitraum, nichts zugeordnet, die Währung des Sachkontos des Bankkontos, eine gebuchte Zeile, das Unternehmen der Regel (die Zeile, ihr Bankkonto und die Einstellungen) und kein Beleg, den etwas anderes mit der Zeile verknüpft oder für sie vorgemerkt hat.
+Die Prüfungen lesen die Vorschau. `bank.decision_certain` besteht, wenn die Entscheidung des Pakets sicher ist, mit ihrem ersten Grund, und schlägt mit dem Grund dagegen fehl; `bank.automatic_allowed` schlägt bei Zinsen fehl, die nur vorgeschlagen werden; `bank.voucher_balances` schlägt bei einem Buchungssatz fehl, dessen Soll und Haben verschieden sind oder nicht dem Betrag der Zeile entsprechen, und bei einer Zahlung, die nichts zuordnet, mehr als sie zahlt oder mehr als offen ist; `bank.no_tax_line` schlägt bei einer Zeile auf einem Steuerkonto fehl, außer bei der Sollbuchung einer Verbindlichkeitszahlung auf ein Verbindlichkeitskonto der Einstellungen (`tax_liability_debited`) und bei den Zeilen einer Steuerzahlung auf den Konten ihrer Regel (`tax_accounts_of_rule`), siehe [Steuerkonten](#steuerkonten). Die übrigen melden die Sperren auf der Zeile: die Sperrliste, den Höchstbetrag, das Startdatum, den offenen Zeitraum, nichts zugeordnet, die Währung des Sachkontos des Bankkontos, eine gebuchte Zeile, das Unternehmen der Regel (die Zeile, ihr Bankkonto und die Einstellungen) und kein Beleg, den etwas anderes mit der Zeile verknüpft oder für sie vorgemerkt hat.
 
 `bank.counterparty_of_party` gilt nur für die Zahlung einer Rechnung. Sie besteht, wenn die IBAN der Gegenseite eine IBAN der Partei der Rechnung ist (`counterparty_iban_of_party`), und schlägt fehl, wenn die Zeile oder die Partei keine IBAN hat (`counterparty_iban_not_checked`) oder wenn es eine andere IBAN ist (`counterparty_iban_not_of_party`). Ein Zahler, den die Bücher nicht kennen, wird also nie ohne einen Menschen für die Partei gehalten. Da eine Bestätigung jede Prüfung erneut ausführt, wird eine solche Zahlung von Hand gebucht, oder die IBAN des Zahlers wird zuerst als Bankkonto der Partei erfasst und die Zeile erneut bewertet.
 
@@ -271,9 +308,10 @@ Kein Beleg des Pakets bucht Umsatzsteuer: ein Beleg ohne Rechnung darf weder Vor
 
 - Ein **Verbindlichkeitskonto** der Einstellungen (`liabilities`) darf ein Konto vom Typ Tax sein, wenn seine Kontenart Passiva ist. Die Einstellungen nennen es ausdrücklich, je Rolle.
 - Der Beleg von `bank.liability_payment` darf ein solches Konto im Soll bebuchen, und nur ein Konto, das die Einstellungen so nennen; `bank.no_tax_line` besteht dann mit `tax_liability_debited` und den Konten. Die Vorschau führt die Verbindlichkeitskonten der Einstellungen mit der Kontenart Passiva als `liability_accounts`.
-- Alles andere bleibt abgelehnt: ein Steuerkonto als Geldtransit-, Gebühren- oder Zinskonto, ein Steuerkonto einer anderen Kontenart als Verbindlichkeitskonto, eine Steuerzeile im Haben, jede Steuerzeile im Beleg einer Umbuchung, einer Gebühr, eines Zinses oder der Zahlung einer Rechnung, und ein Bank-Sachkonto vom Typ Tax.
+- Der Beleg von `bank.tax_payment` darf ein Konto vom Typ Tax im Soll und bei einer Erstattung im Haben bebuchen, nur wenn seine Regel es als Konto einer Steuer nennt und seine Kontenart Passiva ist; `bank.no_tax_line` besteht dann mit `tax_accounts_of_rule` und den Konten. Die Vorschau führt die Konten der Regel mit der Kontenart Passiva als `tax_accounts`. Ein Steuerkonto einer anderen Kontenart bleibt abgelehnt, auch wenn die Regel es nennt: die Vorsteuerkonten (Aktiva) und die Aufwandskonten der Körperschaft- und Gewerbesteuer SKR04 7600 und 7610 (Aufwand), deren Zahlung ein Unternehmen mit SKR04 von Hand oder auf ein Konto eines anderen Typs bucht.
+- Alles andere bleibt abgelehnt: ein Steuerkonto als Geldtransit-, Gebühren- oder Zinskonto, ein Steuerkonto einer anderen Kontenart als Verbindlichkeitskonto, eine Steuerzeile im Haben außer der Erstattung einer Steuerzahlung, jede Steuerzeile im Beleg einer Umbuchung, einer Gebühr, eines Zinses oder der Zahlung einer Rechnung, und ein Bank-Sachkonto vom Typ Tax.
 
-Die Einstellungen, die Prüfung, die zweite Prüfung von `execute` vor dem Buchen und die danach wenden dieselbe Regel an. Der Schattenvergleich liest das Hauptbuch nach Konto, Seite und Betrag, nicht nach Kontotypen: wer die Verbindlichkeit bezahlt, wie die Vorschau es vorschlägt, stimmt überein, wer auf ein anderes Konto bucht, nicht.
+Die Einstellungen, die Prüfung, die zweite Prüfung von `execute` vor dem Buchen, mit den Kontenarten, die die Konten dann haben, und die danach wenden dieselbe Regel an. Der Schattenvergleich liest das Hauptbuch nach Konto, Seite und Betrag, nicht nach Kontotypen: wer die Verbindlichkeit bezahlt, wie die Vorschau es vorschlägt, stimmt überein, wer auf ein anderes Konto bucht, nicht.
 
 Was die deutschen Kontenrahmen von ERPNext (Version 16) als Tax führen:
 
@@ -288,11 +326,25 @@ Was die deutschen Kontenrahmen von ERPNext (Version 16) als Tax führen:
 Die Verbindlichkeit aus Lohnsteuer hat dort keinen Typ: SKR04 3730 Verb. aus Lohn- und Kirchensteuer hat keinen, und SKR03 hat kein Lohnsteuerkonto, ein Unternehmen legt also eines an, etwa 1741 Verbindlichkeiten aus Lohn- und Kirchensteuer, und darf es wie die anderen Steuerverbindlichkeiten als Tax führen. Die Umsatzsteuer früherer Jahre (SKR03 1790, 1791), die Sondervorauszahlung 1/11 (SKR03 1781, SKR04 3830) und die Steuerrückstellungen (SKR04 3020, 3030, 3035) haben ebenfalls keinen Typ. Also:
 
 - **Lohn- und Kirchensteuer** lässt sich gegen ihre gebuchte Verbindlichkeit bezahlen, ob das Unternehmen das Konto als Tax führt oder nicht.
-- **Das Konto der Umsatzsteuer-Vorauszahlung** (SKR03 1780, SKR04 3820) hat den Typ Tax und die Kontenart Passiva; der Kontotyp allein hält es also nicht mehr aus den Einstellungen heraus, und seine Zahlung ist der Form nach eine Verbindlichkeitszahlung: die Sollbuchung geht auf das Vorauszahlungskonto. Das Paket liefert dafür keine Regel, siehe [Startregeln](#startregeln). Die Vorsteuerkonten (Kontenart Aktiva) und die Aufwandskonten der Gewerbe- und Körperschaftsteuer (Kontenart Aufwand) bleiben abgelehnt.
+- **Das Konto der Umsatzsteuer-Vorauszahlung** (SKR03 1780, SKR04 3820) hat den Typ Tax und die Kontenart Passiva; der Kontotyp allein hält es also nicht mehr aus den Einstellungen heraus, und seine Zahlung ist der Form nach eine Verbindlichkeitszahlung: die Sollbuchung geht auf das Vorauszahlungskonto. Die Regel des Finanzamts bezahlt sie nach dem Text der Abbuchung, siehe [Finanzamt und Gemeinde](#finanzamt-und-gemeinde). Die Vorsteuerkonten (Kontenart Aktiva) und die Aufwandskonten der Gewerbe- und Körperschaftsteuer (Kontenart Aufwand) bleiben abgelehnt.
+
+**Die Umsatzsteuererklärung.** Eine Zahlung an das Finanzamt darf nicht ändern, was eine Umsatzsteuererklärung aus dem Hauptbuch liest. Wählen Sie für die Parameter der Umsatzsteuer die Konten, die eine Umsatzsteuererklärung als geleistete Zahlungen oder als Verrechnung mit dem Finanzamt liest, nie ein Konto der Umsatzsteuer oder der Vorsteuer: im SKR03 1780 Umsatzsteuer-Vorauszahlung, 1781 Umsatzsteuer-Vorauszahlung 1/11, 1790 Umsatzsteuer Vorjahr und 1791 Umsatzsteuer frühere Jahre; im SKR04 3820 und 3830 für die Vorauszahlungen und die Konten der Umsatzsteuer des Vorjahres und früherer Jahre. Die Vorauszahlungen 1780 und 1781 (SKR04 3820, 3830) tragen keine Kennzahl der Voranmeldung und zählen in der Jahreserklärung als geleistete Vorauszahlungen; die Konten des Vorjahres und früherer Jahre tragen ebenfalls keine.
 
 Für SKR03 mit dem angelegten Lohnsteuerkonto lauten die Verbindlichkeitskonten der Lohnabrechnung zum Beispiel: `{"accounts": [{"role": "wage_tax", "account": "1741 - Verbindlichkeiten aus Lohn- und Kirchensteuer - <Abbr>", "period": "month"}, {"role": "net_wages", "account": "1740 - Verbindlichkeiten aus Lohn und Gehalt - <Abbr>"}], "payees": [{"roles": ["wage_tax"], "ibans": ["<IBAN des Finanzamts>"]}]}`.
 
 `execute` und `undo` laufen als der Benutzer der Sitzung und wechseln nie den Benutzer. Sie lehnen einen Benutzer ohne die Rolle Automatisierungsbote ab, die Rolle des handelnden Benutzers der Engine; die Belege und der Abgleich brauchen dann die Rolle Accounts User, deren Berechtigungen ERPNext prüft.
+
+### Die Regel des Finanzamts
+
+Die Aktion `bank.tax_payment` nimmt das Konto jeder Steuer als Verweis-Parameter: ein Konto des Unternehmens der Regel, das keine Gruppe, kein Bank- oder Kassenkonto ist und eine Kontenart hat, die die Tabelle erlaubt. Das Formular der Regel bietet nur solche Konten an, und Speichern, Freigeben und Ausführen prüfen sie erneut ([Verweis-Parameter](rules.md#verweis-parameter)).
+
+| Parameter | Kontenart |
+|---|---|
+| `wage_tax_account`, `vat_prepayment_account`, `vat_special_prepayment_account`, `vat_prior_year_account`, `vat_earlier_years_account` | Passiva |
+| `corporate_tax_account`, `solidarity_surcharge_account`, `income_tax_earlier_years_account`, `trade_tax_account` | Passiva oder Aufwand |
+| `late_payment_charge_account` | Aufwand |
+
+Ein leerer Parameter macht jede Zeile mit einem Teil seiner Steuer nicht sicher und nennt den Parameter. Die Bemerkung des Belegs endet mit den Teilen, jede Steuer mit Zeitraum und Betrag, etwa `…: Wage tax 2026-10 412.50, VAT 2026-09 1190.00`. Der Aufbau liest die Kontotypen und Kontenarten der Konten, die die Regel nennt, und die offenen Verbindlichkeiten der Einstellungen wie bei `bank.liability_payment`. Im SKR03 sind die Konten zum Beispiel 1741 für die Lohnsteuer (vom Unternehmen angelegt), 1780, 1781, 1790 und 1791 für die Umsatzsteuer, 2200 und 2208 für die Vorauszahlungen der Körperschaftsteuer und ihres Zuschlags, eine Rückstellung oder ein Aufwandskonto für Ertragsteuern früherer Jahre und 4320 für die Gewerbesteuer.
 
 ### Rückgängig machen
 
@@ -313,7 +365,7 @@ In der Sache heißt: was ins Hauptbuch und in die offenen Posten gelangt.
 | Buchungssatz (Journal Entry) | dass es ein Buchungssatz ist; seine Zeilen nach Konto, Seite und Betrag, jede Zeile für sich; die Partei einer Zeile, wo die Vorschau eine nennt; die Kostenstelle einer Zeile, wo die Vorschau eine nennt; das Buchungsdatum | die Belegart (Bank Entry oder Journal Entry), die Bemerkung, die Referenz und ihr Datum, eine Zeile über null, eine Partei oder Kostenstelle, die die Vorschau nicht nennt |
 | Zahlung (Payment Entry) | dass es eine Zahlung derselben Zahlungsart ist; das Sachkonto der Bank und kein Abzug; der gezahlte Betrag; die Partei; genau eine Rechnung mit einer Zuordnung, dieselbe wie in der Vorschau; der zugeordnete Betrag; das Buchungsdatum | die Bemerkungen, die Referenz und ihr Datum, eine Referenz, die nichts zuordnet, ein Abzug über null |
 
-Die Vorschauen des Pakets nennen keine Kostenstelle, eine Kostenstelle zählt heute also nie. Wer eine Gebühr in zwei Zeilen teilt, sie am nächsten Tag bucht oder zwei Rechnungen mit einer Zahlung begleicht, weicht ab, und ebenso eine Zahlung für eine Zeile, deren Vorschau ein Buchungssatz ist.
+Bei einer Zahlung an das Finanzamt zählen die Zeilen nach der Summe je Konto und Seite, sodass zwei Monate Umsatzsteuer auf einem Konto übereinstimmen, ob ein Mensch sie in einer Zeile bucht oder in zweien. Die Vorschauen des Pakets nennen keine Kostenstelle, eine Kostenstelle zählt heute also nie. Wer eine Gebühr in zwei Zeilen teilt, sie am nächsten Tag bucht oder zwei Rechnungen mit einer Zahlung begleicht, weicht ab, und ebenso eine Zahlung für eine Zeile, deren Vorschau ein Buchungssatz ist.
 
 ### Voraussetzungen
 
@@ -330,7 +382,7 @@ Die Vorschauen des Pakets nennen keine Kostenstelle, eine Kostenstelle zählt he
 
 Die Startregeln (`starter.py`) sind je eine Regel für jeden Fall, den das Paket bucht, als Daten. Ein Manager lädt sie mit der Schaltfläche **Startregeln laden** in den Einstellungen für Bankbuchungen in ein Unternehmen, oder mit `automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings.load_starter_rules(company)` (POST, nur für den Manager). Jede Regel kommt als Entwurf im Modus Schatten an, mit ihrem Titel und der Vorlage ihrer Bemerkung in der Sprache des Managers; nichts wird freigegeben. Der Schlüssel einer Regel ist `bank.<Fall>.<Unternehmen>`, mit dem Kürzel des Unternehmens als einfachem Namen, etwa `bank.fee.ext`. Ein Schlüssel, den es schon gibt, in welcher Version auch immer, bleibt, wie er ist; erneutes Laden ändert also nichts.
 
-Eine Startregel nennt kein Konto. Ihre Aktion nimmt jedes Konto nach seiner Rolle aus den Einstellungen für Bankbuchungen, wenn sie den Beleg baut; wo eine Bedingung einen Wert des Unternehmens braucht, etwa die Ereigniscodes des Zahlungsdienstes, die IBANs der Empfänger oder das Muster der Rechnungsnummern, wird der Wert beim Laden aus den Einstellungen genommen. Eine Regel, deren Einstellungen fehlen, wird nicht geladen; die Antwort nennt die Regel und die Einstellung, die sie braucht. Die Bedingungen lesen nur Fakten, die eine typische Zeile des Falls hat, weil eine Regel, die eine unbekannte Tatsache liest, höchstens ein Vorschlag ist, und sie halten die Fälle auseinander: Eine typische Zeile trifft genau eine Regel, und eine Zeile, die zwei trifft, geht an einen Menschen (`several_rules_match`).
+Eine Startregel nennt kein Konto. Ihre Aktion nimmt jedes Konto nach seiner Rolle aus den Einstellungen für Bankbuchungen, wenn sie den Beleg baut, oder, bei der Regel des Finanzamts, aus den Parametern, die der Manager vor der Freigabe wählt; wo eine Bedingung einen Wert des Unternehmens braucht, etwa die Ereigniscodes des Zahlungsdienstes, die IBANs der Empfänger oder das Muster der Rechnungsnummern, wird der Wert beim Laden aus den Einstellungen genommen. Eine Regel, deren Einstellungen fehlen, wird nicht geladen; die Antwort nennt die Regel und die Einstellung, die sie braucht. Die Bedingungen lesen nur Fakten, die eine typische Zeile des Falls hat, weil eine Regel, die eine unbekannte Tatsache liest, höchstens ein Vorschlag ist, und sie halten die Fälle auseinander: Eine typische Zeile trifft genau eine Regel, und eine Zeile, die zwei trifft, geht an einen Menschen (`several_rules_match`).
 
 | Schlüssel | Bedingungen | Aktion und Parameter | Nötige Einstellungen |
 |---|---|---|---|
@@ -341,9 +393,10 @@ Eine Startregel nennt kein Konto. Ihre Aktion nimmt jedes Konto nach seiner Roll
 | `bank.purchase_invoice.<Unternehmen>` | `direction` ist gleich withdrawal; `description` passt auf das Muster der Eingangsrechnungsnummern | `bank.invoice_payment` | Muster der Eingangsrechnungsnummern |
 | `bank.fee.<Unternehmen>` | `direction` ist gleich withdrawal; `description` passt auf `kontoführung\|entgelt\|gebühr\|account fee\|abschluss[^a-zäöüß]\|abschluss$\|abschlussposten` | `bank.fee` mit den Wendungen Kontoführung, Kontoführungsentgelt, Kontoführungsentgelte, Kontoführungsgebühr, Kontoführungsgebühren, Entgelt, Entgelte, Postenentgelt, Postenentgelte, Gebühr, Gebühren, Abschluss, Rechnungsabschluss, Abschlussposten, Kontoabschluss und Account fee; den Zinswendungen der Zinsregel und Sollzinsen, Überziehungszinsen und Zins als Wendungen der anderen Art; höchstens 100, eine Zeile ohne Gegenseite angenommen | Aufwandskonto für Gebühren |
 | `bank.interest.<Unternehmen>` | `direction` ist gleich deposit; `description` passt auf `zins\|interest` | `bank.interest` mit den Wendungen Zinsen, Habenzinsen, Zinsgutschrift und Interest, höchstens 1000, eine Zeile ohne Gegenseite angenommen; immer ein Vorschlag | Ertragskonto für Zinsen |
-| `bank.wage_tax.<Unternehmen>` | `direction` ist gleich withdrawal; `counterparty_iban` ist eine der IBANs der Empfänger von `wage_tax` | `bank.liability_payment` | Verbindlichkeitskonten und Empfänger: das Konto von `wage_tax` und ein Empfänger mit IBAN |
+| `bank.wage_tax.<Unternehmen>` | `direction` ist gleich withdrawal; `counterparty_iban` ist eine der IBANs der Empfänger von `wage_tax` | `bank.liability_payment`; nicht geladen, wo die Regel des Finanzamts geladen wird, siehe unten | Verbindlichkeitskonten und Empfänger: das Konto von `wage_tax` und ein Empfänger mit IBAN |
 | `bank.social_security.<Unternehmen>` | dasselbe mit `social_security` | `bank.liability_payment` | Verbindlichkeitskonten und Empfänger: das Konto von `social_security` und ein Empfänger mit IBAN |
 | `bank.net_wages.<Unternehmen>` | dasselbe mit `net_wages` | `bank.liability_payment`: der Mitarbeiter ist die Partei des Empfängers | Verbindlichkeitskonten und Empfänger: das Konto von `net_wages` und ein Empfänger mit IBAN und dem Mitarbeiter als Partei |
+| `bank.tax_office.<Unternehmen>` | `counterparty_iban` ist eine der IBANs der Empfänger von `wage_tax`, in beiden Richtungen | `bank.tax_payment` ohne Konten: der Manager wählt sie vor der Freigabe | Verbindlichkeitskonten und Empfänger: das Konto von `wage_tax` und ein Empfänger mit IBAN |
 
 Jede Regel hat den Parameter `remark`, eine Vorlage der Bemerkung ihres Belegs wie `Bankgebühr, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}`. Eine Regel fügt keine eigene Prüfung hinzu: Es gelten die Prüfungen ihrer Aktion, die dreizehn aus [Prüfungen auf einer Site](#prüfungen-auf-einer-site), und für eine Rechnung auch `bank.counterparty_of_party`. Die Wendungen, die Höchstbeträge und die Muster sind Parameter und Bedingungen eines Entwurfs: Ein Manager prüft sie vor der Freigabe und ändert sie, wo die Bank des Unternehmens anders schreibt.
 
@@ -359,9 +412,13 @@ Vom Entwurf zur automatischen Buchung:
 
 Die Gebührenregel liest weder die Umsatzart noch den Geschäftsvorfallcode: Banken füllen das Standardfeld `transaction_type` mit eigenen Worten, und Zeilen, die geliefert wurden, bevor der Transport seine Felder füllte, haben keinen Code, so dass eine Bedingung auf eines von beiden auf vielen Zeilen unbekannt wäre. Einer Bank, die ihren Abschluss nur in die Umsatzart schreibt, dient eine zweite Gruppe von Bedingungen in einer neuen Version, etwa `direction` ist gleich withdrawal und `transaction_type` passt auf `abschluss`; auf Zeilen ohne Umsatzart ist diese Gruppe unbekannt und nicht gestützt, macht also keine Kandidaten.
 
+**Das Finanzamt und die Lohnsteuer.** Das Finanzamt zieht Lohnsteuer und Umsatzsteuer in einer Abbuchung ein, sodass die Regel der Lohnsteuer, die genau eine gebuchte Verbindlichkeit bezahlt, keine Verbindlichkeit dieses Betrags fände, und beide Regeln träfen dieselben Zeilen und überließen jede davon einer Person. Wo die Einstellungen die Regel des Finanzamts erlauben, wird die Regel der Lohnsteuer deshalb nicht geladen; die Antwort sagt es. Ein Schlüssel der Lohnsteuer, den es schon gibt, bleibt, wie er ist, und arbeitet weiter: die Antwort sagt, ihn außer Kraft zu setzen, bevor die Regel des Finanzamts freigegeben wird. Die Regel des Finanzamts bezahlt die Lohnsteuer wie bisher gegen die Verbindlichkeit, die das Lohnjournal bucht, wenn ihr Lohnsteuerkonto das Konto von `wage_tax` in den Einstellungen ist.
+
+**Vor der Freigabe der Regel des Finanzamts** wählt der Manager ihre Konten mit **Parameter bearbeiten** (siehe [Die Regel des Finanzamts](#die-regel-des-finanzamts)) und fügt ihrer Bedingung die IBANs hinzu, von denen das Finanzamt erstattet, und die IBAN der Gemeinde, wo sie von der IBAN der Lohnsteuer abweichen. Eine Zeile, deren Text die Regel nicht liest, bleibt bei einer Person und nennt den Grund; die Regel bucht nichts, was sie nicht vollständig liest.
+
 **Eine Site, die die Startregeln schon geladen hat.** Erneutes Laden lässt jeden vorhandenen Schlüssel, wie er ist, so dass eine früher geladene Regel ihre Bedingungen und Parameter behält, ebenso ein Schlüssel, dessen Entwurf verworfen wurde, denn eine außer Kraft gesetzte Version behält ihren Schlüssel. Einen Entwurf der Gebührenregel ändert man an Ort und Stelle: Man trägt die Wendungen, die Wendungen der anderen Art und das Muster der Tabelle oben ein. Für eine freigegebene Regel legt man mit **Neue Version** eine neue Version an, trägt dasselbe ein und gibt sie frei; wie jede neue Version beginnt sie bei der Trefferquoten-Schwelle bei null. Alles andere gilt ohne Änderung der Regeln: die als leer bekannten Fakten, die Regeln, die keine Kandidaten sind, der Grund eines nicht gesetzten Höchstbetrags und die Prüfungen der Bestätigung im Schattenmodus.
 
-Zinsen werden nie automatisch gebucht, in welchem Modus auch immer. Nicht unter den Startregeln sind die Umsatzsteuer-Vorauszahlung: die Einstellungen nehmen ihr Konto als Verbindlichkeitskonto an (siehe [Steuerkonten](#steuerkonten)), aber ihr Betrag muss der abgegebenen Voranmeldung entsprechen, die das Paket nicht liest, die Buchung, die die Voranmeldung auf das Vorauszahlungskonto überträgt, kann nach der Zahlung kommen, sodass noch nichts offen ist, wozu sie passen könnte, und ihr Zahlungsempfänger ist oft dasselbe Finanzamt wie das der Lohnsteuer, sodass eine Regel nach der IBAN die beiden nicht unterscheiden könnte; die Kapitalertragsteuer auf Zinsen, die die Aktion nicht abspaltet; und Rechnungsnummern, die nur in der Referenz einer Zeile stehen, weil eine Bedingung auf die Referenz bei den meisten Zeilen unbekannt wäre.
+Zinsen werden nie automatisch gebucht, in welchem Modus auch immer. Die Umsatzsteuer-Vorauszahlung bezahlt die Regel des Finanzamts nach dem Text der Abbuchung, nicht gegen eine gebuchte Verbindlichkeit. Nicht unter den Startregeln sind die Kapitalertragsteuer auf Zinsen, die die Aktion nicht abspaltet; und Rechnungsnummern, die nur in der Referenz einer Zeile stehen, weil eine Bedingung auf die Referenz bei den meisten Zeilen unbekannt wäre.
 
 ## Grundcodes
 
@@ -416,6 +473,18 @@ Zinsen werden nie automatisch gebucht, in welchem Modus auch immer. Nicht unter 
 | `period_matches_reference` | Der Zeitraum der Verbindlichkeit steht in der Zeile. |
 | `period_not_in_reference` | Die Zeile nennt keinen Zeitraum. |
 | `period_mismatch` | Die Zeile nennt einen Zeitraum, der zu keiner Verbindlichkeit dieses Betrags passt. |
+| `tax_text_read` | Der Text eines Finanzamts oder einer Gemeinde wurde gelesen; `parts` sagt, in wie viele Teile. |
+| `tax_part` | Ein Teil einer Steuerzahlung: `tax`, `period`, `period_kind`, `amount` und `account`. |
+| `tax_text_not_understood` | Der Text nennt keine Steuer, oder eine Steuer (`tax`) ohne Zeitraum und Betrag in einer Form, die der Leser kennt. |
+| `tax_type_unknown` | Der Text nennt eine Steuer oder einen Zuschlag, den der Leser nicht kennt; `word` nennt ihn. |
+| `tax_amount_not_assigned` | Der Text nennt einen Betrag, der zu keinem Teil gehört, oder einen mit Vorzeichen. |
+| `tax_parts_do_not_add_up` | Die Teile ergeben `total`, nicht den Betrag `amount` der Zeile. |
+| `tax_period_not_allowed` | Der Zeitraum eines Teils kann nicht am Datum der Zeile gezahlt werden, oder die Steuer kann ihn nicht haben. |
+| `trade_tax_several_due_dates` | Eine Forderung über Gewerbesteuer nennt mehrere Fälligkeiten. |
+| `tax_liability_cleared` | Die Teile eines Zeitraums gleichen die gebuchten Verbindlichkeiten dieses Zeitraums genau aus. |
+| `tax_liability_not_open` | Keine gebuchte Verbindlichkeit des Zeitraums des Teils ist mit seinem Betrag offen. |
+| `older_tax_liability_open` | Eine gebuchte Verbindlichkeit eines älteren Zeitraums desselben Kontos ist noch offen. |
+| `tax_refund_of_posted_liability` | Eine Erstattung auf ein Konto gebuchter Verbindlichkeiten bleibt einer Person überlassen. |
 | `counterparty_stopped` | Die Gegen-IBAN steht auf der Sperrliste. |
 | `counterparty_not_stopped` | Die Gegen-IBAN steht nicht auf der Sperrliste oder ist unbekannt. |
 | `amount_within_cap` | Der Betrag erreicht höchstens die Obergrenze. |
@@ -440,6 +509,7 @@ Zinsen werden nie automatisch gebucht, in welchem Modus auch immer. Nicht unter 
 | `no_tax_line` | Der Beleg hat keine Zeile auf einem Steuerkonto. |
 | `tax_line` | Der Beleg hat eine Zeile auf einem Steuerkonto, die die Regel der Steuerkonten nicht erlaubt. |
 | `tax_liability_debited` | Die einzigen Zeilen des Belegs auf Steuerkonten sind Sollbuchungen auf Verbindlichkeitskonten der Einstellungen; `accounts` nennt sie. |
+| `tax_accounts_of_rule` | Der Beleg einer Steuerzahlung bucht auf Steuerkonten nur die, die seine Regel mit der Kontenart Passiva nennt; `accounts` nennt sie. |
 | `row_not_reconciled` | Schattenvergleich: Mit der Zeile ist noch kein Beleg abgeglichen. |
 | `row_partly_reconciled` | Schattenvergleich: Ein Teil der Zeile ist noch nicht zugeordnet. |
 | `row_cancelled` | Schattenvergleich: Die Zeile wurde storniert. |
@@ -467,7 +537,8 @@ Das Paket nennt Konten nur nach ihrer Rolle und löst sie nicht auf. Für ein Un
 | `interest_income` | 2650 Sonstige Zinsen und ähnliche Erträge |
 | `liability` `wage_tax` | 1741 Verbindlichkeiten aus Lohn- und Kirchensteuer, das der Kontenrahmen von ERPNext nicht hat; das Unternehmen legt es an |
 | `liability` `social_security` | 1742 Verbindlichkeiten im Rahmen der sozialen Sicherheit |
-| `liability` `vat_prepayment` | 1780 Umsatzsteuer-Vorauszahlung, vom Typ Tax (keine Startregel) |
+| `liability` `vat_prepayment` | 1780 Umsatzsteuer-Vorauszahlung, vom Typ Tax; die Regel des Finanzamts nennt es stattdessen als Konto |
 | `liability` `net_wages` | 1740 Verbindlichkeiten aus Lohn und Gehalt |
+| `account` | das Konto, das eine Regel nennt, etwa 1790 Umsatzsteuer Vorjahr in der Regel des Finanzamts |
 
 Für PayPal als Zahlungsdienst trägt eine Einzahlung von der Bank den Ereigniscode `T0300` und eine Auszahlung an die Bank `T0400` oder `T0403`. Die Codes sind Einstellungen, nicht Teil des Codes, so dass eine Site die einträgt, die ihre Datensätze tragen.

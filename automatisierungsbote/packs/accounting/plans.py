@@ -185,8 +185,8 @@ class Unresolved(Exception):
 
 
 def ledger(context: Context, role: Role, qualifier: str | None) -> str:
-	"""The ledger account of a role of a posting, from the own accounts and the settings; raises `Unresolved` when
-	they do not name it."""
+	"""The ledger account of a role of a posting, from the own accounts and the settings, or the account a rule names
+	itself; raises `Unresolved` when they do not name it."""
 	settings = context.settings
 	if role is Role.BANK:
 		account = next(
@@ -203,6 +203,8 @@ def ledger(context: Context, role: Role, qualifier: str | None) -> str:
 		liability = settings.liability_account(qualifier or "")
 		found = liability.account if liability else None
 		setting = "liabilities"
+	elif role is Role.ACCOUNT:
+		found, setting = qualifier, "account"
 	else:
 		setting = {
 			Role.TRANSIT: "transit_account",
