@@ -25,8 +25,10 @@ from automatisierungsbote import decisions, engine, rules
 from automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings import (
 	load_starter_rules,
 )
+from automatisierungsbote.core.lifecycle import REVIEWER
 from automatisierungsbote.guard import writing
-from automatisierungsbote.packs.accounting import starter
+from automatisierungsbote.packs.accounting import site, starter
+from automatisierungsbote.records.decisions import read_confirmation
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import as_user, user
 from automatisierungsbote.tests.test_accounting_site import (
@@ -66,6 +68,10 @@ RULE = "Automation Rule"
 SETTINGS = "Automation Company Settings"
 INSURER_IBAN = "DE38123456780000000011"
 STRANGER_IBAN = "DE65123456780000000010"
+OTHER_PARTY_IBAN = "DE80123456780000000031"
+NEW_PAYER_IBAN = "DE53123456780000000032"
+UNRIGHTED_PAYER_IBAN = "DE26123456780000000033"
+BOOKKEEPER = "automatisierungsbote-bookkeeper@example.com"
 BANK_REFERENCE_FIELD = "bankbote_paypal_bank_reference_id"
 EVALUATE_FROM = add_days(DAY, -60)
 START = add_days(DAY, -30)
@@ -561,9 +567,10 @@ class NearMissScenarioTest(ScenarioTestCase):
 		name = self.row(
 			GIRO, DAY, deposit=655, bank_party_iban=STRANGER_IBAN, description=f"Zahlung {invoice}"
 		)
-		self.assert_not_booked(
-			name, checks={"bank.decision_certain"}, codes={"counterparty_iban_not_of_party"}
+		decision = self.assert_not_booked(
+			name, checks={"bank.counterparty_of_party"}, codes={"counterparty_iban_not_of_party"}
 		)
+		self.assertEqual(failed_checks(decision), {"bank.counterparty_of_party"})
 		invoice = sales_invoice(656)
 		name = self.row(GIRO, DAY, deposit=656, description=f"Zahlung {invoice}")
 		decision = self.assert_not_booked(
@@ -652,6 +659,191 @@ class NearMissScenarioTest(ScenarioTestCase):
 			return
 		self.drain()
 		self.assert_not_booked(name, checks={"bank.account_currency"})
+
+
+class ConfirmDespiteScenarioTest(ScenarioTestCase):
+	"""In the mode Automatic with the master switch on: a person confirms a proposal despite every check that bars only
+	automation, and the decision records which; the checks that protect the books refuse also the person. A payer
+	the books do not know for the party is a warning, one recorded for another party a refusal, and the person may
+	remember the payer's IBAN for the party with the confirmation."""
+
+	def setUp(self):
+		super().setUp()
+		self.use("Automatic", automatic=True)
+		helpers.make_user(BOOKKEEPER, [REVIEWER, "Accounts User"])
+
+	def confirm_despite(self, name: str, checks: set[str], who: str | None = None, **remedies):
+		decision = self.decided(name)
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.executed),
+			("Proposal", "Proposal", 0),
+			reasons(decision),
+		)
+		self.assertEqual(failed_checks(decision), checks)
+		with as_user(who or user("reviewer")):
+			shown = decisions.confirmation(decision.name)
+			self.assertEqual({item["name"] for item in shown["despite"]}, checks)
+			self.assertEqual(shown["refused"], [])
+			self.assertTrue(all(item["title"] and item["text"] for item in shown["despite"]))
+			decisions.confirm(decision.name, json.dumps(remedies) if remedies else None)
+		decision.reload()
+		self.assertEqual((decision.executed, decision.review), (1, "Confirmed"))
+		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
+		record = read_confirmation(decision.review_reason)
+		self.assertEqual({item["check"] for item in record["despite"]}, checks)
+		self.assertTrue(all(item["text"] for item in record["despite"]))
+		self.assertTrue(decisions.verify(decision.name)["valid"])
+		return decision, record
+
+	def assert_refused(self, name: str, check: str, who: str | None = None) -> None:
+		decision = self.decided(name)
+		self.assertIn(check, failed_checks(decision), reasons(decision))
+		with as_user(who or user("reviewer")):
+			shown = decisions.confirmation(decision.name)
+			self.assertIn(check, {item["name"] for item in shown["refused"]})
+			with self.assertRaises(frappe.ValidationError):
+				decisions.confirm(decision.name)
+		decision.reload()
+		self.assertEqual((decision.executed, decision.review, decision.result_document), (0, None, None))
+		self.assertEqual(transaction_state(name)[0], "Unreconciled")
+
+	def test_an_amount_above_the_cap(self):
+		post_liability(account("Wage tax payable"), 6178)
+		name = self.row(GIRO, DAY, withdrawal=6178, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer")
+		_decision, record = self.confirm_despite(name, {"bank.amount_cap"})
+		self.assertEqual(record["despite"][0]["code"], "amount_above_cap")
+
+	def test_no_cap_set(self):
+		scenario_settings(self.person, max_automatic_amount=None)
+		self.addCleanup(scenario_settings, self.person)
+		name = self.row(GIRO, DAY, withdrawal=9.12, description="Kontoführungsentgelt 10/2026")
+		_decision, record = self.confirm_despite(name, {"bank.amount_cap"})
+		self.assertEqual(record["despite"][0]["code"], "amount_cap_not_set")
+
+	def test_a_row_before_the_start_date(self):
+		name = self.row(GIRO, add_days(START, -11), withdrawal=6.87, description="Kontoführungsentgelt")
+		self.confirm_despite(name, {"bank.start_date"})
+
+	def test_a_counterparty_on_the_stop_list(self):
+		scenario_settings(self.person, stopped_counterparties=[{"iban": SUPPLIER_IBAN, "reason": "Other"}])
+		self.addCleanup(scenario_settings, self.person)
+		purchase_invoice(667, "INV-2026-0667")
+		name = self.row(GIRO, DAY, withdrawal=667, bank_party_iban=SUPPLIER_IBAN, description="INV-2026-0667")
+		self.confirm_despite(name, {"bank.stop_list"})
+
+	def test_interest(self):
+		name = self.row(GIRO, DAY, deposit=3.33, bank_party_name=BANK, description="Habenzinsen 4. Quartal")
+		self.confirm_despite(name, {"bank.automatic_allowed"})
+
+	def test_a_payer_the_books_do_not_know_for_the_party(self):
+		for amount, iban in ((657, None), (658, STRANGER_IBAN)):
+			with self.subTest(iban=iban):
+				invoice = sales_invoice(amount)
+				fields = {"bank_party_iban": iban} if iban else {}
+				name = self.row(GIRO, DAY, deposit=amount, description=f"Zahlung {invoice}", **fields)
+				self.assertIn("counterparty_iban_of_no_other_party", self.check_codes(name))
+				decision, _record = self.confirm_despite(name, {"bank.counterparty_of_party"})
+				self.assertEqual(decision.result_type, "Payment Entry")
+
+	def test_the_checks_that_protect_the_books_refuse_a_person(self):
+		frappe.db.set_value("Company", COMPANY, "accounts_frozen_till_date", add_days(DAY, -20))
+		self.addCleanup(frappe.db.set_value, "Company", COMPANY, "accounts_frozen_till_date", None)
+		name = self.row(GIRO, add_days(DAY, -26), withdrawal=6.98, description="Kontoführungsentgelt")
+		self.assert_refused(name, "bank.period_open")
+
+	def test_a_payer_recorded_for_another_party_is_refused(self):
+		frappe.get_doc(
+			{
+				"doctype": "Bank Account",
+				"account_name": "Other party",
+				"bank": BANK,
+				"party_type": "Supplier",
+				"party": SUPPLIER,
+				"iban": OTHER_PARTY_IBAN,
+			}
+		).insert(ignore_permissions=True)
+		invoice = sales_invoice(659)
+		name = self.row(
+			GIRO, DAY, deposit=659, bank_party_iban=OTHER_PARTY_IBAN, description=f"Zahlung {invoice}"
+		)
+		self.assertIn("counterparty_iban_of_other_party", self.check_codes(name))
+		self.assert_refused(name, "bank.counterparty_not_other_party", BOOKKEEPER)
+
+	def test_remembering_the_payers_iban_for_the_party(self):
+		invoice = sales_invoice(661)
+		name = self.row(
+			GIRO, DAY, deposit=661, bank_party_iban=NEW_PAYER_IBAN, description=f"Zahlung {invoice}"
+		)
+		with as_user(BOOKKEEPER):
+			(offered,) = decisions.confirmation(self.decided(name).name)["remedies"]
+		self.assertEqual((offered["check"], offered["disabled"]), ("bank.counterparty_of_party", None))
+		self.assertIn(CUSTOMER, offered["label"])
+		self.assertEqual([field["fieldname"] for field in offered["fields"]], ["bank"])
+		_decision, record = self.confirm_despite(
+			name, {"bank.counterparty_of_party"}, BOOKKEEPER, **{"bank.counterparty_of_party": {"bank": BANK}}
+		)
+		((remedied),) = record["remedied"]
+		self.assertEqual(
+			(remedied["check"], remedied["doctype"]), ("bank.counterparty_of_party", "Bank Account")
+		)
+		account_values = frappe.db.get_value(
+			"Bank Account", remedied["name"], ["party_type", "party", "iban", "bank", "owner"], as_dict=True
+		)
+		self.assertEqual(
+			tuple(account_values.values()), ("Customer", CUSTOMER, NEW_PAYER_IBAN, BANK, BOOKKEEPER)
+		)
+		invoice = sales_invoice(662)
+		name = self.row(
+			GIRO, DAY, deposit=662, bank_party_iban=NEW_PAYER_IBAN, description=f"Zahlung {invoice}"
+		)
+		self.assert_executed(name, "sales_invoice", "Payment Entry")
+
+	def test_without_the_right_to_create_bank_accounts_nothing_is_remembered(self):
+		invoice = sales_invoice(663)
+		name = self.row(
+			GIRO, DAY, deposit=663, bank_party_iban=UNRIGHTED_PAYER_IBAN, description=f"Zahlung {invoice}"
+		)
+		decision = self.decided(name)
+		with as_user(user("reviewer")):
+			(offered,) = decisions.confirmation(decision.name)["remedies"]
+			self.assertIn("Accounts User", offered["disabled"])
+			with self.assertRaises(frappe.ValidationError):
+				decisions.confirm(decision.name, json.dumps({"bank.counterparty_of_party": {"bank": BANK}}))
+		self.assertFalse(frappe.db.exists("Bank Account", {"iban": UNRIGHTED_PAYER_IBAN}))
+		decision.reload()
+		self.assertEqual(decision.executed, 0)
+		self.assertEqual(transaction_state(name)[0], "Unreconciled")
+
+	def test_a_booking_that_fails_takes_the_remembered_iban_back(self):
+		invoice = sales_invoice(664)
+		name = self.row(
+			GIRO, DAY, deposit=664, bank_party_iban=UNRIGHTED_PAYER_IBAN, description=f"Zahlung {invoice}"
+		)
+		decision = self.decided(name)
+		with (
+			mock.patch.object(site, "_execute_payment", side_effect=site.Refused("the test refuses")),
+			as_user(BOOKKEEPER),
+			self.assertRaises(site.Refused),
+		):
+			decisions.confirm(decision.name, json.dumps({"bank.counterparty_of_party": {"bank": BANK}}))
+		self.assertFalse(frappe.db.exists("Bank Account", {"iban": UNRIGHTED_PAYER_IBAN}))
+		decision.reload()
+		self.assertEqual((decision.executed, decision.review), (0, None))
+		self.assertEqual(transaction_state(name)[0], "Unreconciled")
+
+	def test_a_remedy_that_is_not_offered_is_refused(self):
+		name = self.row(GIRO, DAY, deposit=3.44, bank_party_name=BANK, description="Habenzinsen 1. Quartal")
+		with as_user(BOOKKEEPER), self.assertRaises(frappe.ValidationError):
+			decisions.confirm(
+				self.decided(name).name, json.dumps({"bank.counterparty_of_party": {"bank": BANK}})
+			)
+		with as_user(BOOKKEEPER), self.assertRaises(frappe.ValidationError):
+			decisions.confirm(self.decided(name).name, "[1]")
+		self.assertEqual(self.decided(name).executed, 0)
+
+	def check_codes(self, name: str) -> set[str]:
+		decision = self.decided(name)
+		return {row.reason_code for row in decision.checks}
 
 
 class StructuredFieldScenarioTest(ScenarioTestCase):

@@ -54,6 +54,7 @@ from automatisierungsbote.records.presentation import (
 	CORE_REASONS,
 	TEXTS,
 	Circumstances,
+	checks_read,
 	comparison_basis,
 	document_amount,
 	present,
@@ -520,6 +521,30 @@ class OutcomeTest(TestCase):
 					},
 					view["happened"],
 				)
+
+	def test_check_results_of_a_confirmation_as_a_person_reads_them(self):
+		fields, _rows = stored(fee_preview())
+		results = (
+			CheckResult("bank.amount_cap", False, Reason("amount_above_cap", "amount=1200.00; cap=1000")),
+			CheckResult("bank.period_open", False, Reason("check_error")),
+			CheckResult("pack.gone", False, Reason("gone", "why")),
+		)
+		self.assertEqual(
+			checks_read(fields, results, REGISTRY, FORMATTER),
+			[
+				{
+					"name": "bank.amount_cap",
+					"title": "Within the limit for automatic posting",
+					"text": "The amount 1,200.00 EUR is above the limit for automatic posting, 1,000.00 EUR.",
+				},
+				{
+					"name": "bank.period_open",
+					"title": "Posting period open",
+					"text": "The check could not be evaluated.",
+				},
+				{"name": "pack.gone", "title": "pack.gone", "text": "gone: why"},
+			],
+		)
 
 	def test_a_rule_without_a_title_and_a_decision_on_several_rules(self):
 		view = shown(stored(fee_preview()))

@@ -16,9 +16,10 @@ from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import Decision, Subject
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
-from automatisierungsbote.core.registry import Check
+from automatisierungsbote.core.registry import Check, Remedy
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
+from automatisierungsbote.records.decisions import read_confirmation
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import COMPANY, as_user, make_rule, user
 
@@ -375,6 +376,78 @@ class PersonActionsTest(DecisionTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				decisions.confirm(self.name)
 		self.assertEqual(self.stored().executed, 0)
+
+	def registry_with_a_cap(self, **replacements):
+		"""The test pack with a check that bars only automation and fails, whose remedy makes a ToDo as the person."""
+
+		def capped(facts, preview):
+			return CheckResult("test.capped", False, Reason("cap_not_set", "cap=none"))
+
+		def offer(facts, preview):
+			return {"label": "Make a note", "fields": []}
+
+		def apply(facts, preview, values):
+			todo = frappe.get_doc({"doctype": "ToDo", "description": values["text"]}).insert()
+			return {"doctype": "ToDo", "name": todo.name}
+
+		registry = pack.registry(**replacements)
+		registry.declare(
+			Check("test.capped", capped, (pack.ACTION,), confirmation_only=True, remedy=Remedy(offer, apply)),
+			pack=pack.NAME,
+		)
+		return registry
+
+	def test_a_check_that_bars_only_automation_never_refuses_a_person_and_is_recorded(self):
+		with site_registry.using(self.registry_with_a_cap()), as_user(user("manager")):
+			shown = decisions.confirmation(self.name)
+			decisions.confirm(self.name, json.dumps({"test.capped": {"text": "Remembered for the test"}}))
+		self.assertEqual(
+			([item["name"] for item in shown["despite"]], shown["refused"]), (["test.capped"], [])
+		)
+		self.assertEqual(shown["remedies"], [{"check": "test.capped", "label": "Make a note", "fields": []}])
+		stored = self.stored()
+		self.assertEqual((stored.executed, stored.review), (1, "Confirmed"))
+		record = read_confirmation(stored.review_reason)
+		(todo,) = frappe.get_all("ToDo", filters={"description": "Remembered for the test"}, pluck="name")
+		self.assertEqual(
+			record,
+			{
+				"despite": [
+					{
+						"check": "test.capped",
+						"code": "cap_not_set",
+						"detail": "cap=none",
+						"text": "cap_not_set: cap=none",
+					}
+				],
+				"remedied": [{"check": "test.capped", "doctype": "ToDo", "name": todo}],
+			},
+		)
+		self.assertEqual(frappe.db.get_value("ToDo", todo, "owner"), user("manager"))
+		self.assertTrue(decisions.verify(self.name)["valid"])
+
+	def test_a_failing_action_takes_back_what_a_remedy_made(self):
+		def refuse(preview):
+			frappe.throw("The test action refuses.")
+
+		with (
+			site_registry.using(self.registry_with_a_cap(execute=refuse)),
+			as_user(user("manager")),
+			self.assertRaises(frappe.ValidationError),
+		):
+			decisions.confirm(self.name, json.dumps({"test.capped": {"text": "Taken back for the test"}}))
+		self.assertFalse(frappe.db.exists("ToDo", {"description": "Taken back for the test"}))
+		self.assertEqual((self.stored().executed, self.stored().review_reason), (0, None))
+
+	def test_a_check_that_protects_the_books_refuses_and_says_why(self):
+		failing = decisions.record(
+			proposal(make_note(), self.rule, facts={pack.TITLE: "", pack.PUBLIC: False}), company=COMPANY
+		)
+		with as_user(user("manager")):
+			shown = decisions.confirmation(failing)
+			self.assertEqual([item["name"] for item in shown["refused"]], [pack.CHECK])
+			with self.assertRaisesRegex(frappe.ValidationError, "protect the books"):
+				decisions.confirm(failing)
 
 	def test_confirm_refuses_without_a_valid_acting_user(self):
 		frappe.db.set_value("Automation Company Settings", COMPANY, "acting_user", None)
