@@ -103,6 +103,27 @@ class AccountingDeclarationsTest(TestCase):
 				self.assertTrue(self.registry.action(name).title)
 		self.assertTrue(self.registry.prompt_template(labels.ROW_KIND).title)
 
+	def test_a_bank_row_waits_for_a_person_while_it_is_submitted_and_not_fully_allocated(self):
+		(trigger,) = self.registry.triggers_for("Bank Transaction", "on_submit")
+		self.assertEqual(set(trigger.pending_fields), {"docstatus", "unallocated_amount"})
+		cases = (
+			({"docstatus": 1, "unallocated_amount": 7.5}, True),
+			({"docstatus": 1, "unallocated_amount": "0.01"}, True),
+			({"docstatus": 1, "unallocated_amount": 0.0}, False),
+			({"docstatus": 1, "unallocated_amount": None}, False),
+			({"docstatus": 2, "unallocated_amount": 7.5}, False),
+			({"docstatus": 0, "unallocated_amount": 7.5}, False),
+			({}, False),
+		)
+		for values, expected in cases:
+			with self.subTest(values=values):
+				self.assertIs(trigger.pending(values), expected)
+
+	def test_the_remark_says_in_words_what_each_placeholder_stands_for(self):
+		from automatisierungsbote.packs.accounting.plans import REMARK
+
+		self.assertEqual({name for name, _text in REMARK.placeholder_help}, set(REMARK.placeholders))
+
 	def test_the_comparer_of_the_trigger_reads_the_site(self):
 		comparer = self.registry.comparer_for("bank.transaction_submitted")
 		self.assertEqual(comparer.name, "bank.reconciliation")

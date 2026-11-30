@@ -350,18 +350,24 @@ class VoucherView:
 		_tuple_of("lines of a voucher view", self.lines, Line)
 
 
+REASON_STATES = frozenset({"passed", "failed", "info"})
+"""Whether a reason of a proposal speaks for it, against it, or is only a note."""
+
+
 @dataclass(frozen=True)
 class ProposalView:
 	"""What the action of a decision proposes: a headline, the voucher or None, the reasons of the pack in
 	sentences, and the checks that could judge nothing because nothing was proposed. `what`, when given, says what the
 	voucher is without saying whether it is proposed, so that the presentation says whether it was posted, taken back
-	or would be posted."""
+	or would be posted. `why_states`, when given, says for each reason whether it speaks for the proposal (`passed`),
+	against it (`failed`) or is only a note (`info`), so that a reader never sees a reason against it ticked."""
 
 	headline: Sentence
 	voucher: VoucherView | None = None
 	why: tuple[Sentence, ...] = ()
 	not_evaluated: frozenset[str] = frozenset()
 	what: Sentence | None = None
+	why_states: tuple[str, ...] = ()
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.headline, Sentence):
@@ -372,3 +378,11 @@ class ProposalView:
 			raise InvalidView("the voucher of a proposal view is a voucher view")
 		_tuple_of("reasons of a proposal view", self.why, Sentence)
 		object.__setattr__(self, "not_evaluated", frozenset(self.not_evaluated))
+		if isinstance(self.why_states, str):
+			raise InvalidView("the states of the reasons of a proposal view are a list of states")
+		states = tuple(self.why_states)
+		if states and (len(states) != len(self.why) or not set(states) <= REASON_STATES):
+			raise InvalidView(
+				"a proposal view gives one state of passed, failed or info for each of its reasons"
+			)
+		object.__setattr__(self, "why_states", states)

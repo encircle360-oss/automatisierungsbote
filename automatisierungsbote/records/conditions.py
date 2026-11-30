@@ -58,6 +58,58 @@ SHAPES: Mapping[str, str] = {
 }
 """The values each option takes, so that the form of a condition shows the controls it needs: none, one value per
 line, a lowest and a highest value, or one value."""
+
+_CHOSEN = (
+	Operator.EQUALS,
+	Operator.NOT_EQUALS,
+	Operator.IN,
+	Operator.NOT_IN,
+	Operator.IS_SET,
+	Operator.IS_NOT_SET,
+)
+_OFFERED: Mapping[FactType, tuple[Operator, ...]] = {
+	FactType.TEXT: (
+		Operator.EQUALS,
+		Operator.NOT_EQUALS,
+		Operator.IN,
+		Operator.NOT_IN,
+		Operator.STARTS_WITH,
+		Operator.ENDS_WITH,
+		Operator.CONTAINS,
+		Operator.REGEX,
+		Operator.IS_SET,
+		Operator.IS_NOT_SET,
+	),
+	FactType.NUMBER: (
+		Operator.EQUALS,
+		Operator.NOT_EQUALS,
+		Operator.IN,
+		Operator.NOT_IN,
+		Operator.BETWEEN,
+		Operator.GREATER_THAN,
+		Operator.LESS_THAN,
+		Operator.IS_SET,
+		Operator.IS_NOT_SET,
+	),
+	FactType.BOOLEAN: (Operator.EQUALS, Operator.IS_SET, Operator.IS_NOT_SET),
+}
+
+
+def offered(fact_type: FactType, *, chosen: bool = False) -> tuple[str, ...]:
+	"""The options the form offers for a fact, in the order it shows them: for a fact with a closed set of values or
+	one that names a document (`chosen`) equality, one of several, the opposites of both, and presence; for a text the text
+	comparisons; for a number or a date the ordered ones. The core allows a few more, which a stored condition may
+	use and which then stay as they are."""
+	kind = FactType(fact_type)
+	if kind is FactType.BOOLEAN:
+		found = _OFFERED[FactType.BOOLEAN]
+	elif chosen:
+		found = _CHOSEN
+	else:
+		found = _OFFERED[FactType.NUMBER if kind in (FactType.NUMBER, FactType.DATE) else FactType.TEXT]
+	return tuple(OPERATORS[operator] for operator in found)
+
+
 _NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TRUE = frozenset({"yes", "true", "1", "ja"})

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 a5733b24c961fa974c609d0d64f1076f91ef1a747c73ec64cc651ae28579c50c -->
+<!-- translated from docs/en/accounting.md sha256 f2b79c75b7f2623f2373924e5e7f1a223dec7c24e9921a1c21181b29442d920a -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -284,7 +284,7 @@ Wer die Gegenseite ist, steht in den Stammdaten von ERPNext, nicht in einer Rege
 | `transit_account` | das Sachkonto für Geld unterwegs, etwa 1360 im SKR03 |
 | `transfer_window_days` | wie viele Tage die beiden Teile einer Umbuchung auseinanderliegen dürfen; vorgegeben 5 |
 | `max_automatic_amount` | eine Zeile darüber wird nie automatisch gebucht; ohne den Wert keine |
-| `sales_invoice_pattern`, `purchase_invoice_pattern` | Muster der sicheren Teilmenge des Regelmodells für die Nummern der eigenen Ausgangsrechnungen und der Rechnungen der Lieferanten; ohne Muster ist eine Rechnung genannt, wenn ihre ganze Nummer vorkommt |
+| `sales_invoice_pattern`, `purchase_invoice_pattern` | Muster der sicheren Teilmenge des Regelmodells für die Nummern der eigenen Ausgangsrechnungen und der Rechnungen der Lieferanten; ohne Muster ist eine Rechnung genannt, wenn ihre ganze Nummer vorkommt. Das Formular führt sie im eingeklappten Abschnitt Erweitert: Muster der Rechnungsnummern, da die Zahlung an die Partei einer IBAN keines braucht ([Ein Muster der Rechnungsnummern ableiten](#ein-muster-der-rechnungsnummern-ableiten)) |
 | `fee_expense_account`, `interest_income_account` | die Konten der Rollen `fee_expense` und `interest_income` |
 | `own_banks` | JSON: je Bankkonto die Namen und IBANs seiner eigenen Bank, `{"<Bankkonto>": {"names": [...], "ibans": [...]}}` |
 | `service_bank_account` | das Bankkonto, das das Guthaben des Zahlungsdienstes führt |
@@ -315,6 +315,10 @@ Im Formular der Einstellungen zeigen `service_event_codes` und `service_counterp
 Eine vorgeschlagene IBAN geht nur gekürzt und unter einem Schlüssel an den Browser, einem Hash der IBAN mit dem Verschlüsselungsschlüssel der Site, dem Benutzer und dem Unternehmen; Übernehmen schickt die Schlüssel zurück, und der Server findet die Vorschläge erneut, schreibt die IBANs, deren Schlüssel geschickt wurde, und gibt den Wert des Feldes zurück. Der Browser erhält so vollständig nur die IBANs, die ins Feld geschrieben werden und die das Formular ohnehin zeigt; ein Schlüssel, der für einen anderen Benutzer oder ein anderes Unternehmen gemacht wurde, nennt nichts.
 
 Wie die Editoren speichert keine Auswahl. Die Methoden sind `event_code_choices`, `apply_event_codes` (POST), `service_iban_choices` und `apply_service_ibans` (POST) desselben Moduls; sie antworten nur für ein Unternehmen, dessen Einstellungen der Benutzer schreiben darf, wie die Editoren, und `editor_summary` gibt auch die Übersichten der beiden Felder.
+
+### Ein Muster der Rechnungsnummern ableiten
+
+Ein Muster ist selten nötig: Eine Zahlung eines Kunden oder Lieferanten, dessen IBAN auf einem seiner Bankkonten hinterlegt ist, wird ihm ohne Muster zugeordnet ([Zahlung an die Partei einer IBAN](#zahlung-an-die-partei-einer-iban)). Es hilft nur, Rechnungsnummern im Text von Umsätzen zu finden, deren Zahler die Bücher nicht kennen. Unter jedem Muster schlägt **Aus meinen Rechnungen ableiten** eines aus den Nummern vor, die das Unternehmen hat: die Namen seiner gebuchten Ausgangsrechnungen oder die Nummern der Lieferanten (`bill_no`) seiner gebuchten Eingangsrechnungen, höchstens die neuesten 2.000. Jede Nummer wird als ihre Form gelesen: Eine Folge von Buchstaben bleibt, eine Folge von Ziffern wird zu `\d{n}` oder `\d{n,m}` mit den gesehenen Längen, und andere Zeichen bleiben, maskiert, wo die sichere Teilmenge es braucht. Die häufigsten Formen werden mit `|` verbunden, bis 95 % der Nummern passen oder das Muster länger als 200 Zeichen würde. Der Dialog zeigt das Muster, auf wie viele der Nummern es passt, und ein Beispiel jeder Form, die es aufnimmt; **Dieses Muster übernehmen** schreibt es in das Feld, und das Speichern prüft es wie immer. Vorher wird nichts gespeichert. Die Logik ist `packs/accounting/number_patterns.py`, die Methode `derive_invoice_pattern(company, kind)` der Einstellungen, die nur für ein Unternehmen antwortet, dessen Einstellungen der Benutzer schreiben darf.
 
 ### Aktionen und ihre Belege
 

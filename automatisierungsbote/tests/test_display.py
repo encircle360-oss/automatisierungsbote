@@ -186,6 +186,14 @@ class ViewsTest(TestCase):
 			ProposalView(Sentence("x"), voucher="voucher")  # type: ignore[arg-type]
 		with self.assertRaises(InvalidView):
 			ProposalView(Sentence("x"), why=("reason",))  # type: ignore[arg-type]
+		self.assertEqual(ProposalView(Sentence("x"), why=(Sentence("a"),)).why_states, ())
+		stated = ProposalView(
+			Sentence("x"), why=(Sentence("a"), Sentence("b")), why_states=["passed", "failed"]
+		)
+		self.assertEqual(stated.why_states, ("passed", "failed"))
+		for states in (("passed",), ("passed", "ticked"), "passed"):
+			with self.subTest(states=states), self.assertRaises(InvalidView):
+				ProposalView(Sentence("x"), why=(Sentence("a"), Sentence("b")), why_states=states)
 		with self.assertRaises(InvalidView):
 			VoucherView(Term("x"), lines=("line",))  # type: ignore[arg-type]
 		with self.assertRaises(InvalidView):

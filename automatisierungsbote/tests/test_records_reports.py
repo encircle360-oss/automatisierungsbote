@@ -597,6 +597,18 @@ class RegisterTest(TestCase):
 			(None, None, None, None),
 		)
 
+	def test_the_trigger_and_the_action_read_as_the_form_offers_them(self):
+		labels = {
+			"bank.transaction_submitted": "When a Bank Transaction is submitted",
+			"bank.fee": "Bank fee",
+		}
+		(row,) = register(
+			[self.rule("bank.fees-v1", "bank.fees", 1, "Released")], {}, {}, translate, labels=labels
+		)
+		self.assertEqual(
+			(row["trigger"], row["action"]), ("When a Bank Transaction is submitted", "Bank fee")
+		)
+
 	def test_a_suspended_version_whose_history_is_missing(self):
 		(row,) = register([self.rule("bank.fees-v1", "bank.fees", 1, "Suspended")], {}, {}, translate)
 		self.assertEqual((row["state"], row["ended"], row["ended_at"]), ("<Suspended>", None, None))

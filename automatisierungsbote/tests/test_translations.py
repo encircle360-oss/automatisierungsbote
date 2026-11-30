@@ -79,7 +79,12 @@ def parameter_texts() -> set[str]:
 		text
 		for name in registry.names(Kind.ACTION)
 		for parameter in registry.action(name).parameters
-		for text in (parameter.label, parameter.help, *(item.requirement for item in parameter.filters))
+		for text in (
+			parameter.label,
+			parameter.help,
+			*(item.requirement for item in parameter.filters),
+			*(said for _name, said in parameter.placeholder_help),
+		)
 	} - {""}
 
 

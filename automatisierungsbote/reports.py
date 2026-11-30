@@ -329,7 +329,8 @@ def rule_register(filters: object = None):
 	cut = len(found) > LIMIT
 	found = found[:LIMIT]
 	names = [row.name for row in found]
-	rows = reports.register(found, histories(names), _statistics(filters.company, names), _)
+	labels = sheets.entry_labels(site_registry.registry(), _formatter())
+	rows = reports.register(found, histories(names), _statistics(filters.company, names), _, labels=labels)
 	return _result(columns, rows, cut)
 
 

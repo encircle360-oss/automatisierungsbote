@@ -312,6 +312,37 @@ class RowTest(TestCase):
 
 
 class ProposalTest(TestCase):
+	def test_each_reason_says_whether_it_speaks_for_or_against_the_proposal(self):
+		fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
+		view = views.describe_proposal(build_fee(context(fee), FEE_PARAMETERS))
+		self.assertEqual(set(view.why_states), {"passed"})
+		reasons = [
+			{"code": code, "params": {}}
+			for code in (
+				"partial_payment",
+				"proposal_only",
+				"counterparty_iban_not_of_party",
+				"amount_known",
+				"odd",
+			)
+		]
+		self.assertEqual(
+			views.describe_proposal({"reasons": reasons}).why_states,
+			("failed", "info", "failed", "passed", "failed"),
+		)
+		self.assertEqual(views.reason_state("invoice_number_found"), "passed")
+
+	def test_a_label_says_what_confirming_it_does(self):
+		view = views.describe_label({"label": "fee"})
+		self.assertEqual(
+			[said(item) for item in view.why],
+			[
+				"Confirming posts nothing: a label only names the kind of the row. Post the row by hand, then "
+				"reject this proposal."
+			],
+		)
+		self.assertEqual(view.why_states, ("info",))
+
 	def test_a_bank_fee(self):
 		fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
 		view = views.describe_proposal(build_fee(context(fee), FEE_PARAMETERS))
@@ -502,7 +533,10 @@ class ProposalTest(TestCase):
 		self.assertEqual(said(view.headline), "Proposed: only a label; the model reads the row as a bank fee")
 		self.assertEqual(
 			[said(item) for item in view.why],
-			["A label posts nothing: a person handles the row and rejects the proposal."],
+			[
+				"Confirming posts nothing: a label only names the kind of the row. Post the row by hand, then "
+				"reject this proposal."
+			],
 		)
 		self.assertEqual(
 			said(views.describe_label({"label": None}).headline),

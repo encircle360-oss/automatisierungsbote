@@ -552,9 +552,12 @@ def register(
 	histories: Mapping[str, Sequence[Event]],
 	stats: Mapping[str, Mapping[str, object]],
 	translate: Callable[[str], str],
+	labels: Mapping[str, str] | None = None,
 ) -> list[dict[str, object]]:
 	"""Every rule version by key and version: what it is, who made and released it, the change that suspended or
-	retired it with its reason, and how many decisions rest on it with the days of the first and the last."""
+	retired it with its reason, and how many decisions rest on it with the days of the first and the last. The
+	trigger and the action read by `labels`, by their names, as the form of a rule offers them."""
+	labels = labels or {}
 	rows = []
 	for rule in sorted(rules, key=lambda item: (str(item.get("rule_key") or ""), item.get("version") or 0)):
 		name = str(rule.get("name") or "")
@@ -580,8 +583,8 @@ def register(
 				"title": rule.get("title"),
 				"state": translate(str(state)) if state else None,
 				"mode": translate(str(rule.get("mode"))) if rule.get("mode") else None,
-				"trigger": rule.get("rule_trigger"),
-				"action": rule.get("action"),
+				"trigger": labels.get(str(rule.get("rule_trigger")), rule.get("rule_trigger")),
+				"action": labels.get(str(rule.get("action")), rule.get("action")),
 				"content_hash": rule.get("content_hash"),
 				"created_by": rule.get("owner"),
 				"created_at": _moment(rule.get("creation")),
