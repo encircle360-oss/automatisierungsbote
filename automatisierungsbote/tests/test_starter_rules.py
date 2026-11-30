@@ -40,9 +40,9 @@ LOADED = (
 	"sales_invoice",
 	"fee",
 	"interest",
-	"wage_tax",
 	"service_fees",
 	"direct_debit_return",
+	"tax_office",
 )
 
 
@@ -223,6 +223,48 @@ class StarterRulesTest(IntegrationTestCase):
 				with self.subTest(role=role), as_user(user(role)), self.assertRaises(frappe.PermissionError):
 					create_starter_version(COMPANY, key("fee"))
 		self.assertEqual(frappe.db.count(RULE, {"rule_key": key("fee")}), 1)
+
+	def test_the_wage_tax_is_not_loaded_where_the_tax_office_is(self):
+		result = self.load()
+		self.assertEqual(
+			result["superseded"],
+			[
+				{
+					"key": key("wage_tax"),
+					"by_key": key("tax_office"),
+					"kept": False,
+					"message": f"Wage tax ({key('wage_tax')}) is not loaded, because Tax office and municipality "
+					f"({key('tax_office')}) takes over its rows.",
+				}
+			],
+		)
+		self.assertFalse(frappe.db.exists(RULE, {"rule_key": key("wage_tax")}))
+
+	def test_a_released_wage_tax_rule_keeps_working_and_the_loader_says_what_to_do(self):
+		name = helpers.make_rule(
+			key("wage_tax"),
+			release=True,
+			company=COMPANY,
+			title="Wage tax",
+			rule_trigger="bank.transaction_submitted",
+			action="bank.liability_payment",
+			parameters="{}",
+			conditions=[
+				{"condition_group": 1, "fact": "direction", "operator": "equals", "value": "withdrawal"}
+			],
+		).name
+		try:
+			fields = ["docstatus", "state", "mode", "content_hash"]
+			before = frappe.db.get_value(RULE, name, fields)
+			(item,) = self.load()["superseded"]
+			self.assertTrue(item["kept"])
+			self.assertIn(f"retire {key('wage_tax')} before you release {key('tax_office')}", item["message"])
+			self.assertEqual(frappe.db.get_value(RULE, name, fields), before)
+			self.assertEqual(before[0], 1)
+			self.assertTrue(frappe.db.exists(RULE, {"rule_key": key("tax_office"), "docstatus": 0}))
+		finally:
+			frappe.db.delete("Automation Rule Condition", {"parent": name})
+			frappe.db.delete(RULE, {"name": name})
 
 	def test_nothing_is_released(self):
 		self.load()

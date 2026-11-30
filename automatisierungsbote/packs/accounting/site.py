@@ -22,6 +22,7 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 )
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT, with_counterparty
+from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.actions.transfer_leg import TRANSFER_LEG
 from automatisierungsbote.packs.accounting.checks import (
 	ACTION_CHECKS,
@@ -437,17 +438,17 @@ def _known_parties(values: Mapping[str, object], company: str) -> tuple[KnownPar
 
 
 def linked_accounts(action: str, parameters: Mapping[str, object]) -> dict[str, AccountInfo]:
-	"""The ledger accounts the link parameters of the action name in the parameters of a rule, as the site knows them;
-	an account that does not exist is left out."""
+	"""The ledger accounts the link parameters of the action name in the parameters of a rule, one or several each,
+	as the site knows them; an account that does not exist is left out."""
 	import frappe
 
-	names = {
-		value
-		for parameter in PARAMETERS.get(action, ())
-		if parameter.document_type == "Account"
-		and isinstance(value := parameters.get(parameter.key), str)
-		and value
-	}
+	names = set()
+	for parameter in PARAMETERS.get(action, ()):
+		if parameter.document_type != "Account":
+			continue
+		value = parameters.get(parameter.key)
+		values = value if isinstance(value, list | tuple) else (value,)
+		names |= {item for item in values if isinstance(item, str) and item}
 	found = {}
 	for account in sorted(names):
 		values = frappe.db.get_value(
@@ -497,7 +498,7 @@ def load_context(name: str, action: str, parameters: Mapping[str, object] | None
 	invoices = _invoices(company) if payments and company else ()
 	parties = _known_parties(values, company) if action == PARTY_PAYMENT else ()
 	liabilities, party_types = (
-		_liabilities(settings, row.booking_date) if action == LIABILITY_PAYMENT else ((), {})
+		_liabilities(settings, row.booking_date) if action in (LIABILITY_PAYMENT, TAX_PAYMENT) else ((), {})
 	)
 	ledgers = {account.ledger_account for account in accounts if account.ledger_account}
 	ledgers |= {settings.transit_account, settings.fee_expense_account, settings.interest_income_account}
@@ -681,16 +682,20 @@ def _verify_preview(preview: Mapping[str, object]) -> Mapping[str, object]:
 
 def _verify_tax_lines(preview: Mapping[str, object], lines) -> None:
 	"""The check `bank.no_tax_line` once more with what the site holds now instead of what the preview says: the
-	account type of each line's account, and the liability accounts of the company's settings with root type
-	Liability. An account that became a tax account, or a liability account the settings no longer name, since the
+	account type of each line's account, the liability accounts of the company's settings with root type Liability,
+	and for a tax payment the accounts of its rule the preview names, with the root type they have now. An account that became a tax account, or a liability account the settings no longer name, since the
 	preview was built is refused, and so is a tax line that the posted voucher has and the preview had not."""
 	import frappe
 
 	voucher = preview["voucher"]
 	settings = load_settings(voucher.get("company"))
 	named = {item.account for item in settings.liability_accounts} if settings else set()
+	of_rule = preview.get("tax_accounts") if preview.get("action") == TAX_PAYMENT else None
+	of_rule = (
+		{item for item in of_rule if isinstance(item, str)} if isinstance(of_rule, list | tuple) else set()
+	)
 	bank = voucher.get("bank_ledger_account")
-	accounts = {line["account"] for line in lines} | named | ({bank} if bank else set())
+	accounts = {line["account"] for line in lines} | named | of_rule | ({bank} if bank else set())
 	kinds = {
 		account: frappe.db.get_value("Account", account, ["account_type", "root_type"]) or ("", "")
 		for account in accounts
@@ -698,6 +703,7 @@ def _verify_tax_lines(preview: Mapping[str, object], lines) -> None:
 	current = {
 		**preview,
 		"liability_accounts": sorted(account for account in named if kinds[account][1] == "Liability"),
+		"tax_accounts": sorted(account for account in of_rule if kinds[account][1] == "Liability"),
 		"voucher": {
 			**voucher,
 			"account_type": kinds[bank][0] if bank else None,

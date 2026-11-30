@@ -112,6 +112,19 @@ class Code(StrEnum):
 	RETURN_AMOUNTS_UNKNOWN = "return_amounts_unknown"
 	RETURN_AMOUNTS_DIFFER = "return_amounts_differ"
 	RETURN_ACCOUNT_NOT_SET = "return_account_not_set"
+	# The tax office and the municipality
+	TAX_TEXT_READ = "tax_text_read"
+	TAX_PART = "tax_part"
+	TAX_TEXT_NOT_UNDERSTOOD = "tax_text_not_understood"
+	TAX_TYPE_UNKNOWN = "tax_type_unknown"
+	TAX_AMOUNT_NOT_ASSIGNED = "tax_amount_not_assigned"
+	TAX_PARTS_DO_NOT_ADD_UP = "tax_parts_do_not_add_up"
+	TAX_PERIOD_NOT_ALLOWED = "tax_period_not_allowed"
+	TRADE_TAX_SEVERAL_DUE_DATES = "trade_tax_several_due_dates"
+	TAX_LIABILITY_CLEARED = "tax_liability_cleared"
+	TAX_LIABILITY_NOT_OPEN = "tax_liability_not_open"
+	OLDER_TAX_LIABILITY_OPEN = "older_tax_liability_open"
+	TAX_REFUND_OF_POSTED_LIABILITY = "tax_refund_of_posted_liability"
 	# Guards
 	COUNTERPARTY_STOPPED = "counterparty_stopped"
 	COUNTERPARTY_NOT_STOPPED = "counterparty_not_stopped"
@@ -138,6 +151,7 @@ class Code(StrEnum):
 	NO_TAX_LINE = "no_tax_line"
 	TAX_LINE = "tax_line"
 	TAX_LIABILITY_DEBITED = "tax_liability_debited"
+	TAX_ACCOUNTS_OF_RULE = "tax_accounts_of_rule"
 	# The shadow comparison
 	ROW_NOT_RECONCILED = "row_not_reconciled"
 	ROW_PARTLY_RECONCILED = "row_partly_reconciled"

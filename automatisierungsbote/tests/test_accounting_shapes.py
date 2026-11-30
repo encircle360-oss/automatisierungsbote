@@ -160,6 +160,8 @@ MASTER_DATA = tuple(
 	)
 )
 """The Bank Accounts of the company's parties: two suppliers and a customer carry their IBANs."""
+TAX_OFFICE_ACCOUNTS = {"wage_tax_account": "Wage tax", "vat_prepayment_account": "VAT prepayment"}
+"""The accounts a manager chooses for the rule of the tax office before its release."""
 
 
 def transaction(
@@ -293,7 +295,7 @@ ROWS = (
 		withdrawal="812.40",
 		bank_party_name="Example Tax Office",
 		bank_party_iban=TAX_OFFICE_IBAN,
-		description="Lohnsteuer 12/2026",
+		description="StNr 000/000/00000 Lohnsteuer 12/2026 812,40",
 	),
 	transaction("interest", deposit="0.42", description="Habenzinsen 2026"),
 )
@@ -388,6 +390,8 @@ def released(settings: BankPostingSettings, fact_types) -> tuple[ReleasedRule, .
 	rules, _missing = starter_rules(settings, "ext")
 	found = []
 	for rule in rules:
+		if rule.case == "tax_office":
+			rule = replace(rule, parameters={**rule.parameters, **TAX_OFFICE_ACCOUNTS})
 		rows = [ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions]
 		fields = {
 			"rule_key": rule.key,
@@ -445,7 +449,7 @@ EXPECTED_WITH_SERVICE = {
 	"card-payment": (NONE, ()),
 	"cash": (NONE, ()),
 	"direct-debit-return": (PROPOSAL, ("direct_debit_return",)),
-	"wage-tax": (CERTAIN, ("wage_tax",)),
+	"wage-tax": (CERTAIN, ("tax_office",)),
 	"interest": (CERTAIN, ("interest",)),
 }
 """Per row of the company with a payment service: the outcome in the mode Shadow and the rule that decides it."""

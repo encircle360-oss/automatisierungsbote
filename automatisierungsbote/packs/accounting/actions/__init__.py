@@ -16,6 +16,7 @@ from automatisierungsbote.packs.accounting.actions import (
 	invoice_payment,
 	liability_payment,
 	party_payment,
+	tax_payment,
 	transfer_leg,
 )
 from automatisierungsbote.packs.accounting.actions.parts import PackAction
@@ -30,6 +31,7 @@ MODULES = (
 	liability_payment,
 	account_posting,
 	direct_debit_return,
+	tax_payment,
 )
 """The modules of the actions; their order is the order of the starter rules and of the suggestions."""
 

@@ -555,9 +555,12 @@ def load_starter_rules(company: str, optional: str | dict | None = None) -> dict
 	the values each asks for by its case. Nothing is released, and a key that exists, in any company and version,
 	is left as it is, so a second load changes nothing. Returns per starter rule, in the order of the pack, whether
 	it was loaded, is unchanged, has a newer starter version (`starter.standing`) or its key is taken by another
-	company, and the rules not loaded with the settings they need; a newer starter version names the highest version
-	of the key and its open draft."""
+	company, the rules not loaded with the settings they need, and the rules not loaded because another one takes
+	over their rows, with what to do; a newer starter version names the highest version of the key and its open
+	draft."""
 	rules, missing = _company_starter(company, optional)
+	suffix = starter.key_suffix(frappe.db.get_value("Company", company, "abbr"))
+	taken_over = starter.superseded(site.load_settings(company), suffix)
 	loaded, unchanged, newer, listed = [], [], [], []
 	for rule in rules:
 		rows = _versions(rule.key)
@@ -596,6 +599,20 @@ def load_starter_rules(company: str, optional: str | dict | None = None) -> dict
 			}
 			for item in missing
 		],
+		"superseded": [_superseded(item) for item in taken_over],
+	}
+
+
+def _superseded(item: starter.Superseded) -> dict:
+	"""A starter rule another one takes over, and what the manager does: nothing where the key has no version, and
+	where it has one, which keeps working as it is, retire it before releasing the rule that takes over."""
+	kept = bool(frappe.db.exists(RULE, {"rule_key": item.key}))
+	message = messages.STARTER_SUPERSEDED_KEPT if kept else messages.STARTER_SUPERSEDED
+	return {
+		"key": item.key,
+		"by_key": item.by_key,
+		"kept": kept,
+		"message": _(message).format(_(item.title), item.key, _(item.by_title), item.by_key),
 	}
 
 

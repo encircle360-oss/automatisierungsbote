@@ -59,6 +59,8 @@ WARNINGS: Mapping[str, str] = {case: entry.warning or "" for case, entry in OPTI
 BUILDERS: Mapping[str, Callable[[BankPostingSettings], Built]] = {
 	entry.case: entry.build for entry in ENTRIES
 }
+REPLACES: Mapping[str, tuple[str, ...]] = {entry.case: entry.replaces for entry in ENTRIES if entry.replaces}
+"""The cases whose rows another starter rule takes over, by the case that takes them over."""
 
 
 @dataclass(frozen=True)
@@ -92,17 +94,45 @@ def _given(entry: StarterEntry, values: object) -> dict[str, object]:
 	return {name: values[name] for name in entry.asks if values.get(name) is not None}
 
 
+@dataclass(frozen=True)
+class Superseded:
+	"""A starter rule that is not loaded because another one the settings allow takes over its rows: its case, key and
+	title, and the key and title of the rule that takes them over."""
+
+	case: str
+	key: str
+	title: str
+	by_key: str
+	by_title: str
+
+
+def superseded(settings: BankPostingSettings, suffix: str) -> tuple[Superseded, ...]:
+	"""The starter rules the settings of a company would allow but that another rule they allow takes over, such as
+	the wage tax where the rule of the tax office is loaded, which reads the wage tax and the value added tax of one
+	debit together; both on the same rows would leave every such row to a person."""
+	return tuple(
+		Superseded(case, f"bank.{case}.{suffix}", TITLES[case], f"bank.{by}.{suffix}", TITLES[by])
+		for by, cases in REPLACES.items()
+		if isinstance(BUILDERS[by](settings), StarterContent)
+		for case in cases
+		if isinstance(BUILDERS[case](settings), StarterContent)
+	)
+
+
 def starter_rules(
 	settings: BankPostingSettings, suffix: str, chosen: Mapping[str, Mapping[str, object]] | None = None
 ) -> tuple[tuple[StarterRule, ...], tuple[MissingSettings, ...]]:
 	"""The starter rules the settings of a company allow, in the order of `CASES`, and those they do not allow with
 	the settings each needs; `suffix` is the company's part of the keys (`key_suffix`). An optional rule is among
 	them only when `chosen` names its case, with the values of the parameters it asks for; other values are
-	ignored."""
+	ignored. A rule another one takes over (`superseded`) is neither."""
 	chosen = chosen or {}
 	rules, missing = [], []
+	replaced = {item.case for item in superseded(settings, suffix)}
 	for case in CASES:
 		if case in OPTIONAL and case not in chosen:
+			continue
+		if case in replaced:
 			continue
 		key = f"bank.{case}.{suffix}"
 		built = BUILDERS[case](settings)

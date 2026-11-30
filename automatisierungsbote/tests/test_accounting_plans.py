@@ -674,5 +674,6 @@ class BuildersTest(TestCase):
 				"bank.liability_payment",
 				"bank.account_posting",
 				"bank.direct_debit_return",
+				"bank.tax_payment",
 			),
 		)

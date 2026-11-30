@@ -47,7 +47,8 @@ type Built = StarterContent | tuple[str, ...]
 @dataclass(frozen=True)
 class StarterEntry:
 	"""One starter rule of an action: its case, its title and the template of its remark as English source texts, how
-	the settings of a company build it, and, for a liability, the role of the account it pays.
+	the settings of a company build it, for a liability the role of the account it pays, and the cases whose rows it
+	takes over, which are not loaded where it is.
 
 	An optional rule is loaded only when the manager chooses it, after reading its `warning`, an English source text;
 	`asks` names the parameters of its action the manager gives when choosing it."""
@@ -60,6 +61,7 @@ class StarterEntry:
 	optional: bool = False
 	warning: str | None = None
 	asks: tuple[str, ...] = ()
+	replaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

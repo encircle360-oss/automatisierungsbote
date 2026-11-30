@@ -18,9 +18,11 @@ from automatisierungsbote.packs.accounting.actions.interest import INTEREST
 from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
+from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS, INVOICE_CHECKS
 from automatisierungsbote.packs.accounting.plans import PLACEHOLDERS
 from automatisierungsbote.packs.accounting.reading import FACTS
+from automatisierungsbote.packs.accounting.taxes import TaxAccountRole
 
 
 class PacksTest(TestCase):
@@ -128,6 +130,7 @@ class AccountingDeclarationsTest(TestCase):
 	def test_each_action_declares_the_parameters_it_reads(self):
 		charge = ("codes", "phrases", "other_phrases", "max_amount", "accept_unknown_counterparty", "remark")
 		liability = ("propose_nearest", "creditor_id_from_description", "remark")
+		taxes = (*(role.value for role in TaxAccountRole), "remark")
 		party = (
 			"allow_on_account",
 			"max_days_invoice_after_payment",
@@ -142,6 +145,7 @@ class AccountingDeclarationsTest(TestCase):
 			PARTY_PAYMENT: party,
 			ACCOUNT_POSTING: ("account", "deposits", "withdrawals", "max_amount", "remark"),
 			DIRECT_DEBIT_RETURN: ("account", "remark"),
+			TAX_PAYMENT: taxes,
 			labels.LABEL: (),
 		}
 		for name, keys in expected.items():
@@ -165,6 +169,7 @@ class AccountingDeclarationsTest(TestCase):
 			"deposits": ParameterType.CHECK,
 			"withdrawals": ParameterType.CHECK,
 			"remark": ParameterType.TEXT,
+			**{role.value: ParameterType.LINK for role in TaxAccountRole},
 		}
 		for name in ACTIONS:
 			for parameter in self.registry.action(name).parameters:

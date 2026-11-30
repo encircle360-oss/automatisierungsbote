@@ -23,6 +23,7 @@ from automatisierungsbote.packs.accounting.actions import (
 	invoice_payment,
 	liability_payment,
 	party_payment,
+	tax_payment,
 	transfer_leg,
 )
 from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
@@ -38,11 +39,13 @@ from automatisierungsbote.packs.accounting.starter import (
 	KnownVersion,
 	MissingSettings,
 	Standing,
+	Superseded,
 	key_suffix,
 	open_draft,
 	standing,
 	starter_hashes,
 	starter_rules,
+	superseded,
 )
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 from automatisierungsbote.records.rules import rule_from_fields
@@ -154,17 +157,22 @@ class StarterRulesTest(TestCase):
 				"service_fees",
 				"third_party_money",
 				"direct_debit_return",
+				"tax_office",
 			),
 		)
 		self.assertEqual(tuple(OPTIONAL), ("third_party_money",))
-		self.assertEqual([rule.case for rule in self.rules], [case for case in CASES if case not in OPTIONAL])
+		self.assertEqual(
+			[rule.case for rule in self.rules],
+			[case for case in CASES if case not in OPTIONAL and case != "wage_tax"],
+		)
 		self.assertEqual(self.missing, ())
 		self.assertEqual(set(TITLES), set(CASES))
 		self.assertEqual(set(REMARKS), set(CASES))
 
 	def test_each_key_names_the_case_and_the_company(self):
 		self.assertEqual(
-			[rule.key for rule in self.rules], [f"bank.{case}.ext" for case in CASES if case not in OPTIONAL]
+			[rule.key for rule in self.rules],
+			[f"bank.{case}.ext" for case in CASES if case not in OPTIONAL and case != "wage_tax"],
 		)
 
 	def test_each_rule_is_valid_against_the_registry_and_names_its_trigger_and_action(self):
@@ -185,6 +193,7 @@ class StarterRulesTest(TestCase):
 			"service_fees": account_posting.ACCOUNT_POSTING,
 			"third_party_money": account_posting.ACCOUNT_POSTING,
 			"direct_debit_return": direct_debit_return.DIRECT_DEBIT_RETURN,
+			"tax_office": tax_payment.TAX_PAYMENT,
 		}
 		rules, _missing = starter_rules(FULL, "ext", {"third_party_money": {"account": "Money of others"}})
 		self.assertEqual([rule.case for rule in rules], list(CASES))
@@ -272,8 +281,8 @@ class StarterRulesTest(TestCase):
 			),
 			"fee": withdrawal(description="kontoführungsentgelt 12/2026"),
 			"interest": deposit(description="habenzinsen 4. quartal", counterparty_iban=BANK_IBAN),
-			"wage_tax": withdrawal(
-				description="lohnsteuer 12/2026",
+			"tax_office": withdrawal(
+				description="lohnsteuer dez.26 412,50 umsatzsteuer nov.26 1.190,00",
 				counterparty_iban=TAX_OFFICE_IBAN,
 				counterparty_is_own_account=False,
 			),
@@ -479,7 +488,7 @@ class StarterRulesTest(TestCase):
 				("description", "matches pattern"),
 			],
 		)
-		self.assertEqual(values["wage_tax"], ["withdrawal", TAX_OFFICE_IBAN])
+		self.assertEqual(values["tax_office"], [TAX_OFFICE_IBAN])
 		self.assertEqual(values["social_security"], ["withdrawal", INSURER_IBAN])
 		self.assertEqual(values["net_wages"], ["withdrawal", EMPLOYEE_IBAN, "gehalt|lohn"])
 
@@ -491,6 +500,38 @@ class StarterRulesTest(TestCase):
 		rules, _missing = starter_rules(settings, "ext")
 		(wages,) = [rule for rule in rules if rule.case == "net_wages"]
 		self.assertEqual(wages.conditions[1].value, f"{EMPLOYEE_IBAN}\n{other}")
+
+	def test_the_rule_of_the_tax_office_takes_payments_and_refunds_and_names_no_account(self):
+		rule = self.by_case["tax_office"]
+		self.assertEqual({item.fact for item in rule.conditions}, {"counterparty_iban"})
+		self.assertEqual(set(rule.parameters), {"remark"})
+		refund = deposit(description="umsatzsteuer 26 75,00", counterparty_iban=TAX_OFFICE_IBAN)
+		self.assertEqual(matching(self.rules, refund), [("tax_office", frozenset())])
+
+
+class SupersededTest(TestCase):
+	def test_the_tax_office_takes_over_the_wage_tax(self):
+		self.assertEqual(
+			superseded(FULL, "ext"),
+			(
+				Superseded(
+					"wage_tax",
+					"bank.wage_tax.ext",
+					TITLES["wage_tax"],
+					"bank.tax_office.ext",
+					TITLES["tax_office"],
+				),
+			),
+		)
+		rules, missing = starter_rules(FULL, "ext")
+		self.assertNotIn("wage_tax", {rule.case for rule in rules} | {item.case for item in missing})
+
+	def test_nothing_is_taken_over_where_the_tax_office_is_not_loaded(self):
+		no_wage_tax = replace(
+			FULL,
+			liability_accounts=tuple(item for item in FULL.liability_accounts if item.role != "wage_tax"),
+		)
+		self.assertEqual(superseded(no_wage_tax, "ext"), ())
 
 
 class WagesAndSocialSecurityTest(TestCase):
@@ -611,7 +652,7 @@ class MissingSettingsTest(TestCase):
 	def missing(self, settings) -> dict[str, tuple]:
 		rules, missing = starter_rules(settings, "ext")
 		self.assertEqual({rule.case for rule in rules} & {item.case for item in missing}, set())
-		self.assertEqual(len(rules) + len(missing), len(CASES) - len(OPTIONAL))
+		self.assertEqual(len(rules) + len(missing) + len(superseded(settings, "ext")), len(CASES) - len(OPTIONAL))
 		for item in missing:
 			self.assertIsInstance(item, MissingSettings)
 			self.assertEqual((item.key, item.title), (f"bank.{item.case}.ext", TITLES[item.case]))
@@ -638,6 +679,7 @@ class MissingSettingsTest(TestCase):
 				"social_security": (("liabilities",), "social_security"),
 				"net_wages": (("liabilities",), "net_wages"),
 				"service_fees": (("fee_expense_account", "service_bank_account"), None),
+				"tax_office": (("liabilities",), None),
 			},
 		)
 
@@ -654,7 +696,10 @@ class MissingSettingsTest(TestCase):
 			FULL,
 			liability_accounts=tuple(item for item in FULL.liability_accounts if item.role != "wage_tax"),
 		)
-		self.assertEqual(self.missing(no_account), {"wage_tax": (("liabilities",), "wage_tax")})
+		self.assertEqual(
+			self.missing(no_account),
+			{"wage_tax": (("liabilities",), "wage_tax"), "tax_office": (("liabilities",), None)},
+		)
 
 	def test_a_window_is_no_setting_the_rules_need(self):
 		self.assertEqual(self.missing(replace(FULL, window_days=None, start_date=date(2027, 1, 1))), {})

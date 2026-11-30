@@ -104,7 +104,7 @@ function choose_starter_rules(frm) {
 
 // The answer names each starter rule: loaded, unchanged, with a newer starter version, or left because another company
 // has its key; a newer starter version offers to become the next version of its key as a draft, unless a draft of the
-// key is open. The rules not loaded follow with the settings they need.
+// key is open. The rules not loaded follow with the settings they need, and those another starter rule takes over.
 function show_starter_rules(frm, result) {
 	const e = frappe.utils.escape_html;
 	const said = {
@@ -126,6 +126,11 @@ function show_starter_rules(frm, result) {
 			}</li>`
 	);
 	const parts = rows.length ? [`<ul>${rows.join("")}</ul>`] : [];
+	const superseded = result.superseded || [];
+	if (superseded.length) {
+		const taken_over = superseded.map((item) => `<li>${e(item.message)}</li>`);
+		parts.push(`<p>${e(__("Taken over by another starter rule:"))}</p><ul>${taken_over.join("")}</ul>`);
+	}
 	if (result.missing.length) {
 		const missing = result.missing.map((item) => `<li>${e(__("{0} needs {1}", [item.title, item.settings]))}</li>`);
 		parts.push(`<p>${e(__("Not loaded, because a setting is missing:"))}</p><ul>${missing.join("")}</ul>`);
