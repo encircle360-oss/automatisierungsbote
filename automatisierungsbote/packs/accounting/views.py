@@ -87,6 +87,12 @@ PHRASES: Mapping[Code, str] = {
 	Code.PERIOD_MATCHES_REFERENCE: "The text names the period {period}.",
 	Code.PERIOD_NOT_IN_REFERENCE: "The text names no period.",
 	Code.PERIOD_MISMATCH: "The text names the period {quoted}, which no open liability has.",
+	Code.NEAREST_LIABILITY: "No open liability matches the amount {amount} exactly; the nearest is {outstanding} of "
+	"{period}, {difference} apart, and a person confirms the payment against it.",
+	Code.NEAREST_LIABILITY_UNCLEAR: "No open liability matches the amount {amount}, and no single one is the "
+	"nearest; a person chooses what the payment settles.",
+	Code.NO_LIABILITY_NEAR_AMOUNT: "No open liability of the payee comes near the amount {amount}. Post the "
+	"liability, such as the payroll journal, dated on or before the row; the row is then looked at again.",
 	Code.COUNTERPARTY_STOPPED: "The counterparty is on the stop list.",
 	Code.COUNTERPARTY_NOT_STOPPED: "The counterparty is not on the stop list.",
 	Code.AMOUNT_WITHIN_CAP: "The amount {amount} is within the limit for automatic posting, {cap}.",
@@ -209,7 +215,7 @@ INVOICE_CODES = frozenset(
 	{Code.INVOICE_NUMBER_FOUND, Code.SEVERAL_INVOICES_NAMED, Code.NAMED_INVOICE_NOT_OPEN}
 )
 
-AMOUNTS = frozenset({"amount", "outstanding", "bound", "cap", "debit", "credit"})
+AMOUNTS = frozenset({"amount", "outstanding", "difference", "bound", "cap", "debit", "credit"})
 DATES = frozenset({"date", "start"})
 LISTS = frozenset({"numbers", "quoted", "roles", "balances"})
 NAMED = frozenset({"field", "setting"})
@@ -279,6 +285,7 @@ EVIDENCE = frozenset(
 		Code.COUNTERPARTY_IS_OWN_BANK,
 		Code.PROPOSAL_ONLY,
 		Code.LIABILITY_MATCHED,
+		Code.NEAREST_LIABILITY,
 		Code.PERIOD_MATCHES_REFERENCE,
 		Code.PERIOD_NOT_IN_REFERENCE,
 	}

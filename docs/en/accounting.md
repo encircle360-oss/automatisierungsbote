@@ -415,6 +415,9 @@ Interest is never posted automatically, whatever its mode. Not among the starter
 | `period_matches_reference` | The liability's period is quoted in the row. |
 | `period_not_in_reference` | The row quotes no period. |
 | `period_mismatch` | The row quotes a period that fits no liability of that amount. |
+| `nearest_liability` | No liability fits the amount exactly; the payment is proposed against the nearest one, with the difference. |
+| `nearest_liability_unclear` | No liability fits the amount, and no single one is the nearest. |
+| `no_liability_near_amount` | No open liability of the payee comes near the amount. |
 | `counterparty_stopped` | The counterparty IBAN is on the stop list. |
 | `counterparty_not_stopped` | The counterparty IBAN is not on the stop list, or unknown. |
 | `amount_within_cap` | The amount is at most the cap. |

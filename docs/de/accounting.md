@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 137c93ca404289aee585dc1faf7d83786bcb5550286debce3691ddd9e73db104 -->
+<!-- translated from docs/en/accounting.md sha256 8324718cbb80fab074e8902102469a4e154723c60e44c345d9f408a8b45dd843 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -416,6 +416,9 @@ Zinsen werden nie automatisch gebucht, in welchem Modus auch immer. Nicht unter 
 | `period_matches_reference` | Der Zeitraum der Verbindlichkeit steht in der Zeile. |
 | `period_not_in_reference` | Die Zeile nennt keinen Zeitraum. |
 | `period_mismatch` | Die Zeile nennt einen Zeitraum, der zu keiner Verbindlichkeit dieses Betrags passt. |
+| `nearest_liability` | Keine Verbindlichkeit passt genau zum Betrag; die Zahlung wird gegen die nächstliegende vorgeschlagen, mit der Differenz. |
+| `nearest_liability_unclear` | Keine Verbindlichkeit passt zum Betrag, und keine einzelne liegt am nächsten. |
+| `no_liability_near_amount` | Keine offene Verbindlichkeit des Empfängers liegt in der Nähe des Betrags. |
 | `counterparty_stopped` | Die Gegen-IBAN steht auf der Sperrliste. |
 | `counterparty_not_stopped` | Die Gegen-IBAN steht nicht auf der Sperrliste oder ist unbekannt. |
 | `amount_within_cap` | Der Betrag erreicht höchstens die Obergrenze. |
