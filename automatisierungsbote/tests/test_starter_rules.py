@@ -43,6 +43,7 @@ LOADED = (
 	"service_fees",
 	"direct_debit_return",
 	"tax_office",
+	"history",
 )
 
 
