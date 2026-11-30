@@ -21,6 +21,7 @@ from automatisierungsbote.records.reports import (
 	execution,
 	gate_texts,
 	history,
+	last_mode_change,
 	month_ends,
 	month_range,
 	monthly,
@@ -486,6 +487,31 @@ class HistoryTest(TestCase):
 				("state", None, "Retired", "Unbekannt"),
 				("mode", None, None, "Off"),
 			],
+		)
+
+
+class LastModeChangeTest(TestCase):
+	def test_the_latest_change_of_mode_whatever_the_order_of_the_log(self):
+		versions = [
+			version("m@example.com", datetime(2026, 11, 5), ("mode", "Shadow", "Proposal")),
+			version("m@example.com", datetime(2026, 11, 7), ("state", "Released", "Suspended")),
+			version("m@example.com", datetime(2026, 11, 2), ("mode", "Off", "Shadow")),
+		]
+		self.assertEqual(last_mode_change(versions), datetime(2026, 11, 5))
+
+	def test_none_without_a_change_of_mode_that_has_a_time(self):
+		self.assertIsNone(last_mode_change([]))
+		self.assertIsNone(
+			last_mode_change(
+				[
+					version("m@example.com", datetime(2026, 11, 2), ("state", "Draft", "Released")),
+					{
+						"owner": "m@example.com",
+						"creation": None,
+						"data": json.dumps({"changed": [["mode", "a", "b"]]}),
+					},
+				]
+			)
 		)
 
 
