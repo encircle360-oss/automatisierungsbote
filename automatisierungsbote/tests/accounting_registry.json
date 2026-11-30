@@ -545,6 +545,24 @@
 				"compared": true,
 				"parameters": [
 					{
+						"type": "check",
+						"key": "propose_nearest",
+						"label": "Propose the Nearest Liability",
+						"help": "A payment that matches no open liability exactly is proposed against the nearest open liability of its payee, with the difference, for a person to confirm; it is never posted automatically.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "check",
+						"key": "creditor_id_from_description",
+						"label": "Creditor ID From the Description",
+						"help": "A row without a creditor ID of its own is matched to the payees by the creditor ID after CRED in its description.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
 						"type": "text",
 						"key": "remark",
 						"label": "Remark of the Voucher",
@@ -1032,7 +1050,10 @@
 		"Neither the bank transaction code nor the text names a bank fee or interest.",
 		"No Bank is set up yet, and a Bank Account needs one; someone who may create Banks, such as a System Manager, sets it up first.",
 		"No maximum amount for automatic execution is set, so a person confirms.",
+		"No open liability matches the amount {amount} exactly; the nearest is {outstanding} of {period}, {difference} apart, and a person confirms the payment against it.",
+		"No open liability matches the amount {amount}, and no single one is the nearest; a person chooses what the payment settles.",
 		"No open liability matches the amount {amount}.",
+		"No open liability of the payee comes near the amount {amount}. Post the liability, such as the payroll journal, dated on or before the row; the row is then looked at again.",
 		"No tax line",
 		"No voucher is linked to the row yet.",
 		"No voucher is proposed, because the posting is not certain: {reason}",

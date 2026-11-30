@@ -75,6 +75,9 @@ class Code(StrEnum):
 	PERIOD_MATCHES_REFERENCE = "period_matches_reference"
 	PERIOD_NOT_IN_REFERENCE = "period_not_in_reference"
 	PERIOD_MISMATCH = "period_mismatch"
+	NEAREST_LIABILITY = "nearest_liability"
+	NEAREST_LIABILITY_UNCLEAR = "nearest_liability_unclear"
+	NO_LIABILITY_NEAR_AMOUNT = "no_liability_near_amount"
 	# Guards
 	COUNTERPARTY_STOPPED = "counterparty_stopped"
 	COUNTERPARTY_NOT_STOPPED = "counterparty_not_stopped"

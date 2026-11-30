@@ -47,6 +47,7 @@ from automatisierungsbote.tests.accounting_data import (
 	EMPLOYEE_IBAN,
 	SAVINGS_IBAN,
 	SERVICE_IBAN,
+	STRANGER_IBAN,
 	SUPPLIER_IBAN,
 	TAX_OFFICE_IBAN,
 	row,
@@ -54,6 +55,7 @@ from automatisierungsbote.tests.accounting_data import (
 from automatisierungsbote.tests.test_accounting_plans import SETTINGS
 
 INSURER_IBAN = "DE38123456780000000011"
+CREDITOR_ID = "DE98ZZZ09999999999"
 FULL = replace(
 	SETTINGS,
 	purchase_invoice_pattern=r"INV-\d{4}-\d+",
@@ -301,7 +303,7 @@ class StarterRulesTest(TestCase):
 		self.assertEqual(values["purchase_invoice"], ["withdrawal", r"INV-\d{4}-\d+"])
 		self.assertEqual(values["wage_tax"], ["withdrawal", TAX_OFFICE_IBAN])
 		self.assertEqual(values["social_security"], ["withdrawal", INSURER_IBAN])
-		self.assertEqual(values["net_wages"], ["withdrawal", EMPLOYEE_IBAN])
+		self.assertEqual(values["net_wages"], ["withdrawal", EMPLOYEE_IBAN, "gehalt|lohn"])
 
 	def test_the_ibans_of_several_payees_of_a_role(self):
 		other = "DE11123456780000000012"
@@ -311,6 +313,92 @@ class StarterRulesTest(TestCase):
 		rules, _missing = starter_rules(settings, "ext")
 		(wages,) = [rule for rule in rules if rule.case == "net_wages"]
 		self.assertEqual(wages.conditions[1].value, f"{EMPLOYEE_IBAN}\n{other}")
+
+
+class WagesAndSocialSecurityTest(TestCase):
+	"""Net wages need the word of a salary in the text, so that a reimbursement to the same person is never taken for
+	it; both rules propose a payout that differs from the posted liability against the nearest one; social security
+	is also known by the creditor id of its fund, which collects from changing accounts."""
+
+	def setUp(self):
+		settings = replace(
+			FULL,
+			payees=(
+				*FULL.payees,
+				LiabilityPayee(("social_security",), (), (CREDITOR_ID, "DE11ZZZ00000000001")),
+			),
+		)
+		self.rules, _missing = starter_rules(settings, "ext")
+		self.by_case = {rule.case: rule for rule in self.rules}
+
+	def test_the_parameters(self):
+		self.assertEqual(liability_payment.WAGE_MARKER, "gehalt|lohn")
+		parameters = {
+			case: dict(self.by_case[case].parameters) for case in ("wage_tax", "social_security", "net_wages")
+		}
+		self.assertEqual(parameters["wage_tax"], {"remark": REMARKS["wage_tax"]})
+		self.assertEqual(
+			parameters["social_security"],
+			{
+				"propose_nearest": True,
+				"creditor_id_from_description": True,
+				"remark": REMARKS["social_security"],
+			},
+		)
+		self.assertEqual(parameters["net_wages"], {"propose_nearest": True, "remark": REMARKS["net_wages"]})
+
+	def test_the_conditions_of_social_security(self):
+		self.assertEqual(
+			[
+				(item.group, item.fact, item.operator, item.value)
+				for item in self.by_case["social_security"].conditions
+			],
+			[
+				(1, "direction", "equals", "withdrawal"),
+				(1, "counterparty_iban", "is one of", INSURER_IBAN),
+				(2, "direction", "equals", "withdrawal"),
+				(2, "creditor_id", "is one of", f"{CREDITOR_ID}\nDE11ZZZ00000000001"),
+			],
+		)
+		compiled(self.by_case["social_security"])
+
+	def test_a_salary_matches_net_wages(self):
+		for text in ("Gehalt 11/2026", "GEHALT NOVEMBER", "Lohn/Gehalt 2026-11", "Nettolohn"):
+			with self.subTest(text=text):
+				facts = withdrawal(
+					description=text, counterparty_iban=EMPLOYEE_IBAN, counterparty_is_own_account=False
+				)
+				self.assertEqual(matching(self.rules, facts), [("net_wages", frozenset())])
+
+	def test_a_reimbursement_to_the_same_person_is_no_salary(self):
+		for text in ("Erstattung Auslagen 11/2026", "Reisekosten Oktober", "Kostenerstattung"):
+			with self.subTest(text=text):
+				facts = withdrawal(
+					description=text, counterparty_iban=EMPLOYEE_IBAN, counterparty_is_own_account=False
+				)
+				self.assertEqual(matching(self.rules, facts), [])
+		without_text = withdrawal(counterparty_iban=EMPLOYEE_IBAN, counterparty_is_own_account=False)
+		self.assertEqual(matching(self.rules, without_text), [])
+		evaluation = compiled(self.by_case["net_wages"]).evaluate(without_text)
+		self.assertEqual((evaluation.truth, evaluation.unknown), (Truth.UNKNOWN, frozenset({"description"})))
+
+	def test_social_security_from_another_account_by_its_creditor_id(self):
+		facts = withdrawal(
+			description="Beitrag 11/2026",
+			counterparty_iban=STRANGER_IBAN,
+			counterparty_is_own_account=False,
+			creditor_id=CREDITOR_ID,
+		)
+		self.assertEqual(matching(self.rules, facts), [("social_security", frozenset())])
+		unknown_id = withdrawal(
+			description="Beitrag 11/2026", counterparty_iban=STRANGER_IBAN, counterparty_is_own_account=False
+		)
+		self.assertEqual(matching(self.rules, unknown_id), [])
+
+	def test_without_creditor_ids_social_security_tests_the_iban_alone(self):
+		rules, _missing = starter_rules(FULL, "ext")
+		(social,) = [rule for rule in rules if rule.case == "social_security"]
+		self.assertEqual({item.group for item in social.conditions}, {1})
 
 
 class MissingSettingsTest(TestCase):
