@@ -16,6 +16,7 @@ from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import plans
 from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
+from automatisierungsbote.packs.accounting.results import Code
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings, LiabilityAccount
 from automatisierungsbote.packs.accounting.starter import (
 	CASES,
@@ -232,6 +233,47 @@ class StarterRulesTest(TestCase):
 					matching(self.rules, deposit(description=phrase.lower())), [("interest", frozenset())]
 				)
 		self.assertFalse(set(fee.parameters["phrases"]) & set(interest.parameters["phrases"]))
+		self.assertLessEqual(
+			{*interest.parameters["phrases"], "Sollzinsen"}, set(fee.parameters["other_phrases"])
+		)
+
+	def test_the_periodic_closing_of_the_bank_is_a_fee(self):
+		"""German banks book their fees, sometimes with debit interest, as the closing of the account."""
+		fee = self.by_case["fee"]
+		settings = ChargeSettings(
+			account="giro",
+			max_fee=Decimal(fee.parameters["max_amount"]),
+			max_interest=Decimal(0),
+			fee_phrases=tuple(fee.parameters["phrases"]),
+			interest_phrases=tuple(fee.parameters["other_phrases"]),
+			accept_unknown_counterparty=True,
+		)
+		for text in (
+			"Abschluss per 31.12.2026",
+			"Rechnungsabschluss 4. Quartal 2026",
+			"Abschlussposten",
+			"Kontoabschluss, siehe Anlage",
+			"ABSCHLUSS",
+			"Kontoführungsgebühren Januar",
+			"Postenentgelte 12/2026",
+		):
+			with self.subTest(text=text):
+				self.assertEqual(matching(self.rules, withdrawal(description=text)), [("fee", frozenset())])
+				result = classify_charge(row(amount=Decimal("-12.35"), text=text), settings)
+				self.assertEqual((result.certain, result.value.kind), (True, ChargeKind.FEE))
+		for text in ("Abschlusszahlung Einkommensteuer 2025", "ABSCHLUSSRECHNUNG Projekt"):
+			with self.subTest(text=text):
+				self.assertEqual(matching(self.rules, withdrawal(description=text)), [])
+		with_interest = classify_charge(
+			row(amount=Decimal("-21.75"), text="Abschluss Entgelte Sollzinsen"), settings
+		)
+		self.assertEqual(with_interest.codes(), (Code.FEE_AND_INTEREST,))
+
+	def test_the_fee_rule_reads_only_the_direction_and_the_text(self):
+		"""Banks fill the transaction type with words of their own, and rows delivered before the transport fills its
+		structured fields have no bank transaction code; the rule must not depend on either."""
+		self.assertEqual({item.fact for item in self.by_case["fee"].conditions}, {"direction", "description"})
+		self.assertEqual(self.by_case["fee"].parameters.get("codes", []), [])
 
 	def test_the_conditions_come_from_the_settings(self):
 		values = {rule.case: [item.value for item in rule.conditions] for rule in self.rules}

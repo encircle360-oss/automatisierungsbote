@@ -315,9 +315,7 @@ class KnownEmptyTest(TestCase):
 
 	def test_no_other_fact_is_passed_as_empty(self):
 		empty = {key: None for key in reading.STOCK_FIELDS if key not in ("name", "bank_account", "company")}
-		found = self.found(
-			transaction(**empty) | {field: "" for field in STRUCTURED_FIELDS.values()}, "Service"
-		)
+		found = self.found(transaction(**empty) | dict.fromkeys(STRUCTURED_FIELDS.values(), ""), "Service")
 		self.assertEqual({key for key, value in found.items() if value is None}, set(self.SERVICE_FACTS))
 
 
