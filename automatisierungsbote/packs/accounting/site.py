@@ -11,11 +11,12 @@ The tests of this module run on a bench (`tests/test_accounting_site.py`)."""
 import json
 from collections.abc import Mapping
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
-from automatisierungsbote.packs.accounting import comparison, pickers, reading, suggestions, views
+from automatisierungsbote.packs.accounting import comparison, history, pickers, reading, suggestions, views
 from automatisierungsbote.packs.accounting.actions import BUILDERS, PARAMETERS
+from automatisierungsbote.packs.accounting.actions.history_proposal import HISTORY_PROPOSAL
 from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 	INVOICE_PAYMENT,
 	with_counterparty_parties,
@@ -416,31 +417,149 @@ def _liabilities(settings: BankPostingSettings, until: date | None):
 
 def _known_parties(values: Mapping[str, object], company: str) -> tuple[KnownParty, ...]:
 	"""The Customers and Suppliers whose Bank Accounts carry the row's IBAN or account number and count for the
-	company (`reading.counted_parties`), with whether each is disabled or frozen and whether the payments to a
-	supplier are on hold today, as ERPNext decides it when it submits a Payment Entry."""
-	import frappe
-	from frappe.utils import getdate, nowdate
-
+	company (`reading.counted_parties`), with their state (`_known_party`)."""
 	identifier = reading.counterparty_identifier(values)
 	if identifier is None or not company:
 		return ()
 	parties = reading.counted_parties(identifier, party_accounts(identifier), company)
+	return tuple(
+		found for party_type, party in parties if (found := _known_party(party_type, party)) is not None
+	)
+
+
+def _known_party(party_type: str, party: str) -> KnownParty | None:
+	"""A party with whether it is disabled or frozen and whether the payments to a supplier are on hold today, as
+	ERPNext decides it when it submits a Payment Entry; None for a Customer or Supplier the site does not have."""
+	import frappe
+	from frappe.utils import getdate, nowdate
+
+	if party_type not in ("Customer", "Supplier"):
+		return KnownParty(party_type, party)
+	fields = ["disabled", "is_frozen"]
+	if party_type == "Supplier":
+		fields += ["on_hold", "hold_type", "release_date"]
+	record = frappe.db.get_value(party_type, party, fields, as_dict=True)
+	if not record:
+		return None
+	on_hold = bool(
+		record.get("on_hold")
+		and record.get("hold_type") in ("All", "Payments")
+		and (not record.get("release_date") or getdate(nowdate()) < getdate(record.release_date))
+	)
+	return KnownParty(party_type, party, bool(record.disabled), bool(record.is_frozen), on_hold)
+
+
+HISTORY_KEY_FIELDS = {
+	reading.IBAN_IDENTIFIER: "bank_party_iban",
+	reading.ACCOUNT_NUMBER_IDENTIFIER: "bank_party_account_number",
+	history.NAME_IDENTIFIER: "bank_party_name",
+}
+"""The field of Bank Transaction each kind of key of a counterparty is looked up by; installing and migrating index
+them."""
+
+
+def _key_values(key: tuple[str, str], values: Mapping[str, object]) -> tuple[str, ...]:
+	kind, value = key
+	if kind == reading.IBAN_IDENTIFIER:
+		return reading.iban_forms(value)
+	if kind == reading.ACCOUNT_NUMBER_IDENTIFIER:
+		return tuple(dict.fromkeys((value, value.lower())))
+	return (str(values.get("bank_party_name") or "").strip(),)
+
+
+def earlier_bookings(
+	values: Mapping[str, object], row, key: tuple[str, str], limits: history.Thresholds
+) -> tuple[history.EarlierBooking, ...]:
+	"""The latest earlier rows of the counterparty of a row that are reconciled: of the same company, Bank Account and
+	direction, dated before the row and at most `max_age_days` before it, at most `window` of them, looked up by the
+	indexed field of the key and compared normalised; each with the submitted vouchers it is reconciled with and their
+	shape. A row with a voucher that is no longer submitted, as an undone booking is, does not count."""
+	import frappe
+
+	if row.booking_date is None or not row.company or not row.account:
+		return ()
+	direction = "deposit" if (row.deposit or 0) > 0 else "withdrawal"
+	since = row.booking_date - timedelta(days=limits.max_age_days)
+	rows = frappe.get_all(
+		BANK_TRANSACTION,
+		filters={
+			HISTORY_KEY_FIELDS[key[0]]: ["in", list(_key_values(key, values))],
+			"company": row.company,
+			"bank_account": row.account,
+			"docstatus": 1,
+			"status": "Reconciled",
+			"name": ["!=", row.key],
+			"date": ["between", [since, row.booking_date - timedelta(days=1)]],
+			direction: [">", 0],
+		},
+		fields=["name", "date", "bank_party_iban", "bank_party_account_number", "bank_party_name"],
+		order_by="date desc, name desc",
+		limit=limits.window * 2,
+	)
+	same = [item for item in rows if history.history_key(item) == key][: limits.window]
+	bank_ledger = frappe.db.get_value("Bank Account", row.account, "account")
 	found = []
-	for party_type, party in parties:
-		if party_type not in ("Customer", "Supplier"):
-			found.append(KnownParty(party_type, party))
-			continue
-		fields = ["disabled", "is_frozen"]
-		if party_type == "Supplier":
-			fields += ["on_hold", "hold_type", "release_date"]
-		record = frappe.db.get_value(party_type, party, fields, as_dict=True)
-		on_hold = bool(
-			record.get("on_hold")
-			and record.get("hold_type") in ("All", "Payments")
-			and (not record.get("release_date") or getdate(nowdate()) < getdate(record.release_date))
+	for item in same:
+		links = frappe.get_all(
+			"Bank Transaction Payments",
+			filters={"parent": item.name, "parenttype": BANK_TRANSACTION},
+			fields=["payment_document", "payment_entry"],
+			order_by="idx",
 		)
-		found.append(KnownParty(party_type, party, bool(record.disabled), bool(record.is_frozen), on_hold))
+		if not links or any(
+			frappe.db.get_value(link.payment_document, link.payment_entry, "docstatus") != 1 for link in links
+		):
+			continue
+		vouchers = [posted_voucher(link.payment_document, link.payment_entry) for link in links]
+		found.append(
+			history.EarlierBooking(
+				item.name,
+				reading.site_date(item.date),
+				tuple((link.payment_document, link.payment_entry) for link in links),
+				history.shape_of(vouchers, bank_ledger) if all(vouchers) else None,
+			)
+		)
 	return tuple(found)
+
+
+def _history(values: Mapping[str, object], row, settings: BankPostingSettings, parameters):
+	"""What a proposal from history needs of a row: the key of its counterparty, its earlier bookings, what the company
+	knows the counterparty as, whether it is stopped, and the parties of the master data."""
+	limits = history.thresholds(parameters)
+	key = history.history_key(values)
+	identifier = reading.counterparty_identifier(values)
+	accounts = own_accounts(row.company) if row.company else ()
+	facts = reading.facts(
+		values,
+		service_account=settings.service_bank_account,
+		own_ibans=[account.iban for account in accounts if account.iban],
+		stopped_ibans=settings.stopped_ibans if settings.company else None,
+		named=named_counterparties(settings) if settings.company else None,
+	)
+	bookings = (
+		earlier_bookings(values, row, key, limits)
+		if key is not None and isinstance(limits, history.Thresholds)
+		else ()
+	)
+	return history.HistoryContext(
+		key,
+		bookings,
+		facts.get("counterparty_known_as"),  # type: ignore[arg-type]
+		facts.get("counterparty_stopped"),  # type: ignore[arg-type]
+		reading.counted_parties(identifier, party_accounts(identifier), row.company) if identifier else (),
+	)
+
+
+def _history_targets(found: history.HistoryContext) -> tuple[tuple[KnownParty, ...], dict[str, AccountInfo]]:
+	"""The parties and the accounts the earlier bookings were booked to, as the site knows them now."""
+	shapes = {item.shape for item in found.bookings if item.shape is not None}
+	parties = tuple(
+		party
+		for shape in sorted(shapes, key=str)
+		if shape.kind == history.PARTY and (party := _known_party(shape.party_type, shape.party)) is not None  # type: ignore[arg-type]
+	)
+	accounts = {shape.account for shape in shapes if shape.kind == history.ACCOUNT and shape.account}
+	return parties, account_infos(accounts)
 
 
 def linked_accounts(action: str, parameters: Mapping[str, object]) -> dict[str, AccountInfo]:
@@ -492,8 +611,10 @@ def load_context(name: str, action: str, parameters: Mapping[str, object] | None
 	bank_company = frappe.db.get_value(
 		"Bank Account", {"name": values.get("bank_account"), "is_company_account": 1}, "company"
 	)
-	payments = action in (INVOICE_PAYMENT, PARTY_PAYMENT)
-	voucher_type = PAYMENT_ENTRY if payments else JOURNAL_ENTRY
+	found_history = _history(values, row, settings, parameters or {}) if action == HISTORY_PROPOSAL else None
+	shapes = {item.shape.kind for item in found_history.bookings if item.shape} if found_history else set()
+	payments = action in (INVOICE_PAYMENT, PARTY_PAYMENT) or history.PARTY in shapes
+	voucher_type = PAYMENT_ENTRY if payments and history.ACCOUNT not in shapes else JOURNAL_ENTRY
 	reserved = values.get(RESERVATION_FIELD) if RESERVATION_FIELD in values else None
 	site = SiteState(
 		submitted=values.get("docstatus") == 1,
@@ -508,13 +629,16 @@ def load_context(name: str, action: str, parameters: Mapping[str, object] | None
 	candidates = _candidates(row, accounts, settings) if action == TRANSFER_LEG else ()
 	invoices = _invoices(company) if payments and company else ()
 	parties = _known_parties(values, company) if action == PARTY_PAYMENT else ()
+	history_accounts: dict[str, AccountInfo] = {}
+	if found_history is not None:
+		parties, history_accounts = _history_targets(found_history)
 	liabilities, party_types = (
 		_liabilities(settings, row.booking_date) if action in (LIABILITY_PAYMENT, TAX_PAYMENT) else ((), {})
 	)
 	ledgers = {account.ledger_account for account in accounts if account.ledger_account}
 	ledgers |= {settings.transit_account, settings.fee_expense_account, settings.interest_income_account}
 	ledgers |= {item.account for item in settings.liability_accounts}
-	linked = linked_accounts(action, parameters or {})
+	linked = linked_accounts(action, parameters or {}) | history_accounts
 	ledgers |= set(linked)
 	kinds = {
 		account: frappe.get_cached_value("Account", account, ["account_type", "root_type"])
@@ -534,6 +658,7 @@ def load_context(name: str, action: str, parameters: Mapping[str, object] | None
 		{account: kind[1] or "" for account, kind in kinds.items()},
 		parties,
 		linked,
+		found_history,
 	)
 
 
@@ -856,6 +981,20 @@ def _verify_parties(preview: Mapping[str, object]) -> None:
 		raise Refused("the master data name other parties for the counterparty than the preview")
 
 
+def _verify_history_party(voucher: Mapping[str, object]) -> None:
+	"""The party of a payment from history once more with the master data as they are now: no Bank Account of another
+	party may carry the row's IBAN or account number."""
+	values = transaction_values(voucher["bank_transaction"])
+	identifier = reading.counterparty_identifier(values)
+	now = (
+		set(reading.counted_parties(identifier, party_accounts(identifier), voucher["company"]))
+		if identifier
+		else set()
+	)
+	if now - {(voucher["party_type"], voucher["party"])}:
+		raise Refused("the master data name another party for the counterparty than the earlier bookings")
+
+
 def _execute_party_payment(voucher: Mapping[str, object]) -> str:
 	"""A Payment Entry between the bank account and the party, allocated as the preview says; read back and refused
 	unless it is exactly the voucher of the preview, then reconciled with its row."""
@@ -943,7 +1082,9 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 	voucher = _verify_preview(preview)
 	_verify_tax_lines(preview, voucher.get("lines") or ())
 	_verify_row(voucher["bank_transaction"], voucher["amount"])
-	if "references" in voucher:
+	if "references" in voucher and preview.get("action") == HISTORY_PROPOSAL:
+		_verify_history_party(voucher)
+	elif "references" in voucher:
 		_verify_parties(preview)
 	if voucher["doctype"] == JOURNAL_ENTRY:
 		entry = _execute_journal(voucher)
@@ -1178,22 +1319,30 @@ def make_custom_fields() -> None:
 	create_custom_fields(CUSTOM_FIELDS, update=True)
 
 
+def _indexed() -> tuple[tuple[str, str], ...]:
+	return (
+		*((BANK_ACCOUNT, field) for field in INDEXED_FIELDS),
+		*((BANK_TRANSACTION, field) for field in HISTORY_KEY_FIELDS.values()),
+	)
+
+
 def make_indexes() -> None:
-	"""Indexes the fields of Bank Account the party of a counterparty is looked up by. Frappe drops an index its
-	DocType does not declare whenever it syncs the table, so migrating makes them again."""
+	"""Indexes the fields of Bank Account the party of a counterparty is looked up by, and those of Bank Transaction
+	the earlier rows of a counterparty are. Frappe drops an index its DocType does not declare whenever it syncs the
+	table, so migrating makes them again."""
 	import frappe
 
-	for field in INDEXED_FIELDS:
-		frappe.db.add_index(BANK_ACCOUNT, [field])
+	for doctype, field in _indexed():
+		frappe.db.add_index(doctype, [field])
 
 
 def remove_indexes() -> None:
-	"""Drops the indexes `make_indexes` made, unless the site's own customisation of Bank Account declares one."""
+	"""Drops the indexes `make_indexes` made, unless the site's own customisation of the DocType declares one."""
 	import frappe
 
-	meta = frappe.get_meta(BANK_ACCOUNT)
-	table = f"tab{BANK_ACCOUNT}"
-	for field in INDEXED_FIELDS:
+	for doctype, field in _indexed():
+		meta = frappe.get_meta(doctype)
+		table = f"tab{doctype}"
 		index = f"{field}_index"
 		if meta.get_field(field).search_index or not frappe.db.has_index(table, index):
 			continue
