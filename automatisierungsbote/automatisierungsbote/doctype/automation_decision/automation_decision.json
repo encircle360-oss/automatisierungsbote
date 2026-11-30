@@ -126,6 +126,7 @@
    "read_only": 1
   },
   {
+   "collapsible": 1,
    "fieldname": "rule_section",
    "fieldtype": "Section Break",
    "label": "Rule"
@@ -163,6 +164,7 @@
    "search_index": 1
   },
   {
+   "collapsible": 1,
    "fieldname": "result_section",
    "fieldtype": "Section Break",
    "label": "Result"
@@ -186,6 +188,7 @@
    "read_only": 1
   },
   {
+   "collapsible": 1,
    "fieldname": "facts_section",
    "fieldtype": "Section Break",
    "label": "Facts and Checks"
@@ -205,6 +208,7 @@
    "read_only": 1
   },
   {
+   "collapsible": 1,
    "fieldname": "preview_section",
    "fieldtype": "Section Break",
    "label": "Proposed Action"
@@ -279,6 +283,7 @@
    "read_only": 1
   },
   {
+   "collapsible": 1,
    "fieldname": "review_section",
    "fieldtype": "Section Break",
    "label": "Handling"
@@ -323,6 +328,7 @@
    "read_only": 1
   },
   {
+   "collapsible": 1,
    "fieldname": "undo_section",
    "fieldtype": "Section Break",
    "label": "Undo"
@@ -422,7 +428,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-30 12:00:00.000000",
+ "modified": "2026-11-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Decision",
