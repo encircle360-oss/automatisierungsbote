@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 bd59f24f1e79709cade7c88943e3eb54fe7a0aeb49df0a74a8a5532837c66bb7 -->
+<!-- translated from docs/en/architecture.md sha256 e085c939be95e8020372b0cb96f4b35646c146e6f7f16c260b9028cca7e2a292 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -76,6 +76,7 @@ Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doct
 - **`flow_adapter.py`** ist das eine Modul, das das Flow-Modul von Frappe und die Bibliothek berührt, mit der Frappe Modelle aufruft: Es löst das Flow Model eines Unternehmens auf und stellt ihm die Frage eines Modellschritts ([Modellschritte](model-steps.md#einrichtung)).
 - **`reports.py`** liest die Site für die Auswertungen und das Regelblatt und gibt zurück, was `records/` daraus berechnet; es schreibt nichts.
 - **`guard.py`** ist die Sperre für das, was nur die App schreibt: Entscheidungen sowie Zustand und Modus einer Regel.
+- **`transactions.py`** rollt auf einen Sicherungspunkt der App zurück, auch wenn die Datenbank die Transaktion schon beendet hat, wie bei einer Verklemmung ([Engine](engine.md#transaktionen-und-sicherungspunkte)).
 - **`access.py`** ist die eine Stelle, die prüft, wer Entscheidungen bearbeiten darf (Prüfer und Manager) und wer Regeln und Einstellungen verwaltet (Manager), mit den Rollen, die `core/lifecycle.py` nennt; eine Ablehnung nennt die Rolle, die gebraucht wird.
 - **`site_registry.py`** baut das Register der Site einmal aus den Paketen; die Tests ersetzen es durch ein eigenes Paket.
 - **`messages.py`** hält die Meldungen des Servers als englische Quelltexte.

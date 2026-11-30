@@ -87,6 +87,7 @@ from automatisierungsbote.records.values import (
 	restore,
 )
 from automatisierungsbote.rules import CONTENT_FIELDS
+from automatisierungsbote.transactions import rollback_to
 
 JOB = "automatisierungsbote.engine.evaluate"
 DECISION = "Automation Decision"
@@ -173,9 +174,12 @@ def _message_count() -> int:
 
 def on_document_event(doc, method: str | None = None) -> None:
 	"""The wildcard hook of hooks.doc_events: schedules the evaluation of a document a trigger applies to, after
-	the commit. Never raises into the request it runs in."""
+	the commit. Never raises into the request it runs in, except a deadlock: the database has then ended the
+	transaction of the request, and the request must not go on as if what it wrote still stood."""
 	try:
 		_schedule(doc, method or "")
+	except frappe.QueryDeadlockError:
+		raise
 	except Exception as error:
 		_log(
 			"hook_failed",
@@ -195,7 +199,7 @@ def _schedule(doc, event: str) -> None:
 	try:
 		settings = frappe.db.get_value(SETTINGS, company, list(SETTINGS_FIELDS), as_dict=True)
 	except Exception:
-		frappe.db.rollback(save_point=HOOK)
+		rollback_to(HOOK)
 		raise
 	frappe.db.release_savepoint(HOOK)
 	if scope_problem(settings, day) is None:
@@ -273,7 +277,7 @@ def evaluate(subject_type: str, subject: str, generation: int = 1) -> str | None
 	try:
 		return _evaluate(subject_type, subject, int(generation))
 	except Exception as error:
-		frappe.db.rollback(save_point=JOB_STEP)
+		rollback_to(JOB_STEP)
 		_failed(subject_type, subject, generation, error)
 		return None
 	finally:
@@ -388,7 +392,8 @@ def _step(key: str, step: str, call: Callable[[], object]) -> object:
 	try:
 		result = call()
 	except Exception as error:
-		frappe.db.rollback(save_point=STEP)
+		if not rollback_to(STEP):
+			raise
 		_drop_messages(count)
 		_log("step_failed", subject=key, step=step, error=type(error).__name__)
 		raise StepFailed(step, type(error).__name__) from None
@@ -501,7 +506,8 @@ def _execute(
 			decisions.record_execution(record, reference)
 			return record, decision
 		except Exception as error:
-			frappe.db.rollback(save_point=RECORD)
+			if not rollback_to(RECORD):
+				raise
 			drop_callbacks()
 			_drop_messages(count)
 			_log("execution_failed", subject=key, generation=decision.generation, error=type(error).__name__)
@@ -546,7 +552,7 @@ def _sweep_company(registry: Registry, company: str, limit: int = SWEEP_BATCH) -
 	try:
 		found = _missed(registry, company, limit)
 	except Exception as error:
-		frappe.db.rollback(save_point=SWEEP)
+		rollback_to(SWEEP)
 		_log("sweep_failed", company=company, error=type(error).__name__)
 		return 0
 	frappe.db.release_savepoint(SWEEP)
@@ -791,7 +797,7 @@ def _recheck_company(registry: Registry, company: str, limit: int = RECHECK_BATC
 				_log("acting_user_invalid", company=company)
 				rows = []
 	except Exception as error:
-		frappe.db.rollback(save_point=SWEEP)
+		rollback_to(SWEEP)
 		_log("sweep_failed", company=company, step="recheck", error=type(error).__name__)
 		return 0, 0
 	frappe.db.release_savepoint(SWEEP)
@@ -802,7 +808,7 @@ def _recheck_company(registry: Registry, company: str, limit: int = RECHECK_BATC
 		try:
 			result = _recheck(registry, row)
 		except Exception as error:
-			frappe.db.rollback(save_point=RECHECK)
+			rollback_to(RECHECK)
 			_failed(row.subject_type, row.subject, row.generation + 1, error)
 			continue
 		finally:
@@ -969,7 +975,7 @@ def _compare_rows(registry: Registry, rows: list, *, again: bool) -> int:
 		try:
 			done = _compare(registry, row, again=again)
 		except Exception as error:
-			frappe.db.rollback(save_point=COMPARE)
+			rollback_to(COMPARE)
 			_log("comparison_failed", record=row.name, error=type(error).__name__)
 			continue
 		frappe.db.release_savepoint(COMPARE)

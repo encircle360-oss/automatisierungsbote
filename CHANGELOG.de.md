@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 6329f1a4d41d0add83e2edf8e2add1c04b7e84084f05169f7c5a7f3200fc61c9 -->
+<!-- translated from CHANGELOG.md sha256 94f0e789f1e96d4ca8b5fc0e37ed7714dde93fcae2fcbd2713bbb56e2a866699 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -25,6 +25,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Behoben
 
+- Eine Verklemmung oder ein Konflikt der Snapshot-Isolation, auf den die Datenbank die ganze Transaktion zurückrollt, wird in der App nicht mehr zum Fehler „SAVEPOINT … does not exist“: Das Zurückrollen auf einen Sicherungspunkt der App, der weg ist, rollt die Transaktion auch auf Frappes Seite zurück (`transactions.rollback_to`). Der Bewertungsauftrag schlägt dann als Fehler der Engine fehl, ohne zu werfen, der Durchlauf macht mit dem nächsten Dokument weiter, und der Hook beim Buchen gibt die Verklemmung an die Anfrage weiter, statt sie zu verbergen, damit ein Buchen nie weiterläuft, nachdem die Datenbank verworfen hat, was es geschrieben hat ([Engine](docs/de/engine.md#transaktionen-und-sicherungspunkte)).
 - Eine rückgängig gemachte Zahlung einer Verbindlichkeit zählt nicht mehr als bezahlt: Die offenen Verbindlichkeiten einer Zeile rechnen einen stornierten Beleg und seine Gegenbuchung genau heraus, auch mit dem unveränderlichen Hauptbuch von ERPNext, das die Gegenbuchung auf den Tag des Rückgängigmachens bucht, nach dem Tag der Zeile. Bisher fand die erneut ausgewertete Zeile keine Verbindlichkeit, die zu ihrem Betrag passte ([Paket Buchhaltung](docs/de/accounting.md#was-das-paket-liest)).
 
 ## [0.4.0] - 2026-11-30
