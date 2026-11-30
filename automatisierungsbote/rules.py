@@ -532,6 +532,9 @@ def _parameter(item, company: str | None) -> dict:
 		"label": _(item.label),
 		"help": _(item.help) if item.help else "",
 		"placeholders": [f"{{{name}}}" for name in item.placeholders],
+		"placeholder_help": [
+			{"name": f"{{{name}}}", "label": _(said)} for name, said in item.placeholder_help
+		],
 	}
 	if item.type in LINK_TYPES:
 		found["document_type"] = item.document_type

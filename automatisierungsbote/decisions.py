@@ -87,6 +87,7 @@ from automatisierungsbote.records.presentation import (
 	checks_read,
 	named_rules,
 	present,
+	proposal_remark,
 	summarise,
 )
 from automatisierungsbote.records.rules import parse_checks, rule_name
@@ -673,6 +674,39 @@ def change(decision: str, values: str) -> None:
 	except CanonicalError, TypeError, ValueError:
 		frappe.throw(_(messages.PREVIEW_INVALID))
 	_execute(doc, rule, action, preview, review=REVIEWS[Review.CHANGED], review_values=canonical_json(own))
+
+
+@frappe.whitelist(methods=["POST"])
+def change_preview(decision: str, values: str) -> dict:
+	"""The remark of the voucher that Change would post with the person's own values, for the dialog to show before
+	anything is posted, or the problem in the language of the user. It builds the action as Change does and writes
+	nothing."""
+	access.only_reviewers()
+	doc = frappe.get_doc(DECISION, decision)
+	doc.check_permission("read")
+	try:
+		own = parse_object(values) if isinstance(values, str) else None
+	except StoredValueError:
+		own = None
+	if own is None:
+		return {"remark": None, "problem": _(messages.VALUES_INVALID)}
+	rule, action = _rule_and_action(doc, released=False)
+	facts = restore(json.loads(doc.facts or "{}"))
+	try:
+		parameters = with_rule(
+			parse_object(rule.parameters) | own,
+			RuleRef(rule.rule_key, rule.version, rule.content_hash),
+			doc.company,
+			rule.answer_as if rule.prompt_template else None,
+		)
+		preview = action.build(freeze(facts), parameters)
+		stored = canonical_json(preview)
+	except CanonicalError, TypeError, ValueError:
+		return {"remark": None, "problem": _(messages.PREVIEW_INVALID)}
+	remark = proposal_remark(
+		{**doc.as_dict(), "preview": stored}, site_registry.registry(), _formatter(), rule.action
+	)
+	return {"remark": remark, "problem": None if remark else _(messages.PREVIEW_INVALID)}
 
 
 @frappe.whitelist(methods=["POST"])

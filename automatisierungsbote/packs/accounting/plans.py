@@ -60,6 +60,15 @@ REMARK = Parameter(
 	"Remark of the Voucher",
 	"A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
 	tuple(sorted(PLACEHOLDERS)),
+	placeholder_help=(
+		("amount", "the amount of the row, without its sign"),
+		("bank_transaction", "the name of the Bank Transaction"),
+		("currency", "the currency of the row"),
+		("invoice", "the invoice the payment is for, where there is one"),
+		("posting_date", "the posting date of the voucher"),
+		("rule_key", "the key of the rule"),
+		("rule_version", "the version of the rule"),
+	),
 )
 JOURNAL_ENTRY = "Journal Entry"
 PAYMENT_ENTRY = "Payment Entry"

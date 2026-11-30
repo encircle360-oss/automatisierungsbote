@@ -888,7 +888,6 @@ What the rule does when its conditions hold; the list shows what each action pro
 Change at least one value; the others stay as the rule gives them.,"Ändern Sie mindestens einen Wert; die übrigen bleiben, wie die Regel sie vorgibt."
 Other Values,Weitere Werte
 The values of the rule are filled in. Only what you change replaces them for this document.,"Die Werte der Regel sind eingetragen. Nur was Sie ändern, ersetzt sie für dieses Dokument."
-"Values the action does not declare, as a JSON object; usually empty.","Werte, die die Aktion nicht vorsieht, als JSON-Objekt; meist leer."
 Setup,Einrichtung
 A person did this by hand; the decision that records it:,"Eine Person hat dies von Hand erledigt; die Entscheidung, die es festhält:"
 "Chosen, rank {rank}: {what}. {reasons}","Gewählt, Rang {rank}: {what}. {reasons}"
@@ -1066,3 +1065,14 @@ Ticking a check adds no check: every check listed here runs for this action anyw
 For the proposal,Spricht für den Vorschlag
 Against the proposal,Spricht gegen den Vorschlag
 No longer open,Nicht mehr offen
+"the amount of the row, without its sign","der Betrag der Zeile, ohne Vorzeichen"
+the name of the Bank Transaction,der Name der Banktransaktion
+the currency of the row,die Währung der Zeile
+"the invoice the payment is for, where there is one","die Rechnung, für die die Zahlung ist, soweit es eine gibt"
+the posting date of the voucher,das Buchungsdatum des Belegs
+the key of the rule,der Schlüssel der Regel
+the version of the rule,die Version der Regel
+Each of these is replaced by its value:,Jeder dieser Platzhalter wird durch seinen Wert ersetzt:
+The action of this rule declares no values that can be shown as fields.,"Die Aktion dieser Regel sieht keine Werte vor, die sich als Felder zeigen lassen."
+The rule also holds values the action does not offer as fields: {0}. They can only be shown as JSON; leave them as they are unless you know what they do.,"Die Regel enthält außerdem Werte, die die Aktion nicht als Felder anbietet: {0}. Sie lassen sich nur als JSON zeigen; lassen Sie sie, wie sie sind, wenn Sie nicht wissen, was sie bewirken."
+The voucher gets this text:,Der Beleg erhält diesen Text:

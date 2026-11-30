@@ -933,6 +933,17 @@ def proposal_headline(
 	return "" if proposal is None else render(proposal.headline, formatter)
 
 
+def proposal_remark(
+	fields: Mapping[str, object], registry: Registry, formatter: Formatter, action: str | None = None
+) -> str | None:
+	"""The remark of the voucher a decision's preview would post, as its action describes the voucher; None for a
+	decision without a voucher or a voucher without a remark."""
+	proposal = _Decision(fields, registry, formatter, Circumstances(action=action)).proposal
+	if proposal is None or proposal.voucher is None:
+		return None
+	return proposal.voucher.remark
+
+
 def comparison_basis(fields: Mapping[str, object], registry: Registry, formatter: Formatter) -> str:
 	"""The basis of the shadow comparison of a decision in the sentence the comparer gives, else its code; empty
 	when it was not compared."""

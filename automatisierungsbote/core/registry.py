@@ -400,7 +400,8 @@ class LinkFilter:
 @dataclass(frozen=True)
 class Parameter:
 	"""One parameter an action takes from the rule: its key, its type, the English label and help text the user
-	interface translates, for a text the names of the placeholders `{name}` it may use, and for a link or links the
+	interface translates, for a text the names of the placeholders `{name}` it may use with an English sentence of what
+	each stands for (`placeholder_help`), and for a link or links the
 	document type of the documents it names and the filters (`LinkFilter`) they must meet. A document that is
 	disabled never fits a link; the site knows which document types can be disabled."""
 
@@ -411,6 +412,7 @@ class Parameter:
 	placeholders: tuple[str, ...] = ()
 	document_type: str | None = None
 	filters: tuple[LinkFilter, ...] = ()
+	placeholder_help: tuple[tuple[str, str], ...] = ()
 
 	def __post_init__(self) -> None:
 		if not is_name(self.key) or self.key in RESERVED_PARAMETERS:
@@ -427,6 +429,10 @@ class Parameter:
 		object.__setattr__(self, "placeholders", _names(owner, "placeholders", self.placeholders))
 		if self.placeholders and self.type is not ParameterType.TEXT:
 			raise InvalidEntry(f"{owner} is no text and so has no placeholders")
+		help_ = _choices(owner, self.placeholder_help)
+		if not {name for name, _said in help_} <= set(self.placeholders):
+			raise InvalidEntry(f"{owner} explains a placeholder it does not have")
+		object.__setattr__(self, "placeholder_help", help_)
 		if isinstance(self.filters, str) or not isinstance(self.filters, Iterable):
 			raise InvalidEntry(f"the filters of {owner} are not a list of filters")
 		filters = tuple(self.filters)
