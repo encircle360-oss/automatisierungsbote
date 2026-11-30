@@ -7,7 +7,8 @@
    cannot be read, does not fit the hash it was released with, or no longer fits the registry is invalid: it is
    taken as one that could match (unknown), named with `rule_invalid`, and nothing is executed beside it. Whether
    unknown conditions are supported by what is known goes to the outcome with them; a rule with a model step that
-   waits only for its answer counts as supported.
+   waits only for its answer counts as supported, and so does a rule that lacks a fact because its provider failed,
+   so that the failure reaches a person.
 3. Model step: a rule with a model step yields to a rule without one that matches; it takes no part then, and the
    decision names it with `model_step_yields`. For exactly one matching rule with a model step, or for exactly one
    whose conditions are unknown only because they test the facts its answer adds, the model is asked once
@@ -398,7 +399,7 @@ def evaluate_case(
 				released.mode,
 				result.truth,
 				result.unknown | collected.unknown,
-				supported=result.supported or waits,
+				supported=result.supported or waits or bool(result.unknown & collected.unknown),
 			)
 		)
 	yielded: set[int] = set()
