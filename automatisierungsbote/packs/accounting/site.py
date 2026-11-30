@@ -337,6 +337,9 @@ def _invoices(company: str) -> tuple[SiteInvoice, ...]:
 
 
 def _liabilities(settings: BankPostingSettings, until: date | None):
+	"""The open liabilities of the liability accounts of the settings on a day, and the party type of each party on
+	them. The entries are read without a date limit, because with ERPNext's immutable ledger the reversal of a voucher
+	cancelled later lies after the day and must still take the voucher out (`reading.ledger_until`)."""
 	import frappe
 
 	liabilities, party_types = [], {}
@@ -349,14 +352,21 @@ def _liabilities(settings: BankPostingSettings, until: date | None):
 				"account": item.account,
 				"company": settings.company,
 				"is_cancelled": 0,
-				"posting_date": ["<=", until],
 			},
-			fields=["posting_date", "debit", "credit", "party_type", "party"],
+			fields=["posting_date", "voucher_type", "voucher_no", "debit", "credit", "party_type", "party"],
 			order_by="posting_date, creation",
+			limit=0,
 		)
-		found = reading.open_liabilities(entries, item.role, settings.company, item.period)
+		netted = reading.ledger_until(entries, until)
+		found = (
+			reading.open_liabilities(netted, item.role, settings.company, item.period)
+			if netted is not None
+			else None
+		)
 		liabilities += found or ()
-		party_types |= {(item.role, entry.party): entry.party_type for entry in entries if entry.party}
+		party_types |= {
+			(item.role, entry["party"]): entry["party_type"] for entry in netted or () if entry["party"]
+		}
 	return tuple(liabilities), party_types
 
 
