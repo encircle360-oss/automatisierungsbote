@@ -207,3 +207,166 @@ class PropertyTest(TestCase):
 				self.assertEqual(item.checks, (PASSED,))
 		with self.assertRaises(ValueError):
 			evaluation(model_answer="perhaps")
+
+
+class SupportTest(TestCase):
+	"""A rule whose conditions are unknown is a candidate only when what is known supports it; otherwise it is named
+	as a rule that could not be evaluated, with the facts it lacked."""
+
+	def test_an_unsupported_rule_is_no_candidate_but_is_named(self):
+		verdict = derive_outcome(
+			[evaluation(match="unknown", unknown_facts={"counterparty_iban"}, supported=False)],
+			automatic_allowed=True,
+		)
+		self.assertEqual(
+			verdict,
+			Verdict(
+				Outcome.NONE,
+				Mode.OFF,
+				False,
+				(),
+				(Reason("no_rule_matches"), Reason("rule_not_evaluated", "bank.fees v2: counterparty_iban")),
+			),
+		)
+
+	def test_a_supported_rule_stays_a_candidate_beside_an_unsupported_one(self):
+		verdict = derive_outcome(
+			[
+				evaluation(match="unknown", unknown_facts={"reference"}),
+				evaluation(
+					rule=OTHER, match="unknown", unknown_facts={"creditor_id", "iban"}, supported=False
+				),
+			],
+			automatic_allowed=True,
+		)
+		self.assertEqual((verdict.outcome, verdict.rules), (Outcome.CANDIDATE, (FEES,)))
+		self.assertEqual(
+			verdict.reasons,
+			(
+				Reason("facts_unknown", "reference"),
+				Reason("rule_not_evaluated", "bank.interest v1: creditor_id, iban"),
+			),
+		)
+
+	def test_a_matching_rule_decides_and_the_unsupported_one_is_named(self):
+		verdict = derive_outcome(
+			[evaluation(), evaluation(rule=OTHER, match="unknown", unknown_facts={"iban"}, supported=False)],
+			automatic_allowed=True,
+		)
+		self.assertEqual((verdict.outcome, verdict.execute, verdict.rules), (Outcome.CERTAIN, True, (FEES,)))
+		self.assertEqual(codes(verdict), ["certain", "rule_not_evaluated"])
+
+	def test_a_rule_that_does_not_take_part_is_not_named(self):
+		verdict = derive_outcome(
+			[evaluation(match="unknown", supported=False, mode="off", unknown_facts={"iban"})],
+			automatic_allowed=True,
+		)
+		self.assertEqual(codes(verdict), ["no_rule_matches"])
+
+
+class ConfirmationTest(TestCase):
+	"""A check that only decides whether a person confirms does not lower the class of a shadow decision: the
+	decision says that a person would confirm it."""
+
+	CAP = CheckResult("bank.amount_cap", False, Reason("amount_cap_not_set"))
+
+	def test_in_shadow_a_failed_confirmation_check_keeps_the_decision_certain(self):
+		verdict = derive_outcome(
+			[evaluation(mode="shadow", checks=(PASSED, self.CAP), confirmation_checks={"bank.amount_cap"})],
+			automatic_allowed=False,
+		)
+		self.assertEqual(
+			verdict,
+			Verdict(
+				Outcome.CERTAIN,
+				Mode.SHADOW,
+				False,
+				(FEES,),
+				(Reason("shadow"), Reason("confirmation_needed", "bank.amount_cap")),
+			),
+		)
+
+	def test_outside_shadow_a_failed_confirmation_check_makes_a_proposal(self):
+		for mode in ("automatic", "proposal"):
+			with self.subTest(mode=mode):
+				verdict = derive_outcome(
+					[evaluation(mode=mode, checks=(self.CAP,), confirmation_checks={"bank.amount_cap"})],
+					automatic_allowed=True,
+				)
+				self.assertEqual((verdict.outcome, verdict.execute), (Outcome.PROPOSAL, False))
+				self.assertEqual(verdict.reasons, (Reason("check_failed", "bank.amount_cap"),))
+
+	def test_in_shadow_any_other_failure_makes_a_proposal_that_names_every_failed_check(self):
+		verdict = derive_outcome(
+			[evaluation(mode="shadow", checks=(FAILED, self.CAP), confirmation_checks={"bank.amount_cap"})],
+			automatic_allowed=True,
+		)
+		self.assertEqual((verdict.outcome, verdict.mode), (Outcome.PROPOSAL, Mode.SHADOW))
+		self.assertEqual(
+			verdict.reasons,
+			(Reason("check_failed", "not_stopped"), Reason("check_failed", "bank.amount_cap")),
+		)
+		unknown = derive_outcome(
+			[
+				evaluation(
+					mode="shadow",
+					checks=(self.CAP,),
+					confirmation_checks={"bank.amount_cap"},
+					unknown_facts={"x"},
+				)
+			],
+			automatic_allowed=True,
+		)
+		self.assertEqual(codes(unknown), ["check_failed", "facts_unknown"])
+
+	def test_a_passed_confirmation_check_is_not_named(self):
+		verdict = derive_outcome(
+			[evaluation(mode="shadow", checks=(PASSED,), confirmation_checks={"amount_matches"})],
+			automatic_allowed=True,
+		)
+		self.assertEqual(codes(verdict), ["shadow"])
+
+
+class InvariantTest(TestCase):
+	"""Random evaluations with support and confirmation checks: nothing uncertain is executed, a candidate rests only on
+	supported rules, and every rule that takes part and is not decided is named."""
+
+	def test_the_invariants_hold(self):
+		randomness = random.Random(23)  # noqa: S311  invented data, not secrets
+		refs = [RuleRef(f"rule_{index}", 1, f"{index}" * 64) for index in range(4)]
+		for _ in range(3000):
+			evaluations = [
+				evaluation(
+					rule=refs[index],
+					mode=randomness.choice(list(Mode)),
+					match=randomness.choice(list(Truth)),
+					unknown_facts=randomness.choice([set(), {"x"}]),
+					checks=randomness.choice([(), (PASSED,), (PASSED, FAILED)]),
+					supported=randomness.random() < 0.5,
+					confirmation_checks=randomness.choice([set(), {"not_stopped"}]),
+				)
+				for index in range(randomness.randint(0, 3))
+			]
+			verdict = derive_outcome(evaluations, automatic_allowed=randomness.random() < 0.5)
+			if verdict.execute:
+				self.assertEqual((verdict.outcome, verdict.mode), (Outcome.CERTAIN, Mode.AUTOMATIC))
+				self.assertTrue(
+					all(
+						result.passed
+						for item in evaluations
+						for result in item.checks
+						if item.rule in verdict.rules
+					)
+				)
+			active = [item for item in evaluations if item.mode != Mode.OFF]
+			if verdict.outcome == Outcome.CANDIDATE:
+				chosen = [item for item in active if item.rule in verdict.rules]
+				self.assertTrue(all(item.match == Truth.UNKNOWN and item.supported for item in chosen))
+			named = {
+				reason.detail.split(":")[0]
+				for reason in verdict.reasons
+				if reason.code == "rule_not_evaluated"
+			}
+			for item in active:
+				if item.match == Truth.UNKNOWN and not item.supported:
+					self.assertIn(f"{item.rule.key} v{item.rule.version}", named)
