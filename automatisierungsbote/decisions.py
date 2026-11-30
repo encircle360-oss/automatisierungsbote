@@ -26,7 +26,8 @@ need, and what a person does with a proposal.
   done, and `withdraw_shadow_comparison` takes such a result back once the document it was compared with is gone;
   neither is a method of the desk or of REST.
 - `confirm`, `change`, `reject` and `undo` are what the reviewer or the manager does with a decision. Confirm and change run the
-  checks again on the stored facts and execute the action the pack registered, as the acting user of the company;
+  checks again on the stored facts, refuse when a document the link parameters name no longer fits
+  (`parameter_links`), and execute the action the pack registered, as the acting user of the company;
   undo calls the action's undo, also as the acting user. Each records who did it, when, and why. A proposal is
   executed only while it is the latest evaluation of its document and no other decision about the document stands
   executed."""
@@ -40,7 +41,7 @@ from frappe import _
 from frappe.utils import format_datetime, formatdate, get_fullname, get_system_timezone, now_datetime
 from frappe.utils.number_format import NUMBER_FORMAT_MAP
 
-from automatisierungsbote import access, messages, site_registry
+from automatisierungsbote import access, messages, parameter_links, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	acting_user,
 )
@@ -463,6 +464,7 @@ def confirm(decision: str) -> None:
 	doc = _locked(decision)
 	_refuse_open(doc)
 	rule, action = _rule_and_action(doc, released=True)
+	parameter_links.refuse_execution(action.parameters, rule.name, doc.company)
 	_execute(doc, rule, action, restore(json.loads(doc.preview)), review=REVIEWS[Review.CONFIRMED])
 
 
@@ -479,6 +481,7 @@ def change(decision: str, values: str) -> None:
 	if not own:
 		frappe.throw(_(messages.VALUES_INVALID))
 	rule, action = _rule_and_action(doc, released=True)
+	parameter_links.refuse_execution(action.parameters, rule.name, doc.company, own)
 	facts = restore(json.loads(doc.facts or "{}"))
 	try:
 		parameters = with_rule(

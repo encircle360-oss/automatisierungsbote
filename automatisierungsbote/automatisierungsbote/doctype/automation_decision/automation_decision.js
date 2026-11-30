@@ -331,6 +331,22 @@ function own_value_field(parameter, value) {
 	if (parameter.type === "check") {
 		return { ...field, fieldtype: "Check", default: value ? 1 : 0 };
 	}
+	// A link offers only the documents the filters of its parameter allow for the company of the decision.
+	if (parameter.type === "link") {
+		return {
+			...field,
+			fieldtype: "Link",
+			options: parameter.document_type,
+			get_query: () => ({ filters: parameter.filters }),
+		};
+	}
+	if (parameter.type === "links") {
+		return {
+			...field,
+			fieldtype: "MultiSelectList",
+			get_data: (text) => frappe.db.get_link_options(parameter.document_type, text, parameter.filters),
+		};
+	}
 	return { ...field, fieldtype: parameter.type === "number" ? "Data" : "Small Text" };
 }
 
@@ -349,7 +365,11 @@ function change(frm) {
 		.then(({ message }) => {
 			const rule = message || {};
 			return frappe
-				.call(RULES + ".parameter_form", { action: rule.action || null, parameters: rule.parameters || null })
+				.call(RULES + ".parameter_form", {
+					action: rule.action || null,
+					parameters: rule.parameters || null,
+					company: frm.doc.company || null,
+				})
 				.then(({ message: form }) => {
 					if (form.values === null || (!form.parameters.length && !form.other)) {
 						change_as_json(frm);
@@ -398,7 +418,12 @@ function change_in_controls(frm, rule, form) {
 			frappe
 				.call({
 					method: RULES + ".parameters_from_form",
-					args: { action: rule.action, values: JSON.stringify(changed), other: values.other || "" },
+					args: {
+						action: rule.action,
+						values: JSON.stringify(changed),
+						other: values.other || "",
+						company: frm.doc.company || null,
+					},
 					freeze: true,
 				})
 				.then(({ message }) => {

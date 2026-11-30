@@ -73,7 +73,7 @@ A rule has a stable key, such as `bank.fees`, that it keeps across amendments, a
 
 ## Parameters
 
-The parameters of a rule are a JSON object that its action reads; numbers are read exactly, a number with a fraction as a `Decimal`. An action declares the parameters it takes, each a `Parameter` with its key, its type, an English label and help text, and for a text the placeholders it may use ([Architecture](architecture.md#the-registry)). The type says how the form of a rule edits it:
+The parameters of a rule are a JSON object that its action reads; numbers are read exactly, a number with a fraction as a `Decimal`. An action declares the parameters it takes, each a `Parameter` with its key, its type, an English label and help text, for a text the placeholders it may use, and for a link or links the document type and the filters of the documents it names ([Architecture](architecture.md#the-registry)). The type says how the form of a rule edits it:
 
 | Type | Control | Stored as |
 |---|---|---|
@@ -81,10 +81,20 @@ The parameters of a rule are a JSON object that its action reads; numbers are re
 | `number` | a field read exactly: digits with at most one decimal point or comma, no thousands separators | written without a fraction, an integer; with one, a `Decimal` |
 | `lines` | a text with one entry per line | a list of strings, without empty lines |
 | `text` | a text; with placeholders, each `{name}` must be one of them and no other brace may appear | a string |
+| `link` | a link field that offers the documents of the parameter's document type that its filters allow | the name of the document, a string |
+| `links` | a list to pick several such documents from | a list of their names, each once |
+
+### Link parameters
+
+A link parameter names a document, such as an account, a supplier or an employee; `links` names several. It declares the document type and filters, each a field of the document type, a comparison (`=`, `!=`, `in`, `not in`), the value compared with, and in words what the parameter takes, such as "accounts that are no group". The value may be the company of the rule (`RULE_COMPANY`), so that a parameter takes only the accounts or employees of that company. A document whose type has the field Disabled fits only while it is enabled.
+
+The dialog offers only the documents that fit, with the company of the rule put in. Whether a document fits is checked again whenever the rule is saved, when it is released, and before its action is executed, by the engine or by a person with Confirm or Change: a document that does not exist under exactly the stored name, is disabled or does not meet a filter is refused with a sentence that names the parameter, the document and what is wrong, for a filter what the parameter takes. When this happens at execution, nothing is executed; the engine leaves the decision as a proposal with the sentence as the reason of its failed execution. A change of state or mode of a released rule does not ask the documents again.
+
+The form of the rule, the rule sheet and a proposal whose action shows the document (`Parameter.reference`) name a document with its title next to its name where its document type has a title, such as an employee as `Erika Example (HR-EMP-00001)`, and only as far as the reader may read it.
 
 The form shows the parameters as a table of their labels and values. On a draft, **Edit Parameters** opens a dialog with a control for each parameter the action declares and, under Other Parameters, a JSON object with everything else the parameters hold, including a value that a control would change, such as a number written as a string; so nothing written by hand is lost. Apply asks the server for the text of the field and sets the field, or shows the problems in the language of the user and changes nothing; the rule is saved as usual and checked as always. A released rule shows the table only. **Show as JSON** shows the field itself.
 
-The text the form writes is the JSON a person would write: keys sorted, two spaces of indentation, one item per line, characters as they are, an empty control left out. It reads back as the same parameters, so a rule that goes through the form unchanged keeps its hash; only a check stored as off is left out. The methods are `automatisierungsbote.rules.parameter_form(action, parameters)` and `parameters_from_form(action, values, other)` (POST); neither saves anything.
+The text the form writes is the JSON a person would write: keys sorted, two spaces of indentation, one item per line, characters as they are, an empty control left out. It reads back as the same parameters, so a rule that goes through the form unchanged keeps its hash; only a check stored as off is left out. The methods are `automatisierungsbote.rules.parameter_form(action, parameters, company)` and `parameters_from_form(action, values, other, company)` (POST); neither saves anything. The company is the rule's, for the filters of the links.
 
 ## A rule from a decision
 

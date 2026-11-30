@@ -7,7 +7,8 @@ and automatic, an executed action.
   the submit that runs it goes on, and a transport service that inserts and submits in one request gets its answer.
 - `evaluate` is the job. It runs as the acting user of the company, locks the document, evaluates it with the core
   (`core.evaluation`), with the model adapter (`flow_adapter`) for a rule with a model step, records the decision
-  through `decisions.record` and executes the action when the verdict says so. Every call into a pack runs in a
+  through `decisions.record` and executes the action when the verdict says so, unless a document the rule's link
+  parameters name no longer fits (`parameter_links`). Every call into a pack runs in a
   savepoint of its own; the decision and the execution share one, so that a failed execution leaves no half of it
   behind and the decision becomes a proposal with the error as its reason.
   The job never raises: an error of the engine itself rolls back what the job did and leaves an Error Log entry
@@ -41,7 +42,7 @@ from frappe import _
 from frappe.query_builder.functions import Max
 from frappe.utils import add_to_date, getdate, now_datetime, strip_html
 
-from automatisierungsbote import access, decisions, flow_adapter, messages, site_registry
+from automatisierungsbote import access, decisions, flow_adapter, messages, parameter_links, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	acting_user,
 	model_of,
@@ -493,7 +494,10 @@ def _execute(
 	count = _message_count()
 	with _callbacks_kept() as drop_callbacks:
 		try:
-			reference = registry.action(evaluated.action).execute(evaluated.preview)
+			action = registry.action(evaluated.action)
+			rule = frappe.db.get_value(DECISION, record, "rule")
+			parameter_links.refuse_execution(action.parameters, rule, company)
+			reference = action.execute(evaluated.preview)
 			decisions.record_execution(record, reference)
 			return record, decision
 		except Exception as error:

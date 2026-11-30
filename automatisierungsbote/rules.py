@@ -1,13 +1,15 @@
 """What a person does with a rule (Automation Rule), and what its controller asks of the core.
 
 - A draft is checked against the facts of its trigger whenever it is saved (`core_rule`) and against everything the
-  packs declare when it is released (`release`), which is the submit of the document.
+  packs declare when it is released (`release`), which is the submit of the document; both check that the documents
+  its link parameters name exist, are enabled and fit (`parameter_links`).
 - The state and the mode change only through `change_state` and `change_mode`, which ask the core's transition
   tables with the role the person acts in and a reason, and record the reason in the timeline of the rule.
 - A change of content is a new version: `amend` makes the next version of the key as a draft, and its release
   retires the version before it in the same transaction.
 - `parameter_form` and `parameters_from_form` give the form the parameters its action declares, as controls with
-  the others as JSON, and turn the controls back into the text of the field Parameters; they save nothing.
+  the others as JSON, a link with its document type, the filters of its control and its document by title, and turn
+  the controls back into the text of the field Parameters; they save nothing.
 - `gate` shows the verdict of the hit-rate gate for the switch from shadow to automatic; `change_mode` asks the same
   gate and refuses the switch when it does not pass."""
 
@@ -15,7 +17,7 @@ import frappe
 from frappe import _
 from frappe.utils import escape_html
 
-from automatisierungsbote import access, flow_adapter, messages, site_registry
+from automatisierungsbote import access, flow_adapter, messages, parameter_links, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	model_of,
 	model_steps_allowed,
@@ -32,7 +34,7 @@ from automatisierungsbote.core.lifecycle import (
 	mode_transition,
 	state_transition,
 )
-from automatisierungsbote.core.registry import FactType, Kind, RegistryError
+from automatisierungsbote.core.registry import LINK_TYPES, FactType, Kind, RegistryError
 from automatisierungsbote.core.rules import (
 	InvalidRule,
 	Rule,
@@ -43,7 +45,7 @@ from automatisierungsbote.core.rules import (
 	rule_hash,
 	validate_rule,
 )
-from automatisierungsbote.decisions import shadow_records
+from automatisierungsbote.decisions import _formatter, shadow_records
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.conditions import (
 	OPERATORS,
@@ -53,11 +55,10 @@ from automatisierungsbote.records.conditions import (
 	to_conditions,
 )
 from automatisierungsbote.records.parameters import (
-	OTHER,
 	InvalidParameters,
-	ParameterProblem,
 	build_parameters,
 	editor_values,
+	linked_text,
 	parameters_text,
 )
 from automatisierungsbote.records.rules import (
@@ -103,8 +104,8 @@ def _refuse(refused: TransitionRefused) -> None:
 
 
 def core_rule(doc) -> Rule:
-	"""The rule version of a document, with its conditions checked against the facts its trigger declares; throws
-	with every problem in the words of the desk."""
+	"""The rule version of a document, with its conditions checked against the facts its trigger declares and the
+	documents its link parameters name against the site; throws with every problem in the words of the desk."""
 	registry = site_registry.registry()
 	try:
 		registry.trigger(doc.rule_trigger)
@@ -128,7 +129,7 @@ def core_rule(doc) -> Rule:
 		)
 	fields["trigger"] = doc.rule_trigger
 	try:
-		return rule_from_fields(fields, conditions)
+		rule = rule_from_fields(fields, conditions)
 	except InvalidFields as error:
 		frappe.throw(
 			"<br>".join(
@@ -139,6 +140,8 @@ def core_rule(doc) -> Rule:
 				for problem in error.problems
 			)
 		)
+	parameter_links.refuse(_declared(doc.action), rule.parameters, doc.company)
+	return rule
 
 
 def _subject(problem: RuleProblem) -> str:
@@ -476,25 +479,36 @@ def _declared(action: str | None) -> tuple:
 		return ()
 
 
+def _parameter(item, company: str | None) -> dict:
+	"""A declared parameter for the form; a link also with its document type and the filters of its control."""
+	found = {
+		"key": item.key,
+		"type": str(item.type),
+		"label": _(item.label),
+		"help": _(item.help) if item.help else "",
+		"placeholders": [f"{{{name}}}" for name in item.placeholders],
+	}
+	if item.type in LINK_TYPES:
+		found["document_type"] = item.document_type
+		found["filters"] = parameter_links.dialog_filters(item, company)
+	return found
+
+
 @frappe.whitelist()
-def parameter_form(action: str | None = None, parameters: str | None = None) -> dict:
+def parameter_form(
+	action: str | None = None, parameters: str | None = None, company: str | None = None
+) -> dict:
 	"""The parameters the action declares, with their translated labels and help, the value of each for its
-	control, and the other parameters as JSON. Parameters that do not read have no values, and a problem. It reads
-	only the declarations of the action and what the caller sends, no rule and no company."""
+	control, the documents the link parameters name by title as the reader may see them, and the other parameters
+	as JSON. A link comes with its document type and the filters of its control, the company of the rule put in.
+	Parameters that do not read have no values, and a problem. It reads only the declarations of the action, what
+	the caller sends and the documents the links name, no rule."""
 	frappe.has_permission(RULE, "read", throw=True)
 	declared = _declared(action)
 	form: dict = {
-		"parameters": [
-			{
-				"key": item.key,
-				"type": str(item.type),
-				"label": _(item.label),
-				"help": _(item.help) if item.help else "",
-				"placeholders": [f"{{{name}}}" for name in item.placeholders],
-			}
-			for item in declared
-		],
+		"parameters": [_parameter(item, company) for item in declared],
 		"values": None,
+		"texts": None,
 		"other": None,
 		"problem": None,
 	}
@@ -503,23 +517,25 @@ def parameter_form(action: str | None = None, parameters: str | None = None) -> 
 	except StoredValueError:
 		form["problem"] = _(messages.PARAMETERS_UNREADABLE)
 		return form
+	formatter = _formatter()
 	form["values"] = values
+	form["texts"] = {
+		item.key: linked_text(item, values[item.key], formatter)
+		for item in declared
+		if item.type in LINK_TYPES
+	}
 	form["other"] = written_json(other) if other else ""
 	return form
 
 
-def _parameter_problem(declared: tuple, problem: ParameterProblem) -> str:
-	labels = {item.key: _(item.label) for item in declared}
-	label = _(messages.OTHER_PARAMETERS) if problem.key == OTHER else labels.get(problem.key, problem.key)
-	detail = labels.get(problem.detail, problem.detail) if problem.code == "other_repeats" else problem.detail
-	return _(messages.PARAMETER_PROBLEMS[problem.code]).format(label, detail)
-
-
 @frappe.whitelist(methods=["POST"])
-def parameters_from_form(action: str | None, values: str | dict, other: str | None = None) -> dict:
+def parameters_from_form(
+	action: str | None, values: str | dict, other: str | None = None, company: str | None = None
+) -> dict:
 	"""The text of the field Parameters from the controls of the form and the other parameters, or the problems in
-	the language of the user. The rule itself is not changed: the form sets the field, and saving validates it. Like
-	`parameter_form` it reads no rule and no company. For whoever may write rules or create drafts."""
+	the language of the user, among them a document a link names that does not exist, is disabled or does not fit
+	for a rule of the company. The rule itself is not changed: the form sets the field, and saving validates it.
+	Like `parameter_form` it reads no rule. For whoever may write rules or create drafts."""
 	if not frappe.has_permission(RULE, "write"):
 		frappe.has_permission(RULE, "create", throw=True)
 	declared = _declared(action)
@@ -529,5 +545,8 @@ def parameters_from_form(action: str | None, values: str | dict, other: str | No
 	try:
 		built = build_parameters(declared, parsed, other)
 	except InvalidParameters as error:
-		return {"problems": [_parameter_problem(declared, problem) for problem in error.problems]}
+		return {"problems": [parameter_links.problem_text(declared, problem) for problem in error.problems]}
+	found = parameter_links.problems(declared, built, company)
+	if found:
+		return {"problems": found}
 	return {"parameters": parameters_text(built), "problems": []}

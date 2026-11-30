@@ -10,7 +10,7 @@ only lays it out. Every text is translated and every value is plain text, which 
   of the fact, the phrase of its comparison (`PHRASES`, one for every operator of the rule model) and the values as
   written in the condition table; a value the fact offers, such as the direction `withdrawal`, by its label.
 - **What it does:** the action, what the pack says it produces, and the parameters the action declares by label and
-  value, with the other parameters as JSON.
+  value, a document a link names with its title, with the other parameters as JSON.
 - **The checks** of the action and those the rule adds, by title.
 - **The model step:** its template, version, the name of its answer, the facts it sends, the answers it allows and
   the text of its question with each fact as a placeholder, where the template renders one.
@@ -23,10 +23,10 @@ from automatisierungsbote.core.canonical import written_json
 from automatisierungsbote.core.conditions import Operator
 from automatisierungsbote.core.display import Formatter, Sentence, Term, render, text
 from automatisierungsbote.core.questions import Choice, Classification, Extraction
-from automatisierungsbote.core.registry import Parameter, ParameterType, Registry, RegistryError
+from automatisierungsbote.core.registry import LINK_TYPES, Parameter, ParameterType, Registry, RegistryError
 from automatisierungsbote.messages import ANSWER_FACT, OTHER_PARAMETERS, PARAMETERS_UNREADABLE
 from automatisierungsbote.records.conditions import OPERATORS
-from automatisierungsbote.records.parameters import editor_values
+from automatisierungsbote.records.parameters import editor_values, linked_text
 from automatisierungsbote.records.reports import (
 	DISCARD,
 	MODE,
@@ -236,8 +236,10 @@ def trigger_text(name: str, registry: Registry, formatter: Formatter) -> str:
 def _parameter_value(parameter: Parameter, value: object, formatter: Formatter) -> str:
 	if parameter.type == ParameterType.CHECK:
 		return formatter.translate("Yes" if value else "No")
-	if value in ("", None):
+	if value in ("", None, []):
 		return formatter.translate(NOT_SET)
+	if parameter.type in LINK_TYPES:
+		return linked_text(parameter, value, formatter)
 	if parameter.type == ParameterType.LINES:
 		return "; ".join(str(value).splitlines())
 	return str(value)

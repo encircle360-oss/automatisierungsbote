@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 20753574ee9c5e6dc16695599bc143ce44cccf0a484bb7626ff3c3fb7d22e4ae -->
+<!-- translated from docs/en/rules.md sha256 547fb47afc087c0adc52bfdeaffa5eba560f8ec1c515c3ccf15a78e348becdd9 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -74,7 +74,7 @@ Eine Regel hat einen festen Schlüssel wie `bank.fees`, den sie über Änderunge
 
 ## Parameter
 
-Die Parameter einer Regel sind ein JSON-Objekt, das ihre Aktion liest; Zahlen werden exakt gelesen, eine Zahl mit Nachkommastellen als `Decimal`. Eine Aktion erklärt die Parameter, die sie nimmt, jeden als `Parameter` mit seinem Schlüssel, seinem Typ, einer englischen Beschriftung und Hilfe und bei einem Text den Platzhaltern, die er verwenden darf ([Architektur](architecture.md#das-register)). Der Typ sagt, wie das Formular einer Regel ihn bearbeitet:
+Die Parameter einer Regel sind ein JSON-Objekt, das ihre Aktion liest; Zahlen werden exakt gelesen, eine Zahl mit Nachkommastellen als `Decimal`. Eine Aktion erklärt die Parameter, die sie nimmt, jeden als `Parameter` mit seinem Schlüssel, seinem Typ, einer englischen Beschriftung und Hilfe, bei einem Text den Platzhaltern, die er verwenden darf, und bei einem Verweis oder Verweisen dem Dokumenttyp und den Filtern der Dokumente, die er nennt ([Architektur](architecture.md#das-register)). Der Typ sagt, wie das Formular einer Regel ihn bearbeitet:
 
 | Typ | Feld | Gespeichert als |
 |---|---|---|
@@ -82,10 +82,20 @@ Die Parameter einer Regel sind ein JSON-Objekt, das ihre Aktion liest; Zahlen we
 | `number` | ein Feld, das exakt gelesen wird: Ziffern mit höchstens einem Dezimalpunkt oder Dezimalkomma, ohne Tausendertrennzeichen | ohne Nachkommastellen geschrieben eine ganze Zahl, mit Nachkommastellen ein `Decimal` |
 | `lines` | ein Text mit einem Eintrag je Zeile | eine Liste von Zeichenketten, ohne leere Zeilen |
 | `text` | ein Text; mit Platzhaltern muss jedes `{name}` einer von ihnen sein, und keine andere geschweifte Klammer darf vorkommen | eine Zeichenkette |
+| `link` | ein Verknüpfungsfeld, das die Dokumente des Dokumenttyps des Parameters anbietet, die seine Filter zulassen | der Name des Dokuments, eine Zeichenkette |
+| `links` | eine Liste, aus der mehrere solche Dokumente gewählt werden | eine Liste ihrer Namen, jeder einmal |
+
+### Verweis-Parameter
+
+Ein Verweis-Parameter nennt ein Dokument, etwa ein Konto, einen Lieferanten oder einen Mitarbeiter; `links` nennt mehrere. Er erklärt den Dokumenttyp und Filter, jeden mit einem Feld des Dokumenttyps, einem Vergleich (`=`, `!=`, `in`, `not in`), dem Wert, mit dem verglichen wird, und in Worten, was der Parameter nimmt, etwa „Konten, die keine Gruppe sind“. Der Wert darf das Unternehmen der Regel sein (`RULE_COMPANY`), sodass ein Parameter nur die Konten oder Mitarbeiter dieses Unternehmens nimmt. Ein Dokument, dessen Typ das Feld Deaktiviert hat, passt nur, solange es aktiviert ist.
+
+Der Dialog bietet nur die Dokumente an, die passen, mit dem Unternehmen der Regel eingesetzt. Ob ein Dokument passt, wird bei jedem Speichern der Regel, bei ihrer Freigabe und vor dem Ausführen ihrer Aktion erneut geprüft, durch die Engine oder durch einen Menschen mit Bestätigen oder Ändern: Ein Dokument, das es unter genau dem gespeicherten Namen nicht gibt, das deaktiviert ist oder einen Filter nicht erfüllt, wird mit einem Satz zurückgewiesen, der den Parameter, das Dokument und das Problem nennt, bei einem Filter, was der Parameter nimmt. Geschieht das beim Ausführen, wird nichts ausgeführt; die Engine lässt die Entscheidung als Vorschlag stehen, mit dem Satz als Grund der fehlgeschlagenen Ausführung. Eine Änderung von Zustand oder Modus einer freigegebenen Regel fragt die Dokumente nicht erneut.
+
+Das Formular der Regel, das Regelblatt und ein Vorschlag, dessen Aktion das Dokument zeigt (`Parameter.reference`), nennen ein Dokument mit seinem Titel neben seinem Namen, wo sein Dokumenttyp einen Titel hat, etwa einen Mitarbeiter als `Erika Example (HR-EMP-00001)`, und nur, soweit der Leser es lesen darf.
 
 Das Formular zeigt die Parameter als Tabelle ihrer Beschriftungen und Werte. Bei einem Entwurf öffnet **Parameter bearbeiten** einen Dialog mit einem Feld für jeden Parameter, den die Aktion erklärt, und unter Weitere Parameter einem JSON-Objekt mit allem anderen, was die Parameter enthalten, auch einem Wert, den ein Feld verändern würde, etwa einer Zahl, die als Zeichenkette geschrieben ist; so geht nichts verloren, was von Hand geschrieben wurde. Übernehmen fragt den Server nach dem Text des Feldes und setzt das Feld, oder es zeigt die Probleme in der Sprache des Benutzers und ändert nichts; die Regel wird wie gewohnt gespeichert und wie immer geprüft. Eine freigegebene Regel zeigt nur die Tabelle. **Als JSON anzeigen** zeigt das Feld selbst.
 
-Der Text, den das Formular schreibt, ist das JSON, das ein Mensch schreiben würde: Schlüssel sortiert, zwei Leerzeichen Einrückung, ein Eintrag je Zeile, Zeichen, wie sie sind, ein leeres Feld weggelassen. Er liest sich als dieselben Parameter zurück, sodass eine Regel, die unverändert durch das Formular geht, ihren Hash behält; nur ein Ankreuzfeld, das als nicht angekreuzt gespeichert ist, fällt weg. Die Methoden sind `automatisierungsbote.rules.parameter_form(action, parameters)` und `parameters_from_form(action, values, other)` (POST); keine von ihnen speichert etwas.
+Der Text, den das Formular schreibt, ist das JSON, das ein Mensch schreiben würde: Schlüssel sortiert, zwei Leerzeichen Einrückung, ein Eintrag je Zeile, Zeichen, wie sie sind, ein leeres Feld weggelassen. Er liest sich als dieselben Parameter zurück, sodass eine Regel, die unverändert durch das Formular geht, ihren Hash behält; nur ein Ankreuzfeld, das als nicht angekreuzt gespeichert ist, fällt weg. Die Methoden sind `automatisierungsbote.rules.parameter_form(action, parameters, company)` und `parameters_from_form(action, values, other, company)` (POST); keine von ihnen speichert etwas. Das Unternehmen ist das der Regel, für die Filter der Verweise.
 
 ## Eine Regel aus einer Entscheidung
 

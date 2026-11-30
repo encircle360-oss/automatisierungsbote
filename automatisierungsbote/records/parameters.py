@@ -1,22 +1,27 @@
 """The parameters of a rule as the form of a rule edits them.
 
 Each parameter the action declares (`core.registry.Parameter`) has a control: a check is on or off, a number is text
-read exactly, a list of lines is text with one entry per line, and a text is text. Everything else the parameters
+read exactly, a list of lines is text with one entry per line, a text is text, a link is the name of a document and
+links a list of names. Everything else the parameters
 hold stays beside the controls as a JSON object, so that nothing a person wrote by hand is lost. A stored value that
 a control would change, such as a number written as a string, stays there too.
 
 On the way back an empty control and a check that is off leave their parameter out; a number written without a
 fraction is an integer and one with a fraction a `Decimal`, never a float; and the parameters are written as
 `core.canonical.written_json` writes them. Every problem is named with the parameter it is in and a code the desk
-translates."""
+translates.
+
+Whether the documents the link parameters name exist, are enabled and meet their filters, `link_problems` asks the
+site through a lookup it is given, so that saving, releasing and executing a rule check them the same way."""
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
 from automatisierungsbote.core.canonical import CanonicalError, decimal_text, plain, written_json
-from automatisierungsbote.core.registry import Parameter, ParameterType
+from automatisierungsbote.core.display import Formatter, text
+from automatisierungsbote.core.registry import LINK_TYPES, Parameter, ParameterType
 from automatisierungsbote.records.values import StoredValueError, parse_object
 
 NUMBER = re.compile(r"[+-]?[0-9]+(?:[.,][0-9]+)?")
@@ -25,13 +30,23 @@ PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 OTHER = ""
 """The place of a problem of the other parameters, which have no key of their own."""
 ON, OFF = (True, 1, "1"), (False, 0, "0", "", None)
+DISABLED = "disabled"
+"""The field that marks a document as disabled, on the document types that have it."""
+
+type Lookup = Callable[[str, str, tuple[str, ...]], Mapping[str, object] | None]
+"""How the site finds a document by its type and its exact name: the values of those of the fields asked for that
+its type has, or None when there is no such document."""
 
 
 @dataclass(frozen=True)
 class ParameterProblem:
+	"""What is wrong with a parameter: its key, a code, the value at fault, and for a document that does not meet a
+	filter what the parameter takes instead."""
+
 	key: str
 	code: str
 	detail: str = ""
+	requirement: str = ""
 
 
 class InvalidParameters(ValueError):
@@ -53,12 +68,20 @@ def _fits(parameter: Parameter, value: object) -> bool:
 				and bool(value)
 				and all(isinstance(item, str) and _line(item) for item in value)
 			)
+		case ParameterType.LINK:
+			return isinstance(value, str) and _line(value)
+		case ParameterType.LINKS:
+			return linked_names(parameter, value) is not None
 		case _:
 			return isinstance(value, str) and bool(value) and value == value.strip()
 
 
 def _line(item: str) -> bool:
-	return bool(item) and item == item.strip() and "\n" not in item and "\r" not in item
+	return bool(item) and item == item.strip() and _one_line(item)
+
+
+def _one_line(item: str) -> bool:
+	return "\n" not in item and "\r" not in item
 
 
 def _shown(parameter: Parameter, value: object) -> object:
@@ -74,6 +97,8 @@ def _shown(parameter: Parameter, value: object) -> object:
 			return str(value)
 		case ParameterType.LINES:
 			return "\n".join(value) if isinstance(value, list) else ""
+		case ParameterType.LINKS:
+			return list(value) if isinstance(value, list) else []
 		case _:
 			return value if isinstance(value, str) else ""
 
@@ -125,6 +150,20 @@ def _lines(value: object) -> list[str] | None:
 	return lines or None
 
 
+def _names(value: object) -> list[str] | None:
+	"""The distinct names of a control of links, in their order, from a list or from text with one per line."""
+	if value is None:
+		return None
+	if isinstance(value, str):
+		items = value.splitlines()
+	elif isinstance(value, list) and all(isinstance(item, str) and _one_line(item) for item in value):
+		items = list(value)
+	else:
+		raise ValueError
+	names = list(dict.fromkeys(item.strip() for item in items if item.strip()))
+	return names or None
+
+
 def _text_problems(parameter: Parameter, text: str) -> list[ParameterProblem]:
 	if not parameter.placeholders:
 		return []
@@ -159,6 +198,17 @@ def _read(parameter: Parameter, value: object) -> tuple[object, list[ParameterPr
 				return _lines(value), []
 			except ValueError:
 				return None, invalid
+		case ParameterType.LINKS:
+			try:
+				return _names(value), []
+			except ValueError:
+				return None, invalid
+		case ParameterType.LINK:
+			if value is None:
+				return None, []
+			if not isinstance(value, str) or not _one_line(value):
+				return None, invalid
+			return (value.strip() or None), []
 		case _:
 			if value is None:
 				return None, []
@@ -214,3 +264,58 @@ def build_parameters(
 def parameters_text(parameters: Mapping[str, object]) -> str:
 	"""The text of the field Parameters: the JSON a person would write, or nothing for no parameters."""
 	return written_json(parameters) if parameters else ""
+
+
+def linked_names(parameter: Parameter, value: object) -> tuple[str, ...] | None:
+	"""The names a stored value of a link parameter holds: one name for a link, distinct names for links; None when
+	the value is not one in the form the parameter stores, or the parameter is no link."""
+	if parameter.type == ParameterType.LINK:
+		return (value,) if isinstance(value, str) and _line(value) else None
+	if (
+		parameter.type != ParameterType.LINKS
+		or not isinstance(value, list | tuple)
+		or not value
+		or not all(isinstance(item, str) and _line(item) for item in value)
+		or len(set(value)) != len(value)
+	):
+		return None
+	return tuple(value)
+
+
+def link_problems(
+	declared: Iterable[Parameter], parameters: Mapping[str, object], company: str | None, lookup: Lookup
+) -> tuple[ParameterProblem, ...]:
+	"""What is wrong with the documents the link parameters name, as the site finds them for a rule of the company: a
+	value that is not a name or a list of names, a document that does not exist, one that is disabled, and one that
+	does not meet a filter, once for each filter. A parameter that is not set has no problem."""
+	found: list[ParameterProblem] = []
+	for parameter in declared:
+		if parameter.type not in LINK_TYPES or parameter.key not in parameters:
+			continue
+		value = parameters[parameter.key]
+		names = linked_names(parameter, value)
+		if names is None:
+			found.append(ParameterProblem(parameter.key, f"{parameter.type.value}_invalid", str(value)))
+			continue
+		fields = tuple(dict.fromkeys((DISABLED, *(item.field for item in parameter.filters))))
+		for name in names:
+			row = lookup(parameter.document_type, name, fields)  # type: ignore[arg-type]
+			if row is None:
+				found.append(ParameterProblem(parameter.key, "link_missing", name))
+				continue
+			if row.get(DISABLED):
+				found.append(ParameterProblem(parameter.key, "link_disabled", name))
+			found += [
+				ParameterProblem(parameter.key, "link_unfit", name, item.requirement)
+				for item in parameter.filters
+				if item.field not in row or not item.holds(row[item.field], company)
+			]
+	return tuple(found)
+
+
+def linked_text(parameter: Parameter, value: object, formatter: Formatter) -> str:
+	"""The documents a link parameter names as a person reads them, each with its title where the site finds one;
+	nothing when it names none."""
+	return "; ".join(
+		text(parameter.reference(name), formatter) for name in linked_names(parameter, value) or ()
+	)

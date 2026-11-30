@@ -15,6 +15,7 @@ from enum import StrEnum
 from types import ModuleType
 from typing import Any
 
+from automatisierungsbote.core.display import Reference
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.names import NAME, is_name
 from automatisierungsbote.core.questions import ANSWER_TYPES, Answer, Choice
@@ -22,6 +23,7 @@ from automatisierungsbote.core.results import CheckResult, Comparison
 
 __all__ = [
 	"NAME",
+	"RULE_COMPANY",
 	"Action",
 	"Check",
 	"Comparer",
@@ -33,6 +35,7 @@ __all__ = [
 	"Identity",
 	"InvalidEntry",
 	"Kind",
+	"LinkFilter",
 	"Parameter",
 	"ParameterType",
 	"PromptTemplate",
@@ -62,12 +65,19 @@ class Kind(StrEnum):
 
 class ParameterType(StrEnum):
 	"""What a parameter of an action holds, and so how a form edits it: a check is true or false, a number is exact, a
-	list of lines is a list of strings, and a text is one string."""
+	list of lines is a list of strings, a text is one string, a link is the name of one document of the parameter's
+	document type, and links are a list of distinct such names."""
 
 	CHECK = "check"
 	NUMBER = "number"
 	LINES = "lines"
 	TEXT = "text"
+	LINK = "link"
+	LINKS = "links"
+
+
+LINK_TYPES = frozenset({ParameterType.LINK, ParameterType.LINKS})
+"""The types of a parameter whose values name documents."""
 
 
 RESERVED_PARAMETERS = frozenset({"rule"})
@@ -279,16 +289,99 @@ class FactProvider:
 		_check_callable(Kind.FACT_PROVIDER, self.name, "provide function", self.provide)
 
 
+class _RuleCompany:
+	def __repr__(self) -> str:
+		return "RULE_COMPANY"
+
+
+RULE_COMPANY = _RuleCompany()
+"""The company of the rule, as the value a filter of a link parameter compares with; the site puts it in."""
+
+FILTER_OPERATORS = frozenset({"=", "!=", "in", "not in"})
+LIST_OPERATORS = frozenset({"in", "not in"})
+
+
+def _comparable(value: object) -> object:
+	"""A value of a field as a filter compares it: a check as 0 or 1, and nothing as an empty text."""
+	if isinstance(value, bool):
+		return int(value)
+	return "" if value is None else value
+
+
+@dataclass(frozen=True)
+class LinkFilter:
+	"""A condition the document a link parameter names must meet: a field of its document type, a comparison, the
+	value compared with, and the plain English words for what the parameter takes, such as "accounts that are no
+	group", which the user interface translates and names when a document does not meet it.
+
+	`=` and `!=` compare with one value: a text, a whole number, True or False (stored as 1 or 0, as the site stores a
+	check), or `RULE_COMPANY`; `in` and `not in` with a list of texts."""
+
+	field: str
+	operator: str
+	value: object
+	requirement: str
+
+	def __post_init__(self) -> None:
+		if not isinstance(self.field, str) or FIELD.fullmatch(self.field) is None:
+			raise InvalidEntry(f"the field {self.field!r} of a filter is not a field name")
+		owner = f"the filter on {self.field!r}"
+		if self.operator not in FILTER_OPERATORS:
+			raise InvalidEntry(
+				f"{owner} compares with {self.operator!r}, which is not one of =, !=, in, not in"
+			)
+		if self.operator in LIST_OPERATORS:
+			if (
+				isinstance(self.value, str)
+				or not isinstance(self.value, Iterable)
+				or not (values := tuple(self.value))
+				or not all(isinstance(item, str) for item in values)
+			):
+				raise InvalidEntry(
+					f"{owner} compares with a list of texts, and the list is empty or holds other values"
+				)
+			object.__setattr__(self, "value", values)
+		elif self.value is not RULE_COMPANY and not isinstance(self.value, str | int):
+			raise InvalidEntry(
+				f"{owner} compares with a text, a whole number, True or False or the rule's company"
+			)
+		else:
+			object.__setattr__(self, "value", _comparable(self.value))
+		if not _is_text(self.requirement):
+			raise InvalidEntry(f"{owner} does not say what the parameter takes")
+
+	def holds(self, value: object, company: str | None) -> bool:
+		"""Whether the value of the field of a document meets the filter, for a rule of the company; without a company
+		a filter on it never holds."""
+		expected = company if self.value is RULE_COMPANY else self.value
+		if expected is None:
+			return False
+		actual = _comparable(value)
+		match self.operator:
+			case "=":
+				return actual == expected
+			case "!=":
+				return actual != expected
+			case "in":
+				return actual in expected  # type: ignore[operator]
+			case _:
+				return actual not in expected  # type: ignore[operator]
+
+
 @dataclass(frozen=True)
 class Parameter:
 	"""One parameter an action takes from the rule: its key, its type, the English label and help text the user
-	interface translates, and for a text the names of the placeholders `{name}` it may use."""
+	interface translates, for a text the names of the placeholders `{name}` it may use, and for a link or links the
+	document type of the documents it names and the filters (`LinkFilter`) they must meet. A document that is
+	disabled never fits a link; the site knows which document types can be disabled."""
 
 	key: str
 	type: ParameterType
 	label: str
 	help: str = ""
 	placeholders: tuple[str, ...] = ()
+	document_type: str | None = None
+	filters: tuple[LinkFilter, ...] = ()
 
 	def __post_init__(self) -> None:
 		if not is_name(self.key) or self.key in RESERVED_PARAMETERS:
@@ -305,6 +398,21 @@ class Parameter:
 		object.__setattr__(self, "placeholders", _names(owner, "placeholders", self.placeholders))
 		if self.placeholders and self.type is not ParameterType.TEXT:
 			raise InvalidEntry(f"{owner} is no text and so has no placeholders")
+		if isinstance(self.filters, str) or not isinstance(self.filters, Iterable):
+			raise InvalidEntry(f"the filters of {owner} are not a list of filters")
+		filters = tuple(self.filters)
+		if not all(isinstance(item, LinkFilter) for item in filters):
+			raise InvalidEntry(f"{owner} declares something that is not a filter")
+		object.__setattr__(self, "filters", filters)
+		if self.type not in LINK_TYPES:
+			if self.document_type is not None or filters:
+				raise InvalidEntry(f"{owner} is no link and so has no document type and no filters")
+		elif not _is_text(self.document_type) or ":" in self.document_type:  # type: ignore[operator]
+			raise InvalidEntry(f"{owner} names no valid document type")
+
+	def reference(self, name: str) -> Reference:
+		"""A document this link parameter names, as a view shows it: with its title, and linked to it."""
+		return Reference(name, ((self.document_type, "name"),), titled=True)  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True)

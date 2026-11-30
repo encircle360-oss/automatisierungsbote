@@ -4,7 +4,9 @@
 // that names a document, a date or a number for those types, and no value for a test of presence. The state and
 // mode change only by the buttons, each asking for a reason. The model step can be chosen only while the settings of
 // the company allow model steps; choosing a template sets its version. The parameters show as a table of what the
-// action declares and the added checks by title, each edited in a dialog; the code and text editors stay reachable.
+// action declares, a document a link names by its title, and the added checks by title, each edited in a dialog: a
+// link is chosen from the documents its filters allow for the company of the rule, and links from a list of them.
+// The code and text editors stay reachable.
 // The server reads and writes the values, and applying a dialog only sets the field, which saving the rule validates
 // as always.
 const RULES = "automatisierungsbote.rules";
@@ -456,16 +458,23 @@ function show_parameters_later(frm) {
 
 function show_parameters(frm) {
 	frappe
-		.call(`${RULES}.parameter_form`, { action: frm.doc.action || null, parameters: frm.doc.parameters || null })
+		.call(`${RULES}.parameter_form`, {
+			action: frm.doc.action || null,
+			parameters: frm.doc.parameters || null,
+			company: frm.doc.company || null,
+		})
 		.then(({ message }) => render_parameters(frm, message));
 }
 
-function shown_value(parameter, value) {
+function shown_value(parameter, value, text) {
 	if (parameter.type === "check") {
 		return html(value ? __("Yes") : __("No"));
 	}
-	if (value === "" || value == null) {
+	if (value === "" || value == null || (Array.isArray(value) && !value.length)) {
 		return `<span class="text-muted">${html(__("not set"))}</span>`;
+	}
+	if (text) {
+		return html(text);
 	}
 	return html(value).replace(/\n/g, "<br>");
 }
@@ -490,7 +499,7 @@ function render_parameters(frm, form) {
 			(parameter) =>
 				`<tr><th scope="row" style="width: 40%; font-weight: var(--weight-medium);">${html(
 					parameter.label
-				)}</th><td>${shown_value(parameter, form.values[parameter.key])}</td></tr>`
+				)}</th><td>${shown_value(parameter, form.values[parameter.key], (form.texts || {})[parameter.key])}</td></tr>`
 		);
 		if (form.other) {
 			rows.push(
@@ -533,6 +542,9 @@ function render_parameters(frm, form) {
 }
 
 function parameter_field(parameter, value) {
+	if (parameter.type === "link" || parameter.type === "links") {
+		return link_field(parameter, value);
+	}
 	const help = [parameter.help];
 	if (parameter.type === "number") {
 		help.push(__("An exact number such as 100.50, without thousands separators."));
@@ -555,6 +567,30 @@ function parameter_field(parameter, value) {
 		return { ...field, fieldtype: "Data", default: value };
 	}
 	return { ...field, fieldtype: "Small Text", default: value };
+}
+
+// A link offers only the documents the filters of its parameter allow, which the server gives with the company of
+// the rule put in; links offer the same documents to tick several of.
+function link_field(parameter, value) {
+	const field = {
+		fieldname: parameter.key,
+		label: html(parameter.label),
+		description: html(parameter.help),
+		default: value,
+	};
+	if (parameter.type === "link") {
+		return {
+			...field,
+			fieldtype: "Link",
+			options: parameter.document_type,
+			get_query: () => ({ filters: parameter.filters }),
+		};
+	}
+	return {
+		...field,
+		fieldtype: "MultiSelectList",
+		get_data: (text) => frappe.db.get_link_options(parameter.document_type, text, parameter.filters),
+	};
 }
 
 function edit_parameters(frm, form) {
@@ -594,6 +630,7 @@ function edit_parameters(frm, form) {
 						action: frm.doc.action || null,
 						values: JSON.stringify(controls),
 						other: values.other || "",
+						company: frm.doc.company || null,
 					},
 					freeze: true,
 				})
@@ -651,6 +688,7 @@ frappe.ui.form.on("Automation Rule", {
 	},
 	company(frm) {
 		load_options(frm);
+		show_parameters(frm);
 	},
 	prompt_template(frm) {
 		const template = (frm.rule_options?.templates || []).find((item) => item.value === frm.doc.prompt_template);

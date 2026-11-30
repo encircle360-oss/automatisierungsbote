@@ -15,7 +15,8 @@ FIELD_PROBLEMS = {
 }
 
 # The parameters of a rule as its form edits them (records.parameters.ParameterProblem), with the label of the
-# parameter as {0} and the value at fault as {1}.
+# parameter as {0}, the value at fault as {1} and, for a document that does not meet a filter, what the parameter
+# takes as {2}.
 PARAMETER_PROBLEMS = {
 	"number_invalid": "{0}: {1} is not a number; write digits with at most one decimal point or comma.",
 	"check_invalid": "{0}: {1} is neither on nor off.",
@@ -26,7 +27,13 @@ PARAMETER_PROBLEMS = {
 	"parameter_unknown": "The action declares no parameter {0}.",
 	"other_invalid": "{0} is not a JSON object whose numbers are exact.",
 	"other_repeats": "{0} repeat {1}, which has a field of its own.",
+	"link_invalid": "{0}: {1} is not the name of a document; choose one from the list.",
+	"links_invalid": "{0} is not a list of different names of documents; choose them from the list.",
+	"link_missing": "{0}: {1} does not exist; choose one from the list.",
+	"link_disabled": "{0}: {1} is disabled; enable it or choose another one from the list.",
+	"link_unfit": "{0}: {1} does not fit, because the parameter takes only {2}; choose another one from the list.",
 }
+LINKS_AT_EXECUTION = "Nothing was executed, because a document the parameters name no longer fits; correct the rule in a new version, or use Change to execute with own values: {0}"
 OTHER_PARAMETERS = "Other Parameters"
 PARAMETERS_UNREADABLE = "The parameters are not a JSON object whose numbers are exact; correct them as JSON."
 
