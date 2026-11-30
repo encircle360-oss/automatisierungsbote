@@ -62,6 +62,7 @@ A row that does not exist or that the person may not read is not in `rows`. The 
 | `voucher` | dict or None | the voucher that would be posted (below), or `None` when the proposal has none |
 | `no_voucher` | str | why there is no voucher when `voucher` is `None`; otherwise `""` |
 | `reasons` | list of str | why the rule proposes this voucher, one sentence each |
+| `reason_items` | list of dict | the same reasons, each a dict with `text` (str, the sentence of `reasons` at the same place) and `state` (str): `passed` for a reason that speaks for the proposal, `failed` for one that speaks against it, which a consumer never shows ticked, and `info` for a note. Added in 0.4.1; a consumer that does not know it reads `reasons` as before |
 | `notes` | list of str | why a person decides, such as "The rule runs in the mode Proposal, so a person confirms."; one sentence each |
 | `checks` | dict | the checks of the decision in three groups, each a list: `failed`, `not_evaluated` (could judge nothing, because nothing was proposed), `passed`; each check is a dict with `name` (str, the plain name of the check), `title` (str) and `text` (str, the sentence of its result) |
 | `actions` | dict | what the person may do: `confirm` and `reject`, each a dict with `allowed` (bool), `reason` (str or None, the reason code when not allowed) and `message` (str or None, its sentence) |
