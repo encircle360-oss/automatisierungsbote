@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 81e99ad1a1b8a3f960d69e799e87d59290f9e27efdd5238ff6cfc092bf3c1da4 -->
+<!-- translated from docs/en/rules.md sha256 601d088aefa80d53a77eed953de050501b7539377ce274f2a420531df0b941c8 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -17,7 +17,7 @@ Ein Fakt ist, was über einen Fall bekannt ist, etwa der Betrag oder die IBAN de
 | Datum (`date`) | ein `datetime.date`, kein Datetime | nach dem Tag |
 | Wahrheitswert (`boolean`) | `True` oder `False` | wie er ist |
 
-Eine Faktenquelle lässt einen Fakt weg, für den sie nicht einstehen kann: Ein Feld, das die Quelle vielleicht nicht füllt, wird weggelassen, wenn es leer ist. `None` liefert sie nur, wenn sie weiß, dass der Wert leer ist.
+Eine Faktenquelle lässt einen Fakt weg, für den sie nicht einstehen kann: Ein Feld, das die Quelle vielleicht nicht füllt, wird weggelassen, wenn es leer ist. `None` liefert sie nur, wenn sie weiß, dass der Wert leer ist; eine Regel, die einen solchen Fakt prüft, ist dann falsch statt unbekannt, wartet also weder als Kandidat noch schickt sie den Fall zu einem Menschen.
 
 ## Bedingungen
 
@@ -59,6 +59,8 @@ Gruppen und Bedingungen verbinden die Zeilen:
 - Die Bedingungen sind wahr, wenn eine Gruppe wahr ist, sonst unbekannt, wenn eine Gruppe unbekannt ist, sonst falsch.
 
 Ein fehlender Fakt macht eine positive Bedingung daher nie wahr. Mehr zu wissen dreht ein wahres oder falsches Ergebnis nie in sein Gegenteil; es kann nur ein unbekanntes Ergebnis wahr oder falsch machen.
+
+Unbekannte Bedingungen sind **gestützt**, wenn eine ihrer unbekannten Gruppen mehr wahre als unbekannte Zeilen hat: Von dem, was diese Gruppe prüft, ist mehr als zutreffend bekannt, als fehlt. Eine Gruppe aus einer Zeile ist nie gestützt, und ebenso wenig eine Gruppe, die nur so viel erfüllt, wie ihr fehlt, etwa eine Richtung, die für jede zweite Zeile wahr ist, neben dem unbekannten Fakt, der den Fall erkennen lässt.
 
 ## Regelversionen
 
@@ -107,12 +109,14 @@ Für einen Fall wertet die Engine jede Regel des Auslösers aus und gibt die Erg
 
 - **sicher** (`certain`): Genau eine Regel trifft auf bekannten Fakten zu, jede Prüfung ist bestanden, und ihr Modellschritt, wenn sie einen hat, hat eine gültige Antwort gegeben.
 - **Vorschlag** (`proposal`): Eine Regel trifft zu, aber eine Prüfung ist nicht bestanden, ein Fakt, den sie liest, ist unbekannt, ihr Modellschritt hat keine gültige Antwort gegeben, oder mehrere Regeln treffen zu; oder ihr Modus oder der Hauptschalter begrenzt sie.
-- **Kandidat** (`candidate`): Keine Regel trifft auf bekannten Fakten zu, aber mindestens eine könnte: Ihre Bedingungen sind unbekannt.
-- **keine** (`none`): Keine Regel trifft zu.
+- **Kandidat** (`candidate`): Keine Regel trifft auf bekannten Fakten zu, aber mindestens eine könnte: Ihre Bedingungen sind unbekannt und durch das Bekannte gestützt, oder sie sind nur in den Fakten unbekannt, die ihr Modellschritt beantwortet.
+- **keine** (`none`): Keine Regel trifft zu, und keine ist Kandidat.
+
+Eine Regel, deren Bedingungen unbekannt und nicht gestützt sind, ist kein Kandidat: Zu wenig von dem, was sie prüft, ist als zutreffend bekannt, so dass der Fall für diese Regel keinen Blick lohnt, sondern nur ein Fakt fehlt, den ein anderer Fall braucht. Trifft keine Regel zu, nennt die Entscheidung jede solche Regel mit den Fakten, die ihr fehlten (`rule_not_evaluated`); neben einer zutreffenden Regel wird sie nicht genannt, wie eine Regel, die zutreffen könnte, nie genannt wurde. Für eine Regel mit Modellschritt ändert sich nichts: Sie wird gefragt wie bisher, und wenn ihre Bedingungen nur prüfen, was die Antwort hinzufügt, bleibt sie ohne Antwort ein Kandidat.
 
 Eine Regel mit Modellschritt tritt hinter jede zutreffende Regel ohne Modellschritt zurück: Sie nimmt dann nicht teil, und der Grund `model_step_yields` nennt sie.
 
-Der wirksame Modus ist der Modus der zutreffenden Regel. Der Hauptschalter begrenzt automatisch auf Vorschlag, und ein Fall, der nicht sicher ist, wird auf Vorschlag begrenzt. Nur ein sicherer Fall im wirksamen Modus automatisch wird ausgeführt. Im Schattenmodus wird nichts ausgeführt oder als Vorschlag gezeigt, und die Klasse ist die, die die Regel aus sich heraus erreicht, ohne die Begrenzung durch den Hauptschalter, so dass Schattenentscheidungen messen, was automatisches Ausführen täte. Jedes Urteil nennt seine Gründe mit Code.
+Der wirksame Modus ist der Modus der zutreffenden Regel. Der Hauptschalter begrenzt automatisch auf Vorschlag, und ein Fall, der nicht sicher ist, wird auf Vorschlag begrenzt. Nur ein sicherer Fall im wirksamen Modus automatisch wird ausgeführt. Im Schattenmodus wird nichts ausgeführt oder als Vorschlag gezeigt, und die Klasse ist die, die die Regel aus sich heraus erreicht, ohne die Begrenzungen des automatischen Ausführens: den Hauptschalter und die Prüfungen, die ein Paket als solche erklärt, die nur entscheiden, ob ein Mensch bestätigt (`Check.confirmation_only`, etwa die Obergrenze eines Betrags). Eine solche Prüfung, die im Schattenmodus nicht besteht, lässt die Entscheidung sicher und wird mit `confirmation_needed` genannt, so dass Schattenentscheidungen messen, ob die Regel das richtige Ergebnis vorschlägt; in jedem anderen Modus macht sie wie jede nicht bestandene Prüfung einen Vorschlag, und nichts, was sie nicht besteht, wird ausgeführt. Jedes Urteil nennt seine Gründe mit Code.
 
 ## Entscheidungsdatensatz
 
@@ -124,7 +128,7 @@ Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Si
 
 ## Trefferquoten-Schwelle
 
-Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (Schlüssel und Hash der Regel und für einen Modellschritt die Vorlage, deren Version und das Modell), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage oder des Modells ist ein anderer Gegenstand und beginnt bei null. Zwei Regeln mit demselben Inhalt, etwa dieselbe Regel unter zwei Schlüsseln oder in zwei Unternehmen, teilen den Hash, nicht aber den Schlüssel, so dass jede ihre eigenen Belege braucht.
+Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (Schlüssel und Hash der Regel und für einen Modellschritt die Vorlage, deren Version und das Modell), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt, und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage oder des Modells ist ein anderer Gegenstand und beginnt bei null. Zwei Regeln mit demselben Inhalt, etwa dieselbe Regel unter zwei Schlüsseln oder in zwei Unternehmen, teilen den Hash, nicht aber den Schlüssel, so dass jede ihre eigenen Belege braucht.
 
 | Parameter | Deterministische Regel | Regel mit Modellschritt |
 |---|---|---|

@@ -42,7 +42,7 @@ Only the latest generation is handled: a proposal that a later evaluation of its
 ### Modes
 
 - **Off:** the rule is ignored.
-- **Shadow:** the decision is recorded with the class the rule would reach on its own, nothing is executed, and it is not an open proposal.
+- **Shadow:** the decision is recorded with the class the rule would reach on its own, without the master switch and the checks that only decide whether a person confirms, nothing is executed, and it is not an open proposal.
 - **Proposal:** the decision is recorded and waits in the queue of open proposals.
 - **Automatic:** the action is executed only when the case is certain and the company's Allow Automatic Execution is on; otherwise the decision is a proposal.
 

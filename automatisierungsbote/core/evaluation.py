@@ -5,7 +5,9 @@
    and the decision names it with the reason `fact_provider_failed`.
 2. Rules: each released rule that is not off is evaluated on the facts with its compiled conditions. A rule that
    cannot be read, does not fit the hash it was released with, or no longer fits the registry is invalid: it is
-   taken as one that could match (unknown), named with `rule_invalid`, and nothing is executed beside it.
+   taken as one that could match (unknown), named with `rule_invalid`, and nothing is executed beside it. Whether
+   unknown conditions are supported by what is known goes to the outcome with them; a rule with a model step that
+   waits only for its answer counts as supported.
 3. Model step: a rule with a model step yields to a rule without one that matches; it takes no part then, and the
    decision names it with `model_step_yields`. For exactly one matching rule with a model step, or for exactly one
    whose conditions are unknown only because they test the facts its answer adds, the model is asked once
@@ -19,8 +21,9 @@
    (`with_rule`), and the checks of the action and those the rule adds run on the facts and the preview. A check
    that raises or answers with something else than its own check result has failed (`check_error`); a preview that
    cannot be built fails the check `engine.preview` and leaves no preview.
-5. Verdict and decision: the core's `derive_outcome` decides, and `Decision.from_verdict` records it, with the
-   facts the answer added among the facts.
+5. Verdict and decision: the core's `derive_outcome` decides, with the names of the checks the registry declares as
+   only deciding whether a person confirms, and `Decision.from_verdict` records it, with the facts the answer added
+   among the facts.
 
 Every call into a pack runs through a guard. Without a site the guard is `isolated`; the engine of the site passes
 one that runs the call in a savepoint of its own. The guard raises `StepFailed`, which names the step and the

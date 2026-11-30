@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 10f7130a9baedf01a5318fa4a2f963eca21ca0ef80d0891cf2e9345a7dacae09 -->
+<!-- translated from docs/en/engine.md sha256 6653a720cb885a0d2ede285ce10153b8230b3c4677f1e05f0fe3574ad1168672 -->
 # Engine
 
 [English](../en/engine.md)
@@ -43,7 +43,7 @@ Nur die neueste Generation wird bearbeitet: Ein Vorschlag, den eine spätere Aus
 ### Modi
 
 - **Aus:** Die Regel wird übergangen.
-- **Schatten:** Die Entscheidung wird mit der Klasse festgehalten, die die Regel für sich erreichen würde, nichts wird ausgeführt, und sie ist kein offener Vorschlag.
+- **Schatten:** Die Entscheidung wird mit der Klasse festgehalten, die die Regel für sich erreichen würde, ohne den Hauptschalter und die Prüfungen, die nur entscheiden, ob ein Mensch bestätigt, nichts wird ausgeführt, und sie ist kein offener Vorschlag.
 - **Vorschlag:** Die Entscheidung wird festgehalten und wartet in der Liste der offenen Vorschläge.
 - **Automatisch:** Die Aktion wird nur ausgeführt, wenn der Fall sicher ist und Automatische Ausführung erlauben des Unternehmens eingeschaltet ist; sonst ist die Entscheidung ein Vorschlag.
 

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 7a53dfd0a4e7497f9673b3797cd814d5d1306948c11f85ed6484a09e5763dbf3 -->
+<!-- translated from CHANGELOG.md sha256 d579012f55522ec056bcd94c33eabce8bd43d5df25597a7e3b2cc56f12371e95 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -12,9 +12,17 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Vier Auswertungen, um zu prüfen, was die App entschieden und gebucht hat, jeweils für ein Unternehmen und nur für den, der dessen Entscheidungen oder Regeln lesen darf: Automatische Buchungen je Monat, mit der Zählung je Monat, Regelversion und Währung und der Monatsliste jeder ausgeführten Entscheidung mit ihrem Beleg, ihrer Regelversion und wer sie ausgeführt oder rückgängig gemacht hat; Geldtransit offen, mit den Teilen von Umbuchungen, deren Gegenstück nicht gebucht ist, neben dem Saldo des Geldtransitkontos; Schattenvergleich, mit den Schattenentscheidungen jeder Regelversion nach Übereinstimmung und Grundlage und dem Urteil der Trefferquoten-Schwelle; und Regelverzeichnis, mit jeder Regelversion, ihrem Hash, ihrer Freigabe, ihrem Ende und ihren Entscheidungen. Sie stehen im Arbeitsbereich und in der Seitenleiste unter Auswertungen ([Auswertungen](docs/de/reports.md)).
 - Das Druckformat Regelblatt an Regel, geöffnet über die Schaltfläche Regelblatt: eine Regelversion für die Verfahrensdokumentation, mit ihren Bedingungen in Worten, ihrer Aktion und ihren Parametern, ihren Prüfungen, ihrem Modellschritt, ihrem Verlauf und den übrigen Versionen ihres Schlüssels.
 - Eine Aktion kann in einem Satz sagen, was sie erzeugt (`summary`); die Aktionen des Pakets Buchhaltung tun es.
+- Eine Prüfung kann als eine erklärt werden, die nur entscheidet, ob ein Mensch bestätigt (`Check.confirmation_only`); Sperrliste, Höchstbetrag, Startdatum und automatische Ausführung des Pakets Buchhaltung sind es.
+- Gebühren und Zinsen des Pakets Buchhaltung nehmen die Wendungen der anderen Art (`other_phrases`): Eine Gebührenzeile, die Zinsen nennt, oder eine Zinszeile, die eine Gebühr nennt, entscheidet ein Mensch.
+- Die Grundcodes `rule_not_evaluated`, `confirmation_needed` und, im Paket Buchhaltung, `amount_cap_not_set`.
 
 ### Geändert
 
+- Eine Regel, deren Bedingungen unbekannt sind, ist nur dann Kandidat, wenn das Bekannte sie stützt: Eine Gruppe ihrer Bedingungen hat mehr wahre als unbekannte Zeilen, oder die Regel wartet auf die Antwort ihres Modellschritts. Sonst ist der Fall keiner, wenn nicht eine andere Regel Kandidat ist, und die Entscheidung nennt die Regel mit den Fakten, die ihr fehlten (`rule_not_evaluated`) ([Regelmodell](docs/de/rules.md#ergebnisse)).
+- Im Modus Schatten lässt eine nicht bestandene Prüfung, die nur entscheidet, ob ein Mensch bestätigt, die Entscheidung sicher und wird mit `confirmation_needed` genannt, und die Trefferquoten-Schwelle zählt eine solche Entscheidung; in den Modi Vorschlag und Automatisch ändert sich nichts, und ohne Höchstbetrag wird nichts ohne einen Menschen gebucht.
+- Die Fakten des Zahlungsdienstes sind für eine Zeile auf einem anderen Bankkonto als dem des Dienstes als leer bekannt, so dass die Regeln des Dienstes für sie falsch statt unbekannt sind ([Paket Buchhaltung](docs/de/accounting.md#fakten)).
+- Ein nicht gesetzter Höchstbetrag für die automatische Ausführung lässt die Prüfung `bank.amount_cap` mit `amount_cap_not_set` statt mit `setting_invalid` nicht bestehen.
+- Die Startregel für Bankgebühren nimmt auch den Abschluss des Kontos durch die Bank (Abschluss, Rechnungsabschluss, Abschlussposten, Kontoabschluss) und weitere zusammengesetzte Wörter für Entgelte, und eine Zeile, die Zinsen nennt, entscheidet ein Mensch; eine Site, die die Startregeln schon geladen hat, ändert ihre Gebührenregel von Hand ([Startregeln](docs/de/accounting.md#startregeln)).
 - Der Stand in README, Dokumentation und Sicherheitsrichtlinie sagt nicht mehr, dass die App nichts automatisiert und kein Release hat: Sie entscheidet gebuchte Banktransaktionen nach Regeln, ist noch nicht einsatzfähig und bisher nur auf Testsites gelaufen.
 
 ## [0.2.0] - 2026-11-30

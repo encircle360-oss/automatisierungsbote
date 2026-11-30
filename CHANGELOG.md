@@ -11,9 +11,17 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - Four reports for the review of what the app decided and posted, each for one company and only for whoever may read its decisions or rules: Automatic Postings by Month, with the counts per month, rule version and currency and the monthly list of every executed decision with its voucher, rule version and who executed or undid it; Open Money in Transit, with the transfer legs whose other leg is not posted beside the balance of the transit account; Shadow Comparison, with the shadow decisions of each rule version by agreement and basis and the verdict of the hit-rate gate; and Rule Register, with every rule version, its hash, release, end and decisions. They are linked in the workspace and the sidebar under Reports ([Reports](docs/en/reports.md)).
 - The print format Rule Sheet on Automation Rule, opened with the button Rule Sheet: a rule version for the documentation of the procedure, with its conditions in words, its action and parameters, its checks, its model step, its history and the other versions of its key.
 - An action may say in a sentence what it produces (`summary`); the actions of the accounting pack do.
+- A check may be declared as one that only decides whether a person confirms (`Check.confirmation_only`); the stop list, the cap, the start date and automatic execution of the accounting pack are.
+- The charges of the accounting pack take the phrases of the other kind (`other_phrases`): a fee row that names interest, or an interest row that names a fee, is left to a person.
+- The reason codes `rule_not_evaluated`, `confirmation_needed` and, in the accounting pack, `amount_cap_not_set`.
 
 ### Changed
 
+- A rule whose conditions are unknown is a candidate only when what is known supports it: a group of its conditions has more rows that are true than rows that are unknown, or the rule waits for the answer of its model step. Otherwise the case is none unless another rule is a candidate, and the decision names the rule with the facts it lacked (`rule_not_evaluated`) ([Rule model](docs/en/rules.md#outcomes)).
+- In the mode Shadow a failed check that only decides whether a person confirms leaves the decision certain and is named with `confirmation_needed`, and the hit-rate gate counts such a decision; in the modes Proposal and Automatic nothing changes, and without a cap nothing is posted without a person.
+- The facts of the payment service are known to be empty for a row on another Bank Account than the service's, so that the rules of the service are false for it instead of unknown ([Accounting pack](docs/en/accounting.md#facts)).
+- A cap of automatic execution that is not set fails the check `bank.amount_cap` with `amount_cap_not_set` instead of `setting_invalid`.
+- The starter rule of bank fees also takes the bank's closing of the account (Abschluss, Rechnungsabschluss, Abschlussposten, Kontoabschluss), more compound words of fees, and leaves a row that names interest to a person; a site that loaded the starter rules before changes its fee rule by hand ([Starter rules](docs/en/accounting.md#starter-rules)).
 - The status in the README, the documentation and the security policy no longer says that the app automates nothing and has no release: it decides submitted bank transactions by rules, is not ready for production and has only run on test sites.
 
 ## [0.2.0] - 2026-11-30

@@ -16,7 +16,7 @@ A fact is what is known about a case, such as the amount or the counterparty IBA
 | date | a `datetime.date`, not a datetime | by the day |
 | boolean | `True` or `False` | as it is |
 
-A provider leaves out a fact it cannot vouch for: a field the source might not fill is left out when it is empty. It passes `None` only when it knows that the value is empty.
+A provider leaves out a fact it cannot vouch for: a field the source might not fill is left out when it is empty. It passes `None` only when it knows that the value is empty; a rule that tests such a fact is then false rather than unknown, so it neither waits as a candidate nor sends the case to a person.
 
 ## Conditions
 
@@ -58,6 +58,8 @@ Groups and conditions combine the rows:
 - The conditions are true when one group is true, otherwise unknown when one group is unknown, otherwise false.
 
 A missing fact therefore never makes a positive condition true. Knowing more never turns a true or false result into its opposite; it can only turn an unknown result into true or false.
+
+Unknown conditions are **supported** when one of their unknown groups has more rows that are true than rows that are unknown: more of what that group tests is known to hold than is missing. A group of one row is never supported, and neither is a group that holds only as much as it lacks, such as a direction that is true for every other row beside the unknown fact that tells the case.
 
 ## Rule versions
 
@@ -106,12 +108,14 @@ For one case, the engine evaluates each rule of the trigger and hands the result
 
 - **certain**: exactly one rule matches on known facts, every check passed, and its model step, if it has one, gave a valid answer.
 - **proposal**: a rule matches, but a check failed, a fact it read is unknown, its model step gave no valid answer, or several rules match; or its mode or the master switch caps it.
-- **candidate**: no rule matches on known facts, but at least one could: its conditions are unknown.
-- **none**: no rule matches.
+- **candidate**: no rule matches on known facts, but at least one could: its conditions are unknown and supported by what is known, or they are unknown only in the facts its model step answers.
+- **none**: no rule matches, and none is a candidate.
+
+A rule whose conditions are unknown and not supported is no candidate: too little of what it tests is known to hold, so the case is not worth a look for that rule, only short of a fact that another case needs. When no rule matches, the decision names each such rule with the facts it lacked (`rule_not_evaluated`); beside a rule that matches it is not named, as no rule that could match ever was. Nothing changes for a rule with a model step: it is asked as before, and when its conditions test only what the answer adds, it stays a candidate without an answer.
 
 A rule with a model step yields to every rule without one that matches: it then takes no part, and the reason `model_step_yields` names it.
 
-The effective mode is the mode of the matching rule. The master switch caps automatic at proposal, and a case that is not certain is capped at proposal. Only a certain case in the effective mode automatic is executed. In shadow nothing is executed or shown as a proposal, and the class is the one the rule reaches on its own, without the cap of the master switch, so that shadow decisions measure what automatic execution would do. Each verdict names its reasons by code.
+The effective mode is the mode of the matching rule. The master switch caps automatic at proposal, and a case that is not certain is capped at proposal. Only a certain case in the effective mode automatic is executed. In shadow nothing is executed or shown as a proposal, and the class is the one the rule reaches on its own, without the caps of automatic execution: the master switch, and the checks a pack declares as only deciding whether a person confirms (`Check.confirmation_only`, such as the cap of an amount). Such a check that fails in shadow leaves the decision certain and is named with `confirmation_needed`, so that shadow decisions measure whether the rule proposes the right result; in every other mode it makes a proposal like any failed check, and nothing that fails it is executed. Each verdict names its reasons by code.
 
 ## Decision record
 
@@ -123,7 +127,7 @@ A decision is the immutable value of one evaluation of one case. It holds the su
 
 ## Hit-rate gate
 
-The gate decides whether a rule version may go from shadow to automatic. It reads plain records of shadow decisions: the subject they belong to (the rule key and hash, and for a model step the template, its version and the model), the time of the decision, whether the checks passed, and whether what the rule would have done agreed with what a person finally did. It counts only records of exactly that subject whose checks passed and which a person has handled; a change of the rule, the template or the model is another subject and starts from zero. Two rules with the same content, such as the same rule under two keys or in two companies, share the hash but not the key, so each needs its own evidence.
+The gate decides whether a rule version may go from shadow to automatic. It reads plain records of shadow decisions: the subject they belong to (the rule key and hash, and for a model step the template, its version and the model), the time of the decision, whether the checks passed, and whether what the rule would have done agreed with what a person finally did. It counts only records of exactly that subject whose checks passed, apart from the checks that only decide whether a person confirms, and which a person has handled; a change of the rule, the template or the model is another subject and starts from zero. Two rules with the same content, such as the same rule under two keys or in two companies, share the hash but not the key, so each needs its own evidence.
 
 | Parameter | Deterministic rule | Rule with a model step |
 |---|---|---|

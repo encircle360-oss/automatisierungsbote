@@ -87,7 +87,7 @@ Below each version follows a row per basis of its disagreeing decisions, the mos
 
 With List the Disagreements the report lists each disagreeing shadow decision by the time it was made: the document, the rule version, what was proposed in the sentence of its proposal, the document compared with (Posted Instead), the first difference in words, and when it was compared.
 
-The gate counts only decisions whose checks passed and that a person handled; the columns of the report count every shadow decision of the range, so they may differ from the counts of the gate.
+The gate counts only decisions whose checks passed, apart from those that only decide whether a person confirms such as the cap, and that a person handled; the columns of the report count every shadow decision of the range, so they may differ from the counts of the gate.
 
 ## Rule Register
 
