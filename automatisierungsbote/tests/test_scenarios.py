@@ -789,6 +789,9 @@ class HistoryScenarioTest(ScenarioTestCase):
 		with as_user(user("manager")):
 			self.assertTrue(decisions.presentation(decision.name)["rule_from_decision"])
 			decisions.confirm(decision.name)
+		# The suggestion reads the voucher a person posted, which only a reader of Journal Entries may.
+		frappe.get_doc("User", user("manager")).add_roles("Accounts User")
+		with as_user(user("manager")):
 			draft = decisions.rule_draft(decision.name)
 		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
 		self.assertEqual(draft["fields"]["action"], "bank.account_posting")
