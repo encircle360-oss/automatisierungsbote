@@ -32,6 +32,7 @@ from automatisierungsbote.core.registry import (
 	Kind,
 	LinkFilter,
 	Parameter,
+	ParameterSuggestion,
 	ParameterType,
 	PromptTemplate,
 	Registry,
@@ -39,6 +40,7 @@ from automatisierungsbote.core.registry import (
 	Trigger,
 	UnknownName,
 	build,
+	offered_suggestions,
 )
 from automatisierungsbote.core.results import Agreement, CheckResult, Comparison, InvalidResult, Reason
 
@@ -524,6 +526,50 @@ class ValidationTest(TestCase):
 	def test_the_engine_reserves_the_parameter_rule(self):
 		"""The engine passes the rule an action runs for under `rule`, so no action declares a parameter of that name."""
 		self.assertRefused(Parameter, "rule", "text", "Rule")
+
+	def test_an_action_may_suggest_values_for_its_parameters(self):
+		"""A pack may suggest values for the parameters of a rule, such as the accounts a chart of accounts or earlier
+		bookings point to; the person sees each with why it is suggested and confirms it."""
+		self.assertIsNone(ACTION.suggest_parameters)
+
+		def suggest(company, conditions):
+			return {}
+
+		self.assertIs(
+			Action("fee", build_preview, execute, undo, suggest_parameters=suggest).suggest_parameters,
+			suggest,
+		)
+		self.assertRefused(Action, "fee", build_preview, execute, undo, suggest_parameters="suggest")
+		suggestion = ParameterSuggestion("1780 - VAT prepayment", "Its number is {0}.", ("1780",))
+		self.assertEqual(
+			(suggestion.value, suggestion.why, suggestion.detail),
+			("1780 - VAT prepayment", "Its number is {0}.", ("1780",)),
+		)
+		self.assertEqual(ParameterSuggestion("A", "Why.").detail, ())
+		for value, why in (("", "Why."), (" ", "Why."), (None, "Why."), ("A", ""), ("A", None)):
+			with self.subTest(value=value, why=why):
+				self.assertRefused(ParameterSuggestion, value, why)
+		self.assertRefused(ParameterSuggestion, "A", "Why.", ["1780"])
+
+	def test_only_suggestions_for_the_declared_links_are_offered_each_value_once(self):
+		account = Parameter("account", ParameterType.LINK, "Account", document_type="Account")
+		accounts = Parameter("accounts", ParameterType.LINKS, "Accounts", document_type="Account")
+		phrases = Parameter("phrases", ParameterType.LINES, "Phrases")
+		action = Action("posting", build_preview, execute, undo, parameters=(account, accounts, phrases))
+		first, second = ParameterSuggestion("A", "First."), ParameterSuggestion("B", "Second.")
+		found = {
+			"account": [first, ParameterSuggestion("A", "Again."), "C", second],
+			"accounts": (second,),
+			"phrases": [first],
+			"other": [first],
+			"empty": [],
+		}
+		self.assertEqual(
+			offered_suggestions(action, found), {"account": [first, second], "accounts": [second]}
+		)
+		for nothing in (None, [], "account", {"account": first}, {"account": "A"}, {"account": ["A"]}):
+			with self.subTest(found=nothing):
+				self.assertEqual(offered_suggestions(action, nothing), {})
 
 	def test_the_parameters_of_an_action_are_parameters_with_distinct_keys(self):
 		phrases = Parameter("phrases", "lines", "Phrases")

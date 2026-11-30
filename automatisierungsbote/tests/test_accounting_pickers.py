@@ -4,6 +4,7 @@ Accounts show when they carry the bank reference of a row of the service. Both f
 per line; what the person did not choose is not written, and what the field holds stays listed."""
 
 from datetime import date, timedelta
+from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.observed import Seen, value_key
@@ -11,6 +12,7 @@ from automatisierungsbote.packs.accounting import pickers
 from automatisierungsbote.packs.accounting.pickers import (
 	EVENT_CODE_MEANINGS,
 	SeenCode,
+	SeenIban,
 	chosen_ibans,
 	event_code_choices,
 	event_codes_summary,
@@ -21,6 +23,9 @@ from automatisierungsbote.packs.accounting.pickers import (
 	ibans_value,
 	observed_values,
 	paired_ibans,
+	reads_as_tax_office,
+	tax_office_iban_choices,
+	tax_office_ibans,
 )
 from automatisierungsbote.packs.accounting.reading import FACTS
 from automatisierungsbote.tests.accounting_data import (
@@ -31,6 +36,7 @@ from automatisierungsbote.tests.accounting_data import (
 	SERVICE_IBAN,
 	STRANGER_IBAN,
 	SUPPLIER_IBAN,
+	TAX_OFFICE_IBAN,
 	row,
 )
 
@@ -282,3 +288,98 @@ class ObservedTest(TestCase):
 		self.assertEqual(
 			iban_key("secret", "scope", SERVICE_IBAN), value_key("secret", "scope", SERVICE_IBAN)
 		)
+
+
+REFUND_IBAN = "DE86123456780000000020"
+OTHER_OFFICE_IBAN = "DE59123456780000000021"
+MUNICIPALITY_IBAN = "DE32123456780000000022"
+PAYMENT_TEXT = "Lohnsteuer Okt.26 412,50 Umsatzsteuer Sep.26 1.190,00"
+REFUND_TEXT = "Umsatzsteuer Sep.26 120,00 EREF+0000001"
+
+
+class TaxOfficeIbanTest(TestCase):
+	"""The other IBANs of the tax office: the counterparties of the company's rows whose text reads completely as a
+	text of the tax office, as the rule of the tax office reads it, and that are not yet an IBAN of the payee of the
+	wage tax. A text with a tax word that the reader does not read completely, such as an invoice that names the value
+	added tax, is no evidence; a text of trade tax alone is the municipality's."""
+
+	def test_a_text_reads_as_the_tax_office_s_only_when_it_is_read_completely_and_names_no_trade_tax_alone(
+		self,
+	):
+		for text in (PAYMENT_TEXT, REFUND_TEXT, "SVWZ+Koerperschaftst. IV.Vj.26 300,00"):
+			with self.subTest(text=text):
+				self.assertTrue(reads_as_tax_office(text))
+		for text in (
+			"Gewerbesteuer 15.08.2026",
+			"Rechnung 4711 Umsatzsteuer 19,00",
+			"Umsatzsteuer und Lohnsteuer",
+			"Miete Oktober 2026",
+			None,
+		):
+			with self.subTest(text=text):
+				self.assertFalse(reads_as_tax_office(text))
+
+	def test_each_new_iban_with_its_rows_directions_and_latest_date(self):
+		rows = [
+			row("a", counterparty_iban=REFUND_IBAN, amount=Decimal("120.00"), text=REFUND_TEXT),
+			row(
+				"b",
+				counterparty_iban=f"{REFUND_IBAN[:4]} {REFUND_IBAN[4:].lower()}",
+				text=PAYMENT_TEXT,
+				booking_date=DAY - timedelta(days=40),
+			),
+			row("c", counterparty_iban=REFUND_IBAN, deposit=Decimal("5.00"), amount=None, text=REFUND_TEXT),
+			row("d", counterparty_iban=TAX_OFFICE_IBAN, text=PAYMENT_TEXT),
+			row("e", counterparty_iban=MUNICIPALITY_IBAN, text="Gewerbesteuer 15.08.2026"),
+			row("f", counterparty_iban=SUPPLIER_IBAN, text="Rechnung 4711 Umsatzsteuer 19,00"),
+			row("g", counterparty_iban=None, text=PAYMENT_TEXT),
+			row("h", counterparty_iban=BROKEN_IBAN, text=PAYMENT_TEXT),
+			row("i", counterparty_iban=OTHER_OFFICE_IBAN, text=PAYMENT_TEXT, booking_date=None),
+			row("j", counterparty_iban=OTHER_OFFICE_IBAN, amount=None, text=PAYMENT_TEXT),
+		]
+		self.assertEqual(
+			tax_office_ibans(rows, [TAX_OFFICE_IBAN.lower()]),
+			[SeenIban(REFUND_IBAN, 3, 2, 1, DAY), SeenIban(OTHER_OFFICE_IBAN, 2, 0, 1, DAY)],
+		)
+
+	def test_the_same_number_of_rows_is_ordered_by_the_latest_then_by_iban(self):
+		rows = [
+			row("a", counterparty_iban=OTHER_OFFICE_IBAN, text=PAYMENT_TEXT),
+			row("b", counterparty_iban=REFUND_IBAN, text=PAYMENT_TEXT),
+			row(
+				"c",
+				counterparty_iban=MUNICIPALITY_IBAN,
+				text=PAYMENT_TEXT,
+				booking_date=DAY + timedelta(days=1),
+			),
+		]
+		self.assertEqual(
+			[item.iban for item in tax_office_ibans(rows, [])],
+			[MUNICIPALITY_IBAN, OTHER_OFFICE_IBAN, REFUND_IBAN],
+		)
+
+	def test_a_suggestion_is_masked_under_its_key_with_what_the_rows_show(self):
+		found = [SeenIban(REFUND_IBAN, 3, 2, 1, DAY), SeenIban(OTHER_OFFICE_IBAN, 1, 0, 1, None)]
+		choices = tax_office_iban_choices(found, key)
+		self.assertEqual(
+			choices,
+			[
+				{
+					"key": "k-20",
+					"masked": "DE86…0020",
+					"rows": 3,
+					"deposits": 2,
+					"withdrawals": 1,
+					"latest": DAY.isoformat(),
+				},
+				{
+					"key": "k-21",
+					"masked": "DE59…0021",
+					"rows": 1,
+					"deposits": 0,
+					"withdrawals": 1,
+					"latest": "",
+				},
+			],
+		)
+		self.assertNotIn(REFUND_IBAN, repr(choices))

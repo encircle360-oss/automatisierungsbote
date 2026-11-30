@@ -1250,3 +1250,17 @@ Returned direct debit,Rücklastschrift
 Interest is always confirmed by a person.,Zinsen bestätigt immer eine Person.
 A booking taken from the earlier rows of the counterparty is always confirmed by a person.,"Eine Buchung, die aus den früheren Zeilen der Gegenseite übernommen ist, bestätigt immer eine Person."
 "{count} open liabilities of the payee are the same and the text names no period; the oldest, {period}, is paid first, which posts the same voucher as any of them.","{count} offene Verbindlichkeiten des Empfängers sind gleich, und der Text nennt keinen Zeitraum; die älteste, {period}, wird zuerst bezahlt, was denselben Beleg bucht wie jede von ihnen."
+Suggest IBANs of the Tax Office,IBANs des Finanzamts vorschlagen
+"{0} deposits, {1} withdrawals","{0} Eingänge, {1} Ausgänge"
+No row of the company reads as a text of the tax office from an IBAN that the payee of the wage tax does not have yet. Add an IBAN from which no row has come yet with Edit.,"Keine Zeile des Unternehmens liest sich als Text des Finanzamts und kommt von einer IBAN, die der Empfänger der Lohnsteuer noch nicht hat. Eine IBAN, von der noch keine Zeile kam, tragen Sie mit Bearbeiten ein."
+"The IBANs of rows whose text the rule of the tax office reads completely, such as a refund, and that the payee of the wage tax does not have yet. Tick those that belong to the tax office; Apply adds them to that payee, and saving the settings keeps them.","Die IBANs von Zeilen, deren Text die Regel des Finanzamts vollständig liest, etwa einer Erstattung, und die der Empfänger der Lohnsteuer noch nicht hat. Haken Sie die an, die zum Finanzamt gehören; Übernehmen fügt sie diesem Empfänger hinzu, und Speichern der Einstellungen behält sie."
+IBANs of the Tax Office,IBANs des Finanzamts
+"Add a payee of the wage tax with the IBAN of the tax office to the liabilities first; the other IBANs of the tax office are added to that payee.","Legen Sie zuerst in den Verbindlichkeiten einen Empfänger der Lohnsteuer mit der IBAN des Finanzamts an; die weiteren IBANs des Finanzamts werden diesem Empfänger hinzugefügt."
+"Tick at least one IBAN, or close the list to add none.","Haken Sie mindestens eine IBAN an, oder schließen Sie die Liste, um keine hinzuzufügen."
+"Suggested and pre-selected, check it: {0}","Vorgeschlagen und vorausgewählt, bitte prüfen: {0}"
+Suggestion: {0},Vorschlag: {0}
+"Fields marked as suggested are pre-selected from earlier bookings, the settings and the chart of accounts. Check each one and change it where it is wrong; nothing is kept until you apply and save the rule.","Als vorgeschlagen markierte Felder sind aus früheren Buchungen, den Einstellungen und dem Kontenplan vorausgewählt. Prüfen Sie jedes und ändern Sie es, wo es nicht stimmt; erst Übernehmen und Speichern der Regel behält etwas."
+"Posted to for {0} earlier rows of the tax office or the municipality, the latest on {1}.","Bebucht für {0} frühere Zeilen des Finanzamts oder der Gemeinde, zuletzt am {1}."
+The account of the wage tax in the liabilities of the Bank Posting Settings.,Das Konto der Lohnsteuer in den Verbindlichkeiten der Einstellungen für Bankbuchungen.
+Its number {0} is that of this tax in {1}.,Seine Nummer {0} ist die dieser Steuer im {1}.
+Its name names this tax.,Sein Name nennt diese Steuer.
