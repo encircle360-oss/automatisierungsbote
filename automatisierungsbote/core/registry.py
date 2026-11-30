@@ -501,7 +501,12 @@ class Action:
 
 	`fallback=True` makes the action a fallback, such as a proposal from what was booked before: a rule with it takes
 	part in a case only when no rule with another action matches or could match, and it is at best a proposal,
-	whatever its mode; it never becomes automatic (`evaluation.py`, `outcome.py`, `lifecycle.mode_allowed`)."""
+	whatever its mode; it never becomes automatic (`evaluation.py`, `outcome.py`, `lifecycle.mode_allowed`).
+
+	A fallback may decline: `declines(preview)`, when given, returns a `results.Reason` when the preview has nothing
+	to propose, such as no earlier booking to follow, and None otherwise. The case is then decided as if the rule had
+	not matched, and the decision names the rule with `fallback_declined` and gives that reason after it, which
+	`explain_decline(code, detail)`, when given, returns as the `display.Sentence` a person reads."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
@@ -513,6 +518,8 @@ class Action:
 	summary: str | None = None
 	title: str | None = None
 	fallback: bool = False
+	declines: Callable[[Preview], Any] | None = None
+	explain_decline: Callable[[str, str], Any] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -531,6 +538,12 @@ class Action:
 		_names(owner, "parameter keys", (item.key for item in parameters))
 		object.__setattr__(self, "parameters", parameters)
 		_check_optional_callable(Kind.ACTION, self.name, "description", self.describe)
+		_check_optional_callable(
+			Kind.ACTION, self.name, "test of a preview with nothing to propose", self.declines
+		)
+		_check_optional_callable(Kind.ACTION, self.name, "explanation of declining", self.explain_decline)
+		if self.declines is not None and not self.fallback:
+			raise InvalidEntry(f"{owner} declines a preview but is no fallback")
 		if self.summary is not None and (not isinstance(self.summary, str) or not self.summary.strip()):
 			raise InvalidEntry(f"the summary of {owner} is not a text")
 		if self.title is not None and not _is_text(self.title):

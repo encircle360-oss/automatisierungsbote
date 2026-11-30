@@ -549,7 +549,9 @@
 				"describe": "describe_proposal",
 				"summary": "A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.",
 				"title": "Posting to a fixed account",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{
@@ -661,7 +663,9 @@
 				"describe": "describe_proposal",
 				"summary": "A returned direct debit: recognised and only ever proposed, as a Bank Entry on the date of the row that debits the returned collection to the clearing account and the return fee to the fee expense account and credits the bank account, when the text names both amounts.",
 				"title": "Returned direct debit, proposed only",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{
@@ -777,7 +781,9 @@
 				"describe": "describe_proposal",
 				"summary": "A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
 				"title": "Bank fee",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{
@@ -873,7 +879,9 @@
 				"describe": "describe_proposal",
 				"summary": "For a row no other rule takes, the booking the latest earlier rows of the same counterparty all received, with the amount and date of this row: a payment to or from their customer or supplier, allocated to the open invoices it finds or on account, or a Bank Entry to their account. Only ever proposed.",
 				"title": "Proposal from earlier bookings of the counterparty",
-				"fallback": true
+				"fallback": true,
+				"declines": "declines",
+				"explain_decline": "explain_check"
 			}
 		},
 		{
@@ -989,7 +997,9 @@
 				"describe": "describe_proposal",
 				"summary": "Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.",
 				"title": "Interest",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{
@@ -1055,7 +1065,9 @@
 				"describe": "describe_proposal",
 				"summary": "The payment of one open invoice: a Payment Entry on the date of the row, received for a sales invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and reconciled with the row.",
 				"title": "Payment of an invoice",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{
@@ -1073,7 +1085,9 @@
 				"describe": "describe_label",
 				"summary": "Shows the kind of the row on its proposal and posts nothing.",
 				"title": "Label of the row kind",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{
@@ -1159,7 +1173,9 @@
 				"describe": "describe_proposal",
 				"summary": "The payment of posted liabilities: a Bank Entry on the date of the row that debits each liability account it pays, with its party where it has one, and credits the bank account, reconciled with the row.",
 				"title": "Payment of liabilities",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{
@@ -1265,7 +1281,9 @@
 				"describe": "describe_proposal",
 				"summary": "The payment to or from the supplier or customer whose Bank Account carries the counterparty's account: a Payment Entry on the date of the row between the bank account and the party, allocated to the open invoices the row names or to the one invoice of its amount, or on account where the rule allows it, and reconciled with the row.",
 				"title": "Payment to the party of the counterparty",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{
@@ -1763,7 +1781,9 @@
 				"describe": "describe_proposal",
 				"summary": "A debit of the tax office or the municipality, or a refund from it: a Bank Entry on the date of the row that splits the amount over the accounts of the taxes its text names, by tax and period, reconciled with the row.",
 				"title": "Tax office and municipality",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{
@@ -1829,7 +1849,9 @@
 				"describe": "describe_proposal",
 				"summary": "One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and credits the transit account.",
 				"title": "Transfer between own accounts",
-				"fallback": false
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null
 			}
 		},
 		{

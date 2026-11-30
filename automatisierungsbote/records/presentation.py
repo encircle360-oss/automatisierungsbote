@@ -37,7 +37,7 @@ from automatisierungsbote.core.display import (
 	render,
 	text,
 )
-from automatisierungsbote.core.registry import Registry, RegistryError, Trigger
+from automatisierungsbote.core.registry import Kind, Registry, RegistryError, Trigger
 from automatisierungsbote.records.decisions import read_confirmation
 from automatisierungsbote.records.values import StoredValueError, restore
 
@@ -61,6 +61,7 @@ CORE_REASONS: Mapping[str, str] = {
 	"rule_invalid": "The rule {detail} no longer fits what the packs declare and was left out.",
 	"model_step_yields": "The rule {detail} asks a model and yields to a rule that does not.",
 	"fallback_yields": "The rule {detail} is a fallback and yields to a rule that applies or could apply.",
+	"fallback_declined": "The rule {detail} is a fallback and found nothing to propose:",
 	"fallback_proposal_only": "The action of the rule is a fallback, which is only ever proposed, so a person "
 	"confirms.",
 	"model_choices_unknown": "The model step was not asked: the values it may choose from are not known.",
@@ -168,7 +169,14 @@ RULE_NAMED = "{title}, version {version}"
 RULE_REF = re.compile(r"(?<![\w.])([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*) v([0-9]+)\b")
 """A rule as a reason of the core names it in its detail: its key and `v` with its version."""
 RULE_REASONS = frozenset(
-	{"several_rules_match", "rule_not_evaluated", "rule_invalid", "model_step_yields", "fallback_yields"}
+	{
+		"several_rules_match",
+		"rule_not_evaluated",
+		"rule_invalid",
+		"model_step_yields",
+		"fallback_yields",
+		"fallback_declined",
+	}
 )
 """The reasons of the core whose detail names rules by key and version."""
 SUMMARY_SEPARATOR = " · "
@@ -326,6 +334,9 @@ class _Decision:
 
 	def core_reason(self, code: str, detail: str) -> str:
 		if code not in CORE_REASONS:
+			declined = self.declined_reason(code, detail)
+			if declined is not None:
+				return declined
 			return f"{code}: {detail}" if detail else code
 		if code == "facts_unknown":
 			value: object = self.fact_labels(detail)
@@ -336,6 +347,17 @@ class _Decision:
 		else:
 			value = detail
 		return render(Sentence(CORE_REASONS[code], {"detail": value}), self.formatter)
+
+	def declined_reason(self, code: str, detail: str) -> str | None:
+		"""A reason a fallback action gave for declining, in the words of the first action that explains it."""
+		for entry in self.registry.entries(Kind.ACTION):
+			explain = entry.declaration.explain_decline
+			if explain is None:
+				continue
+			sentence = _attempt(lambda explain=explain: explain(code, detail), Sentence)
+			if sentence is not None:
+				return render(sentence, self.formatter)
+		return None
 
 	def rule_names(self, detail: str) -> str:
 		"""A detail with each rule the site knows by its title and version in place of its key."""

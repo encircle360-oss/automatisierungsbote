@@ -63,6 +63,7 @@ from automatisierungsbote.tests.accounting_data import (
 
 TRIGGER = "bank.transaction_submitted"
 FALLBACK = {action.name: action.fallback for action in DECLARED}
+DECLINES = {action.name: action.declines for action in DECLARED}
 TELECOM_IBAN = "DE81123456780000000013"
 LANDLORD_IBAN = "DE54123456780000000014"
 INSURER_IBAN = "DE27123456780000000015"
@@ -382,6 +383,7 @@ def registry(settings: BankPostingSettings) -> Registry:
 				lambda reference, reason: None,
 				parameters=PARAMETERS[name],
 				fallback=FALLBACK[name],
+				declines=DECLINES[name],
 			),
 			pack="t",
 		)

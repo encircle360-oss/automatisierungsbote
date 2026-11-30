@@ -11,6 +11,7 @@ from collections.abc import Mapping
 
 from automatisierungsbote.core.registry import Parameter, ParameterType
 from automatisierungsbote.core.results import CheckResult
+from automatisierungsbote.core.results import Reason as CoreReason
 from automatisierungsbote.packs.accounting.actions.parts import (
 	IS_SET,
 	SOURCE,
@@ -250,6 +251,35 @@ def build_history_proposal(context: Context, parameters: Mapping[str, object]) -
 	return preview
 
 
+DECLINED = frozenset(
+	{
+		Code.HISTORY_NO_COUNTERPARTY,
+		Code.HISTORY_TOO_SHORT,
+		Code.HISTORY_NOT_UNANIMOUS,
+		Code.HISTORY_COUNTERPARTY_OF_OWN_RULE,
+		Code.HISTORY_SHARED_IDENTIFIER,
+		Code.HISTORY_OTHER_PARTY,
+		Code.COUNTERPARTY_STOPPED,
+	}
+)
+"""The first reasons of a preview whose history gives nothing to propose; a preview whose history agrees but makes
+no voucher, or whose parameters are not valid, is proposed, so that a person sees why."""
+
+
+def declines(preview: Mapping[str, object]) -> CoreReason | None:
+	"""The reason the history gives nothing to propose, as the core takes it (`Action.declines`): the first reason of a
+	preview without a voucher when it is one of `DECLINED`, with its parameters as the detail of a check result."""
+	reasons = preview.get("reasons")
+	if preview.get("voucher") is not None or not isinstance(reasons, list | tuple) or not reasons:
+		return None
+	first = reasons[0]
+	if not isinstance(first, Mapping) or first.get("code") not in DECLINED:
+		return None
+	params = first.get("params")
+	detail = "; ".join(f"{key}={value}" for key, value in sorted((params or {}).items()))
+	return CoreReason(str(first["code"]), detail)
+
+
 def iban_known(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	"""Passes when the voucher pays no party, or when the master data carry the row's IBAN or account number for the
 	party it pays; fails otherwise, which bars only automation and lets a person who confirms remember the IBAN for
@@ -305,4 +335,5 @@ ACTION = PackAction(
 		),
 	),
 	fallback=True,
+	declines=declines,
 )

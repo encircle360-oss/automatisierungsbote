@@ -75,6 +75,8 @@ def register(registry: Registry) -> None:
 				summary=action.summary,
 				title=action.title,
 				fallback=action.fallback,
+				declines=action.declines,
+				explain_decline=views.explain_check if action.declines else None,
 			),
 			pack=NAME,
 		)

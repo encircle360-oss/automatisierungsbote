@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.registry import Parameter
 from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.results import Reason as CoreReason
 from automatisierungsbote.packs.accounting.plans import Context
 from automatisierungsbote.packs.accounting.results import Code
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
@@ -106,6 +107,9 @@ class PackAction:
 	fallback: bool = False
 	"""Whether the action is a fallback (`core.registry.Action.fallback`): only proposed, and only where no other rule
 	matches."""
+	declines: Callable[[Mapping[str, object]], CoreReason | None] | None = None
+	"""For a fallback, the reason its preview has nothing to propose (`core.registry.Action.declines`); the pack
+	explains it with the sentences of its reason codes."""
 
 
 def unique_lines(values: tuple[str, ...]) -> str:
