@@ -118,6 +118,27 @@ def match_invoice_payment(
 	return _check(named[0], row, amount, currency, iban)
 
 
+def named_invoices(
+	row: BankRow, invoices: Iterable[OpenInvoice], kind: InvoiceKind, pattern: str | None
+) -> tuple[tuple[OpenInvoice, ...], tuple[str, ...]] | Reason:
+	"""The open invoices of a kind that the row's texts name, by the pattern of the kind or, without one, by their
+	whole number, and the numbers the pattern finds in the texts; a reason for a pattern that is not valid."""
+	texts = tuple(getattr(row, name) for name in TEXT_FIELDS)
+	found: tuple[str, ...] = ()
+	if pattern is not None:
+		numbers = invoice_numbers(pattern, *texts)
+		if numbers.value is None:
+			return reason(Code.SETTING_INVALID, setting=f"{kind}_pattern")
+		found = numbers.value
+	patterns = {item: (pattern if item is kind else None) for item in InvoiceKind}
+	named = tuple(
+		invoice
+		for invoice in invoices
+		if same(invoice.kind, kind) and _named(invoice, texts, patterns, {kind: found})
+	)
+	return named, found
+
+
 def _named(
 	invoice: OpenInvoice,
 	texts: tuple[object, ...],
