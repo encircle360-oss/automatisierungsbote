@@ -1320,16 +1320,25 @@ def make_custom_fields() -> None:
 
 
 def _indexed() -> tuple[tuple[str, str], ...]:
-	return (
+	"""The fields the app indexes: those it looks up by whose standard definition, as the DocField of the app that
+	owns the DocType holds it, declares no index of its own, so that an index of ERPNext is never the app's."""
+	import frappe
+
+	wanted = (
 		*((BANK_ACCOUNT, field) for field in INDEXED_FIELDS),
 		*((BANK_TRANSACTION, field) for field in HISTORY_KEY_FIELDS.values()),
+	)
+	return tuple(
+		(doctype, field)
+		for doctype, field in wanted
+		if not frappe.db.get_value("DocField", {"parent": doctype, "fieldname": field}, "search_index")
 	)
 
 
 def make_indexes() -> None:
 	"""Indexes the fields of Bank Account the party of a counterparty is looked up by, and those of Bank Transaction
-	the earlier rows of a counterparty are. Frappe drops an index its DocType does not declare whenever it syncs the
-	table, so migrating makes them again."""
+	the earlier rows of a counterparty are, as `<field>_index`. Frappe drops an index its DocType does not declare
+	whenever it syncs the table, so migrating makes them again."""
 	import frappe
 
 	for doctype, field in _indexed():

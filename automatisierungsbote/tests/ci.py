@@ -64,7 +64,10 @@ def check_the_site_with_the_app():
 		assert frappe.db.has_index("tabBank Account", index), index
 	for index in BANK_TRANSACTION_INDEXES:
 		assert frappe.db.has_index("tabBank Transaction", index), index
-	assert not frappe.db.exists("Property Setter", {"doc_type": "Bank Account", "property": "search_index"})
+	for doctype in ("Bank Account", "Bank Transaction"):
+		assert not frappe.db.exists("Property Setter", {"doc_type": doctype, "property": "search_index"}), (
+			doctype
+		)
 
 
 def leave_a_decision_on_the_site():
@@ -113,10 +116,22 @@ def check_the_site_without_the_app():
 		assert not frappe.db.exists("Custom Field", field), field
 	for index in BANK_ACCOUNT_INDEXES:
 		assert not frappe.db.has_index("tabBank Account", index), index
-	meta = frappe.get_meta("Bank Transaction")
 	for index in BANK_TRANSACTION_INDEXES:
-		declared = meta.get_field(index.removesuffix("_index")).search_index
-		assert declared or not frappe.db.has_index("tabBank Transaction", index), index
+		field = index.removesuffix("_index")
+		erpnext = frappe.db.get_value(
+			"DocField", {"parent": "Bank Transaction", "fieldname": field}, "search_index"
+		)
+		found = frappe.db.has_index("tabBank Transaction", index)
+		assert bool(found) == bool(erpnext), (
+			index,
+			erpnext,
+			frappe.db.sql("show index from `tabBank Transaction`", as_dict=True),
+			frappe.get_all(
+				"Property Setter",
+				filters={"doc_type": "Bank Transaction"},
+				fields=["field_name", "property", "value"],
+			),
+		)
 	for role in ROLES:
 		assert not frappe.db.exists("Role", role), role
 		assert not frappe.db.exists("Has Role", {"role": role}), role

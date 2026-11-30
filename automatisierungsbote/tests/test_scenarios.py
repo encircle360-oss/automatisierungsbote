@@ -63,6 +63,9 @@ from automatisierungsbote.tests.test_accounting_site import (
 	transaction,
 	transaction_state,
 )
+from automatisierungsbote.tests.test_accounting_site import (
+	iban as invented_iban,
+)
 
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
@@ -748,6 +751,63 @@ class PartiesOfOtherRulesScenarioTest(ScenarioTestCase):
 			description="SEPA-Lastschrift Retoure EREF+L-2027-0099 OAMT+44,63 COAM+3,00",
 		)
 		self.assert_not_booked(name, codes={"several_rules_match"})
+
+
+class HistoryScenarioTest(ScenarioTestCase):
+	"""The proposal from history through the engine: a counterparty no other rule takes, booked by hand twice to the
+	same account, is proposed the same posting for its next row, which a person confirms and makes a rule from; a
+	counterparty without earlier bookings ends with no rule applying, says why, and waits for nobody. Each scenario is
+	rolled back after it."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.savepoint("history")
+		self.addCleanup(frappe.db.rollback, save_point="history")
+		self.use("Proposal")
+		self.office = make_account("Office supplies", "Indirect Expenses", "Expense", "Expense Account")
+
+	def test_a_proposal_from_history_confirmed_and_made_a_rule(self):
+		counterparty = invented_iban(6201)
+		for days in (40, 20):
+			earlier = transaction(GIRO, add_days(DAY, -days), withdrawal=31.5, bank_party_iban=counterparty)
+			create_journal_entry_bts(
+				earlier,
+				reference_number=earlier,
+				reference_date=add_days(DAY, -days),
+				posting_date=add_days(DAY, -days),
+				entry_type="Bank Entry",
+				second_account=self.office,
+			)
+		self.scheduled.clear()
+		name = self.row(GIRO, DAY, withdrawal=33.25, bank_party_iban=counterparty, description="Stationery")
+		decision = self.decided(name)
+		self.assertEqual(
+			(decision.outcome, decision.rule_key), ("Proposal", "bank.history.ext"), reasons(decision)
+		)
+		self.assertIn("history_unanimous", preview_codes(decision))
+		self.assertIn(decision.name, [item.name for item in decisions.open_proposals(COMPANY, limit=1000)])
+		with as_user(user("manager")):
+			self.assertTrue(decisions.presentation(decision.name)["rule_from_decision"])
+			decisions.confirm(decision.name)
+			draft = decisions.rule_draft(decision.name)
+		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
+		self.assertEqual(draft["fields"]["action"], "bank.account_posting")
+		self.assertIn(self.office, json.dumps(draft["fields"].get("parameters") or ""))
+
+	def test_a_counterparty_without_history_ends_as_before_and_says_why(self):
+		name = self.row(
+			GIRO, DAY, withdrawal=12.75, bank_party_iban=invented_iban(6202), description="Something new"
+		)
+		decision = self.decided(name)
+		self.assertEqual(decision.outcome, "None", reasons(decision))
+		self.assertFalse(decision.rule_key)
+		self.assertFalse(decision.preview)
+		codes = [code for code, _detail in reasons(decision)]
+		self.assertEqual(codes[-2:], ["fallback_declined", "history_too_short"])
+		self.assertNotIn(decision.name, [item.name for item in decisions.open_proposals(COMPANY, limit=1000)])
+		with as_user(user("manager")):
+			view = decisions.presentation(decision.name)
+		self.assertIn("Only 0 earlier rows", " ".join(item["text"] for item in view["happened"]))
 
 
 class PartialPaymentScenarioTest(ScenarioTestCase):
