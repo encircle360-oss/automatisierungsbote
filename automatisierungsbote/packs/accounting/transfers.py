@@ -199,7 +199,7 @@ def _is_transfer_event(row: BankRow, codes: tuple[str, ...]) -> bool:
 	return code is not None and code in {normalise_identifier(item) for item in codes}
 
 
-def _carries(bank_row: BankRow, service_row: BankRow) -> bool:
+def carries(bank_row: BankRow, service_row: BankRow) -> bool:
 	"""Whether the bank row carries the service row's bank reference as its reference or as whole tokens of its text."""
 	bank_reference = service_row.source_bank_reference
 	return reference_appears(bank_reference, bank_row.reference) or reference_appears(
@@ -221,7 +221,7 @@ def _service_side(
 	]
 	matches = []
 	for candidate in pool:
-		if not any(same(candidate.account, bank) for bank in banks) or not _carries(candidate, leg.row):
+		if not any(same(candidate.account, bank) for bank in banks) or not carries(candidate, leg.row):
 			continue
 		inside = _counterpart(leg, candidate, candidate.account, days)
 		if inside is not False:
@@ -234,7 +234,7 @@ def _bank_side(
 ) -> tuple[list[BankRow], list[BankRow]]:
 	matches = []
 	for candidate in pool:
-		if not _is_transfer_event(candidate, settings.event_codes) or not _carries(leg.row, candidate):
+		if not _is_transfer_event(candidate, settings.event_codes) or not carries(leg.row, candidate):
 			continue
 		inside = _counterpart(leg, candidate, settings.service_account, days)
 		if inside is not False:

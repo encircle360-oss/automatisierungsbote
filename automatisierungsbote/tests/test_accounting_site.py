@@ -1332,6 +1332,14 @@ class EditorCompanyTest(AccountingSiteTestCase):
 			"liability_accounts": lambda: bank_posting_settings.liability_accounts(
 				"Account", "", "name", 0, 50, {"company": company}
 			),
+			"event_code_choices": lambda: bank_posting_settings.event_code_choices(company, SERVICE, None),
+			"apply_event_codes": lambda: bank_posting_settings.apply_event_codes(company, None, '["T0400"]'),
+			"service_iban_choices": lambda: bank_posting_settings.service_iban_choices(
+				company, SERVICE, SERVICE_IBAN
+			),
+			"apply_service_ibans": lambda: bank_posting_settings.apply_service_ibans(
+				company, SERVICE, SERVICE_IBAN, "[]"
+			),
 		}
 
 	def test_a_manager_of_another_company_is_refused_and_learns_nothing(self):
@@ -1376,6 +1384,171 @@ class EditorCompanyTest(AccountingSiteTestCase):
 			)
 			with self.assertRaises(frappe.PermissionError):
 				self.calls(COMPANY)["liability_accounts"]()
+
+	def test_the_pickers_of_the_payment_service_answer_the_manager_of_the_company(self):
+		for user in (MANAGER_OF_COMPANY, MANAGER_OF_ALL, MANAGER_ONLY):
+			with self.subTest(user=user), acting_as(user):
+				calls = self.calls(COMPANY)
+				self.assertIsInstance(calls["event_code_choices"]()["codes"], list)
+				self.assertEqual(calls["apply_event_codes"](), {"value": "T0400"})
+				self.assertIsInstance(calls["service_iban_choices"]()["ibans"], list)
+				self.assertEqual(calls["apply_service_ibans"](), {"value": None})
+
+
+PAYOUT_IBAN = "DE38123456780000000011"
+STRAY_IBAN = "DE11123456780000000012"
+TYPED_IBAN = "DE81123456780000000013"
+REFERENCE = "Q8ZD31WA"
+FAR_DAY = getdate(add_days(today(), -200))
+
+
+class PickerTest(AccountingSiteTestCase):
+	"""The pickers of the payment service's fields: the event codes the rows of its Bank Account carry, and the IBANs
+	of the bank rows that carry the bank reference of one of its rows, masked and behind keys that only the server
+	reads back. Like the editors they never save the settings."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		make_user(MANAGER_OF_ALL, [MANAGER_ROLE, "Accounts User"])
+		transaction(
+			SERVICE,
+			FAR_DAY,
+			withdrawal=300,
+			transaction_type="X9901",
+			description=f"Withdrawal to the bank\nBank reference: {REFERENCE}",
+		)
+		transaction(SERVICE, add_days(FAR_DAY, 1), deposit=12, transaction_type="X9901")
+		transaction(SERVICE, add_days(FAR_DAY, 2), deposit=5, transaction_type="X9902")
+		transaction(SERVICE, FAR_DAY, deposit=5, transaction_type="X9903", submit=False)
+		transaction(
+			GIRO,
+			add_days(FAR_DAY, 1),
+			deposit=300,
+			bank_party_iban=PAYOUT_IBAN,
+			description=f"Payout {REFERENCE}",
+		)
+		transaction(
+			SAVINGS,
+			add_days(FAR_DAY, 2),
+			deposit=300,
+			bank_party_iban=STRAY_IBAN,
+			description=f"Payout {REFERENCE}X",
+		)
+
+	def german(self, call, *arguments):
+		before = frappe.local.lang
+		frappe.local.lang = "de"
+		try:
+			return call(*arguments)
+		finally:
+			frappe.local.lang = before
+
+	def test_the_event_codes_of_the_service_account_with_what_the_data_shows(self):
+		found = bank_posting_settings.event_code_choices(COMPANY, SERVICE, "T0300\nX9909")["codes"]
+		codes = {item["code"]: item for item in found}
+		self.assertEqual(
+			{
+				key: codes["X9901"][key]
+				for key in ("rows", "directions", "latest", "seen", "chosen", "meaning")
+			},
+			{
+				"rows": 2,
+				"directions": ["deposit", "withdrawal"],
+				"latest": str(getdate(add_days(FAR_DAY, 1))),
+				"seen": True,
+				"chosen": False,
+				"meaning": "",
+			},
+		)
+		self.assertEqual((codes["X9902"]["rows"], codes["X9902"]["directions"]), (1, ["deposit"]))
+		self.assertNotIn("X9903", codes)
+		self.assertEqual((codes["X9909"]["seen"], codes["X9909"]["chosen"]), (False, True))
+		self.assertEqual(
+			(codes["T0300"]["chosen"], codes["T0300"]["meaning"]), (True, "Deposit from the bank")
+		)
+		german = self.german(bank_posting_settings.event_code_choices, COMPANY, SERVICE, "T0300")["codes"]
+		self.assertEqual(
+			next(item["meaning"] for item in german if item["code"] == "T0300"), "Eingang von der Bank"
+		)
+
+	def test_the_chosen_event_codes_are_written_one_per_line(self):
+		applied = bank_posting_settings.apply_event_codes(COMPANY, "T0300, X9909", '["X9901", "T0300"]')
+		self.assertEqual(applied, {"value": "T0300\nX9901"})
+
+	def test_the_payment_service_must_be_a_company_bank_account_of_the_company(self):
+		for account_name in (None, "", "No such account"):
+			with self.subTest(account=account_name):
+				with self.assertRaises(frappe.ValidationError):
+					bank_posting_settings.event_code_choices(COMPANY, account_name, None)
+				with self.assertRaises(frappe.ValidationError):
+					bank_posting_settings.service_iban_choices(COMPANY, account_name, None)
+
+	def test_the_ibans_of_the_bank_rows_that_carry_a_bank_reference_travel_masked(self):
+		answer = bank_posting_settings.service_iban_choices(COMPANY, SERVICE, TYPED_IBAN)
+		offered = {item["masked"]: item for item in answer["ibans"]}
+		self.assertEqual(
+			{key: offered["DE38…0011"][key] for key in ("rows", "seen", "chosen")},
+			{"rows": 1, "seen": True, "chosen": False},
+		)
+		self.assertEqual(
+			{key: offered["DE81…0013"][key] for key in ("rows", "seen", "chosen")},
+			{"rows": 0, "seen": False, "chosen": True},
+		)
+		self.assertNotIn("DE11…0012", offered)
+		for iban in (PAYOUT_IBAN, TYPED_IBAN, PAYOUT_IBAN[4:]):
+			self.assertNotIn(iban, json.dumps(answer))
+
+	def test_the_chosen_keys_are_written_as_full_ibans_by_the_server(self):
+		offered = bank_posting_settings.service_iban_choices(COMPANY, SERVICE, TYPED_IBAN)["ibans"]
+		keys = {item["masked"]: item["key"] for item in offered}
+		chosen = json.dumps([keys["DE38…0011"], keys["DE81…0013"]])
+		self.assertEqual(
+			bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, TYPED_IBAN, chosen),
+			{"value": f"{TYPED_IBAN}\n{PAYOUT_IBAN}"},
+		)
+		only = json.dumps([keys["DE38…0011"]])
+		self.assertEqual(
+			bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, TYPED_IBAN, only),
+			{"value": PAYOUT_IBAN},
+		)
+		self.assertEqual(
+			bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, None, json.dumps(["0" * 32])),
+			{"value": None},
+		)
+		with acting_as(MANAGER_OF_ALL):
+			self.assertEqual(
+				bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, None, only), {"value": None}
+			)
+
+	def test_a_reader_of_the_settings_is_refused(self):
+		with acting_as(CLERK):
+			for call in (
+				lambda: bank_posting_settings.event_code_choices(COMPANY, SERVICE, None),
+				lambda: bank_posting_settings.apply_event_codes(COMPANY, None, "[]"),
+				lambda: bank_posting_settings.service_iban_choices(COMPANY, SERVICE, None),
+				lambda: bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, None, "[]"),
+			):
+				with self.assertRaises(frappe.PermissionError):
+					call()
+
+	def test_the_own_banks_editor_names_each_bank_account_with_its_masked_iban(self):
+		self.assertEqual(
+			bank_posting_settings.own_banks_editor(COMPANY, None)["masked_ibans"],
+			{GIRO: "DE17…0001", SAVINGS: "DE87…0002", SERVICE: ""},
+		)
+
+	def test_the_summary_of_the_payment_service_s_fields(self):
+		summary = bank_posting_settings.editor_summary(
+			None, None, "T0300\nX-1", f"{SERVICE_IBAN}\n{PAYOUT_IBAN}"
+		)
+		self.assertEqual(
+			summary["service_event_codes"],
+			[{"code": "T0300", "meaning": "Deposit from the bank"}, {"code": "X-1", "meaning": ""}],
+		)
+		self.assertEqual(summary["service_counterparty_ibans"], ["DE60…0003", "DE38…0011"])
+		broken = bank_posting_settings.editor_summary(None, None, None, "DE18123456780000000001")
+		self.assertIsNone(broken["service_counterparty_ibans"])
 
 
 class ComparisonTest(AccountingSiteTestCase):

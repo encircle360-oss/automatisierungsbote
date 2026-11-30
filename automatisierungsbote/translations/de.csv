@@ -931,3 +931,23 @@ Made from decision {0},Aus Entscheidung {0} angelegt
 Origin,Herkunft
 Person,Mensch
 "Whether the rules decided, through the engine, or a person did it by hand and the app recorded it.",Ob die Regeln über die Engine entschieden haben oder ein Mensch es von Hand erledigt und die App es festgehalten hat.
+Deposit from the bank,Eingang von der Bank
+Withdrawal to the bank,Ausgang an die Bank
+Choose the Bank Account of the Payment Service first.,Wählen Sie zuerst das Bankkonto des Zahlungsdienstes.
+The Bank Account of the Payment Service is not a company Bank Account of the company.,Das Bankkonto des Zahlungsdienstes ist kein Firmenbankkonto des Unternehmens.
+Choose Event Codes,Ereigniscodes wählen
+Suggest IBANs,IBANs vorschlagen
+{0} holds an entry that is not a valid IBAN; correct it as text.,"{0} enthält einen Eintrag, der keine gültige IBAN ist; korrigieren Sie ihn als Text."
+No event code is set.,Es ist kein Ereigniscode eingetragen.
+No IBAN is set.,Es ist keine IBAN eingetragen.
+1 row,1 Zeile
+{0} rows,{0} Zeilen
+latest {0},zuletzt am {0}
+not seen in the data,in den Daten nicht gefunden
+The event codes on the Bank Transactions of {0}. Tick the codes of the transfers between the payment service and the bank.,Die Ereigniscodes der Banktransaktionen von {0}. Kreuzen Sie die Codes der Umbuchungen zwischen dem Zahlungsdienst und der Bank an.
+No Bank Transaction of {0} carries an event code yet.,Noch keine Banktransaktion von {0} trägt einen Ereigniscode.
+1 paired row,1 zugeordnete Zeile
+{0} paired rows,{0} zugeordnete Zeilen
+"in the field, not seen in the data","im Feld, in den Daten nicht gefunden"
+"The IBANs on the rows of the company's other Bank Accounts whose text carries the bank reference of a row of {0}, within the transfer window. Tick the IBANs under which the payment service appears on the bank's rows.","Die IBANs der Zeilen der anderen Bankkonten des Unternehmens, deren Text die Bankreferenz einer Zeile von {0} trägt, innerhalb des Zeitfensters der Umbuchungen. Kreuzen Sie die IBANs an, unter denen der Zahlungsdienst auf den Zeilen der Bank erscheint."
+No row of the company's other Bank Accounts carries the bank reference of a row of {0} with an IBAN yet.,Noch keine Zeile der anderen Bankkonten des Unternehmens trägt die Bankreferenz einer Zeile von {0} mit einer IBAN.

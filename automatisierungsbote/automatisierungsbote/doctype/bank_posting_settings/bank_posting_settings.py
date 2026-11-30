@@ -8,17 +8,24 @@ company as drafts in the mode Shadow, for the manager to review and release.
 The editors of the own banks and the liabilities (`automatisierungsbote.packs.accounting.editors`) ask
 `editor_summary`, `own_banks_editor`, `liabilities_editor` and `liability_accounts` for what they show, and
 `apply_own_banks` and `apply_liabilities` for the value of the field and its problems; none of them saves, so the
-validation of the settings on save stays the one that decides."""
+validation of the settings on save stays the one that decides.
+
+The pickers of the payment service's fields (`automatisierungsbote.packs.accounting.pickers`) ask
+`event_code_choices` and `service_iban_choices` what the data shows, and `apply_event_codes` and `apply_service_ibans`
+for the value of the field from what the person chose; an IBAN travels to the browser only masked and under a key
+that `apply_service_ibans` reads back, so the browser receives in full only the IBANs written into the field."""
 
 import json
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import add_days, getdate
+from frappe.utils.password import get_encryption_key
 
 from automatisierungsbote import messages
 from automatisierungsbote.core.lifecycle import MANAGER
-from automatisierungsbote.packs.accounting import editors, site, starter
+from automatisierungsbote.packs.accounting import editors, pickers, reading, site, starter
 from automatisierungsbote.packs.accounting import settings as pack_settings
 from automatisierungsbote.packs.accounting.normalise import normalise_iban
 
@@ -127,17 +134,28 @@ def _located(meta, item: editors.Located) -> str:
 
 
 @frappe.whitelist()
-def editor_summary(own_banks: str | None = None, liabilities: str | None = None) -> dict:
-	"""What the form shows of the two JSON fields: per Bank Account its names and masked IBANs, and the liability
-	accounts and payees with the labels of their roles; None for a field that does not have the documented form. It
-	reads nothing of the site but what the caller sends, so it needs no company."""
+def editor_summary(
+	own_banks: str | None = None,
+	liabilities: str | None = None,
+	service_event_codes: str | None = None,
+	service_counterparty_ibans: str | None = None,
+) -> dict:
+	"""What the form shows of the two JSON fields and of the payment service's fields: per Bank Account its names and
+	masked IBANs, the liability accounts and payees with the labels of their roles, each event code with its meaning
+	where the documentation gives one, and the masked IBANs of the payment service; None for a field that does not have
+	its documented form. It reads nothing of the site but what the caller sends, so it needs no company."""
 	frappe.has_permission(SETTINGS, "read", throw=True)
 	summary = editors.liabilities_summary(liabilities)
 	for item in (summary or {}).get("accounts", []):
 		item["role_label"] = _role(item["role"])
 	for item in (summary or {}).get("payees", []):
 		item["role_labels"] = [_role(role) for role in item["roles"]]
-	return {"own_banks": editors.own_banks_summary(own_banks), "liabilities": summary}
+	return {
+		"own_banks": editors.own_banks_summary(own_banks),
+		"liabilities": summary,
+		"service_event_codes": _with_meanings(pickers.event_codes_summary(service_event_codes)),
+		"service_counterparty_ibans": pickers.ibans_summary(service_counterparty_ibans),
+	}
 
 
 @frappe.whitelist()
@@ -148,10 +166,13 @@ def own_banks_editor(company: str, own_banks: str | None = None) -> dict:
 	accounts = frappe.get_all(
 		"Bank Account",
 		filters={"company": company, "is_company_account": 1, "disabled": 0},
-		pluck="name",
+		fields=["name", "iban"],
 		order_by="name asc",
 	)
-	return {"rows": editors.own_banks_rows(own_banks, accounts)}
+	return {
+		"rows": editors.own_banks_rows(own_banks, [row.name for row in accounts]),
+		"masked_ibans": {row.name: editors.masked(row.iban) if row.iban else "" for row in accounts},
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -227,6 +248,162 @@ def liability_accounts(
 	)
 	allowed = [row for row in found if editors.liability_account_allowed(company, _info(row))]
 	return [(row.name, row.account_name) for row in allowed[start : start + page_len]]
+
+
+def _with_meanings(items: list[dict]) -> list[dict]:
+	return [{**item, "meaning": _(item["meaning"]) if item["meaning"] else ""} for item in items]
+
+
+def _service_account(company: str, name: object) -> str:
+	"""The Bank Account of the payment service as the form names it, which must be a company Bank Account of the
+	company, as saving the settings requires."""
+	if not isinstance(name, str) or not name.strip():
+		frappe.throw(_(messages.SERVICE_ACCOUNT_MISSING))
+	if frappe.db.get_value("Bank Account", {"name": name, "is_company_account": 1}, "company") != company:
+		frappe.throw(_(messages.SERVICE_ACCOUNT_INVALID))
+	return name
+
+
+def _window(value: object) -> int:
+	"""The transfer window as the form holds it, or the default when it holds none that the settings take."""
+	try:
+		window = int(value)  # type: ignore[arg-type]
+	except TypeError, ValueError:
+		return pack_settings.DEFAULT_WINDOW_DAYS
+	return window if window >= 0 else pack_settings.DEFAULT_WINDOW_DAYS
+
+
+def _list(value: object) -> object:
+	return frappe.parse_json(value) if isinstance(value, str) else value
+
+
+@frappe.whitelist()
+def event_code_choices(
+	company: str, service_bank_account: str | None, service_event_codes: str | None = None
+) -> dict:
+	"""The event codes on the submitted Bank Transactions of the payment service's Bank Account, each with the number
+	of its rows, the directions seen, the date of its latest row and its meaning where the documentation gives one,
+	and the codes of the field, which are chosen."""
+	_require_settings_of(company)
+	account = _service_account(company, service_bank_account)
+	rows = frappe.get_all(
+		site.BANK_TRANSACTION,
+		filters={"company": company, "bank_account": account, "docstatus": 1},
+		fields=["transaction_type", "deposit", "withdrawal", "date"],
+	)
+	seen = [
+		pickers.SeenCode(
+			row.transaction_type,
+			1,
+			deposits=int((row.deposit or 0) > 0),
+			withdrawals=int((row.withdrawal or 0) > 0),
+			latest=getdate(row.date) if row.date else None,
+		)
+		for row in rows
+	]
+	return {"codes": _with_meanings(pickers.event_code_choices(seen, service_event_codes))}
+
+
+@frappe.whitelist(methods=["POST"])
+def apply_event_codes(company: str, service_event_codes: str | None, codes: str | list) -> dict:
+	"""The field Event Codes of Transfers from the codes chosen, one per line."""
+	_require_settings_of(company)
+	return {"value": pickers.event_codes_value(service_event_codes, _list(codes))}
+
+
+TRANSACTION_FIELDS = ("name", "bank_account", "company", "date", "description", "reference_number")
+
+
+def _service_rows(company: str, account: str) -> list:
+	"""The submitted rows of the payment service's Bank Account, with the structured fields the site has."""
+	meta = frappe.get_meta(site.BANK_TRANSACTION)
+	structured = reading.structured_fields(field.fieldname for field in meta.fields).values()
+	rows = frappe.get_all(
+		site.BANK_TRANSACTION,
+		filters={"company": company, "bank_account": account, "docstatus": 1},
+		fields=[*TRANSACTION_FIELDS, "transaction_type", *structured],
+		order_by="date asc, name asc",
+	)
+	return [reading.bank_row(row, service_account=account) for row in rows]
+
+
+def _paired_ibans(company: str, account: str, window_value: object) -> list[tuple[str, int]]:
+	services = [
+		row for row in _service_rows(company, account) if row.source_bank_reference and row.booking_date
+	]
+	if not services:
+		return []
+	window = _window(window_value)
+	others = [
+		name
+		for name in frappe.get_all(
+			"Bank Account",
+			filters={"company": company, "is_company_account": 1, "disabled": 0},
+			pluck="name",
+		)
+		if name != account
+	]
+	if not others:
+		return []
+	rows = frappe.get_all(
+		site.BANK_TRANSACTION,
+		filters={
+			"company": company,
+			"bank_account": ["in", others],
+			"docstatus": 1,
+			"bank_party_iban": ["is", "set"],
+			"date": [
+				"between",
+				[
+					add_days(min(row.booking_date for row in services), -window),
+					add_days(max(row.booking_date for row in services), window),
+				],
+			],
+		},
+		fields=[*TRANSACTION_FIELDS, "bank_party_iban"],
+	)
+	banks = [reading.bank_row(row, service_account=account) for row in rows]
+	return pickers.paired_ibans(services, banks, window)
+
+
+def _key_of(company: str):
+	secret = get_encryption_key()
+	scope = f"{frappe.session.user}\n{company}"
+	return lambda iban: pickers.iban_key(secret, scope, iban)
+
+
+@frappe.whitelist()
+def service_iban_choices(
+	company: str,
+	service_bank_account: str | None,
+	service_counterparty_ibans: str | None = None,
+	transfer_window_days: str | int | None = None,
+) -> dict:
+	"""The counterparty IBANs of the rows of the company's other Bank Accounts that carry the bank reference of a row
+	of the payment service, within the transfer window, each with the number of such rows, and the IBANs of the
+	field; each masked and under a key, never in full."""
+	_require_settings_of(company)
+	account = _service_account(company, service_bank_account)
+	found = _paired_ibans(company, account, transfer_window_days)
+	return {"ibans": pickers.iban_choices(found, service_counterparty_ibans, _key_of(company))}
+
+
+@frappe.whitelist(methods=["POST"])
+def apply_service_ibans(
+	company: str,
+	service_bank_account: str | None,
+	service_counterparty_ibans: str | None,
+	keys: str | list,
+	transfer_window_days: str | int | None = None,
+) -> dict:
+	"""The field IBANs of the Payment Service from the keys chosen: the IBANs the picker offers again whose key is
+	among them, in full. A key of nothing offered, or one made for another user or company, names nothing."""
+	_require_settings_of(company)
+	account = _service_account(company, service_bank_account)
+	found = _paired_ibans(company, account, transfer_window_days)
+	offered = [*(iban for iban, _rows in found), *pickers.field_ibans(service_counterparty_ibans)]
+	chosen = pickers.chosen_ibans(_list(keys), offered, _key_of(company))
+	return {"value": pickers.ibans_value(service_counterparty_ibans, chosen)}
 
 
 @frappe.whitelist(methods=["POST"])
