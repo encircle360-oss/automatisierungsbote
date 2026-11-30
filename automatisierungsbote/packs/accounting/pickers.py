@@ -9,17 +9,19 @@ reference of a row of the service, within the transfer window, the way a transfe
 (`transfers.carries`). An IBAN leaves the server only masked and behind a key that only the server reads back
 (`iban_key`), so the browser learns in full only the IBANs a person chooses for the field.
 
+`observed_values`: what the latest rows of a company show of an observed fact, for "Choose from the rows" in the
+condition of a rule (`core.observed`); an IBAN travels from there under a key as from the settings' picker.
+
 Both fields keep their format, one entry per line (`settings.lines`): what the field holds and stays chosen keeps
 its place and spelling, a new entry follows, and an entry the picker cannot read stays as it was typed."""
 
-import hashlib
-import hmac
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from automatisierungsbote.packs.accounting.editors import masked
+from automatisierungsbote.core.observed import Seen, masked, ordered, value_key
 from automatisierungsbote.packs.accounting.normalise import (
 	is_unknown,
 	normalise_iban,
@@ -167,10 +169,8 @@ def paired_ibans(
 
 
 def iban_key(secret: str | bytes, scope: str, iban: str) -> str:
-	"""The key under which an IBAN travels to the browser: a keyed hash of the IBAN within its scope, such as the user
-	and the company, that only the holder of the secret can compute."""
-	key = secret.encode() if isinstance(secret, str) else secret
-	return hmac.new(key, f"{scope}\n{iban}".encode(), hashlib.sha256).hexdigest()[:32]
+	"""The key under which an IBAN travels to the browser, as every observed value travels (`observed.value_key`)."""
+	return value_key(secret, scope, iban)
 
 
 def field_ibans(stored: object) -> list[str]:
@@ -220,3 +220,47 @@ def ibans_summary(stored: object) -> list[str] | None:
 	if any(normalise_iban(entry) is None for entry in entries):
 		return None
 	return [masked(iban) for iban in field_ibans(stored)]
+
+
+DIRECTION_LABELS: Mapping[str, str] = {DEPOSIT: "Deposit", WITHDRAWAL: "Withdrawal"}
+
+
+@dataclass
+class _Observed:
+	rows: int = 0
+	latest: date | None = None
+	directions: set[str] | None = None
+	names: Counter[str] | None = None
+
+
+def observed_values(
+	rows: Iterable[tuple[Mapping[str, object], Mapping[str, object]]], fact: str
+) -> list[Seen]:
+	"""Each value of a fact on the rows, given as the fields of each row with its facts and the latest row first: the
+	number of its rows, the directions seen, the date of its latest row and the counterparty's name the rows spell
+	most often, the latest spelling among equals; the most rows first (`observed.ordered`)."""
+	found: dict[str, _Observed] = {}
+	for values, facts in rows:
+		value = facts.get(fact)
+		if not isinstance(value, str) or not value:
+			continue
+		entry = found.setdefault(value, _Observed(directions=set(), names=Counter()))
+		entry.rows += 1
+		day = facts.get("booking_date")
+		if isinstance(day, date) and (entry.latest is None or day > entry.latest):
+			entry.latest = day
+		if facts.get("direction") in DIRECTION_LABELS:
+			entry.directions.add(str(facts["direction"]))  # type: ignore[union-attr]
+		name = values.get("bank_party_name")
+		if isinstance(name, str) and name.strip():
+			entry.names[name.strip()] += 1  # type: ignore[index]
+	return ordered(
+		Seen(
+			value,
+			entry.rows,
+			entry.latest,
+			entry.names.most_common(1)[0][0] if entry.names else None,
+			tuple(label for key, label in DIRECTION_LABELS.items() if key in (entry.directions or ())),
+		)
+		for value, entry in found.items()
+	)

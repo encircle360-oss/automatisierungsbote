@@ -44,7 +44,7 @@ from automatisierungsbote.packs.accounting.results import (
 	not_certain,
 	reason,
 )
-from automatisierungsbote.packs.accounting.settings import BankPostingSettings
+from automatisierungsbote.packs.accounting.settings import AccountInfo, BankPostingSettings
 from automatisierungsbote.packs.accounting.shared import amount_of
 
 DEFAULT_REMARK = "Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}"
@@ -109,6 +109,8 @@ class Context:
 	account_types: Mapping[str, str] = field(default_factory=dict)
 	root_types: Mapping[str, str] = field(default_factory=dict)
 	parties: tuple[KnownParty, ...] = ()
+	linked_accounts: Mapping[str, AccountInfo] = field(default_factory=dict)
+	"""The ledger accounts the link parameters of the rule name, as the site knows them."""
 
 
 def _reasons(result: Result) -> list[dict[str, object]]:
@@ -150,13 +152,15 @@ def _plain(value: object) -> str:
 	return "" if value is None else str(value)
 
 
-def _guard(result: Result) -> dict[str, object]:
+def guard_entry(result: Result) -> dict[str, object]:
+	"""The result of a guard as the preview holds it under the name of its check: whether it passed and its first
+	reason."""
 	first = result.reasons[0]
 	return {"passed": result.certain, "code": first.code.value, "params": dict(first.params)}
 
 
 def _flag(passed: bool, yes: Code, no: Code, **params: object) -> dict[str, object]:
-	return _guard(certain(True, reason(yes, **params)) if passed else not_certain(reason(no, **params)))
+	return guard_entry(certain(True, reason(yes, **params)) if passed else not_certain(reason(no, **params)))
 
 
 def guard_results(context: Context, rule: Mapping[str, object] | None) -> dict[str, dict[str, object]]:
@@ -170,12 +174,12 @@ def guard_results(context: Context, rule: Mapping[str, object] | None) -> dict[s
 	companies = {row.company, site.bank_account_company, settings.company}
 	elsewhere = site.linked_vouchers > 0 or site.reserved_voucher is True
 	return {
-		"bank.stop_list": _guard(check_stop_list(row, settings.stopped_ibans)),
-		"bank.amount_cap": _guard(check_amount_cap(row, settings.max_automatic_amount)),
-		"bank.start_date": _guard(check_start_date(row, settings.start_date)),
-		"bank.period_open": _guard(check_period_open(site.period_open)),
-		"bank.not_allocated": _guard(check_not_allocated(allocated)),
-		"bank.account_currency": _guard(check_account_currency(row, context.own_accounts)),
+		"bank.stop_list": guard_entry(check_stop_list(row, settings.stopped_ibans)),
+		"bank.amount_cap": guard_entry(check_amount_cap(row, settings.max_automatic_amount)),
+		"bank.start_date": guard_entry(check_start_date(row, settings.start_date)),
+		"bank.period_open": guard_entry(check_period_open(site.period_open)),
+		"bank.not_allocated": guard_entry(check_not_allocated(allocated)),
+		"bank.account_currency": guard_entry(check_account_currency(row, context.own_accounts)),
 		"bank.transaction_submitted": _flag(
 			site.submitted, Code.TRANSACTION_SUBMITTED, Code.TRANSACTION_NOT_SUBMITTED
 		),
@@ -201,8 +205,8 @@ class Unresolved(Exception):
 
 
 def ledger(context: Context, role: Role, qualifier: str | None) -> str:
-	"""The ledger account of a role of a posting, from the own accounts and the settings; raises `Unresolved` when
-	they do not name it."""
+	"""The ledger account of a role of a posting, from the own accounts and the settings, or the account a line of
+	the role `account` names itself; raises `Unresolved` when they do not name it."""
 	settings = context.settings
 	if role is Role.BANK:
 		account = next(
@@ -219,6 +223,8 @@ def ledger(context: Context, role: Role, qualifier: str | None) -> str:
 		liability = settings.liability_account(qualifier or "")
 		found = liability.account if liability else None
 		setting = "liabilities"
+	elif role is Role.ACCOUNT:
+		found, setting = qualifier, "fixed_account"
 	else:
 		setting = {
 			Role.TRANSIT: "transit_account",

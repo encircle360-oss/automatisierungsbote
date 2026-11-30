@@ -47,13 +47,21 @@ type Built = StarterContent | tuple[str, ...]
 @dataclass(frozen=True)
 class StarterEntry:
 	"""One starter rule of an action: its case, its title and the template of its remark as English source texts, how
-	the settings of a company build it, and, for a liability, the role of the account it pays."""
+	the settings of a company build it, for a liability the role of the account it pays, and the cases whose rows it
+	takes over, which are not loaded where it is.
+
+	An optional rule is loaded only when the manager chooses it, after reading its `warning`, an English source text;
+	`asks` names the parameters of its action the manager gives when choosing it."""
 
 	case: str
 	title: str
 	remark: str
 	build: Callable[[BankPostingSettings], Built]
 	role: str | None = None
+	optional: bool = False
+	warning: str | None = None
+	asks: tuple[str, ...] = ()
+	replaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -71,6 +79,10 @@ type Suggests = Callable[[Mapping[str, object], BankPostingSettings, frozenset[s
 """Whether a voucher a person posted has the form of the action's voucher, from the voucher, the settings of its
 company and, for a Journal Entry between the ledger account of the row's bank and other accounts, those other
 accounts (None for any other voucher)."""
+type SuggestsParameters = Callable[
+	[Mapping[str, object], BankPostingSettings, frozenset[str] | None], Mapping[str, object]
+]
+"""The parameters of a rule made from such a voucher, from the same."""
 
 
 @dataclass(frozen=True)
@@ -78,7 +90,8 @@ class PackAction:
 	"""Everything an action of the pack brings, as its module declares it: its name, its pure build, the parameters it
 	reads from its rule, its title and summary, what its Journal Entry is as a bookkeeper writes it (`what`, with the
 	accounts as `{debit}` and `{credit}`), the checks it brings besides those of every action, its starter rules, and
-	whether a voucher a person posted suggests it for a rule made from that decision."""
+	whether a voucher a person posted suggests it for a rule made from that decision, with the parameters it then
+	suggests."""
 
 	name: str
 	build: Callable[[Context, Mapping[str, object]], dict[str, object]]
@@ -89,6 +102,7 @@ class PackAction:
 	checks: tuple[ActionCheck, ...] = ()
 	starter: tuple[StarterEntry, ...] = ()
 	suggests: Suggests | None = None
+	suggested_parameters: SuggestsParameters | None = None
 
 
 def unique_lines(values: tuple[str, ...]) -> str:
@@ -112,3 +126,16 @@ def check_result(name: str, passed: bool, code: object, params: object = None) -
 def check_unknown(name: str, field: str) -> CheckResult:
 	"""The failed result of a check whose input is missing from the preview."""
 	return check_result(name, False, Code.FIELD_UNKNOWN.value, {"field": field})
+
+
+def guard(name: str):
+	"""The check that reports the result of that name the build put into the preview's `checks`."""
+
+	def evaluate(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+		checks = preview.get("checks")
+		found = checks.get(name) if isinstance(checks, Mapping) else None
+		if not isinstance(found, Mapping) or not isinstance(found.get("passed"), bool):
+			return check_unknown(name, name)
+		return check_result(name, found["passed"], found["code"], found.get("params"))
+
+	return evaluate

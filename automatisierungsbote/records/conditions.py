@@ -11,7 +11,9 @@ translates; nothing is guessed.
 - boolean: yes, true, 1 or ja for true; no, false, 0 or nein for false.
 - text and code: the text as written; the core compares it without regard to case.
 - `in` takes one value per line, `between` the lowest value as the value and the highest as the second value, and
-  `is set` and `is not set` take none."""
+  `is set` and `is not set` take none.
+
+A value chosen from the rows (`core.observed`) is written as a person would type it: `chosen_value`."""
 
 import re
 from collections.abc import Mapping, Sequence
@@ -229,3 +231,30 @@ def to_conditions(rows: Sequence[ConditionRow], fact_types: Mapping[str, FactTyp
 	if problems:
 		raise InvalidRows(tuple(problems))
 	return Conditions(tuple(Group(tuple(groups[number])) for number in sorted(groups)))
+
+
+def condition_values(option: str, value: str | None) -> list[str]:
+	"""The values a condition holds, each once and without the blanks around it, for a comparison that takes one
+	value or one per line; none for another comparison."""
+	shape = SHAPES.get(option)
+	if shape not in ("one", "lines") or value is None:
+		return []
+	lines = value.splitlines() if shape == "lines" else [value]
+	return list(dict.fromkeys(line.strip() for line in lines if line.strip()))
+
+
+def chosen_value(option: str, current: str | None, chosen: list[str]) -> str | None:
+	"""The value of a condition from the values a person chose from the rows: for a comparison that takes one value,
+	the one chosen; for one that takes one per line, the values of the condition that stay chosen, in their order and
+	spelling, then the others in the order chosen. None when nothing is chosen, when the comparison takes no such
+	values, or when it takes one value and several were chosen."""
+	shape = SHAPES.get(option)
+	wanted = list(dict.fromkeys(chosen))
+	if not wanted or shape not in ("one", "lines") or (shape == "one" and len(wanted) > 1):
+		return None
+	if shape == "one":
+		return wanted[0]
+	folded = {value.casefold() for value in wanted}
+	kept = [value for value in condition_values(option, current) if value.casefold() in folded]
+	held = {value.casefold() for value in kept}
+	return "\n".join([*kept, *(value for value in wanted if value.casefold() not in held)])

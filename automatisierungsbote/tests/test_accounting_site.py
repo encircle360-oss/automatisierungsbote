@@ -831,7 +831,7 @@ class PartyPaymentTest(AccountingSiteTestCase):
 		)
 		document = frappe.get_doc("Bank Transaction", name)
 		self.assertEqual(site.compare(document, preview).reason.code, "voucher_agrees")
-		self.assertEqual(site.suggest(document), self.ACTION)
+		self.assertEqual(site.suggest(document).action, self.ACTION)
 		posted = site.posted_voucher("Payment Entry", out["name"])
 		self.assertEqual(len(posted["references"]), 2)
 		self.undo(self.ACTION, out, Decimal(100))
@@ -2180,3 +2180,173 @@ class PartyFactsTest(AccountingSiteTestCase):
 			("E2E-77", "M-77", "DE13ZZZ00000012345"),
 		)
 		self.assertEqual(facts["mandate_reference_source"], "description")
+
+
+POSTING = MappingProxyType({"deposits": True, "withdrawals": True, "max_amount": Decimal(100)})
+RETURN_TEXT = "RETOURE SEPA-LASTSCHRIFT EREF+C-2027-0042 MREF+M-0042 OAMT+44,63 COAM+3,00 SVWZ+Rueckgabe MD06"
+
+
+class FixedAccountTest(AccountingSiteTestCase):
+	"""A posting to the account of the rule and a returned direct debit: built from the account as the site holds it,
+	executed, read back and undone as every Bank Entry of the pack."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		make_account("Items passed through", "Current Liabilities", "Liability")
+
+	def test_a_fee_of_the_payment_service_by_its_event_code(self):
+		name = transaction(SERVICE, DAY, withdrawal=2.1, transaction_type="T0006-fee", description="Fee")
+		self.assertEqual(self.facts(name)["service_fee_row"], True)
+		preview, out = self.run_action("bank.account_posting", name, account=account("Bank fees"), **POSTING)
+		self.assertEqual(preview["checks"]["bank.account_allowed"]["code"], "account_allowed")
+		self.assertEqual(
+			ledger("Journal Entry", out["name"]),
+			[
+				(account("Bank fees"), Decimal("2.1"), Decimal(0), None, DAY),
+				(account("Payment service"), Decimal(0), Decimal("2.1"), None, DAY),
+			],
+		)
+		self.assertEqual(frappe.db.get_value("Journal Entry", out["name"], "cheque_no"), name)
+		self.undo("bank.account_posting", out, Decimal("2.1"))
+
+	def test_a_deposit_is_credited_to_the_account(self):
+		name = transaction(SERVICE, DAY, deposit=1.5, transaction_type="T0801", description="Cashback")
+		_preview, out = self.run_action("bank.account_posting", name, account=account("Bank fees"), **POSTING)
+		self.assertEqual(
+			ledger("Journal Entry", out["name"]),
+			[
+				(account("Bank fees"), Decimal(0), Decimal("1.5"), None, DAY),
+				(account("Payment service"), Decimal("1.5"), Decimal(0), None, DAY),
+			],
+		)
+		self.undo("bank.account_posting", out, Decimal("1.5"))
+
+	def test_above_the_bound_a_person_confirms_and_it_posts(self):
+		name = transaction(SERVICE, DAY, withdrawal=120, transaction_type="T0006-fee", description="Fee")
+		preview = self.preview("bank.account_posting", name, account=account("Bank fees"), **POSTING)
+		self.assertEqual(
+			self.failed("bank.account_posting", preview), {"bank.amount_bound": "amount_above_bound"}
+		)
+		with acting_as(ACTOR):
+			out = self.registry.action("bank.account_posting").execute(preview)
+		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
+		self.undo("bank.account_posting", out, Decimal(120))
+
+	def test_an_account_the_rule_may_not_post_to_is_refused(self):
+		name = transaction(GIRO, DAY, withdrawal=5, description="Something")
+		for account_name, why in (
+			(account("Value added tax"), "type"),
+			(account("Savings"), "type"),
+			(account("Net wages payable"), "type"),
+			(group("Current Liabilities"), "group"),
+			(account("Giro"), "type"),
+			("No such account", "missing"),
+		):
+			with self.subTest(account=account_name):
+				preview = self.preview("bank.account_posting", name, account=account_name, **POSTING)
+				self.assertEqual(preview["checks"]["bank.account_allowed"]["params"]["why"], why)
+				failed = self.failed("bank.account_posting", preview)
+				self.assertEqual(failed["bank.account_allowed"], "account_not_allowed")
+				with acting_as(ACTOR), self.assertRaises(site.Refused):
+					self.registry.action("bank.account_posting").execute(preview)
+		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal(5)))
+
+	def test_a_disabled_account_is_refused(self):
+		passed = account("Items passed through")
+		name = transaction(GIRO, DAY, withdrawal=5, description="Something")
+		frappe.db.set_value("Account", passed, "disabled", 1)
+		try:
+			preview = self.preview("bank.account_posting", name, account=passed, **POSTING)
+		finally:
+			frappe.db.set_value("Account", passed, "disabled", 0)
+		self.assertEqual(preview["checks"]["bank.account_allowed"]["params"]["why"], "disabled")
+
+	def test_a_direction_the_rule_does_not_post(self):
+		name = transaction(GIRO, DAY, deposit=5, description="Something")
+		preview = self.preview(
+			"bank.account_posting", name, account=account("Bank fees"), withdrawals=True, max_amount=100
+		)
+		self.assertEqual(preview["reasons"][0]["code"], "direction_not_allowed")
+		self.assertIsNone(preview["voucher"])
+
+	def test_a_returned_direct_debit_is_proposed_split_and_posts_once_confirmed(self):
+		name = transaction(
+			GIRO,
+			DAY,
+			withdrawal=47.63,
+			bank_party_iban=CUSTOMER_IBAN,
+			transaction_type="Retoure",
+			description=RETURN_TEXT,
+		)
+		passed = account("Items passed through")
+		preview = self.preview("bank.direct_debit_return", name, account=passed)
+		self.assertEqual(
+			self.failed("bank.direct_debit_return", preview), {"bank.automatic_allowed": "proposal_only"}
+		)
+		with acting_as(ACTOR):
+			out = self.registry.action("bank.direct_debit_return").execute(preview)
+		self.assertEqual(
+			ledger("Journal Entry", out["name"]),
+			[
+				(account("Bank fees"), Decimal("3"), Decimal(0), None, DAY),
+				(account("Giro"), Decimal(0), Decimal("47.63"), None, DAY),
+				(passed, Decimal("44.63"), Decimal(0), None, DAY),
+			],
+		)
+		self.undo("bank.direct_debit_return", out, Decimal("47.63"))
+		without = self.preview("bank.direct_debit_return", name)
+		self.assertEqual(
+			(without["voucher"], without["reasons"][-1]["code"]), (None, "return_account_not_set")
+		)
+
+	def test_the_starter_rule_of_the_payment_service_fees_decides_an_invented_fee_row(self):
+		from automatisierungsbote.core.conditions import Truth, compile_conditions
+		from automatisierungsbote.packs.accounting.starter import starter_rules
+		from automatisierungsbote.records.conditions import ConditionRow, to_conditions
+
+		rules, _missing = starter_rules(site.load_settings(COMPANY), "ext")
+		(rule,) = [rule for rule in rules if rule.case == "service_fees"]
+		types = self.registry.fact_types("bank.transaction_submitted")
+		conditions = compile_conditions(
+			to_conditions(
+				[ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions],
+				types,
+			),
+			types,
+		)
+		fee = transaction(
+			SERVICE, DAY, withdrawal=0.35, transaction_type="T1107-fee", description="Refund fee"
+		)
+		payment = transaction(SERVICE, DAY, deposit=20, transaction_type="T0006", description="Payment")
+		self.assertEqual(conditions.evaluate(self.facts(fee)).truth, Truth.TRUE)
+		self.assertEqual(conditions.evaluate(self.facts(payment)).truth, Truth.FALSE)
+		parameters = {key: value for key, value in rule.parameters.items() if key != "remark"}
+		_preview, out = self.run_action("bank.account_posting", fee, **parameters)
+		self.undo("bank.account_posting", out, Decimal("0.35"))
+
+	def test_a_bank_entry_posted_by_hand_to_one_account_suggests_the_posting_to_it(self):
+		name = transaction(GIRO, DAY, withdrawal=12, description="Something by hand")
+		create_journal_entry_bts(
+			name,
+			reference_number=name,
+			reference_date=DAY,
+			posting_date=DAY,
+			entry_type="Bank Entry",
+			second_account=account("Wages"),
+		)
+		found = site.suggest(frappe.get_doc("Bank Transaction", name))
+		self.assertEqual(found.action, "bank.account_posting")
+		self.assertEqual(
+			dict(found.parameters), {"account": account("Wages"), "deposits": False, "withdrawals": True}
+		)
+		other = transaction(GIRO, DAY, withdrawal=13, description="To the savings by hand")
+		create_journal_entry_bts(
+			other,
+			reference_number=other,
+			reference_date=DAY,
+			posting_date=DAY,
+			entry_type="Bank Entry",
+			second_account=account("Value added tax"),
+		)
+		self.assertIsNone(site.suggest(frappe.get_doc("Bank Transaction", other)))

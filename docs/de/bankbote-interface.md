@@ -1,4 +1,4 @@
-<!-- translated from docs/en/bankbote-interface.md sha256 4801f813331cd2fa3c239dfc37107f9c2373b0e7c94ddf4347a4857f61909619 -->
+<!-- translated from docs/en/bankbote-interface.md sha256 db6a66137e45320888ab4170f11e6f8c79cb50da03c3a9e3cce262bf5149c577 -->
 # Schnittstelle für das Abgleichwerkzeug von Bankbote
 
 [English](../en/bankbote-interface.md)
@@ -196,7 +196,7 @@ Hält im Entscheidungslog fest, dass die Person einen Beleg, den eine Entscheidu
 
 ## rule_draft(decision)
 
-Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwerfen der App (Regel daraus anlegen): eine Regel des Unternehmens der Entscheidung im Modus Schatten, auf dem Auslöser der Zeile, mit Bedingungen auf den Fakten, die die Zeile erkennen lassen (ihre Richtung und der Parteityp der Gegenseite, und das erste bekannte von Partei, IBAN, Gläubiger-ID, Mandatsreferenz und Name der Gegenseite), der Aktion, die der Beleg nahelegt, und einem Schlüssel. Ihre Parameter bleiben leer, und ihr Titel ist „Aus Entscheidung … angelegt“ mit dem Namen der Entscheidung. Nichts wird freigegeben.
+Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwerfen der App (Regel daraus anlegen): eine Regel des Unternehmens der Entscheidung im Modus Schatten, auf dem Auslöser der Zeile, mit Bedingungen auf den Fakten, die die Zeile erkennen lassen (ihre Richtung und der Parteityp der Gegenseite, und das erste bekannte von Partei, IBAN, Gläubiger-ID, Mandatsreferenz und Name der Gegenseite), der Aktion, die der Beleg nahelegt, und einem Schlüssel. Ihre Parameter bleiben leer bis auf die, die der Beleg nahelegt, etwa das Konto einer Buchung auf ein festes Konto, und ihr Titel ist „Aus Entscheidung … angelegt“ mit dem Namen der Entscheidung. Nichts wird freigegeben.
 
 **Argument.** `decision`: der Name einer Entscheidung, bei der keine Regel zutraf oder deren Zeile eine Person gebucht hat, etwa der Entscheidung, die `record_manual` zurückgibt.
 

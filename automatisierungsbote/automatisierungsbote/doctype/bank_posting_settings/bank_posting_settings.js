@@ -1,5 +1,6 @@
 // The manager loads the starter rules of the accounting pack into the company as drafts in the mode Shadow, and takes a
-// newer starter version of a rule as the next version of its key.
+// newer starter version of a rule as the next version of its key. A dialog first offers the optional rules, each
+// unchosen, with its warning and the documents it asks for.
 //
 // The two JSON fields, the own banks and the liabilities, show a summary and an editor in place of the code editor,
 // which stays reachable with Show as JSON. The server reads, writes and checks the values; applying an editor only
@@ -19,15 +20,7 @@ frappe.ui.form.on("Bank Posting Settings", {
 		if (frm.is_new() || !frappe.user.has_role("Automatisierungsbote Manager")) {
 			return;
 		}
-		frm.add_custom_button(__("Load Starter Rules"), () => {
-			frappe
-				.call({
-					method: `${SETTINGS}.load_starter_rules`,
-					args: { company: frm.doc.company },
-					freeze: true,
-				})
-				.then((response) => show_starter_rules(frm, response.message));
-		});
+		frm.add_custom_button(__("Load Starter Rules"), () => choose_starter_rules(frm));
 	},
 	own_banks(frm) {
 		show_summaries_later(frm);
@@ -43,9 +36,75 @@ frappe.ui.form.on("Bank Posting Settings", {
 	},
 });
 
+function choose_starter_rules(frm) {
+	frappe
+		.call(`${SETTINGS}.optional_starter_rules`, { company: frm.doc.company })
+		.then(({ message }) => {
+			const optional = message || [];
+			const fields = [
+				{
+					fieldtype: "HTML",
+					fieldname: "intro",
+					options: `<p>${html(
+						__(
+							"Every starter rule the settings allow is loaded as a draft in the mode Shadow. The rules below are loaded only when you choose them."
+						)
+					)}</p>`,
+				},
+			];
+			optional.forEach((rule) => {
+				const chosen = `choose_${rule.case}`;
+				fields.push({ fieldtype: "Section Break", label: rule.title });
+				fields.push({ fieldtype: "Check", fieldname: chosen, label: __("Also load: {0}", [rule.title]) });
+				fields.push({
+					fieldtype: "HTML",
+					fieldname: `warning_${rule.case}`,
+					options: `<p class="text-warning">${html(rule.warning)}</p>`,
+				});
+				rule.asks.forEach((asked) => {
+					fields.push({
+						fieldtype: "Link",
+						fieldname: `${rule.case}__${asked.key}`,
+						label: asked.label,
+						options: asked.doctype,
+						description: asked.unreadable || asked.help,
+						depends_on: `eval:doc.${chosen}`,
+						mandatory_depends_on: `eval:doc.${chosen}`,
+						get_query: () => ({ filters: asked.filters }),
+					});
+				});
+			});
+			const dialog = new frappe.ui.Dialog({
+				title: __("Load Starter Rules"),
+				fields,
+				primary_action_label: __("Load"),
+				primary_action(values) {
+					const chosen = {};
+					optional.forEach((rule) => {
+						if (values[`choose_${rule.case}`]) {
+							chosen[rule.case] = {};
+							rule.asks.forEach((asked) => {
+								chosen[rule.case][asked.key] = values[`${rule.case}__${asked.key}`] || null;
+							});
+						}
+					});
+					dialog.hide();
+					frappe
+						.call({
+							method: `${SETTINGS}.load_starter_rules`,
+							args: { company: frm.doc.company, optional: JSON.stringify(chosen) },
+							freeze: true,
+						})
+						.then((response) => show_starter_rules(frm, response.message));
+				},
+			});
+			dialog.show();
+		});
+}
+
 // The answer names each starter rule: loaded, unchanged, with a newer starter version, or left because another company
 // has its key; a newer starter version offers to become the next version of its key as a draft, unless a draft of the
-// key is open. The rules not loaded follow with the settings they need.
+// key is open. The rules not loaded follow with the settings they need, and those another starter rule takes over.
 function show_starter_rules(frm, result) {
 	const e = frappe.utils.escape_html;
 	const said = {
@@ -67,6 +126,11 @@ function show_starter_rules(frm, result) {
 			}</li>`
 	);
 	const parts = rows.length ? [`<ul>${rows.join("")}</ul>`] : [];
+	const superseded = result.superseded || [];
+	if (superseded.length) {
+		const taken_over = superseded.map((item) => `<li>${e(item.message)}</li>`);
+		parts.push(`<p>${e(__("Taken over by another starter rule:"))}</p><ul>${taken_over.join("")}</ul>`);
+	}
 	if (result.missing.length) {
 		const missing = result.missing.map((item) => `<li>${e(__("{0} needs {1}", [item.title, item.settings]))}</li>`);
 		parts.push(`<p>${e(__("Not loaded, because a setting is missing:"))}</p><ul>${missing.join("")}</ul>`);

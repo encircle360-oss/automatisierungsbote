@@ -13,19 +13,24 @@
   the others as JSON, a link with its document type, the filters of its control and its document by title, and turn
   the controls back into the text of the field Parameters; they save nothing.
 - `gate` shows the verdict of the hit-rate gate for the switch from shadow to automatic; `change_mode` asks the same
-  gate and refuses the switch when it does not pass."""
+  gate and refuses the switch when it does not pass.
+- `observed_values` and `apply_observed` let the dialog of a condition choose the value of an observed fact from the
+  rows of the rule's company (`core.observed`): the values travel masked and under keys unless the fact is plain, and
+  the server writes the chosen ones into the value it returns; they save nothing either."""
 
 from functools import partial
 
 import frappe
 from frappe import _
 from frappe.utils import escape_html
+from frappe.utils.password import get_encryption_key
 
 from automatisierungsbote import access, flow_adapter, messages, parameter_links, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	model_of,
 	model_steps_allowed,
 )
+from automatisierungsbote.core import observed
 from automatisierungsbote.core.canonical import written_json
 from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
 from automatisierungsbote.core.conditions import Operator
@@ -58,6 +63,8 @@ from automatisierungsbote.records.conditions import (
 	SHAPES,
 	ConditionRow,
 	InvalidRows,
+	chosen_value,
+	condition_values,
 	offered,
 	to_conditions,
 )
@@ -446,15 +453,17 @@ def _templates() -> list[dict]:
 	return found
 
 
-def _fact(fact) -> dict:
-	"""A fact for the form: its key, label and type, the values it offers or the document type of its values, and
-	the comparisons the form offers for it."""
+def _fact(fact, observes: bool = False) -> dict:
+	"""A fact for the form: its key, label and type, the values it offers or the document type of its values,
+	whether its values are chosen from the rows, masked or plain, and the comparisons the form offers for it."""
 	found = {"value": fact.key, "label": _(fact.label), "type": str(fact.type)}
 	if fact.choices:
 		found["choices"] = [{"value": value, "label": _(label)} for value, label in fact.choices]
 	if fact.document_type:
 		found["document_type"] = fact.document_type
 	found["operators"] = list(offered(fact.type, chosen=bool(fact.choices or fact.document_type)))
+	if observes:
+		found["observed"] = "plain" if fact.plain else "masked"
 	return found
 
 
@@ -476,7 +485,11 @@ def rule_options(
 	registry = site_registry.registry()
 	facts = []
 	if trigger and trigger in registry.names(Kind.TRIGGER):
-		facts = [_fact(fact) for fact in registry.facts(trigger)]
+		observing = registry.fact_providers_for(trigger)
+		facts = [
+			_fact(fact, any(provider.observes(fact.key) for provider in observing))
+			for fact in registry.facts(trigger)
+		]
 		step = model_step_of(
 			{
 				"prompt_template": template,
@@ -599,3 +612,99 @@ def parameters_from_form(
 	if found:
 		return {"problems": found}
 	return {"parameters": parameters_text(built), "problems": []}
+
+
+OBSERVED_ROWS = 5000
+"""The most documents of the company that "Choose from the rows" reads, the latest first; with `observed.MAX_CHOICES`
+it bounds both what the server reads and what the browser receives."""
+
+
+def _require_rules_of(company: object) -> str:
+	"""Refuses, without saying why, a person who may neither write nor create a rule of the company: judged by a new
+	rule of the company, so that the User Permissions on Company apply as when the form is saved."""
+	if not isinstance(company, str) or not company.strip() or not frappe.db.exists("Company", company):
+		raise frappe.PermissionError
+	document = frappe.new_doc(RULE)
+	document.company = company
+	if not (
+		frappe.has_permission(RULE, "write", doc=document)
+		or frappe.has_permission(RULE, "create", doc=document)
+	):
+		raise frappe.PermissionError
+	return company
+
+
+def _observer(trigger: object, fact: object, company: str, operator: object):
+	"""The fact provider that observes the fact for the trigger, once the person may read the trigger's documents of
+	the company: judged by a new document of the company, as the User Permissions on Company apply to it."""
+	registry = site_registry.registry()
+	try:
+		declared = registry.trigger(trigger)  # type: ignore[arg-type]
+	except RegistryError:
+		frappe.throw(_(messages.TRIGGER_UNKNOWN).format(escape_html(str(trigger))))
+	probe = frappe.new_doc(declared.document_type)
+	probe.set(declared.company_field, company)
+	if not frappe.has_permission(declared.document_type, "read", doc=probe):
+		raise frappe.PermissionError
+	provider = next(
+		(item for item in registry.fact_providers_for(declared.name) if item.observes(fact)),  # type: ignore[arg-type]
+		None,
+	)
+	if provider is None:
+		frappe.throw(_(messages.OBSERVED_NOT_OFFERED).format(escape_html(str(fact))))
+	if SHAPES.get(operator) not in ("one", "lines"):  # type: ignore[arg-type]
+		frappe.throw(_(messages.OBSERVED_COMPARISON).format(escape_html(_(str(operator)))))
+	return provider, next(item for item in provider.facts if item.key == fact)
+
+
+def _observed_key(company: str, trigger: str, fact: str):
+	secret = get_encryption_key()
+	scope = f"{frappe.session.user}\n{company}\n{trigger}\n{fact}"
+	return lambda value: observed.value_key(secret, scope, value)
+
+
+def _seen(provider, company: str, fact: str) -> list:
+	return list(provider.observe(company, fact, OBSERVED_ROWS))
+
+
+@frappe.whitelist()
+def observed_values(
+	trigger: str, fact: str, company: str | None, operator: str, value: str | None = None
+) -> dict:
+	"""The values of an observed fact on the latest submitted documents of the company that the trigger evaluates,
+	the most frequent first, each with the number of its rows, the kinds of document seen, the date of its latest
+	and the name a person recognises it by, and the values of the condition, which are chosen. Each travels under a
+	key, and only a plain fact's values are shown in full. For whoever may write or create the company's rules and
+	read its documents of the trigger."""
+	_require_rules_of(company)
+	provider, declared = _observer(trigger, fact, company, operator)
+	found, limited = observed.choices(
+		_seen(provider, company, fact),
+		condition_values(operator, value),
+		_observed_key(company, trigger, fact),
+		plain=declared.plain,
+	)
+	for item in found:
+		item["kinds"] = [_(kind) for kind in item["kinds"]]
+	return {"values": found, "limited": limited, "masked": not declared.plain, "rows": OBSERVED_ROWS}
+
+
+@frappe.whitelist(methods=["POST"])
+def apply_observed(
+	trigger: str, fact: str, company: str | None, operator: str, keys: str | list, value: str | None = None
+) -> dict:
+	"""The value of the condition from the keys chosen: the values offered again whose key is among them, in full,
+	one per line for is one of, keeping the lines of the condition that stay chosen as they were typed. A key of
+	nothing offered, or one made for another user, company, trigger or fact, names nothing. Nothing is saved."""
+	_require_rules_of(company)
+	provider, _declared = _observer(trigger, fact, company, operator)
+	current = condition_values(operator, value)
+	offered = [*(item.value for item in _seen(provider, company, fact)), *current]
+	parsed = frappe.parse_json(keys) if isinstance(keys, str) else keys
+	chosen = observed.chosen(parsed, offered, _observed_key(company, trigger, fact))
+	if not chosen:
+		frappe.throw(_(messages.OBSERVED_NONE_CHOSEN))
+	written = chosen_value(operator, value, chosen)
+	if written is None:
+		frappe.throw(_(messages.OBSERVED_ONE_ONLY).format(escape_html(_(operator))))
+	return {"value": written}

@@ -3,7 +3,8 @@
 and shows each problem with the label of its field.
 
 `load_starter_rules` loads the starter rules of the pack (`automatisierungsbote.packs.accounting.starter`) into the
-company as drafts in the mode Shadow, for the manager to review and release.
+company as drafts in the mode Shadow, for the manager to review and release; an optional rule only when the manager
+chooses it in the dialog that `optional_starter_rules` fills, with the values it asks for.
 
 The editors of the own banks and the liabilities (`automatisierungsbote.packs.accounting.editors`) ask
 `editor_summary`, `own_banks_editor`, `liabilities_editor` and `liability_accounts` for what they show, and
@@ -23,13 +24,14 @@ from frappe.model.document import Document
 from frappe.utils import add_days, escape_html, getdate
 from frappe.utils.password import get_encryption_key
 
-from automatisierungsbote import messages, site_registry
+from automatisierungsbote import messages, parameter_links, site_registry
 from automatisierungsbote import rules as rules_module
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
 from automatisierungsbote.core.rules import next_version, rule_hash
 from automatisierungsbote.guard import writing
 from automatisierungsbote.packs.accounting import editors, number_patterns, pickers, reading, site, starter
 from automatisierungsbote.packs.accounting import settings as pack_settings
+from automatisierungsbote.packs.accounting.actions import PARAMETERS
 from automatisierungsbote.packs.accounting.normalise import normalise_iban
 from automatisierungsbote.records.values import MODES, STATES, StoredValueError, from_stored
 
@@ -410,15 +412,69 @@ def apply_service_ibans(
 	return {"value": pickers.ibans_value(service_counterparty_ibans, chosen)}
 
 
-def _company_starter(company: object):
-	"""The starter rules the settings of the company allow and those they do not, for the manager."""
+@frappe.whitelist()
+def optional_starter_rules(company: str) -> list[dict]:
+	"""The starter rules loaded only when the manager chooses them, each with its title and warning in the language
+	of the manager and the parameters it asks for, as the link controls of the dialog take them: label, document
+	type, the filters with the company put in, and why the manager can search nothing, if so."""
+	frappe.only_for(MANAGER)
+	found = []
+	for case, entry in starter.OPTIONAL.items():
+		declared = {item.key: item for item in PARAMETERS[starter.ACTIONS[case]]}
+		found.append(
+			{
+				"case": case,
+				"title": _(entry.title),
+				"warning": _(entry.warning or ""),
+				"asks": [
+					{
+						"key": key,
+						"label": _(declared[key].label),
+						"help": _(declared[key].help),
+						"doctype": declared[key].document_type,
+						"filters": parameter_links.dialog_filters(declared[key], company),
+						"unreadable": parameter_links.unreadable(declared[key]),
+					}
+					for key in entry.asks
+				],
+			}
+		)
+	return found
+
+
+def _chosen(company: str, optional: object) -> dict[str, dict]:
+	"""The optional rules the manager chose, by case, with the values they ask for; refuses an unknown case, a
+	missing value and a document that does not fit its parameter."""
+	if optional is None or optional == "":
+		return {}
+	try:
+		chosen = json.loads(optional) if isinstance(optional, str) else optional
+	except ValueError:
+		chosen = None
+	if not isinstance(chosen, dict) or not all(isinstance(value, dict) for value in chosen.values()):
+		frappe.throw(_(messages.STARTER_OPTIONAL_INVALID))
+	for case, values in chosen.items():
+		entry = starter.OPTIONAL.get(case)
+		if entry is None:
+			frappe.throw(_(messages.STARTER_OPTIONAL_INVALID))
+		declared = [item for item in PARAMETERS[starter.ACTIONS[case]] if item.key in entry.asks]
+		for item in declared:
+			if not values.get(item.key):
+				frappe.throw(_(messages.STARTER_OPTIONAL_MISSING).format(_(entry.title), _(item.label)))
+		parameter_links.refuse(declared, values, company)
+	return chosen
+
+
+def _company_starter(company: object, optional: object = None):
+	"""The starter rules the settings of the company allow and those they do not, for the manager, with the optional
+	rules the manager chose in `optional` (`_chosen`)."""
 	frappe.only_for(MANAGER)
 	if not isinstance(company, str) or not frappe.db.exists(SETTINGS, company):
 		frappe.throw(_(messages.STARTER_NO_SETTINGS).format(company))
 	suffix = starter.key_suffix(frappe.db.get_value("Company", company, "abbr"))
 	if suffix is None:
 		frappe.throw(_(messages.STARTER_NO_KEY).format(company))
-	return starter.starter_rules(site.load_settings(company), suffix)
+	return starter.starter_rules(site.load_settings(company), suffix, _chosen(company, optional))
 
 
 def _versions(key: str, *, lock: bool = False) -> list:
@@ -525,14 +581,18 @@ def derive_invoice_pattern(company: str, kind: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def load_starter_rules(company: str) -> dict:
+def load_starter_rules(company: str, optional: str | dict | None = None) -> dict:
 	"""Loads the starter rules the settings of the company allow as drafts in the mode Shadow, with their titles and
-	remarks in the language of the manager. Nothing is released, and a key that exists, in any company and version,
+	remarks in the language of the manager, and the optional rules the manager chose in `optional`, a JSON object of
+	the values each asks for by its case. Nothing is released, and a key that exists, in any company and version,
 	is left as it is, so a second load changes nothing. Returns per starter rule, in the order of the pack, whether
 	it was loaded, is unchanged, has a newer starter version (`starter.standing`) or its key is taken by another
-	company, and the rules not loaded with the settings they need; a newer starter version names the highest version
-	of the key and its open draft."""
-	rules, missing = _company_starter(company)
+	company, the rules not loaded with the settings they need, and the rules not loaded because another one takes
+	over their rows, with what to do; a newer starter version names the highest version of the key and its open
+	draft."""
+	rules, missing = _company_starter(company, optional)
+	suffix = starter.key_suffix(frappe.db.get_value("Company", company, "abbr"))
+	taken_over = starter.superseded(site.load_settings(company), suffix)
 	loaded, unchanged, newer, listed = [], [], [], []
 	for rule in rules:
 		rows = _versions(rule.key)
@@ -571,6 +631,20 @@ def load_starter_rules(company: str) -> dict:
 			}
 			for item in missing
 		],
+		"superseded": [_superseded(item) for item in taken_over],
+	}
+
+
+def _superseded(item: starter.Superseded) -> dict:
+	"""A starter rule another one takes over, and what the manager does: nothing where the key has no version, and
+	where it has one, which keeps working as it is, retire it before releasing the rule that takes over."""
+	kept = bool(frappe.db.exists(RULE, {"rule_key": item.key}))
+	message = messages.STARTER_SUPERSEDED_KEPT if kept else messages.STARTER_SUPERSEDED
+	return {
+		"key": item.key,
+		"by_key": item.by_key,
+		"kept": kept,
+		"message": _(message).format(_(item.title), item.key, _(item.by_title), item.by_key),
 	}
 
 

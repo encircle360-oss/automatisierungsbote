@@ -14,6 +14,8 @@ from automatisierungsbote.records.conditions import (
 	ConditionRow,
 	InvalidRows,
 	RowProblem,
+	chosen_value,
+	condition_values,
 	offered,
 	parse_value,
 	to_conditions,
@@ -277,3 +279,35 @@ class ValuesTest(TestCase):
 			[(problem.row, problem.code) for problem in problems(row(fact="x"), row(value=""), row(group=0))],
 			[(1, "fact_unknown"), (2, "value_missing"), (3, "group_invalid")],
 		)
+
+
+class ChosenValueTest(TestCase):
+	"""What "Choose from the rows" writes into the value of a condition: one value for a comparison that takes one,
+	one value per line for is one of, with the lines the person keeps in their place and spelling."""
+
+	def test_the_values_a_condition_holds_for_a_comparison_that_takes_one_or_one_per_line(self):
+		self.assertEqual(condition_values("equals", " DE01 "), ["DE01"])
+		self.assertEqual(condition_values("is one of", "DE01\n\n de02 \nDE01"), ["DE01", "de02"])
+		self.assertEqual(condition_values("equals", None), [])
+		self.assertEqual(condition_values("equals", "  "), [])
+		for option in ("between", "is set", "no such comparison"):
+			with self.subTest(option=option):
+				self.assertEqual(condition_values(option, "DE01"), [])
+
+	def test_a_comparison_that_takes_one_value_takes_the_one_chosen(self):
+		self.assertEqual(chosen_value("equals", "DE01", ["DE02"]), "DE02")
+		self.assertEqual(chosen_value("starts with", None, ["de01"]), "de01")
+		self.assertIsNone(chosen_value("equals", "DE01", []))
+		self.assertIsNone(chosen_value("equals", "DE01", ["DE01", "DE02"]))
+
+	def test_is_one_of_keeps_the_lines_still_chosen_as_typed_and_adds_the_others(self):
+		self.assertEqual(
+			chosen_value("is one of", "de02\nDE01\nT0006", ["DE01", "DE03", "DE02", "DE03"]),
+			"de02\nDE01\nDE03",
+		)
+		self.assertIsNone(chosen_value("is one of", "DE01", []))
+
+	def test_no_value_for_a_comparison_that_takes_none_or_a_range(self):
+		for option in ("between", "is set", "is not set", "no such comparison"):
+			with self.subTest(option=option):
+				self.assertIsNone(chosen_value(option, None, ["DE01"]))

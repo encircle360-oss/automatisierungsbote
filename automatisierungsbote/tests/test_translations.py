@@ -89,9 +89,9 @@ def parameter_texts() -> set[str]:
 
 
 def starter_texts() -> set[str]:
-	"""The titles of the starter rules and the templates of their remarks, which the desk translates as it loads
-	them."""
-	return set(starter.TITLES.values()) | set(starter.REMARKS.values())
+	"""The titles of the starter rules, the templates of their remarks and the warnings of the optional ones, which the
+	desk translates as it offers and loads them."""
+	return set(starter.TITLES.values()) | set(starter.REMARKS.values()) | set(starter.WARNINGS.values())
 
 
 def presentation_texts() -> set[str]:

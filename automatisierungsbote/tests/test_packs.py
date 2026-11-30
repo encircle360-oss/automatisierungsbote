@@ -1,5 +1,5 @@
 """The packs of the app as the core sees them: each one registers through the registry, and the accounting pack is
-the only pack. It declares the trigger on submitted Bank Transactions, their facts, its six actions that post, its
+the only pack. It declares the trigger on submitted Bank Transactions, their facts, its actions that post, its
 checks, and the example of a model step with the action that only shows its label; the parts that read and write
 the site are declared, not called, here."""
 
@@ -11,13 +11,18 @@ from automatisierungsbote.core.registry import FactType, Kind, ParameterType, Re
 from automatisierungsbote.packs import PACKS, accounting
 from automatisierungsbote.packs.accounting import labels, site
 from automatisierungsbote.packs.accounting.actions import ACTIONS
+from automatisierungsbote.packs.accounting.actions.account_posting import ACCOUNT_POSTING
+from automatisierungsbote.packs.accounting.actions.direct_debit_return import DIRECT_DEBIT_RETURN
 from automatisierungsbote.packs.accounting.actions.fee import FEE
 from automatisierungsbote.packs.accounting.actions.interest import INTEREST
+from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
-from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
+from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
+from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS, INVOICE_CHECKS
 from automatisierungsbote.packs.accounting.plans import PLACEHOLDERS
 from automatisierungsbote.packs.accounting.reading import FACTS
+from automatisierungsbote.packs.accounting.taxes import TaxAccountRole
 
 
 class PacksTest(TestCase):
@@ -132,6 +137,12 @@ class AccountingDeclarationsTest(TestCase):
 				self.assertIs(action.undo, site.undo)
 				self.assertEqual(action.build.action, name)
 				extra = tuple(check for check in ACTION_CHECKS if check.actions == (name,))
+				if name == INVOICE_PAYMENT:
+					self.assertEqual(extra, INVOICE_CHECKS)
+				if name == ACCOUNT_POSTING:
+					self.assertEqual(
+						[check.name for check in extra], ["bank.account_allowed", "bank.amount_bound"]
+					)
 				self.assertEqual(
 					[check.name for check in self.registry.checks_for(name)],
 					sorted(check.name for check in (*CHECKS, *extra)),
@@ -140,6 +151,7 @@ class AccountingDeclarationsTest(TestCase):
 	def test_each_action_declares_the_parameters_it_reads(self):
 		charge = ("codes", "phrases", "other_phrases", "max_amount", "accept_unknown_counterparty", "remark")
 		liability = ("propose_nearest", "creditor_id_from_description", "remark")
+		taxes = (*(role.value for role in TaxAccountRole), "remark")
 		party = (
 			"allow_on_account",
 			"max_days_invoice_after_payment",
@@ -152,6 +164,9 @@ class AccountingDeclarationsTest(TestCase):
 			INTEREST: charge,
 			LIABILITY_PAYMENT: liability,
 			PARTY_PAYMENT: party,
+			ACCOUNT_POSTING: ("account", "deposits", "withdrawals", "max_amount", "remark"),
+			DIRECT_DEBIT_RETURN: ("account", "remark"),
+			TAX_PAYMENT: taxes,
 			labels.LABEL: (),
 		}
 		for name, keys in expected.items():
@@ -171,7 +186,11 @@ class AccountingDeclarationsTest(TestCase):
 			"max_days_invoice_after_payment": ParameterType.NUMBER,
 			"max_days_payment_after_invoice": ParameterType.NUMBER,
 			"period_phrases": ParameterType.LINES,
+			"account": ParameterType.LINK,
+			"deposits": ParameterType.CHECK,
+			"withdrawals": ParameterType.CHECK,
 			"remark": ParameterType.TEXT,
+			**{role.value: ParameterType.LINK for role in TaxAccountRole},
 		}
 		for name in ACTIONS:
 			for parameter in self.registry.action(name).parameters:
