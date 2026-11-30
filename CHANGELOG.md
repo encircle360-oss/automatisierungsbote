@@ -24,6 +24,9 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - Sentences a person reads of a decision name a rule by its title and version, never by its key; the form marks each reason of a proposal as for or against it, and a label says that confirming it posts nothing.
 - The patterns of invoice numbers sit in a collapsed section Advanced: Patterns of Invoice Numbers with a plain explanation of when one is still needed.
 
+### Fixed
+
+- A returned direct debit is split also when the text names the original amount and the fee as German statements write them (`ORG.BETR.: 44,63 EUR`, `ENTG: 3,00 EUR`, also with a line break after the tag); where both these and the SEPA tags stand, they must agree. It is still only proposed ([Accounting pack](docs/en/accounting.md#returned-direct-debits)).
 ## [0.5.0] - 2026-11-30
 
 ### Added

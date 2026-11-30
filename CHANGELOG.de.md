@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 186f966b578f7d86c3d917e0de619840b7dae50e89a34e527bfbb1a4f67e120c -->
+<!-- translated from CHANGELOG.md sha256 a438aa60f272c0471a78e75c47714582c76561f0ecb9f871a2e244b75ef1db88 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -24,6 +24,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Ändern an einem Vorschlag zeigt kein JSON-Feld mehr: Jeder erklärte Parameter ist ein Eingabefeld, ein Text erklärt seine Platzhalter und zeigt den Text, den der Beleg erhielte; JSON erscheint nur für Werte, die die Aktion nicht erklärt, benannt und erklärt.
 - Sätze, die ein Mensch zu einer Entscheidung liest, nennen eine Regel mit Titel und Version, nie mit ihrem Schlüssel; das Formular kennzeichnet jeden Grund eines Vorschlags als dafür oder dagegen, und eine Kennzeichnung sagt, dass ihr Bestätigen nichts bucht.
 - Die Muster der Rechnungsnummern stehen in einem eingeklappten Abschnitt Erweitert: Muster der Rechnungsnummern mit einer schlichten Erklärung, wann noch eines nötig ist.
+
+### Behoben
+
+- Eine Rücklastschrift wird auch aufgeteilt, wenn der Text Originalbetrag und Entgelt so nennt, wie deutsche Kontoauszüge sie schreiben (`ORG.BETR.: 44,63 EUR`, `ENTG: 3,00 EUR`, auch mit einem Zeilenumbruch nach der Marke); stehen diese und die SEPA-Marken, müssen sie übereinstimmen. Sie wird weiter nur vorgeschlagen ([Paket Buchhaltung](docs/de/accounting.md#rücklastschriften)).
 
 ## [0.5.0] - 2026-11-30
 
