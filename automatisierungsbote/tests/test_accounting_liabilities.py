@@ -157,7 +157,9 @@ class LiabilityPaymentTest(TestCase):
 				)
 				self.assertTrue(result.certain)
 				self.assertEqual(result.value.liabilities, (chosen,))
-				self.assertEqual(result.reasons[-1], reason(Code.PERIOD_MATCHES_REFERENCE, period=chosen.period))
+				self.assertEqual(
+					result.reasons[-1], reason(Code.PERIOD_MATCHES_REFERENCE, period=chosen.period)
+				)
 
 	def test_a_phrase_of_the_month_only_tells_apart_never_refuses(self):
 		only = self.match(
@@ -326,13 +328,16 @@ class NearestLiabilityTest(TestCase):
 	def test_a_phrase_of_the_month_tells_the_nearest_of_equal_months_apart(self):
 		december = replace(NET_WAGES, period="2026-12")
 		liabilities = (december, replace(NET_WAGES, period="2027-01"))
-		result = self.match(payout("-2480.00", text="Gehalt - Muster den letzten Kalendermonat"), liabilities=liabilities)
+		result = self.match(
+			payout("-2480.00", text="Gehalt - Muster den letzten Kalendermonat"), liabilities=liabilities
+		)
 		self.assertEqual(result.value.liabilities, (december,))
 		self.assertTrue(result.value.posting.proposal_only)
 		self.assertEqual(result.reasons[-1], reason(Code.PERIOD_MATCHES_REFERENCE, period="2026-12"))
-		unclear = self.match(payout("-2480.00", text="Gehalt den letzten Kalendermonat"), liabilities=(
-			replace(NET_WAGES, period="2026-10"), NET_WAGES
-		))
+		unclear = self.match(
+			payout("-2480.00", text="Gehalt den letzten Kalendermonat"),
+			liabilities=(replace(NET_WAGES, period="2026-10"), NET_WAGES),
+		)
 		self.assertEqual(unclear.codes(), (Code.NEAREST_LIABILITY_UNCLEAR,))
 
 	def test_a_period_named_in_the_text_that_has_no_open_liability(self):

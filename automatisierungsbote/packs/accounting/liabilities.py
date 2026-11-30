@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from automatisierungsbote.packs.accounting.normalise import (
 	is_unknown,
+	months_of_phrases,
 	normalise_amount,
 	normalise_iban,
 	normalise_identifier,
@@ -116,6 +117,7 @@ def _nearest(
 	explanations: list[tuple[OpenLiability, ...]],
 	quoted: frozenset[str],
 	paid: Decimal,
+	hinted: frozenset[str] = frozenset(),
 ) -> Result[LiabilityPayment]:
 	"""The payment against the one open liability nearest to the amount, only ever proposed: it pays the row's amount
 	and leaves the difference open on the liability account, or puts it there. Not certain when the text quotes a
@@ -133,7 +135,8 @@ def _nearest(
 	if not explanations:
 		return not_certain(reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount=paid))
 	distance = min(_distance(item, paid) for item in explanations)
-	nearest = [item for item in explanations if _distance(item, paid) == distance]
+	tied = [item for item in explanations if _distance(item, paid) == distance]
+	nearest = _told_apart(tied, hinted)
 	candidates = tuple(_payment(row, posting_date, currency, item) for item in nearest)
 	if all(distance >= _total(item) for item in nearest):
 		return not_certain(reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount=paid), candidates=candidates)
@@ -159,9 +162,19 @@ def _nearest(
 		),
 		reason(Code.PROPOSAL_ONLY),
 		reason(Code.PERIOD_MATCHES_REFERENCE, period=period)
-		if quoted
+		if quoted or len(tied) > 1
 		else reason(Code.PERIOD_NOT_IN_REFERENCE),
 	)
+
+
+def _told_apart(
+	explanations: list[tuple[OpenLiability, ...]], hinted: frozenset[str]
+) -> list[tuple[OpenLiability, ...]]:
+	"""Several explanations told apart by the month a phrase of the text names, where exactly one is of it; otherwise
+	they stay as they are. A phrase only tells apart and never refuses: the month a liability is posted in may differ
+	from the month the payer means, as for a payroll journal posted on the first day of the next month."""
+	chosen = [item for item in explanations if normalise_period(item[0].period) in hinted]
+	return chosen if len(explanations) > 1 and len(chosen) == 1 else explanations
 
 
 def match_liability_payment(
@@ -203,6 +216,7 @@ def match_liability_payment(
 	explanations = [tuple(pool[index] for index in item) for item in positions]
 	by_amount = [item for item in explanations if _total(item) == -amount]
 	quoted = periods(row.text, row.reference, row.end_to_end_reference)
+	hinted = frozenset() if quoted else months_of_phrases(posting_date, row.text)
 	fitting = [item for item in by_amount if not quoted or normalise_period(item[0].period) in quoted]
 	if by_amount and not fitting:
 		return not_certain(
@@ -210,7 +224,8 @@ def match_liability_payment(
 			candidates=tuple(_payment(row, posting_date, currency, item) for item in by_amount),
 		)
 	if not fitting and propose_nearest:
-		return _nearest(row, posting_date, currency, explanations, quoted, -amount)
+		return _nearest(row, posting_date, currency, explanations, quoted, -amount, hinted)
+	fitting = _told_apart(fitting, hinted)
 	if not fitting:
 		return not_certain(
 			reason(Code.NO_LIABILITY_MATCHES_AMOUNT, amount=-amount),
@@ -232,6 +247,6 @@ def match_liability_payment(
 			amount=-amount,
 		),
 		reason(Code.PERIOD_MATCHES_REFERENCE, period=period)
-		if quoted
+		if quoted or (len(by_amount) > 1 and period in hinted)
 		else reason(Code.PERIOD_NOT_IN_REFERENCE),
 	)

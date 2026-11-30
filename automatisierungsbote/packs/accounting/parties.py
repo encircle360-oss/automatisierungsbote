@@ -30,7 +30,6 @@ not later than `invoice_after_payment` days after it and, when the rule sets it,
 
 The party of a shared account comes from its invoice, so such a payment is only ever proposed."""
 
-import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -38,8 +37,7 @@ from decimal import Decimal
 
 from automatisierungsbote.packs.accounting.invoices import TEXT_FIELDS, InvoiceSettings, named_invoices
 from automatisierungsbote.packs.accounting.normalise import (
-	AFTER,
-	BEFORE,
+	months_by_name,
 	normalise_amount,
 	normalise_currency,
 	normalise_date,
@@ -65,32 +63,6 @@ INVOICE_KINDS = {"Supplier": InvoiceKind.PURCHASE, "Customer": InvoiceKind.SALES
 DEFAULT_INVOICE_AFTER_PAYMENT = 31
 DEFAULT_PERIOD_PHRASES = ("current month", "this month", "laufender Monat", "lfd. Monat", "aktueller Monat")
 """The phrases that name the month of the row's date, where the rule lists none."""
-MONTHS = {
-	name: number
-	for number, names in enumerate(
-		(
-			("januar", "january", "jan"),
-			("februar", "february", "feb"),
-			("märz", "maerz", "march", "mär", "mar"),
-			("april", "apr"),
-			("mai", "may"),
-			("juni", "june", "jun"),
-			("juli", "july", "jul"),
-			("august", "aug"),
-			("september", "sept", "sep"),
-			("oktober", "october", "okt", "oct"),
-			("november", "nov"),
-			("dezember", "december", "dez", "dec"),
-		),
-		start=1,
-	)
-	for name in names
-}
-"""The names of the months in German and English, with their usual abbreviations."""
-MONTH_NAME_YEAR = re.compile(
-	BEFORE + r"(" + "|".join(sorted(MONTHS, key=len, reverse=True)) + r")\.? ((?:19|20)[0-9]{2})" + AFTER,
-	re.IGNORECASE,
-)
 
 
 @dataclass(frozen=True)
@@ -151,10 +123,9 @@ def named_months(row: BankRow, day: date, phrases: Iterable[str]) -> frozenset[s
 	of the phrases of the current month, which stands for the month of the row's date; and quarters as `YYYY-Qn`,
 	which name no month, so that a text naming one decides no invoice by its month."""
 	texts = [getattr(row, name) for name in TEXT_FIELDS]
-	found = set(periods(*texts))
+	found = set(periods(*texts)) | months_by_name(*texts)
 	for value in texts:
 		haystack = normalise_text(value) or ""
-		found |= {f"{year}-{MONTHS[name.casefold()]:02d}" for name, year in MONTH_NAME_YEAR.findall(haystack)}
 		if any(reference_appears(phrase, haystack) for phrase in phrases):
 			found.add(_month(day))
 	return frozenset(found)
