@@ -44,6 +44,7 @@ class Operator(StrEnum):
 	EQUALS = "equals"
 	NOT_EQUALS = "not_equals"
 	IN = "in"
+	NOT_IN = "not_in"
 	STARTS_WITH = "starts_with"
 	ENDS_WITH = "ends_with"
 	CONTAINS = "contains"
@@ -56,11 +57,13 @@ class Operator(StrEnum):
 
 
 _PRESENCE = frozenset({Operator.IS_SET, Operator.IS_NOT_SET})
+_LISTS = frozenset({Operator.IN, Operator.NOT_IN})
 _STRINGS = frozenset(
 	{
 		Operator.EQUALS,
 		Operator.NOT_EQUALS,
 		Operator.IN,
+		Operator.NOT_IN,
 		Operator.STARTS_WITH,
 		Operator.ENDS_WITH,
 		Operator.CONTAINS,
@@ -72,6 +75,7 @@ _ORDERED = frozenset(
 		Operator.EQUALS,
 		Operator.NOT_EQUALS,
 		Operator.IN,
+		Operator.NOT_IN,
 		Operator.BETWEEN,
 		Operator.GREATER_THAN,
 		Operator.LESS_THAN,
@@ -85,7 +89,7 @@ OPERATORS: Mapping[FactType, frozenset[Operator]] = {
 	FactType.DATE: _ORDERED | _PRESENCE,
 	FactType.BOOLEAN: frozenset({Operator.EQUALS}) | _PRESENCE,
 }
-"""The operators each fact type allows."""
+"""The operators each fact type allows; a boolean has no `not_equals`, because equals no says it."""
 
 
 def normalise_text(value: str) -> str:
@@ -101,7 +105,7 @@ def normalise_code(value: str) -> str:
 @dataclass(frozen=True)
 class Row:
 	"""One test of one fact. The value depends on the operator: none for `is set` and `is not set`, a tuple for `in`
-	and a pair (low, high) for `between`, a pattern string for `regex`, one value otherwise."""
+	and `not in`, a pair (low, high) for `between`, a pattern string for `regex`, one value otherwise."""
 
 	fact: str
 	operator: Operator | str
@@ -218,6 +222,8 @@ def _compare(operator: Operator, value: Any, operand: Any) -> bool:
 			return value != operand
 		case Operator.IN:
 			return value in operand
+		case Operator.NOT_IN:
+			return value not in operand
 		case Operator.STARTS_WITH:
 			return value.startswith(operand)
 		case Operator.ENDS_WITH:
@@ -300,11 +306,11 @@ def _operand(fact_type: FactType, operator: Operator, value: object) -> object:
 			return compile_pattern(value)
 		except PatternError as error:
 			raise _RowError("pattern_invalid", f"the pattern is not usable: {error}", value) from None
-	if operator in (Operator.IN, Operator.BETWEEN):
+	if operator in _LISTS or operator == Operator.BETWEEN:
 		if not isinstance(value, list | tuple) or not value:
 			raise _RowError("list_needed", f"'{operator}' takes a list of values", operator)
 		items = tuple(_value(fact_type, item) for item in value)
-		if operator == Operator.IN:
+		if operator in _LISTS:
 			return frozenset(items)
 		if len(items) != 2:
 			raise _RowError("between_needs_two", "'between' takes two values, the lowest and the highest")

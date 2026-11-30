@@ -57,6 +57,7 @@ from automatisierungsbote.tests.test_accounting_site import (
 	exact,
 	ledger,
 	make_account,
+	party_with_iban,
 	save_settings,
 	set_up_the_company,
 	transaction,
@@ -708,6 +709,45 @@ class NearMissScenarioTest(ScenarioTestCase):
 			return
 		self.drain()
 		self.assert_not_booked(name, checks={"bank.account_currency"})
+
+
+class PartiesOfOtherRulesScenarioTest(ScenarioTestCase):
+	"""The tax office and the social security fund recorded as suppliers with a Bank Account, as a company may record
+	them for their notices: their rows are still taken by the rules of the wage tax and of social security alone and
+	posted in the mode Automatic, because the rules of a party leave the payees of the settings to them. A returned
+	direct debit from the account of a supplier still matches the rule of the returns and that of the supplier, and
+	stays with a person. Each scenario is rolled back after it, so that the suppliers stay out of the others."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.savepoint("parties_of_other_rules")
+		self.addCleanup(frappe.db.rollback, save_point="parties_of_other_rules")
+		self.use("Automatic", automatic=True)
+
+	def test_wage_tax_and_social_security_of_payees_recorded_as_suppliers(self):
+		party_with_iban("Supplier", "Example Tax Office", TAX_OFFICE_IBAN)
+		party_with_iban("Supplier", "Example Fund", INSURER_IBAN)
+		for case, liability, iban, amount in (
+			("wage_tax", account("Wage tax payable"), TAX_OFFICE_IBAN, 523.41),
+			("social_security", account("Social security payable"), INSURER_IBAN, 832.12),
+		):
+			with self.subTest(case=case):
+				post_liability(liability, amount)
+				name = self.row(GIRO, DAY, withdrawal=amount, bank_party_iban=iban, description="Beiträge")
+				decision = self.assert_executed(name, case)
+				self.assertIn('"counterparty_known_as":"liability_payee"', decision.facts.replace(" ", ""))
+				self.assertIn('"counterparty_party_type":"Supplier"', decision.facts.replace(" ", ""))
+
+	def test_a_returned_direct_debit_from_the_account_of_a_supplier_stays_with_a_person(self):
+		name = self.row(
+			GIRO,
+			DAY,
+			withdrawal=47.63,
+			bank_party_iban=SUPPLIER_IBAN,
+			transaction_type="Retoure",
+			description="SEPA-Lastschrift Retoure EREF+L-2027-0099 OAMT+44,63 COAM+3,00",
+		)
+		self.assert_not_booked(name, codes={"several_rules_match"})
 
 
 class PartialPaymentScenarioTest(ScenarioTestCase):

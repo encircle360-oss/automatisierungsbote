@@ -47,6 +47,7 @@ class OperatorsTest(TestCase):
 		self.assertEqual(OPERATORS[Operator.STARTS_WITH], "starts with")
 		self.assertEqual(OPERATORS[Operator.IS_NOT_SET], "is not set")
 		self.assertEqual(OPERATORS[Operator.NOT_EQUALS], "is not")
+		self.assertEqual(OPERATORS[Operator.NOT_IN], "is not one of")
 
 	def test_is_not_takes_one_value_of_the_type_of_its_fact(self):
 		self.assertEqual(
@@ -64,13 +65,26 @@ class OperatorsTest(TestCase):
 		value for every other comparison."""
 		self.assertEqual(set(SHAPES), set(OPERATORS.values()))
 		self.assertEqual(
-			{option: SHAPES[option] for option in ("is set", "is not set", "is one of", "between", "equals")},
+			{
+				option: SHAPES[option]
+				for option in (
+					"is set",
+					"is not set",
+					"is one of",
+					"is not one of",
+					"between",
+					"equals",
+					"is not",
+				)
+			},
 			{
 				"is set": "none",
 				"is not set": "none",
 				"is one of": "lines",
+				"is not one of": "lines",
 				"between": "range",
 				"equals": "one",
+				"is not": "one",
 			},
 		)
 		self.assertEqual(
@@ -84,7 +98,7 @@ class OfferedTest(TestCase):
 	text; a number and a date in their order. What the core allows besides stays allowed for a stored condition."""
 
 	def test_the_comparisons_offered_for_each_kind_of_fact(self):
-		chosen = ("equals", "is not", "is one of", "is set", "is not set")
+		chosen = ("equals", "is not", "is one of", "is not one of", "is set", "is not set")
 		self.assertEqual(offered(FactType.CODE, chosen=True), chosen)
 		self.assertEqual(offered(FactType.TEXT, chosen=True), chosen)
 		self.assertEqual(
@@ -93,6 +107,7 @@ class OfferedTest(TestCase):
 				"equals",
 				"is not",
 				"is one of",
+				"is not one of",
 				"starts with",
 				"ends with",
 				"contains",
@@ -106,6 +121,7 @@ class OfferedTest(TestCase):
 			"equals",
 			"is not",
 			"is one of",
+			"is not one of",
 			"between",
 			"greater than",
 			"less than",
@@ -265,6 +281,30 @@ class ValuesTest(TestCase):
 			problems(row(operator="is one of", value="1\nzwei")), (RowProblem(1, "value_invalid", "zwei"),)
 		)
 
+	def test_is_not_one_of_takes_one_value_per_line_and_is_not_one_value(self):
+		conditions = to_conditions(
+			[
+				row(fact="iban", operator="is not one of", value="DE01\n\n DE02 \n"),
+				row(fact="amount", operator="is not", value="12,50"),
+			],
+			FACT_TYPES,
+		)
+		self.assertEqual(
+			conditions.groups[0].rows,
+			(
+				Row("iban", Operator.NOT_IN, ("DE01", "DE02")),
+				Row("amount", Operator.NOT_EQUALS, Decimal("12.50")),
+			),
+		)
+		self.assertEqual(
+			problems(row(operator="is not one of", value="1\nzwei")),
+			(RowProblem(1, "value_invalid", "zwei"),),
+		)
+		self.assertEqual(
+			problems(row(fact="outgoing", operator="is not", value="yes")),
+			(RowProblem(1, "operator_not_for_type", "is not"),),
+		)
+
 	def test_a_pattern_is_checked_as_the_core_checks_it(self):
 		self.assertEqual(
 			to_conditions([row("description", "matches pattern", "^RE-\\d+")], FACT_TYPES).groups[0].rows[0],
@@ -306,6 +346,13 @@ class ChosenValueTest(TestCase):
 			"de02\nDE01\nDE03",
 		)
 		self.assertIsNone(chosen_value("is one of", "DE01", []))
+
+	def test_is_not_one_of_is_chosen_as_is_one_of_and_is_not_as_equals(self):
+		self.assertEqual(condition_values("is not one of", "DE01\n de02 "), ["DE01", "de02"])
+		self.assertEqual(chosen_value("is not one of", "de02\nT0006", ["DE01", "DE02"]), "de02\nDE01")
+		self.assertEqual(condition_values("is not", " DE01 "), ["DE01"])
+		self.assertEqual(chosen_value("is not", "DE01", ["DE02"]), "DE02")
+		self.assertIsNone(chosen_value("is not", None, ["DE01", "DE02"]))
 
 	def test_no_value_for_a_comparison_that_takes_none_or_a_range(self):
 		for option in ("between", "is set", "is not set", "no such comparison"):

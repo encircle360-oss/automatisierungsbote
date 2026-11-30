@@ -18,6 +18,7 @@ class AutomationRuleCondition(Document):
 			"equals",
 			"is not",
 			"is one of",
+			"is not one of",
 			"starts with",
 			"ends with",
 			"contains",

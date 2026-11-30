@@ -378,6 +378,32 @@
 						"document_type": null,
 						"observed": false,
 						"plain": false
+					},
+					{
+						"type": "code",
+						"key": "counterparty_known_as",
+						"label": "Counterparty known as",
+						"choices": [
+							[
+								"own_account",
+								"Own Bank Account"
+							],
+							[
+								"payment_service",
+								"Payment service"
+							],
+							[
+								"liability_payee",
+								"Payee of liabilities"
+							],
+							[
+								"other",
+								"Another counterparty"
+							]
+						],
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					}
 				],
 				"provide": "provide",

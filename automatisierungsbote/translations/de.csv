@@ -247,9 +247,11 @@ between,zwischen
 contains,enthält
 ends with,endet mit
 equals,ist gleich
+is not,ist nicht
 greater than,größer als
 is not set,ist nicht gesetzt
 is one of,ist einer von
+is not one of,ist keiner von
 is set,ist gesetzt
 less than,kleiner als
 matches pattern,passt auf Muster
@@ -813,6 +815,8 @@ or,oder
 this sheet,dieses Blatt
 {fact} is {value},{fact} ist {value}
 {fact} is one of {value},{fact} ist eines von {value}
+{fact} is not one of {value},{fact} ist keines von {value}
+{fact} is not {value},{fact} ist nicht {value}
 {fact} starts with {value},{fact} beginnt mit {value}
 {fact} ends with {value},{fact} endet mit {value}
 {fact} contains {value},{fact} enthält {value}
@@ -887,7 +891,7 @@ The values of {0} are not offered from the rows; type the value.,Die Werte von {
 {0} takes one value: tick only one.,{0} nimmt einen Wert: Haken Sie nur einen an.
 Values,Werte
 "A plain name for the valid answer, such as row_kind: lower case words joined by _. The conditions test it as a fact and the action may read it; choosing a template proposes one.","Ein schlichter Name für die gültige Antwort, etwa row_kind: kleingeschriebene Wörter, mit _ verbunden. Die Bedingungen prüfen ihn als Fakt, und die Aktion kann ihn lesen; die Wahl einer Vorlage schlägt einen vor."
-"Add Condition and Edit Condition offer a control that fits the fact. Typed here: for is one of, one value per line; for between, the lowest value; a number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.","Bedingung hinzufügen und Bedingung bearbeiten bieten ein Eingabefeld, das zum Fakt passt. Hier getippt: für ist einer von ein Wert je Zeile; für zwischen der niedrigste Wert; eine Zahl mit Punkt oder Komma, ein Datum als JJJJ-MM-TT, ein Wahrheitswert als ja oder nein."
+"Add Condition and Edit Condition offer a control that fits the fact. Typed here: for is one of and is not one of, one value per line; for between, the lowest value; a number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.","Bedingung hinzufügen und Bedingung bearbeiten bieten ein Eingabefeld, das zum Fakt passt. Hier getippt: für ist einer von und ist keiner von ein Wert je Zeile; für zwischen der niedrigste Wert; eine Zahl mit Punkt oder Komma, ein Datum als JJJJ-MM-TT, ein Wahrheitswert als ja oder nein."
 "The IBAN of the counterparty, such as DE87 1234 5678 0000 0000 99; it is saved without blanks.","Die IBAN der Gegenseite, etwa DE87 1234 5678 0000 0000 99; sie wird ohne Leerzeichen gespeichert."
 "The IBANs the payment service shows on the rows of the bank, one per line, such as DE87 1234 5678 0000 0000 02; blanks do not matter.","Die IBANs, die der Zahlungsdienst auf den Zeilen der Bank zeigt, eine je Zeile, etwa DE87 1234 5678 0000 0000 02; Leerzeichen spielen keine Rolle."
 "The event codes of the payment service's transfers to and from the bank, one per line, as its rows show them in the field Transaction Type.","Die Ereigniscodes der Umbuchungen des Zahlungsdienstes zur Bank und von der Bank, einer je Zeile, so wie seine Zeilen sie im Feld Transaktionstyp zeigen."
@@ -1171,8 +1175,11 @@ liability or expense accounts,Verbindlichkeits- oder Aufwandskonten
 "{0} ({1}) is not loaded, because {2} ({3}) takes over its rows.","{0} ({1}) wird nicht geladen, weil {2} ({3}) seine Zeilen übernimmt."
 "{0} ({1}) stays as it is and keeps working. {2} ({3}) takes over its rows: retire {1} before you release {3}, or both rules match the same rows and leave each of them to a person.","{0} ({1}) bleibt, wie sie ist, und arbeitet weiter. {2} ({3}) übernimmt ihre Zeilen: setzen Sie {1} außer Kraft, bevor Sie {3} freigeben, sonst treffen beide Regeln dieselben Zeilen und überlassen jede davon einer Person."
 Taken over by another starter rule:,Von einer anderen Starterregel übernommen:
-is not,ist nicht
-{fact} is not {value},{fact} ist nicht {value}
+Counterparty known as,Gegenseite bekannt als
+Own Bank Account,Eigenes Bankkonto
+Payment service,Zahlungsdienst
+Payee of liabilities,Empfänger von Verbindlichkeiten
+Another counterparty,Andere Gegenseite
 Checks the Rule Depends On,"Prüfungen, von denen die Regel abhängt"
 "It is a safeguard. The rule can only be released, and only keeps working, as long as the ticked check exists for its action. Should a later version of the app drop that check, the rule stops instead of going on without it.","Das ist eine Absicherung. Die Regel lässt sich nur freigeben und arbeitet nur weiter, solange es die angehakte Prüfung für ihre Aktion gibt. Fällt diese Prüfung in einer späteren Version der App weg, hält die Regel an, statt ohne sie weiterzulaufen."
 "The checks this rule depends on, one name per line; Choose Checks offers them by title. Naming a check adds none: the checks of the action run in any case. It keeps the rule from being released, or from working, should the check no longer exist for its action.","Die Prüfungen, von denen diese Regel abhängt, ein Name je Zeile; Prüfungen wählen bietet sie mit ihrem Titel an. Eine genannte Prüfung kommt nicht hinzu: Die Prüfungen der Aktion laufen in jedem Fall. Sie verhindert, dass die Regel freigegeben wird oder weiterarbeitet, wenn es die Prüfung für ihre Aktion nicht mehr gibt."

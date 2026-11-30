@@ -138,6 +138,77 @@ class OperatorTest(TestCase):
 		self.assertEqual(truth("is_own_account", "equals", True, {"is_own_account": False}), Truth.FALSE)
 
 
+class NegatedOperatorTest(TestCase):
+	"""`not_equals` and `not_in` are the opposites of `equals` and `in` for a value that is known, offered for the
+	types these are offered for except the boolean, where equals no says it. Like every comparison of a value they
+	are never true for a fact that is unknown or known to be empty, so that they never say more than is known."""
+
+	def test_offered_where_their_twins_are_except_for_the_boolean(self):
+		for fact_type, allowed in OPERATORS.items():
+			with self.subTest(fact_type=fact_type):
+				self.assertEqual(Operator.NOT_IN in allowed, Operator.IN in allowed)
+				self.assertEqual(
+					Operator.NOT_EQUALS in allowed,
+					Operator.EQUALS in allowed and fact_type != FactType.BOOLEAN,
+				)
+
+	def test_each_is_the_opposite_of_its_twin_on_a_known_value(self):
+		cases = (
+			("description", ("gebühr januar", "x"), {"description": "Gebühr  JANUAR"}),
+			("description", ("x",), {"description": "Gebühr"}),
+			(
+				"counterparty_iban",
+				("de12 3456 7812 3456 7812 34",),
+				{"counterparty_iban": "DE12345678123456781234"},
+			),
+			("counterparty_iban", ("AT00",), {"counterparty_iban": "DE12345678123456781234"}),
+			("amount", (Decimal("12.500"), 1), {"amount": Decimal("12.5")}),
+			("amount", (13,), {"amount": Decimal("12.5")}),
+			("booked_on", (date(2026, 1, 1),), {"booked_on": date(2026, 1, 1)}),
+			("booked_on", (date(2026, 1, 2),), {"booked_on": date(2026, 1, 1)}),
+		)
+		opposite = {Truth.TRUE: Truth.FALSE, Truth.FALSE: Truth.TRUE}
+		for fact, values, facts in cases:
+			with self.subTest(fact=fact, values=values):
+				self.assertEqual(
+					truth(fact, Operator.NOT_IN, values, facts),
+					opposite[truth(fact, Operator.IN, values, facts)],
+				)
+				self.assertEqual(
+					truth(fact, Operator.NOT_EQUALS, values[0], facts),
+					opposite[truth(fact, Operator.EQUALS, values[0], facts)],
+				)
+		self.assertEqual(
+			truth("description", "not_in", ("x", "gebühr"), {"description": "GEBÜHR"}), Truth.FALSE
+		)
+		self.assertEqual(truth("description", "not_in", ("x", "y"), {"description": "Gebühr"}), Truth.TRUE)
+
+	def test_never_true_for_a_value_known_to_be_empty_or_unknown(self):
+		self.assertEqual(
+			truth("counterparty_iban", "not_in", ("DE01",), {"counterparty_iban": None}), Truth.FALSE
+		)
+		self.assertEqual(truth("amount", "not_equals", 1, {"amount": None}), Truth.FALSE)
+		for facts in ({}, {"counterparty_iban": ""}, {"counterparty_iban": 1}, {"counterparty_iban": "  "}):
+			with self.subTest(facts=facts):
+				self.assertEqual(truth("counterparty_iban", "not_in", ("DE01",), facts), Truth.UNKNOWN)
+				self.assertEqual(truth("counterparty_iban", "not_equals", "DE01", facts), Truth.UNKNOWN)
+		evaluation = one("counterparty_iban", "not_in", ("DE01",)).evaluate({})
+		self.assertEqual(evaluation.unknown, {"counterparty_iban"})
+
+	def test_their_values_are_checked_as_those_of_their_twins(self):
+		for fact, operator, value, code in (
+			("counterparty_iban", "not_in", "DE01", "list_needed"),
+			("counterparty_iban", "not_in", (), "list_needed"),
+			("amount", "not_in", ("12", 1), "value_invalid"),
+			("counterparty_iban", "not_equals", None, "value_invalid"),
+			("is_own_account", "not_equals", True, "operator_not_for_type"),
+		):
+			with self.subTest(operator=operator, value=value):
+				with self.assertRaises(InvalidConditions) as raised:
+					one(fact, operator, value)
+				self.assertEqual(raised.exception.problems[0].code, code)
+
+
 class UnknownTest(TestCase):
 	ROWS = (
 		("description", "equals", "x"),
@@ -264,6 +335,8 @@ class PropertyTest(TestCase):
 		("amount", "in", (1, Decimal("12.5"))),
 		("booked_on", "less_than", date(2026, 6, 1)),
 		("is_own_account", "is_not_set", None),
+		("counterparty_iban", "not_in", ("de12 3456", "x")),
+		("amount", "not_equals", Decimal("12.5")),
 	)
 
 	def random_conditions(self, randomness):

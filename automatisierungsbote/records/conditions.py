@@ -10,7 +10,7 @@ translates; nothing is guessed.
 - date: `YYYY-MM-DD`.
 - boolean: yes, true, 1 or ja for true; no, false, 0 or nein for false.
 - text and code: the text as written; the core compares it without regard to case.
-- `in` takes one value per line, `between` the lowest value as the value and the highest as the second value, and
+- `in` and `not in` take one value per line, `between` the lowest value as the value and the highest as the second value, and
   `is set` and `is not set` take none.
 
 A value chosen from the rows (`core.observed`) is written as a person would type it: `chosen_value`."""
@@ -30,6 +30,7 @@ OPERATORS: Mapping[Operator, str] = {
 	Operator.EQUALS: "equals",
 	Operator.NOT_EQUALS: "is not",
 	Operator.IN: "is one of",
+	Operator.NOT_IN: "is not one of",
 	Operator.STARTS_WITH: "starts with",
 	Operator.ENDS_WITH: "ends with",
 	Operator.CONTAINS: "contains",
@@ -44,11 +45,12 @@ OPERATORS: Mapping[Operator, str] = {
 
 _BY_OPTION = {option: operator for operator, option in OPERATORS.items()}
 _PRESENCE = frozenset({Operator.IS_SET, Operator.IS_NOT_SET})
+_LISTS = frozenset({Operator.IN, Operator.NOT_IN})
 SHAPES: Mapping[str, str] = {
 	option: "none"
 	if operator in _PRESENCE
 	else "lines"
-	if operator == Operator.IN
+	if operator in _LISTS
 	else "range"
 	if operator == Operator.BETWEEN
 	else "one"
@@ -57,12 +59,20 @@ SHAPES: Mapping[str, str] = {
 """The values each option takes, so that the form of a condition shows the controls it needs: none, one value per
 line, a lowest and a highest value, or one value."""
 
-_CHOSEN = (Operator.EQUALS, Operator.NOT_EQUALS, Operator.IN, Operator.IS_SET, Operator.IS_NOT_SET)
+_CHOSEN = (
+	Operator.EQUALS,
+	Operator.NOT_EQUALS,
+	Operator.IN,
+	Operator.NOT_IN,
+	Operator.IS_SET,
+	Operator.IS_NOT_SET,
+)
 _OFFERED: Mapping[FactType, tuple[Operator, ...]] = {
 	FactType.TEXT: (
 		Operator.EQUALS,
 		Operator.NOT_EQUALS,
 		Operator.IN,
+		Operator.NOT_IN,
 		Operator.STARTS_WITH,
 		Operator.ENDS_WITH,
 		Operator.CONTAINS,
@@ -74,6 +84,7 @@ _OFFERED: Mapping[FactType, tuple[Operator, ...]] = {
 		Operator.EQUALS,
 		Operator.NOT_EQUALS,
 		Operator.IN,
+		Operator.NOT_IN,
 		Operator.BETWEEN,
 		Operator.GREATER_THAN,
 		Operator.LESS_THAN,
@@ -86,7 +97,7 @@ _OFFERED: Mapping[FactType, tuple[Operator, ...]] = {
 
 def offered(fact_type: FactType, *, chosen: bool = False) -> tuple[str, ...]:
 	"""The options the form offers for a fact, in the order it shows them: for a fact with a closed set of values or
-	one that names a document (`chosen`) equality, its opposite, one of several and presence; for a text the text
+	one that names a document (`chosen`) equality, one of several, the opposites of both, and presence; for a text the text
 	comparisons; for a number or a date the ordered ones. The core allows a few more, which a stored condition may
 	use and which then stay as they are."""
 	kind = FactType(fact_type)
@@ -189,7 +200,7 @@ def _row(position: int, row: ConditionRow, fact_types: Mapping[str, FactType]) -
 	if operator == Operator.BETWEEN and _empty(row.second_value):
 		raise refuse("second_value_missing")
 	texts: tuple[str, ...]
-	if operator == Operator.IN:
+	if operator in _LISTS:
 		texts = tuple(line.strip() for line in str(row.value).splitlines() if line.strip())
 	elif operator == Operator.BETWEEN:
 		texts = (str(row.value), str(row.second_value))
@@ -210,7 +221,7 @@ def _row(position: int, row: ConditionRow, fact_types: Mapping[str, FactType]) -
 		if values[0] > values[1]:  # type: ignore[operator]
 			raise refuse("between_order")
 		return Row(row.fact, operator, tuple(values))
-	if operator == Operator.IN:
+	if operator in _LISTS:
 		return Row(row.fact, operator, tuple(values))
 	return Row(row.fact, operator, values[0])
 

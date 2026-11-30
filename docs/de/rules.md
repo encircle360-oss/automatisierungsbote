@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 de85b5a681e0c408b783898b0590a622dedb4c8fd1713c48fb6a686a55c945eb -->
+<!-- translated from docs/en/rules.md sha256 47c8930fe3a1116fd6a3b61f366b0522800753796f8cbff101583ca981a443c0 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -26,8 +26,9 @@ Die Bedingungen einer Regel sind Gruppen von Zeilen. Die Zeilen einer Gruppe sin
 | Operator | Wert | Typen |
 |---|---|---|
 | `equals` | ein Wert | alle |
-| `not_equals` | ein Wert; wahr nur für einen bekannten Wert, der abweicht, nie für einen, von dem bekannt ist, dass er leer ist | Text, Code, Zahl, Datum |
+| `not_equals` | ein Wert; wahr nur für einen bekannten Wert, der sich unterscheidet, nie für einen, der bekannt leer ist | Text, Code, Zahl, Datum |
 | `in` | eine Liste von Werten | Text, Code, Zahl, Datum |
+| `not_in` | eine Liste von Werten; wahr nur für einen bekannten Wert, der keiner von ihnen ist, nie für einen, der bekannt leer ist | Text, Code, Zahl, Datum |
 | `starts_with`, `ends_with`, `contains` | eine Zeichenkette | Text, Code |
 | `regex` | ein Muster der sicheren Teilmenge | Text, Code |
 | `between` | der kleinste und der größte Wert, beide eingeschlossen | Zahl, Datum |

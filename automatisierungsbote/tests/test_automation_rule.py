@@ -550,7 +550,8 @@ class OptionsTest(RuleTestCase):
 			options = rules.rule_options("bank.transaction_submitted")
 		facts = {item["value"]: item for item in options["facts"]}
 		self.assertEqual(
-			facts["direction"]["operators"], ["equals", "is not", "is one of", "is set", "is not set"]
+			facts["direction"]["operators"],
+			["equals", "is not", "is one of", "is not one of", "is set", "is not set"],
 		)
 		self.assertEqual(facts["bank_account"]["operators"], facts["direction"]["operators"])
 		self.assertIn("matches pattern", facts["description"]["operators"])
