@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 89231d455c6e0b267e4d17ac8abcbf7afe472e10b947c3d36ab04bf6609e772d -->
+<!-- translated from docs/en/rules.md sha256 cbdadb3a91757da96eda03930c6dd74002353207c1b16606dc418222a6af57b1 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -123,6 +123,8 @@ Eine Regelversion hat einen Zustand und einen Modus. Der Zustand sagt, ob sie ü
 Eine stillgelegte Version kommt nie zurück. Die Engine darf nur aussetzen, nach einem Rückgängigmachen, das die Regel als falsch benennt.
 
 Die Modi, vom geringsten zum stärksten, sind aus, Schatten, Vorschlag und automatisch. Der Verwalter darf den Modus einer Version im Entwurf, freigegeben oder ausgesetzt ändern, immer mit Grund, von jedem Modus in jeden anderen mit einer Ausnahme: Automatisch erreicht eine Version nur aus dem Schattenmodus, nur wenn die Trefferquoten-Schwelle für sie bestanden ist, und nie als Entwurf.
+
+Der Modus gehört nicht zum Inhalt, aber er entscheidet, was die Entscheidungen auf der Version sind. Ein Wechsel des Modus einer freigegebenen Version lässt darum ihre Entscheidungen, die noch warten, also nicht ausgeführt und von keiner Person bearbeitet sind, zu Dokumenten, die innerhalb der letzten 60 Tage zum ersten Mal ausgewertet wurden, im neuen Modus im Hintergrund erneut auswerten; ausgeführte Entscheidungen werden nie angerührt ([Engine](engine.md#nach-einem-wechsel-des-modus)).
 
 ## Ergebnisse
 

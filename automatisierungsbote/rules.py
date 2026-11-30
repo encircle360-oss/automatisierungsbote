@@ -4,7 +4,9 @@
   packs declare when it is released (`release`), which is the submit of the document; both check that the documents
   its link parameters name exist, are enabled and fit (`parameter_links`).
 - The state and the mode change only through `change_state` and `change_mode`, which ask the core's transition
-  tables with the role the person acts in and a reason, and record the reason in the timeline of the rule.
+  tables with the role the person acts in and a reason, and record the reason in the timeline of the rule. A change
+  of the mode of a released version has the decisions that wait on it evaluated again in the new mode, in the
+  background (`engine.evaluate_after_mode_change`).
 - A change of content is a new version: `amend` makes the next version of the key as a draft, and its release
   retires the version before it in the same transaction.
 - `parameter_form` and `parameters_from_form` give the form the parameters its action declares, as controls with
@@ -12,6 +14,8 @@
   the controls back into the text of the field Parameters; they save nothing.
 - `gate` shows the verdict of the hit-rate gate for the switch from shadow to automatic; `change_mode` asks the same
   gate and refuses the switch when it does not pass."""
+
+from functools import partial
 
 import frappe
 from frappe import _
@@ -26,6 +30,7 @@ from automatisierungsbote.core.canonical import written_json
 from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
 from automatisierungsbote.core.conditions import Operator
 from automatisierungsbote.core.display import Formatter
+from automatisierungsbote.core.evaluation import log_line
 from automatisierungsbote.core.gate import GateSubject, GateVerdict, hit_rate_gate
 from automatisierungsbote.core.lifecycle import (
 	Mode,
@@ -74,6 +79,7 @@ from automatisierungsbote.records.sheet import trigger_text
 from automatisierungsbote.records.values import MODES, STATES, StoredValueError, from_stored
 
 RULE = "Automation Rule"
+EVALUATE_AFTER_MODE_CHANGE = "automatisierungsbote.engine.evaluate_after_mode_change"
 CONTENT_FIELDS = (
 	"rule_key",
 	"version",
@@ -286,7 +292,26 @@ def change_mode(rule: str, mode: str, reason: str = "") -> str:
 	except TransitionRefused as refused:
 		_refuse(refused)
 	_apply(doc, reason.strip(), mode=target)
+	if doc.docstatus == 1 and doc.state == STATES[RuleState.RELEASED]:
+		frappe.db.after_commit.add(partial(evaluate_again_later, doc.company))
 	return doc.mode
+
+
+def evaluate_again_later(company: str) -> None:
+	"""Schedules the first pass of the evaluation again after a change of mode in the company, after the commit of
+	the change; the sweep takes up whatever it does not reach, so a queue that cannot be reached loses nothing."""
+	try:
+		frappe.enqueue(
+			EVALUATE_AFTER_MODE_CHANGE,
+			queue="default",
+			job_id=f"automatisierungsbote:mode_change:{company}",
+			deduplicate=True,
+			company=company,
+		)
+	except Exception as error:
+		frappe.logger("automatisierungsbote").info(
+			log_line("enqueue_failed", company=company, error=type(error).__name__)
+		)
 
 
 def gate_subject(doc) -> GateSubject:

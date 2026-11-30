@@ -123,6 +123,8 @@ A retired version never comes back. The engine may only suspend, after an undo t
 
 The modes, from least to most, are off, shadow, proposal and automatic. The manager may change the mode of a draft, released or suspended version, always with a reason, from any mode to any other with one exception: a version reaches automatic only from shadow, only when the hit-rate gate has passed for it, and never as a draft.
 
+The mode is not part of the content, but it decides what the decisions on the version are. So a change of the mode of a released version has its decisions that still wait, those not executed and not handled by a person, of documents first evaluated within the last 60 days, evaluated again in the new mode, in the background; executed decisions are never touched ([Engine](engine.md#after-a-change-of-mode)).
+
 ## Outcomes
 
 For one case, the engine evaluates each rule of the trigger and hands the results to `derive_outcome`, with the master switch of the company that says whether automatic execution is allowed at all. Only released rules that are not off take part.

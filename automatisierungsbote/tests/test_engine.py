@@ -696,7 +696,13 @@ class PermissionTest(EngineTestCase):
 				self.assertIn(method, frappe.whitelisted)
 				self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[method], ["POST"])
 		self.assertIn(engine.health, frappe.whitelisted)
-		for method in (engine.evaluate, engine.sweep, engine.on_document_event):
+		self.assertIn(engine.evaluated_again, frappe.whitelisted)
+		for method in (
+			engine.evaluate,
+			engine.sweep,
+			engine.on_document_event,
+			engine.evaluate_after_mode_change,
+		):
 			with self.subTest(method=method.__name__):
 				self.assertNotIn(method, frappe.whitelisted)
 
@@ -772,7 +778,9 @@ class SweepTest(EngineTestCase):
 			with self.scheduled() as scheduled:
 				result = engine.run_sweep(self.company)
 			self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
-			self.assertEqual(result, {"enqueued": 1, "rechecked": 0, "changed": 0, "compared": 0})
+			self.assertEqual(
+				result, {"enqueued": 1, "rechecked": 0, "changed": 0, "evaluated_again": 0, "compared": 0}
+			)
 			with self.assertRaises(frappe.ValidationError):
 				engine.run_sweep("No Such Company")
 
@@ -1041,6 +1049,145 @@ class RecheckTest(RecheckTestCase):
 		self.settings(self.company, acting_user=None)
 		self.assertEqual(self.recheck(), (0, 0))
 		self.assertEqual(len(decisions_about(name)), 1)
+
+
+def subjects(scheduled: list[tuple]) -> list[str]:
+	return [subject for _type, subject, _generation in scheduled]
+
+
+class ModeChangeTest(RecheckTestCase):
+	"""A change of the mode of a released rule has its open decisions evaluated again in the new mode."""
+
+	def shadow_decisions(self, count: int):
+		"""A released rule of the company in the mode Shadow and transactions with a certain shadow decision each,
+		created a minute apart in the order given."""
+		rule = transaction_rule("Shadow", company=self.company)
+		names = []
+		for index in range(count):
+			with self.scheduled():
+				name = transaction(company=self.company)
+			engine.evaluate("Bank Transaction", name, 1)
+			(decision,) = decisions_about(name)
+			self.assertEqual((decision.outcome, decision.mode), ("Certain", "Shadow"))
+			frappe.db.set_value(
+				DECISION,
+				decision.name,
+				"creation",
+				add_to_date(now_datetime(), minutes=index - 10),
+				update_modified=False,
+			)
+			names.append(name)
+		return rule, names
+
+	def change(self, rule, mode: str) -> None:
+		with as_user(user("manager")):
+			rules.change_mode(rule.name, mode, "For the test")
+
+	def again(self, limit: int = engine.SWEEP_BATCH) -> list[tuple]:
+		with self.scheduled() as scheduled:
+			engine._evaluate_after_mode_change(site_registry.registry(), self.company, limit)
+		return scheduled
+
+	def pending(self, rule) -> int:
+		with as_user(user("reviewer")):
+			return engine.evaluated_again(rule.name)
+
+	def test_shadow_to_proposal_turns_the_open_decisions_into_proposals(self):
+		rule, names = self.shadow_decisions(2)
+		self.assertEqual(self.recheck(), (0, 0))
+		self.assertEqual(self.pending(rule), 0)
+		self.change(rule, "Proposal")
+		self.assertEqual(self.pending(rule), 2)
+		self.assertEqual(self.again(), [("Bank Transaction", name, 2) for name in names])
+		for name in names:
+			engine.evaluate("Bank Transaction", name, 2)
+			_first, second = decisions_about(name)
+			self.assertEqual((second.outcome, second.mode, second.executed), ("Proposal", "Proposal", 0))
+			self.assertEqual(codes(second), ["mode_proposal"])
+		queue = {row.subject for row in decisions.open_proposals(self.company, limit=1000)}
+		self.assertEqual(queue, set(names))
+		self.assertEqual(self.pending(rule), 0)
+		self.assertEqual(self.again(), [])
+
+	def test_executed_rejected_superseded_and_later_decisions_are_left_alone(self):
+		rule = transaction_rule("Proposal", company=self.company)
+		found = {}
+		for key in ("open", "rejected", "superseded", "executed"):
+			with self.scheduled():
+				found[key] = transaction(company=self.company)
+			engine.evaluate("Bank Transaction", found[key], 1)
+		engine.evaluate("Bank Transaction", found["superseded"], 2)
+		with as_user(user("manager")):
+			decisions.reject(decisions_about(found["rejected"])[0].name, "Booked by hand")
+			decisions.confirm(decisions_about(found["executed"])[0].name)
+		self.change(rule, "Shadow")
+		with self.scheduled():
+			later = transaction(company=self.company)
+		engine.evaluate("Bank Transaction", later, 1)
+		self.assertEqual(
+			sorted(self.again()),
+			sorted([("Bank Transaction", found["open"], 2), ("Bank Transaction", found["superseded"], 3)]),
+		)
+		self.assertEqual(self.pending(rule), 2)
+
+	def test_a_bounded_batch_each_time_in_turn_and_the_sweep_resumes_it(self):
+		rule, names = self.shadow_decisions(3)
+		self.change(rule, "Proposal")
+		self.assertEqual(subjects(self.again(limit=2)), names[:2])
+		self.assertEqual(subjects(self.again(limit=2)), [names[2], names[0]])
+		with self.scheduled() as scheduled:
+			engine.sweep()
+		self.assertEqual({subject for subject in subjects(scheduled) if subject in names}, set(names))
+		with as_user(user("manager")), self.scheduled():
+			self.assertEqual(engine.run_sweep(self.company)["evaluated_again"], 3)
+
+	def test_nothing_out_of_scope_or_past_the_age_limit_and_nothing_twice_once_evaluated(self):
+		rule, names = self.shadow_decisions(2)
+		frappe.db.set_value(
+			DECISION,
+			decisions_about(names[0])[0].name,
+			"creation",
+			add_to_date(now_datetime(), days=-(engine.RECHECK_DAYS + 1)),
+			update_modified=False,
+		)
+		self.change(rule, "Proposal")
+		self.assertEqual(self.again(), [("Bank Transaction", names[1], 2)])
+		self.settings(self.company, evaluate_from="2026-12-01")
+		self.assertEqual(self.again(), [])
+		frappe.db.set_value(SETTINGS, self.company, {"evaluate_from": "2026-02-01", "evaluation_enabled": 0})
+		self.assertEqual(self.again(), [])
+		self.assertEqual(self.pending(rule), 0)
+		frappe.db.set_value(SETTINGS, self.company, "evaluation_enabled", 1)
+		frappe.db.set_value("Bank Transaction", names[1], "docstatus", 2)
+		self.assertEqual(self.again(), [])
+
+	def test_a_change_of_mode_schedules_a_pass_after_the_commit(self):
+		rule, _names = self.shadow_decisions(1)
+		self.change(rule, "Proposal")
+		# Callbacks of earlier tests may stay queued, as no test commits; this test looks for its own company.
+		queued = [
+			function.args
+			for function in frappe.db.after_commit._functions
+			if getattr(function, "func", None) is rules.evaluate_again_later
+		]
+		self.assertEqual(queued.count((self.company,)), 1)
+		rules.evaluate_again_later(self.company)
+		(job,) = [call for call in self.calls if call["method"] == engine.MODE_CHANGE_JOB]
+		self.assertEqual(
+			(job["job_id"], job["deduplicate"], job["company"]),
+			(f"automatisierungsbote:mode_change:{self.company}", True, self.company),
+		)
+		with self.scheduled() as scheduled:
+			self.assertEqual(engine.evaluate_after_mode_change(self.company), 1)
+		self.assertEqual(len(scheduled), 1)
+		with mock.patch.object(engine, "_mode_changes", side_effect=RuntimeError("broken")):
+			self.assertEqual(engine.evaluate_after_mode_change(self.company), 0)
+		self.assertIn("sweep_failed", self.log.events())
+
+	def test_the_count_is_for_those_who_read_the_rule(self):
+		rule, _names = self.shadow_decisions(1)
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			engine.evaluated_again(rule.name)
 
 
 def _recheck_in_own_connection(site: str, sites_path: str, company: str, barrier, results: list, index: int):
