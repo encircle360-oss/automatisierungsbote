@@ -393,7 +393,8 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
-				"title": "Bank fee"
+				"title": "Bank fee",
+				"fallback": false
 			}
 		},
 		{
@@ -473,7 +474,8 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.",
-				"title": "Interest"
+				"title": "Interest",
+				"fallback": false
 			}
 		},
 		{
@@ -508,7 +510,8 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "The payment of one open invoice: a Payment Entry on the date of the row, received for a sales invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and reconciled with the row.",
-				"title": "Payment of an invoice"
+				"title": "Payment of an invoice",
+				"fallback": false
 			}
 		},
 		{
@@ -525,7 +528,8 @@
 				"parameters": [],
 				"describe": "describe_label",
 				"summary": "Shows the kind of the row on its proposal and posts nothing.",
-				"title": "Label of the row kind"
+				"title": "Label of the row kind",
+				"fallback": false
 			}
 		},
 		{
@@ -560,7 +564,8 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "The payment of posted liabilities: a Bank Entry on the date of the row that debits each liability account it pays, with its party where it has one, and credits the bank account, reconciled with the row.",
-				"title": "Payment of liabilities"
+				"title": "Payment of liabilities",
+				"fallback": false
 			}
 		},
 		{
@@ -595,7 +600,8 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and credits the transit account.",
-				"title": "Transfer between own accounts"
+				"title": "Transfer between own accounts",
+				"fallback": false
 			}
 		},
 		{
