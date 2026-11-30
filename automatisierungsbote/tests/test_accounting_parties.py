@@ -289,6 +289,73 @@ class PartyPaymentTest(TestCase):
 				)
 				self.assertEqual(result.reasons[-1].code, Code.INVOICE_OF_NAMED_PERIOD)
 
+	def allocate_monthly(self, text, months, **phrases):
+		monthly = tuple(
+			replace(
+				SALE,
+				number=f"ACC-SINV-{day.year}-000{day.month:02d}",
+				outstanding=Decimal("49.00"),
+				posting_date=day,
+			)
+			for day in months
+		)
+		return allocate_party_payment(
+			row(amount=Decimal("49.00"), text=text),
+			(CUSTOMER,),
+			monthly,
+			NO_PATTERNS,
+			WINDOW,
+			on_account=False,
+			**phrases,
+		)
+
+	def test_a_phrase_of_the_last_month_selects_the_invoice_of_the_month_before_the_payment(self):
+		result = self.allocate_monthly(
+			"Muster Beispiel fuer den vergangenen Kalendermonat",
+			(date(2026, 12, 1), date(2027, 1, 1)),
+			last_month_phrases=("vergangenen Kalendermonat",),
+		)
+		self.assertEqual(result.status, Status.CERTAIN)
+		self.assertEqual(
+			result.reasons[-1],
+			reason(Code.INVOICE_OF_NAMED_PERIOD, number="ACC-SINV-2026-00012", period="2026-12"),
+		)
+		self.assertFalse(result.value.proposal_only)
+
+	def test_a_phrase_whose_month_has_no_invoice_never_falls_back_to_the_month_of_the_row(self):
+		months = (date(2026, 11, 1), date(2027, 1, 1))
+		last = self.allocate_monthly(
+			"Muster Beispiel den letzten Kalendermonat", months, last_month_phrases=("letzten Kalendermonat",)
+		)
+		self.assertEqual((last.status, last.value), (Status.NOT_CERTAIN, None))
+		self.assertEqual(
+			last.reasons[-2:],
+			(
+				reason(Code.NAMED_PERIOD_WITHOUT_INVOICE, period="2026-12"),
+				reason(Code.SEVERAL_INVOICES_FIT, count=2, amount="49.00"),
+			),
+		)
+		self.assertEqual(len(last.candidates), 2)
+		current = self.allocate_monthly("Beitrag lfd. Monat", (date(2026, 11, 1), date(2026, 12, 1)))
+		self.assertEqual(current.reasons[-2], reason(Code.NAMED_PERIOD_WITHOUT_INVOICE, period="2027-01"))
+		without = self.allocate_monthly("Muster Beispiel den letzten Kalendermonat", months)
+		self.assertEqual(without.reasons[-1].code, Code.INVOICE_OF_BOOKING_MONTH)
+		self.assertTrue(without.value.proposal_only)
+
+	def test_a_period_written_with_numbers_wins_over_a_phrase_of_the_last_month(self):
+		result = self.allocate_monthly(
+			"Beitrag 11/2026 Vormonat",
+			(date(2026, 11, 1), date(2026, 12, 1)),
+			last_month_phrases=("Vormonat",),
+		)
+		self.assertEqual(result.reasons[-1].param("period"), "2026-11")
+
+	def test_the_one_invoice_of_the_amount_is_paid_whatever_month_a_phrase_names(self):
+		result = self.allocate_monthly(
+			"Muster Vormonat", (date(2027, 1, 1),), last_month_phrases=("Vormonat",)
+		)
+		self.assertEqual(result.reasons[-1].code, Code.INVOICE_AMOUNT_UNIQUE)
+
 	def test_without_a_fitting_invoice_the_payment_waits_or_goes_on_account(self):
 		unknown = replace(PAYMENT, amount=Decimal("-12.34"), text=None)
 		waiting = self.allocate(unknown)
