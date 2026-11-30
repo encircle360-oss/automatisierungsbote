@@ -422,7 +422,7 @@ class StarterRulesOnRealisticRowsTest(TestCase):
 			decided["card-payment"][2],
 			("no_rule_matches", *("rule_not_evaluated",) * 5),
 		)
-		self.assertIn("rule_not_evaluated", decided["closing"][2])
+		self.assertNotIn("rule_not_evaluated", decided["closing"][2])
 		self.assertEqual(decided["direct-debit"][2], ("no_rule_matches",))
 
 	def test_a_shadow_decision_without_a_cap_says_that_a_person_would_confirm(self):

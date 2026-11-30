@@ -248,13 +248,14 @@ class SupportTest(TestCase):
 			),
 		)
 
-	def test_a_matching_rule_decides_and_the_unsupported_one_is_named(self):
+	def test_beside_a_matching_rule_an_unsupported_one_is_not_named(self):
+		"""As a rule that could match never was: the decision rests on the rule that matches."""
 		verdict = derive_outcome(
 			[evaluation(), evaluation(rule=OTHER, match="unknown", unknown_facts={"iban"}, supported=False)],
 			automatic_allowed=True,
 		)
 		self.assertEqual((verdict.outcome, verdict.execute, verdict.rules), (Outcome.CERTAIN, True, (FEES,)))
-		self.assertEqual(codes(verdict), ["certain", "rule_not_evaluated"])
+		self.assertEqual(codes(verdict), ["certain"])
 
 	def test_a_rule_that_does_not_take_part_is_not_named(self):
 		verdict = derive_outcome(
@@ -367,6 +368,9 @@ class InvariantTest(TestCase):
 				for reason in verdict.reasons
 				if reason.code == "rule_not_evaluated"
 			}
+			undecided = verdict.outcome in (Outcome.NONE, Outcome.CANDIDATE)
 			for item in active:
-				if item.match == Truth.UNKNOWN and not item.supported:
+				if undecided and item.match == Truth.UNKNOWN and not item.supported:
 					self.assertIn(f"{item.rule.key} v{item.rule.version}", named)
+			if not undecided:
+				self.assertEqual(named, set())
