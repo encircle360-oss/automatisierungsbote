@@ -113,6 +113,8 @@ PHRASES: Mapping[Code, str] = {
 	Code.VOUCHER_UNBALANCED: "The voucher does not balance.",
 	Code.NO_TAX_LINE: "The voucher has no tax line.",
 	Code.TAX_LINE: "The voucher posts to a tax account.",
+	Code.TAX_LIABILITY_DEBITED: "The voucher posts to a tax account only to pay a posted liability: {accounts} in "
+	"debit.",
 	Code.ROW_NOT_RECONCILED: "The row is not reconciled yet.",
 	Code.ROW_PARTLY_RECONCILED: "The row is reconciled only in part.",
 	Code.ROW_CANCELLED: "The row was cancelled.",

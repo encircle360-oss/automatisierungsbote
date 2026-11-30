@@ -587,6 +587,7 @@ The voucher has no tax line.,Der Beleg hat keine Steuerzeile.
 The voucher may be posted without a person.,Der Beleg darf ohne Menschen gebucht werden.
 The voucher posted agrees with the proposal.,Der gebuchte Beleg stimmt mit dem Vorschlag überein.
 The voucher posts to a tax account.,Der Beleg bucht auf ein Steuerkonto.
+The voucher posts to a tax account only to pay a posted liability: {accounts} in debit.,"Der Beleg bucht nur auf ein Steuerkonto, um eine gebuchte Verbindlichkeit zu begleichen: {accounts} im Soll."
 The voucher was posted on another date.,Der Beleg wurde an einem anderen Tag gebucht.
 This leg is posted on {date} with {amount} through the transit account.,Dieser Teil wird am {date} mit {amount} über das Geldtransitkonto gebucht.
 "This posting is only ever proposed, never posted without a person.","Diese Buchung wird immer nur vorgeschlagen, nie ohne Menschen gebucht."
