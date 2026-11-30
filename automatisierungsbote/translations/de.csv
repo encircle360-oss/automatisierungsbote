@@ -186,7 +186,6 @@ The acting user {0} is not a system user.,Der handelnde Benutzer {0} ist kein Sy
 The acting user {0} lacks the role Automatisierungsbote.,Dem handelnden Benutzer {0} fehlt die Rolle Automatisierungsbote.
 The action built no preview with exact values.,Die Aktion hat keine Vorschau mit exakten Werten erstellt.
 The action did not name the document it created.,Die Aktion hat das erzeugte Dokument nicht genannt.
-The checks do not pass now: {0},Die Prüfungen bestehen jetzt nicht: {0}
 The company {0} does not exist.,Das Unternehmen {0} existiert nicht.
 The company {0} has no settings for Automatisierungsbote.,Das Unternehmen {0} hat keine Einstellungen für Automatisierungsbote.
 The content of a released rule cannot change; amend it to make a new version.,Der Inhalt einer freigegebenen Regel kann sich nicht ändern; legen Sie eine neue Version an.
@@ -986,3 +985,8 @@ Bank,Bank
 "No Bank is set up yet, and a Bank Account needs one; someone who may create Banks, such as a System Manager, sets it up first.","Es ist noch keine Bank angelegt, und ein Bankkonto braucht eine; wer Banken anlegen darf, etwa ein System Manager, legt sie zuerst an."
 Choose the Bank the IBAN belongs to.,"Wählen Sie die Bank, zu der die IBAN gehört."
 The IBAN of the row cannot be remembered for {party}.,Die IBAN der Zeile lässt sich für {party} nicht merken.
+"Not posted, because checks that protect the books do not pass: {0}. Evaluate the document again once the cause is resolved, or post it by hand.","Nicht gebucht, weil Prüfungen, die die Bücher schützen, nicht bestehen: {0}. Lassen Sie das Dokument erneut auswerten, sobald die Ursache behoben ist, oder buchen Sie es von Hand."
+Nothing of this is offered with the confirmation: {0}.,Nichts davon wird mit der Bestätigung angeboten: {0}.
+The choices of the confirmation are not a JSON object.,Die Auswahl der Bestätigung ist kein JSON-Objekt.
+"Checks that protect the books do not pass, so the proposal cannot be confirmed:","Prüfungen, die die Bücher schützen, bestehen nicht; der Vorschlag lässt sich daher nicht bestätigen:"
+These checks keep the voucher from being posted without a person. Confirming posts it despite them:,"Diese Prüfungen verhindern, dass der Beleg ohne einen Menschen gebucht wird. Mit der Bestätigung wird er trotz ihrer gebucht:"

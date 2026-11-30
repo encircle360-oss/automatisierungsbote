@@ -823,6 +823,24 @@ def present(
 	}
 
 
+def checks_read(
+	fields: Mapping[str, object], results: Sequence[object], registry: Registry, formatter: Formatter
+) -> list[dict[str, str]]:
+	"""Check results that are not stored with the decision, such as those of a confirmation, as a person reads them:
+	each with its name, its title and the sentence of its reason, with the currency of the decision's document."""
+	decision = _Decision(fields, registry, formatter, Circumstances())
+	return [
+		{
+			"name": result.check,
+			"title": decision.check_title(result.check),
+			"text": decision.say(
+				_check_sentence(decision, result.check, result.reason.code, result.reason.detail)
+			),
+		}
+		for result in results
+	]
+
+
 def summarise(
 	fields: Mapping[str, object], registry: Registry, formatter: Formatter, rule_title: str | None
 ) -> dict[str, str]:
