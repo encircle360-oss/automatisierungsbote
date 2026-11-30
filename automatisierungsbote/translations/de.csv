@@ -531,8 +531,6 @@ Several rules match: {detail}. A person decides which applies.,"Mehrere Regeln p
 "Shadow: nothing was posted, and it is not compared yet.","Schatten: Es wurde nichts gebucht, und verglichen ist noch nicht."
 "Shadow: nothing was posted, and it is not compared yet: {basis}","Schatten: Es wurde nichts gebucht, und verglichen ist noch nicht: {basis}"
 "Shadow: nothing was posted. A person posted another voucher, so the decision disagrees: {basis}","Schatten: Es wurde nichts gebucht. Ein Mensch hat einen anderen Beleg gebucht, die Entscheidung weicht also ab: {basis}"
-"Shadow: nothing was posted. A person posted the same voucher, so the decision agrees:","Schatten: Es wurde nichts gebucht. Ein Mensch hat denselben Beleg gebucht, die Entscheidung stimmt also überein:"
-Shadow: {agreement},Schatten: {agreement}
 Sum,Summe
 Summaries are given for a list of the names of at most {0} decisions.,Zusammenfassungen gibt es für eine Liste der Namen von höchstens {0} Entscheidungen.
 Superseded,Ersetzt
@@ -818,3 +816,23 @@ this sheet,dieses Blatt
 {fact} is known to be empty,{fact} ist bekanntermaßen leer
 {fact} {operator} {value},{fact} {operator} {value}
 “{value}”,„{value}“
+"Shadow: nothing was posted. A person posted the same voucher, so the decision agrees.","Schatten: Es wurde nichts gebucht. Ein Mensch hat denselben Beleg gebucht, die Entscheidung stimmt also überein."
+Shadow: agrees,Schatten: stimmt überein
+Shadow: disagrees,Schatten: weicht ab
+Shadow: not compared yet,Schatten: noch nicht verglichen
+"Certain, not executed","Sicher, nicht ausgeführt"
+Posted: {what},Gebucht: {what}
+Posted voucher,Gebuchter Beleg
+Posted and taken back: {what},Gebucht und zurückgenommen: {what}
+"Posted voucher, taken back","Gebuchter Beleg, zurückgenommen"
+Posted with own values in place of the proposal: {what},Mit eigenen Werten statt des Vorschlags gebucht: {what}
+Would be posted: {what},Würde gebucht: {what}
+Voucher that would be posted,"Beleg, der gebucht würde"
+The voucher a person posted:,"Der Beleg, den ein Mensch gebucht hat:"
+The voucher a person posted,"Der Beleg, den ein Mensch gebucht hat"
+Differs,Weicht ab
+Differs: not in the voucher a person posted,"Weicht ab: nicht im Beleg, den ein Mensch gebucht hat"
+Differs: not in the proposal,Weicht ab: nicht im Vorschlag
+Not a condition: {fact} reads “{value}”. Add a condition on it only if words of it identify every such case.,"Keine Bedingung: {fact} lautet „{value}“. Legen Sie dazu nur dann eine Bedingung an, wenn Wörter daraus jeden solchen Fall erkennen."
+"No action is chosen: choose the action the rule takes, and its parameters.",Keine Aktion gewählt: Wählen Sie die Aktion der Regel und ihre Parameter.
+No fact identifies the case: add the conditions that do yourself.,"Kein Fakt erkennt den Fall: Legen Sie die Bedingungen, die ihn erkennen, selbst an."

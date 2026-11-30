@@ -17,7 +17,7 @@ from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import starter, transit
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
-from automatisierungsbote.records import presentation, reports, sheet
+from automatisierungsbote.records import drafts, presentation, reports, sheet
 
 APP = Path(__file__).resolve().parents[1]
 TRANSLATIONS = APP / "translations" / "de.csv"
@@ -77,7 +77,7 @@ def starter_texts() -> set[str]:
 
 def presentation_texts() -> set[str]:
 	"""The texts a decision is presented with: the sentences of the core and those the packs give."""
-	return set(presentation.TEXTS) | set(accounting_views.TEXTS)
+	return set(presentation.TEXTS) | set(accounting_views.TEXTS) | set(drafts.TEXTS)
 
 
 def report_texts() -> set[str]:
