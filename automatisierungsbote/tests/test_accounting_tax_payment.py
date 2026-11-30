@@ -13,6 +13,7 @@ from automatisierungsbote.core.registry import RULE_COMPANY, ParameterType
 from automatisierungsbote.core.results import Agreement
 from automatisierungsbote.packs.accounting import views
 from automatisierungsbote.packs.accounting.actions import ACTIONS
+from automatisierungsbote.packs.accounting.actions.account_posting import ACCOUNT_POSTING
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.tax_payment import (
 	ACTION,
@@ -386,7 +387,8 @@ class SuggestionTest(TestCase):
 		with_party = self.journal(
 			("Rent", 4, 0), ("Deposit", 6, 0), ("Giro account", 0, 10), party="Landlord"
 		)
-		for voucher in (one, with_party, {"doctype": "Journal Entry", "lines": "x"}):
+		self.assertEqual(suggested_action(one, SETTINGS, "Giro account"), ACCOUNT_POSTING)
+		for voucher in (with_party, {"doctype": "Journal Entry", "lines": "x"}):
 			with self.subTest(voucher=voucher):
 				self.assertIsNone(suggested_action(voucher, SETTINGS, "Giro account"))
 
