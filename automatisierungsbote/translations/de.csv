@@ -836,3 +836,5 @@ Differs: not in the proposal,Weicht ab: nicht im Vorschlag
 Not a condition: {fact} reads “{value}”. Add a condition on it only if words of it identify every such case.,"Keine Bedingung: {fact} lautet „{value}“. Legen Sie dazu nur dann eine Bedingung an, wenn Wörter daraus jeden solchen Fall erkennen."
 "No action is chosen: choose the action the rule takes, and its parameters.",Keine Aktion gewählt: Wählen Sie die Aktion der Regel und ihre Parameter.
 No fact identifies the case: add the conditions that do yourself.,"Kein Fakt erkennt den Fall: Legen Sie die Bedingungen, die ihn erkennen, selbst an."
+"A rule is made only from a decision on which no rule matched, or whose document a person posted.","Eine Regel wird nur aus einer Entscheidung angelegt, auf die keine Regel zutraf, oder zu deren Dokument ein Mensch einen Beleg gebucht hat."
+No trigger the packs declare reads documents of the type {0}.,Kein Auslöser der Pakete liest Dokumente des Typs {0}.

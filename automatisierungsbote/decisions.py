@@ -9,8 +9,13 @@ need, and what a person does with a proposal.
   hit-rate gate; `open_proposal_count` is the number card of the queue in the workspace.
 - `verify` checks a stored decision against its canonical form and digest.
 - `presentation` gives the form of a decision what a person reads of it, and `summaries` gives the list of decisions
-  the date, amount, counterparty, text and rule of the rows of a page, both in the language of the user and only for
-  whoever may read the decisions; both only read.
+  the date, amount, counterparty, text, rule and status of the rows of a page, both in the language of the user and
+  only for whoever may read the decisions; both only read. The parties and invoices they name are looked up as they
+  are shown, only where the user may read them, and the voucher a person posted for a shadow decision is shown next to
+  its proposal for a user who may read it. `later_decision` names the latest evaluation after a decision, for the form
+  after Evaluate Again.
+- `rule_draft` gives the manager the fields of a new draft of a rule made from a decision on which no rule matched,
+  or whose document a person posted (`records.drafts`); it saves nothing.
 - `record_shadow_comparison` records, for the engine and the packs, whether a shadow decision agreed with what was
   done, and `withdraw_shadow_comparison` takes such a result back once the document it was compared with is gone;
   neither is a method of the desk or of REST.
@@ -35,10 +40,11 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 )
 from automatisierungsbote.core.canonical import CanonicalError, canonical_json, freeze
 from automatisierungsbote.core.decision import Decision
-from automatisierungsbote.core.display import Formatter, number_text
+from automatisierungsbote.core.display import Formatter, Found, Reference, number_text, render
 from automatisierungsbote.core.evaluation import with_rule
 from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
+from automatisierungsbote.core.names import key_suffix
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.registry import RegistryError
 from automatisierungsbote.core.results import CheckResult, Reason
@@ -50,6 +56,7 @@ from automatisierungsbote.records.decisions import (
 	confirm_problem,
 	decision_fields,
 	document_reference,
+	latest_after,
 	reject_problem,
 	shadow_record,
 	subject_problem,
@@ -57,6 +64,7 @@ from automatisierungsbote.records.decisions import (
 	verify_stored,
 	withdrawal_problem,
 )
+from automatisierungsbote.records.drafts import draft_rule
 from automatisierungsbote.records.presentation import Circumstances, present, summarise
 from automatisierungsbote.records.rules import parse_checks, rule_name
 from automatisierungsbote.records.values import (
@@ -506,7 +514,43 @@ def _formatter() -> Formatter:
 	def number(value):
 		return number_text(value, decimal=decimal, group=group, indian=number_format == INDIAN)
 
-	return Formatter(translate=_, day=formatdate, moment=format_datetime, number=number)
+	found: dict[Reference, Found | None] = {}
+
+	def find(reference: Reference) -> Found | None:
+		if reference not in found:
+			found[reference] = _find(reference)
+		return found[reference]
+
+	return Formatter(translate=_, day=formatdate, moment=format_datetime, number=number, find=find)
+
+
+def _find(reference: Reference) -> Found | None:
+	"""The document a reference names, in the first of its places that has exactly one; None when there is none or the
+	user may not read the one there is, so that nothing the user may not read is shown."""
+	for doctype, field in reference.places:
+		if not frappe.db.exists("DocType", doctype):
+			continue
+		meta = frappe.get_meta(doctype)
+		if field == "name":
+			names = [frappe.db.get_value(doctype, reference.value, "name")]
+		elif meta.has_field(field):
+			filters = {field: reference.value} | ({"docstatus": ["<", 2]} if meta.is_submittable else {})
+			names = frappe.get_all(doctype, filters=filters, pluck="name", limit=2)
+		else:
+			continue
+		names = [name for name in names if name]
+		if len(names) != 1:
+			continue
+		name = names[0]
+		if not frappe.has_permission(doctype, "read", doc=name):
+			return None
+		value = name if field == "name" else frappe.db.get_value(doctype, name, field)
+		title_field = meta.title_field if reference.titled else None
+		title = (
+			frappe.db.get_value(doctype, name, title_field) if title_field and title_field != "name" else None
+		)
+		return Found(doctype, name, str(value), str(title) if title else None)
+	return None
 
 
 def _person(email: object) -> str | None:
@@ -529,6 +573,7 @@ def presentation(decision: str) -> dict:
 		reviewed_by=_person(doc.reviewed_by),
 		undone_by=_person(doc.undone_by),
 		superseded_by=later[-1] if later else None,
+		compared=_compared_view(doc),
 	)
 	return present(
 		doc.as_dict(),
@@ -537,6 +582,114 @@ def presentation(decision: str) -> dict:
 		_formatter(),
 		circumstances,
 	)
+
+
+def _comparer(subject_type: str):
+	registry = site_registry.registry()
+	for trigger in registry.triggers_of(subject_type):
+		try:
+			comparer = registry.comparer_for(trigger.name)
+		except RegistryError:
+			continue
+		if comparer is not None:
+			return comparer
+	return None
+
+
+def _readable(doctype: object, name: object) -> bool:
+	return (
+		isinstance(doctype, str)
+		and isinstance(name, str)
+		and bool(doctype)
+		and bool(name)
+		and bool(frappe.db.exists("DocType", doctype))
+		and bool(frappe.db.exists(doctype, name))
+		and frappe.has_permission(doctype, "read", doc=name)
+	)
+
+
+def _compared_view(doc):
+	"""The voucher a person posted for a disagreeing shadow decision as the comparer describes it, for a user who may
+	read it; None otherwise or when the comparer fails."""
+	if doc.shadow_agreement != AGREEMENTS[False] or not _readable(doc.compared_type, doc.compared_document):
+		return None
+	comparer = _comparer(doc.subject_type)
+	if comparer is None or comparer.describe is None:
+		return None
+	try:
+		return comparer.describe(doc.compared_type, doc.compared_document)
+	except Exception:
+		return None
+
+
+@frappe.whitelist()
+def later_decision(decision: str) -> str | None:
+	"""The latest evaluation of the decision's document after it, when the user may read it; None while there is
+	none. The form asks it after Evaluate Again."""
+	doc = frappe.get_doc(DECISION, decision)
+	doc.check_permission("read")
+	later = latest_after(decisions_of(doc.subject_type, doc.subject), doc.generation)
+	return later if later and frappe.has_permission(DECISION, "read", doc=later) else None
+
+
+def _suggested_action(doc) -> str | None:
+	"""The action the document a person posted for the decision's subject suggests, as the comparer tells it."""
+	comparer = _comparer(doc.subject_type)
+	if comparer is None or comparer.suggest is None:
+		return None
+	try:
+		suggested = comparer.suggest(frappe.get_doc(doc.subject_type, doc.subject))
+	except Exception:
+		return None
+	return suggested if isinstance(suggested, str) else None
+
+
+@frappe.whitelist()
+def rule_draft(decision: str) -> dict:
+	"""The fields of a new draft of a rule of the decision's company made from a decision on which no rule matched, or
+	whose document a person posted: its trigger, the conditions that identify the case, the action a posted voucher
+	suggests, the mode Shadow and a key, with notes for the person in the language of the user. For the manager, with
+	the right to read the decision and to write rules of the company; it reads and saves nothing else."""
+	frappe.only_for(MANAGER)
+	doc = frappe.get_doc(DECISION, decision)
+	doc.check_permission("read")
+	rule = frappe.new_doc(RULE)
+	rule.company = doc.company
+	if not frappe.has_permission(RULE, "write", doc=rule):
+		raise frappe.PermissionError
+	if doc.outcome not in (OUTCOMES[Outcome.NONE], OUTCOMES[Outcome.CANDIDATE]) and not doc.compared_document:
+		frappe.throw(_(messages.RULE_DRAFT_REFUSED))
+	registry = site_registry.registry()
+	trigger = None
+	if doc.rule:
+		name = frappe.db.get_value(RULE, doc.rule, "rule_trigger")
+		trigger = next((item for item in registry.triggers_of(doc.subject_type) if item.name == name), None)
+	if trigger is None:
+		triggers = registry.triggers_of(doc.subject_type)
+		trigger = next(
+			(item for item in triggers if item.identity is not None), triggers[0] if triggers else None
+		)
+	if trigger is None:
+		frappe.throw(_(messages.RULE_DRAFT_NO_TRIGGER).format(_(doc.subject_type)))
+	try:
+		facts = restore(json.loads(doc.facts or "{}"))
+	except ValueError, StoredValueError:
+		facts = {}
+	suffix = key_suffix(frappe.db.get_value("Company", doc.company, "abbr"))
+	taken = frappe.get_all(
+		RULE, filters={"rule_key": ["like", f"{trigger.name.split('.')[0]}.%"]}, pluck="rule_key"
+	)
+	draft = draft_rule(
+		company=doc.company,
+		trigger=trigger,
+		facts=facts if isinstance(facts, Mapping) else {},
+		facts_declared=registry.facts(trigger.name),
+		action=_suggested_action(doc),
+		suffix=suffix,
+		taken=frozenset(taken),
+	)
+	formatter = _formatter()
+	return draft | {"notes": [render(note, formatter) for note in draft["notes"]]}
 
 
 def _names(names: object) -> list[str]:
@@ -564,7 +717,20 @@ def summaries(names: str) -> list[dict]:
 	rows = frappe.get_list(
 		DECISION,
 		filters={"name": ["in", wanted]},
-		fields=["name", "subject_type", "subject", "facts", "rule", "rule_key"],
+		fields=[
+			"name",
+			"subject_type",
+			"subject",
+			"facts",
+			"rule",
+			"rule_key",
+			"outcome",
+			"mode",
+			"executed",
+			"review",
+			"undone_at",
+			"shadow_agreement",
+		],
 		limit=SUMMARY_LIMIT,
 	)
 	rules = sorted({row.rule for row in rows if row.rule})
