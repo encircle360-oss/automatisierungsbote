@@ -8,6 +8,9 @@ need, and what a person does with a proposal.
 - `open_proposals`, `decisions_of` and `shadow_records` read the log for the queue, for a document and for the
   hit-rate gate; `open_proposal_count` is the number card of the queue in the workspace.
 - `verify` checks a stored decision against its canonical form and digest.
+- `presentation` gives the form of a decision what a person reads of it, and `summaries` gives the list of decisions
+  the date, amount, counterparty, text and rule of the rows of a page, both in the language of the user and only for
+  whoever may read the decisions; both only read.
 - `record_shadow_comparison` records, for the engine and the packs, whether a shadow decision agreed with what was
   done, and `withdraw_shadow_comparison` takes such a result back once the document it was compared with is gone;
   neither is a method of the desk or of REST.
@@ -23,7 +26,8 @@ from contextlib import contextmanager
 
 import frappe
 from frappe import _
-from frappe.utils import get_system_timezone, now_datetime
+from frappe.utils import format_datetime, formatdate, get_fullname, get_system_timezone, now_datetime
+from frappe.utils.number_format import NUMBER_FORMAT_MAP
 
 from automatisierungsbote import messages, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
@@ -31,6 +35,7 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 )
 from automatisierungsbote.core.canonical import CanonicalError, canonical_json, freeze
 from automatisierungsbote.core.decision import Decision
+from automatisierungsbote.core.display import Formatter, number_text
 from automatisierungsbote.core.evaluation import with_rule
 from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
@@ -52,6 +57,7 @@ from automatisierungsbote.records.decisions import (
 	verify_stored,
 	withdrawal_problem,
 )
+from automatisierungsbote.records.presentation import Circumstances, present, summarise
 from automatisierungsbote.records.rules import parse_checks, rule_name
 from automatisierungsbote.records.values import (
 	AGREEMENTS,
@@ -69,6 +75,9 @@ from automatisierungsbote.records.values import (
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
 SAVEPOINT = "automatisierungsbote_decision"
+SUMMARY_LIMIT = 500
+"""The most decisions one call of the list summarises: the largest page the list of the desk loads."""
+INDIAN = "#,##,###.##"
 
 
 class DecisionExists(frappe.ValidationError):
@@ -485,3 +494,84 @@ def withdraw_shadow_comparison(decision: str, basis: Reason) -> None:
 		compared_document=None,
 		compared_at=now_datetime(),
 	)
+
+
+def _formatter() -> Formatter:
+	"""How the site writes texts, dates and numbers for the person asking: Frappe's translation and date formats, and
+	the number format of the system settings, with an amount always to at least two places and never rounded."""
+	number_format = frappe.db.get_default("number_format") or "#,###.##"
+	decimal, group, _places = NUMBER_FORMAT_MAP.get(number_format, NUMBER_FORMAT_MAP["#,###.##"])
+	decimal = decimal or ("," if group == "." else ".")
+
+	def number(value):
+		return number_text(value, decimal=decimal, group=group, indian=number_format == INDIAN)
+
+	return Formatter(translate=_, day=formatdate, moment=format_datetime, number=number)
+
+
+def _person(email: object) -> str | None:
+	return get_fullname(email) if isinstance(email, str) and email else None
+
+
+@frappe.whitelist()
+def presentation(decision: str) -> dict:
+	"""What a person reads of a decision on its form, in the language of the user: the headline, the document, the
+	proposed voucher, why, the checks, what happened and the parameters of the action. It only reads."""
+	doc = frappe.get_doc(DECISION, decision)
+	doc.check_permission("read")
+	rule = frappe.db.get_value(RULE, doc.rule, ["title", "action"], as_dict=True) if doc.rule else None
+	later = [
+		row.name for row in decisions_of(doc.subject_type, doc.subject) if row.generation > doc.generation
+	]
+	circumstances = Circumstances(
+		action=rule.action if rule else None,
+		rule_title=rule.title if rule else None,
+		reviewed_by=_person(doc.reviewed_by),
+		undone_by=_person(doc.undone_by),
+		superseded_by=later[-1] if later else None,
+	)
+	return present(
+		doc.as_dict(),
+		[row.as_dict() for row in doc.checks],
+		site_registry.registry(),
+		_formatter(),
+		circumstances,
+	)
+
+
+def _names(names: object) -> list[str]:
+	try:
+		value = json.loads(names) if isinstance(names, str) else names
+	except ValueError:
+		value = None
+	if (
+		not isinstance(value, list)
+		or len(value) > SUMMARY_LIMIT
+		or not all(isinstance(name, str) for name in value)
+	):
+		frappe.throw(_(messages.SUMMARIES_INVALID).format(SUMMARY_LIMIT))
+	return value
+
+
+@frappe.whitelist()
+def summaries(names: str) -> list[dict]:
+	"""The summary of each named decision the user may read, for the rows of one page of the list: one call per page,
+	at most SUMMARY_LIMIT names; a decision the user may not read is left out."""
+	frappe.has_permission(DECISION, "read", throw=True)
+	wanted = _names(names)
+	if not wanted:
+		return []
+	rows = frappe.get_list(
+		DECISION,
+		filters={"name": ["in", wanted]},
+		fields=["name", "subject_type", "subject", "facts", "rule", "rule_key"],
+		limit=SUMMARY_LIMIT,
+	)
+	rules = sorted({row.rule for row in rows if row.rule})
+	titles = dict(
+		frappe.get_all(RULE, filters={"name": ["in", rules]}, fields=["name", "title"], as_list=True)
+		if rules
+		else []
+	)
+	registry, formatter = site_registry.registry(), _formatter()
+	return [summarise(row, registry, formatter, titles.get(row.rule)) for row in rows]

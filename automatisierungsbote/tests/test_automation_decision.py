@@ -404,7 +404,8 @@ class PresentationTest(DecisionTestCase):
 		self.assertEqual(view["headline"], [f"Note {self.note}", f"Proposed: {pack.ACTION}"])
 		title = frappe.db.get_value("Note", self.note, "title")
 		self.assertIn(
-			("Title of the Note", title), [(row["label"], row["value"]["text"]) for row in view["document"]["rows"]]
+			("Title of the Note", title),
+			[(row["label"], row["value"]["text"]) for row in view["document"]["rows"]],
 		)
 		self.assertEqual(view["checks"]["passed_summary"], "1 check passed")
 		self.assertEqual(
@@ -422,7 +423,10 @@ class PresentationTest(DecisionTestCase):
 		texts = json.dumps(view)
 		self.assertIn('<img src=x onerror=\\"alert(1)\\">', texts)
 		self.assertNotIn("&lt;", texts)
-		self.assertEqual(texts.count("<"), json.dumps(view["document"]).count("<") + json.dumps(view["proposal"]).count("<"))
+		self.assertEqual(
+			texts.count("<"),
+			json.dumps(view["document"]).count("<") + json.dumps(view["proposal"]).count("<"),
+		)
 
 	def test_what_happened_after_confirm_and_a_later_evaluation(self):
 		with as_user(user("manager")):
