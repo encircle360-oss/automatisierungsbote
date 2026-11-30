@@ -420,7 +420,8 @@ def _declared(action: str | None) -> tuple:
 @frappe.whitelist()
 def parameter_form(action: str | None = None, parameters: str | None = None) -> dict:
 	"""The parameters the action declares, with their translated labels and help, the value of each for its
-	control, and the other parameters as JSON. Parameters that do not read have no values, and a problem."""
+	control, and the other parameters as JSON. Parameters that do not read have no values, and a problem. It reads
+	only the declarations of the action and what the caller sends, no rule and no company."""
 	frappe.has_permission(RULE, "read", throw=True)
 	declared = _declared(action)
 	form: dict = {
@@ -458,7 +459,8 @@ def _parameter_problem(declared: tuple, problem: ParameterProblem) -> str:
 @frappe.whitelist(methods=["POST"])
 def parameters_from_form(action: str | None, values: str | dict, other: str | None = None) -> dict:
 	"""The text of the field Parameters from the controls of the form and the other parameters, or the problems in
-	the language of the user. The rule itself is not changed: the form sets the field, and saving validates it."""
+	the language of the user. The rule itself is not changed: the form sets the field, and saving validates it. Like
+	`parameter_form` it reads no rule and no company."""
 	frappe.has_permission(RULE, "write", throw=True)
 	declared = _declared(action)
 	parsed = frappe.parse_json(values) if isinstance(values, str) else values

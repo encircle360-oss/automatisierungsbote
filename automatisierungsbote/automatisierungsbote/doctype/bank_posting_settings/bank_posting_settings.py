@@ -81,6 +81,22 @@ def _info(values):
 	)
 
 
+def _require_settings_of(company: object) -> str:
+	"""Refuses, without saying why, a user who may not write the Bank Posting Settings of the company: the
+	permission is that of its settings document, or of a new one for the company when it has none yet, so that the
+	User Permissions on Company apply as when the form is saved."""
+	if not isinstance(company, str) or not company.strip():
+		raise frappe.PermissionError
+	if frappe.db.exists(SETTINGS, company):
+		document = frappe.get_doc(SETTINGS, company)
+	else:
+		document = frappe.new_doc(SETTINGS)
+		document.company = company
+	if not frappe.has_permission(SETTINGS, "write", doc=document):
+		raise frappe.PermissionError
+	return company
+
+
 def _role(role: str) -> str:
 	label = editors.ROLE_LABELS.get(role)
 	return _(label) if label else role
@@ -108,7 +124,8 @@ def _located(meta, item: editors.Located) -> str:
 @frappe.whitelist()
 def editor_summary(own_banks: str | None = None, liabilities: str | None = None) -> dict:
 	"""What the form shows of the two JSON fields: per Bank Account its names and masked IBANs, and the liability
-	accounts and payees with the labels of their roles; None for a field that does not have the documented form."""
+	accounts and payees with the labels of their roles; None for a field that does not have the documented form. It
+	reads nothing of the site but what the caller sends, so it needs no company."""
 	frappe.has_permission(SETTINGS, "read", throw=True)
 	summary = editors.liabilities_summary(liabilities)
 	for item in (summary or {}).get("accounts", []):
@@ -122,7 +139,7 @@ def editor_summary(own_banks: str | None = None, liabilities: str | None = None)
 def own_banks_editor(company: str, own_banks: str | None = None) -> dict:
 	"""A row for each company Bank Account of the company and for each other Bank Account the field names; no rows
 	when the field does not have the documented form."""
-	frappe.has_permission(SETTINGS, "write", throw=True)
+	_require_settings_of(company)
 	accounts = frappe.get_all(
 		"Bank Account",
 		filters={"company": company, "is_company_account": 1},
@@ -136,7 +153,7 @@ def own_banks_editor(company: str, own_banks: str | None = None) -> dict:
 def apply_own_banks(company: str, rows: str | list) -> dict:
 	"""The value of the field Own Banks from the rows of the editor, and its problems in the language of the user,
 	each with its Bank Account."""
-	frappe.has_permission(SETTINGS, "write", throw=True)
+	_require_settings_of(company)
 	value = editors.own_banks_value(_rows(rows))
 	owners = {
 		name: frappe.db.get_value("Bank Account", {"name": name, "is_company_account": 1}, "company")
@@ -152,7 +169,8 @@ def apply_own_banks(company: str, rows: str | list) -> dict:
 @frappe.whitelist()
 def liabilities_editor(liabilities: str | None = None) -> dict:
 	"""The liability accounts and payees as rows, no rows when the field does not fit them, and the roles to offer:
-	those the pack knows, then the others the field names."""
+	those the pack knows, then the others the field names. It reads nothing of the site but what the caller sends, so
+	it needs no company."""
 	frappe.has_permission(SETTINGS, "write", throw=True)
 	rows = editors.liabilities_rows(liabilities)
 	named = [row["role"] for row in (rows or {}).get("accounts", []) if row["role"]]
@@ -168,7 +186,7 @@ def liabilities_editor(liabilities: str | None = None) -> dict:
 def apply_liabilities(company: str, accounts: str | list, payees: str | list) -> dict:
 	"""The value of the field Liability Accounts and Payees from the rows of the editor, and its problems in the
 	language of the user, each with its row."""
-	frappe.has_permission(SETTINGS, "write", throw=True)
+	_require_settings_of(company)
 	value = editors.liabilities_value(_rows(accounts), _rows(payees))
 	named = {row["account"] for row in json.loads(value or "{}").get("accounts", []) if row["account"]}
 	infos = {name: _account(name) for name in named}
@@ -185,9 +203,9 @@ def liability_accounts(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict | str | None = None
 ) -> list:
 	"""The search of the field Account of a liability account: the ledger accounts of the company the settings take
-	as one, by name."""
+	as one, by name, as far as the user may read them."""
 	filters = frappe.parse_json(filters) if isinstance(filters, str) else filters or {}
-	company = filters.get("company")
+	company = _require_settings_of(filters.get("company") if isinstance(filters, dict) else None)
 	found = frappe.get_list(
 		"Account",
 		filters={
