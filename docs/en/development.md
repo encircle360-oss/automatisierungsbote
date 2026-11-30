@@ -23,7 +23,7 @@ python3.14 -m venv .venv
 
 ## Translations
 
-The source texts of the user interface are English. Every text a user reads has a German row in `automatisierungsbote/translations/de.csv`; `test_translations.py` fails for a text without one, and for a row whose text the app no longer has.
+The source texts of the user interface are English. Every text a user reads has a German row in `automatisierungsbote/translations/de.csv`; `test_translations.py` fails for a text without one, and for a row whose text the app no longer has. The sentences a decision is presented with are listed in `TEXTS` of `records/presentation.py` and of the views of a pack (`packs/accounting/views.py`); a named placeholder such as `{amount}` stays in the German text, and every reason code of a pack and of the core has a sentence, which the tests of the views and of the presentation check.
 
 The documentation exists in English (`docs/en/`, `README.md`, `CHANGELOG.md`) and German (`docs/de/`, `README.de.md`, `CHANGELOG.de.md`). `test_docs.py` keeps them in step:
 

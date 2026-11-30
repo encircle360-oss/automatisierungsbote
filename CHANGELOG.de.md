@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 b5dd6744ea7ba547a716d9ae0c2402c197e0a548a173863dd641985ef2973515 -->
+<!-- translated from CHANGELOG.md sha256 14b0ad16a6dec46793cdb6721ae6a2f6da41c02cc274b1e249be4d3e3ec5b623 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,16 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Eine Entscheidung liest sich so, wie eine Buchhalterin sie beurteilt: Ihr Formular beginnt mit einer Überschrift in zwei Sätzen (was das Dokument ist, was vorgeschlagen wird), dem Dokument mit dem, was bekannt ist und was nicht, dem vorgeschlagenen Beleg mit seinen Zeilen in Soll und Haben und ihren Summen oder einem Satz, warum es keinen gibt, den Gründen in einfachen Sätzen, den Prüfungen mit den nicht bestandenen zuerst und denen, die nichts beurteilen konnten, für sich, dem, was geschah, und zuletzt den technischen Einzelheiten; in der Sprache des Benutzers, mit Beträgen und Daten so, wie die Site sie schreibt.
+- Freiwillige Erklärungen, mit denen ein Paket sagt, wie sich seine Entscheidungen lesen: `describe` an einem Auslöser und an einer Aktion, `parameters` an einer Aktion, `title` und `explain` an einer Prüfung und `explain` an einem Vergleicher; das Paket Buchhaltung erklärt sie alle, mit einem Satz zu jedem seiner Grundcodes, und ein Paket ohne sie wird aus seinen Fakten und seiner Vorschau gezeigt.
+- Die Liste der Entscheidungen zeigt je Zeile Datum, Betrag, Gegenseite und einen kurzen Text des Dokuments und den Titel der Regel, einmal je Seite abgefragt.
+
+### Geändert
+
+- Bestätigen zeigt den vorgeschlagenen Beleg noch einmal, und Ändern nennt die Parameter, die die Aktion nimmt. Die gespeicherten Felder einer Entscheidung sind unter ihrer Darstellung zusammengefaltet.
 
 ## [0.1.0] - 2026-11-29
 

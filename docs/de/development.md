@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 d2de632b715ff616239ad442e2d76c3eb5bc819e24a4714606488636dfafa1c9 -->
+<!-- translated from docs/en/development.md sha256 6dff525e076a870574211d702358a99b993f06a5e210257446184a9c2fc321c6 -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -24,7 +24,7 @@ python3.14 -m venv .venv
 
 ## Übersetzungen
 
-Die Ausgangstexte der Oberfläche sind englisch. Jeder Text, den ein Benutzer liest, hat eine deutsche Zeile in `automatisierungsbote/translations/de.csv`; `test_translations.py` schlägt bei einem Text ohne Zeile fehl und bei einer Zeile, deren Text die App nicht mehr hat.
+Die Ausgangstexte der Oberfläche sind englisch. Jeder Text, den ein Benutzer liest, hat eine deutsche Zeile in `automatisierungsbote/translations/de.csv`; `test_translations.py` schlägt bei einem Text ohne Zeile fehl und bei einer Zeile, deren Text die App nicht mehr hat. Die Sätze, mit denen eine Entscheidung dargestellt wird, stehen in `TEXTS` von `records/presentation.py` und der Ansichten eines Pakets (`packs/accounting/views.py`); ein benannter Platzhalter wie `{amount}` bleibt im deutschen Text erhalten, und jeder Grundcode eines Pakets und des Kerns hat einen Satz, was die Tests der Ansichten und der Darstellung prüfen.
 
 Die Dokumentation gibt es auf Englisch (`docs/en/`, `README.md`, `CHANGELOG.md`) und auf Deutsch (`docs/de/`, `README.de.md`, `CHANGELOG.de.md`). `test_docs.py` hält beide gleich:
 

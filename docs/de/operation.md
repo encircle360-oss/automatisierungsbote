@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 6ecb531728a3acc69eb173f5f5c75e82f8440645399e1b2a83adc53088de6a2d -->
+<!-- translated from docs/en/operation.md sha256 197f97851f5cbaa9e0552ef991dc83695c3a0f35849bd225bc7614ed95c5170f -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -31,10 +31,22 @@ Eine Freigabe, die die Regel nicht besteht, nennt jedes Problem in der Sprache d
 
 ## Entscheidungen
 
-Der Arbeitsbereich zeigt zuerst die Karte Offene Vorschläge: die Zahl der Entscheidungen im Modus Vorschlag, die noch niemand bearbeitet hat und die keine spätere Auswertung ihres Dokuments ersetzt; ein Klick öffnet ihre Liste. Das Formular einer Entscheidung zeigt ihre Fakten, ihre Prüfungen und was ihre Aktion tun würde, und ein Manager bearbeitet sie mit einer Schaltfläche:
+Der Arbeitsbereich zeigt zuerst die Karte Offene Vorschläge: die Zahl der Entscheidungen im Modus Vorschlag, die noch niemand bearbeitet hat und die keine spätere Auswertung ihres Dokuments ersetzt; ein Klick öffnet ihre Liste. Jede Zeile der Liste zeigt Datum, Betrag mit Richtung (einen Zahlungsausgang mit Minuszeichen), Gegenseite und einen kurzen Text ihres Dokuments und neben dem Modus den Titel ihrer Regel. Die Liste fragt sie einmal je Seite ab, nur für die Entscheidungen, die der Benutzer lesen darf, und für höchstens 500 auf einmal; ohne sie zeigt sie wie bisher den Namen des Dokuments.
 
-- **Bestätigen** führt die Prüfungen auf den gespeicherten Fakten erneut aus und führt die vorgeschlagene Aktion als handelnder Benutzer aus. Die Entscheidung hält das erzeugte Dokument fest, wer bestätigt hat und wann.
-- **Ändern** fragt nach den eigenen Werten der Person als JSON-Objekt anstelle der Parameter der Regel, baut die Aktion neu, führt die Prüfungen aus und führt sie als handelnder Benutzer aus. Die Entscheidung behält die vorgeschlagene Aktion und hält die Werte der Person daneben fest.
+Das Formular einer Entscheidung beginnt mit dem, was ein Mensch braucht, um sie zu beurteilen, in der Sprache des Benutzers, mit Beträgen und Daten so, wie die Site sie schreibt:
+
+- **Die Überschrift** in zwei Sätzen: was das Dokument ist, etwa ein Zahlungsausgang mit Betrag, Datum, Gegenseite und Text, und was vorgeschlagen wird, etwa eine Bankgebühr als Buchungssatz Gebührenkonto an Bankkonto.
+- **Das Dokument**: was davon bekannt ist, etwa Datum, Betrag mit Richtung, eigenes Bankkonto, Gegenseite mit ihrer IBAN, von der nur die ersten und letzten vier Zeichen zu sehen sind, Text und Referenz; was zählt und nicht bekannt ist, nennt eine Zeile.
+- **Der vorgeschlagene Beleg**, wie ihn eine Buchhalterin schreibt: Belegart und Datum, die Zeilen nach Konto mit Soll, Haben und Partei und ihren Summen, bei einer Zahlung die Partei, der gezahlte Betrag und die Rechnung, der er zugeordnet wird; und seine Bemerkung. Wird kein Beleg vorgeschlagen, sagt ein Satz, warum.
+- **Warum**: die Gründe des Pakets in einfachen Sätzen mit ihren Werten.
+- **Die Prüfungen**: die nicht bestandenen zuerst, jede mit Titel und Grund; die, die nichts beurteilen konnten, weil kein Beleg vorgeschlagen wurde, für sich; die bestandenen in einer Zeile zusammengefaltet, die sich öffnen lässt.
+- **Was geschah**: Modus und Ergebnis in Worten, der Schattenvergleich, das Dokument, das die Aktion erzeugt hat, wer bestätigt, geändert, abgelehnt oder rückgängig gemacht hat, wann und warum, eine spätere Auswertung, die sie ersetzt, und die Regel mit Titel, Schlüssel und Version.
+- **Die technischen Einzelheiten**, zuletzt und zusammengefaltet: Fakten und Vorschau wie gespeichert, die Gründe, der Hash der Regel und die Prüfsumme. Die gespeicherten Felder der Entscheidung folgen darunter, ebenfalls zusammengefaltet.
+
+Ein Paket bestimmt, wie sein Dokument und sein Vorschlag sich lesen ([Architektur](architecture.md#das-register)); für ein Paket, das es nicht tut, zeigt das Formular die Fakten mit ihren Bezeichnungen und die Vorschau als Tabelle. Ein Manager bearbeitet eine Entscheidung mit einer Schaltfläche:
+
+- **Bestätigen** zeigt den vorgeschlagenen Beleg noch einmal und fragt nach, führt dann die Prüfungen auf den gespeicherten Fakten erneut aus und führt die vorgeschlagene Aktion als handelnder Benutzer aus. Die Entscheidung hält das erzeugte Dokument fest, wer bestätigt hat und wann.
+- **Ändern** fragt nach den eigenen Werten der Person als JSON-Objekt anstelle der Parameter der Regel, wobei sie die Parameter nennt, die die Aktion nimmt, baut die Aktion neu, führt die Prüfungen aus und führt sie als handelnder Benutzer aus. Die Entscheidung behält die vorgeschlagene Aktion und hält die Werte der Person daneben fest.
 - **Ablehnen** fragt nach einer Begründung und führt nichts aus; das Dokument bleibt für eine Person zur Bearbeitung. Ein Kandidat, auf den keine Regel mit bekannten Fakten passt, kann nur abgelehnt werden.
 - **Erneut auswerten** lässt das Dokument in der nächsten Generation neu auswerten, mit den jetzt freigegebenen Regeln; abgelehnt wird es, solange eine ausgeführte Entscheidung zu dem Dokument nicht rückgängig gemacht ist. Einen Vorschlag, den eine spätere Auswertung ersetzt, kann niemand mehr bestätigen oder ändern.
 - **Rückgängig machen** nimmt eine ausgeführte Entscheidung mit dem Rückgängigmachen ihrer Aktion zurück, als handelnder Benutzer, und hält fest, wer es getan hat, wann und warum. Was Rückgängigmachen bedeutet, hängt von der Aktion ab; ein Dokument, das storniert werden kann, storniert die Aktion ausdrücklich.

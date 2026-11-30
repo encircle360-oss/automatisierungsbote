@@ -6,6 +6,16 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- A decision reads as a bookkeeper would judge it: its form begins with a headline in two sentences (what the document is, what is proposed), the document with what is known and what is not, the proposed voucher with its lines in debit and credit and their sums or one sentence why there is none, the reasons in plain sentences, the checks with those that did not pass first and those that could judge nothing apart, what happened, and last the technical details; in the language of the user, with amounts and dates as the site writes them.
+- Optional declarations with which a pack says how its decisions read: `describe` on a trigger and on an action, `parameters` on an action, `title` and `explain` on a check and `explain` on a comparer; the accounting pack declares them all, with a sentence for each of its reason codes, and a pack without them is shown from its facts and its preview.
+- The list of decisions shows per row the date, the amount, the counterparty and a short text of the document and the title of the rule, fetched once per page.
+
+### Changed
+
+- Confirm shows the proposed voucher again, and Change names the parameters the action takes. The stored fields of a decision are folded below its presentation.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
