@@ -14,7 +14,7 @@ from unittest import TestCase
 from automatisierungsbote import about, hooks, messages
 from automatisierungsbote.core.registry import Kind, build
 from automatisierungsbote.packs import PACKS
-from automatisierungsbote.packs.accounting import starter, transit
+from automatisierungsbote.packs.accounting import pickers, starter, transit
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
 from automatisierungsbote.records import drafts, presentation, reports, sheet
@@ -170,6 +170,10 @@ class TranslationsTest(TestCase):
 	def test_every_label_and_help_of_a_parameter_the_packs_declare(self):
 		self.assertTrue(parameter_texts())
 		self.assertEqual(sorted(parameter_texts() - self.german.keys()), [])
+
+	def test_every_meaning_of_an_event_code_of_the_payment_service(self):
+		self.assertTrue(pickers.EVENT_CODE_MEANINGS)
+		self.assertEqual(sorted(set(pickers.EVENT_CODE_MEANINGS.values()) - self.german.keys()), [])
 
 	def test_every_title_and_remark_of_a_starter_rule(self):
 		self.assertEqual(sorted(starter_texts() - self.german.keys()), [])
