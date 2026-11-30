@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 c783e425adf7df3153b1f02b3c2433840f43446f64707e535ce7fa19c628aea4 -->
+<!-- translated from docs/en/accounting.md sha256 fb8780d64a5e0631f4ab539bdd63fb579e4de9eb222722894adbebc461b9e26f -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -160,6 +160,8 @@ Für die Zeilen des Bankkontos des Zahlungsdienstes (`service_bank_account` der 
 ### Fakten
 
 Der Faktenlieferant gibt: `bank_transaction`, `bank_account`, `company`, `direction` (`deposit` oder `withdrawal`), `amount` (ohne Vorzeichen), `currency`, `booking_date`, `counterparty_name`, `counterparty_iban`, `counterparty_account_number`, `reference`, `description`, `transaction_type`, `end_to_end_reference`, `mandate_reference`, `creditor_id`, `bank_transaction_code`, `bank_transaction_code_addition`, `purpose_code`, `service_event_code`, `service_fee_row`, `service_bank_reference`, `service_related_record`, `counterparty_is_own_account` und `counterparty_stopped`. Ein Fakt, dessen Feld leer ist oder nicht gelesen werden kann, fehlt und ist damit unbekannt; ohne Einstellungen für das Unternehmen ist `counterparty_stopped` unbekannt.
+
+Das Formular einer Bedingung bietet die Werte der beobachteten Fakten aus den Zeilen des Unternehmens an (**Aus den Zeilen wählen**, [Datenmodell](data-model.md#bedingungen)): `counterparty_iban` und `counterparty_account_number` maskiert, weil sie ein Konto erkennen; `creditor_id`, `mandate_reference`, `transaction_type`, `bank_transaction_code`, `bank_transaction_code_addition`, `purpose_code` und `service_event_code` vollständig, weil ein Mensch sie nur vollständig wiedererkennt und keiner von ihnen ein Konto erkennt. Eine Referenz, die sich von Zeile zu Zeile ändert, etwa `end_to_end_reference`, wird nicht angeboten. Die Zeilen sind die letzten gebuchten Banktransaktionen des Unternehmens auf jedem seiner Bankkonten, so gelesen, wie die Faktenquelle sie liest; der Name zu einem Wert ist `bank_party_name`, wie die Zeilen ihn am häufigsten schreiben, und die Arten sind die Richtungen.
 
 Als bekannt leer (`None`) gibt das Paket einen Fakt nur dort, wo es weiß, dass der Wert nicht existiert, denn eine Regel darauf ist dann falsch statt unbekannt. Sonst ist ein leeres Feld unbekannt, weil der Transport oder der Import es vielleicht nicht gefüllt hat:
 
