@@ -498,6 +498,7 @@ class ParameterFormTest(RuleTestCase):
 			[
 				("codes", "lines", "Bank Transaction Codes"),
 				("phrases", "lines", "Phrases of the Text"),
+				("other_phrases", "lines", "Phrases of the Other Kind"),
 				("max_amount", "number", "Largest Amount"),
 				("accept_unknown_counterparty", "check", "Accept a Row Without a Counterparty"),
 				("remark", "text", "Remark of the Voucher"),
@@ -510,6 +511,7 @@ class ParameterFormTest(RuleTestCase):
 			{
 				"codes": "",
 				"phrases": "Gebühr",
+				"other_phrases": "",
 				"max_amount": "100.5",
 				"accept_unknown_counterparty": True,
 				"remark": "",

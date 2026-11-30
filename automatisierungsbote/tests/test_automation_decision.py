@@ -157,6 +157,9 @@ class WriterTest(DecisionTestCase):
 		self.assertIsNotNone(record.decided_at.utcoffset())
 
 	def test_the_gate_counts_a_shadow_decision_that_failed_only_a_check_of_confirmation(self):
+		# Rules of the same content share the hash, so the decisions of this test must not reach the others.
+		frappe.db.savepoint("confirmation_check")
+		self.addCleanup(frappe.db.rollback, save_point="confirmation_check")
 		registry = pack.registry()
 		registry.declare(Check("test.capped", pack.described, confirmation_only=True), pack=pack.NAME)
 		shadow = released_rule("Shadow")

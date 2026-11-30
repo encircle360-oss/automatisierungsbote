@@ -260,6 +260,7 @@ class HandlingTest(ModelStepTestCase):
 					"operator": "starts with",
 					"value": fee_text(),
 				},
+				{"condition_group": 1, "fact": pack.AMOUNT, "operator": "equals", "value": "7.5"},
 				{"condition_group": 1, "fact": pack.REFERENCE, "operator": "equals", "value": reference},
 			],
 		)
