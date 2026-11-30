@@ -17,6 +17,7 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 )
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.checks import (
+	ACTION_CHECKS,
 	CHECKS,
 	CLASSES,
 	GUARDS,
@@ -126,6 +127,9 @@ BOOKS = {
 	"bank.voucher_balances",
 	"bank.no_tax_line",
 	"bank.counterparty_not_other_party",
+	"bank.party_active",
+	"bank.party_of_master_data",
+	"bank.invoice_window",
 }
 
 
@@ -139,7 +143,7 @@ class ClassificationTest(TestCase):
 		accounting.register(registry)
 		declared = {entry.name for entry in registry.entries(Kind.CHECK)}
 		self.assertEqual(declared, set(CLASSES))
-		self.assertEqual({check.name for check in (*CHECKS, *INVOICE_CHECKS)}, set(CLASSES))
+		self.assertEqual({check.name for check in (*CHECKS, *ACTION_CHECKS)}, set(CLASSES))
 
 	def test_the_checks_that_bar_only_automation(self):
 		self.assertEqual(
@@ -150,7 +154,7 @@ class ClassificationTest(TestCase):
 		self.assertEqual({name for name, kind in CLASSES.items() if kind is CheckClass.BOOKS}, BOOKS)
 
 	def test_a_check_bars_only_automation_exactly_when_its_declaration_says_so(self):
-		for check in (*CHECKS, *INVOICE_CHECKS):
+		for check in (*CHECKS, *ACTION_CHECKS):
 			with self.subTest(check=check.name):
 				self.assertEqual(check.confirmation_only, CLASSES[check.name] is CheckClass.AUTOMATION)
 
@@ -253,6 +257,43 @@ class VoucherBalancesTest(TestCase):
 		):
 			with self.subTest(preview=preview):
 				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "voucher_unbalanced"))
+
+	def test_a_payment_entry_with_a_list_of_references(self):
+		def references(*allocations, paid="100", unallocated="0", amount="100"):
+			return {
+				"voucher": {
+					"doctype": "Payment Entry",
+					"amount": Decimal(amount),
+					"paid_amount": Decimal(paid),
+					"unallocated_amount": Decimal(unallocated),
+					"references": [
+						{"allocated_amount": Decimal(allocated), "outstanding": Decimal(outstanding)}
+						for allocated, outstanding in allocations
+					],
+				}
+			}
+
+		for preview in (
+			references(("60", "60"), ("40", "40")),
+			references(("20", "60"), unallocated="80"),
+			references(unallocated="100"),
+		):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(voucher_balances({}, preview)), (True, "voucher_balances"))
+		for preview in (
+			references(("60", "50"), ("40", "40")),
+			references(("0", "60"), unallocated="100"),
+			references(("60", "60"), unallocated="30"),
+			references(("60", "60"), ("40", "40"), paid="90"),
+			references(unallocated="-100", paid="-100", amount="-100"),
+		):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "voucher_unbalanced"))
+		broken = references(("60", "60"))
+		for references_value in (None, [1]):
+			with self.subTest(references=references_value):
+				preview = {"voucher": broken["voucher"] | {"references": references_value}}
+				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "field_unknown"))
 
 	def test_without_a_voucher(self):
 		for preview in (

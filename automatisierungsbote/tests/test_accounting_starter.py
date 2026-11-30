@@ -20,6 +20,7 @@ from automatisierungsbote.packs.accounting.actions import (
 	interest,
 	invoice_payment,
 	liability_payment,
+	party_payment,
 	transfer_leg,
 )
 from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
@@ -47,6 +48,7 @@ from automatisierungsbote.tests.accounting_data import (
 	EMPLOYEE_IBAN,
 	SAVINGS_IBAN,
 	SERVICE_IBAN,
+	STRANGER_IBAN,
 	SUPPLIER_IBAN,
 	TAX_OFFICE_IBAN,
 	row,
@@ -54,6 +56,7 @@ from automatisierungsbote.tests.accounting_data import (
 from automatisierungsbote.tests.test_accounting_plans import SETTINGS
 
 INSURER_IBAN = "DE38123456780000000011"
+CREDITOR_ID = "DE98ZZZ09999999999"
 FULL = replace(
 	SETTINGS,
 	purchase_invoice_pattern=r"INV-\d{4}-\d+",
@@ -96,6 +99,24 @@ def matching(rules, facts) -> list[tuple[str, frozenset]]:
 	return found
 
 
+OF_SUPPLIER = {
+	"counterparty_party": "Example Supplies",
+	"counterparty_party_type": "Supplier",
+	"counterparty_party_count": Decimal(1),
+}
+OF_CUSTOMER = {
+	"counterparty_party": "Example Customer",
+	"counterparty_party_type": "Customer",
+	"counterparty_party_count": Decimal(1),
+}
+OF_NOBODY = {
+	"counterparty_party": None,
+	"counterparty_party_type": None,
+	"counterparty_party_count": Decimal(0),
+}
+"""The party facts of a row whose counterparty's account belongs to one supplier, one customer, or no party."""
+
+
 def withdrawal(**facts) -> dict:
 	return {"direction": "withdrawal", "amount": Decimal("100.00"), "currency": "EUR", **facts}
 
@@ -116,6 +137,9 @@ class StarterRulesTest(TestCase):
 				"transfer",
 				"service_transfer",
 				"service_transfer_bank",
+				"supplier_payment",
+				"customer_payment",
+				"shared_supplier_payment",
 				"sales_invoice",
 				"purchase_invoice",
 				"fee",
@@ -138,6 +162,9 @@ class StarterRulesTest(TestCase):
 			"transfer": transfer_leg.TRANSFER_LEG,
 			"service_transfer": transfer_leg.TRANSFER_LEG,
 			"service_transfer_bank": transfer_leg.TRANSFER_LEG,
+			"supplier_payment": party_payment.PARTY_PAYMENT,
+			"customer_payment": party_payment.PARTY_PAYMENT,
+			"shared_supplier_payment": party_payment.PARTY_PAYMENT,
 			"sales_invoice": invoice_payment.INVOICE_PAYMENT,
 			"purchase_invoice": invoice_payment.INVOICE_PAYMENT,
 			"fee": fee.FEE,
@@ -189,15 +216,37 @@ class StarterRulesTest(TestCase):
 			"service_transfer_bank": deposit(
 				counterparty_iban=SERVICE_IBAN, counterparty_is_own_account=False
 			),
+			"supplier_payment": withdrawal(
+				description="invoice inv-2027-77",
+				counterparty_iban=SUPPLIER_IBAN,
+				counterparty_is_own_account=False,
+				**OF_SUPPLIER,
+			),
+			"customer_payment": deposit(
+				description="SEPA direct debit MREF+CUST-0001",
+				counterparty_iban=CUSTOMER_IBAN,
+				counterparty_is_own_account=False,
+				**OF_CUSTOMER,
+			),
+			"shared_supplier_payment": withdrawal(
+				description="order 302-1234567",
+				counterparty_iban=SUPPLIER_IBAN,
+				counterparty_is_own_account=False,
+				counterparty_party=None,
+				counterparty_party_type="Supplier",
+				counterparty_party_count=Decimal(3),
+			),
 			"sales_invoice": deposit(
 				description="payment re-2027-0042",
 				counterparty_iban=CUSTOMER_IBAN,
 				counterparty_is_own_account=False,
+				**OF_NOBODY,
 			),
 			"purchase_invoice": withdrawal(
 				description="invoice inv-2027-77",
 				counterparty_iban=SUPPLIER_IBAN,
 				counterparty_is_own_account=False,
+				**OF_NOBODY,
 			),
 			"fee": withdrawal(description="kontoführungsentgelt 12/2026"),
 			"interest": deposit(description="habenzinsen 4. quartal", counterparty_iban=BANK_IBAN),
@@ -224,6 +273,58 @@ class StarterRulesTest(TestCase):
 	def test_a_row_of_no_case_matches_no_rule(self):
 		self.assertEqual(
 			matching(self.rules, deposit(description="refund", counterparty_iban=CUSTOMER_IBAN)), []
+		)
+		self.assertEqual(
+			matching(
+				self.rules, withdrawal(description="refund", counterparty_iban=CUSTOMER_IBAN, **OF_CUSTOMER)
+			),
+			[],
+		)
+
+	def test_a_payer_of_the_master_data_is_no_case_of_the_payment_of_an_invoice(self):
+		"""A row whose counterparty's account belongs to a party is paid to that party; the payment of an invoice
+		takes only rows whose account belongs to nobody, so that no row matches two rules."""
+		named = withdrawal(description="invoice inv-2027-77", counterparty_iban=SUPPLIER_IBAN)
+		self.assertEqual(matching(self.rules, named | OF_SUPPLIER), [("supplier_payment", frozenset())])
+		self.assertEqual(matching(self.rules, named | OF_NOBODY), [("purchase_invoice", frozenset())])
+		refund = deposit(description="credit note", counterparty_iban=SUPPLIER_IBAN, **OF_SUPPLIER)
+		self.assertEqual(matching(self.rules, refund), [("supplier_payment", frozenset())])
+
+	def test_a_shared_account_is_never_the_case_of_one_party(self):
+		shared = withdrawal(
+			description="order 302-1234567",
+			counterparty_party=None,
+			counterparty_party_type="Supplier",
+			counterparty_party_count=Decimal(2),
+		)
+		self.assertEqual(matching(self.rules, shared), [("shared_supplier_payment", frozenset())])
+		self.assertEqual(matching(self.rules, shared | {"counterparty_party_type": None}), [])
+
+	def test_the_payments_to_a_party_need_no_setting_and_bound_the_dates_of_the_invoices(self):
+		empty = BankPostingSettings(company="Example Trading GmbH")
+		rules, _missing = starter_rules(empty, "ext")
+		by_case = {rule.case: rule for rule in rules}
+		self.assertEqual(
+			by_case["supplier_payment"].parameters,
+			{"max_days_invoice_after_payment": 31, "remark": REMARKS["supplier_payment"]},
+		)
+		self.assertEqual(
+			by_case["customer_payment"].parameters,
+			{
+				"max_days_invoice_after_payment": 31,
+				"period_phrases": [
+					"current month",
+					"this month",
+					"laufender Monat",
+					"lfd. Monat",
+					"aktueller Monat",
+				],
+				"remark": REMARKS["customer_payment"],
+			},
+		)
+		self.assertEqual(
+			by_case["shared_supplier_payment"].parameters,
+			{"max_days_payment_after_invoice": 31, "remark": REMARKS["shared_supplier_payment"]},
 		)
 
 	def test_the_phrases_of_a_fee_and_of_interest_are_those_the_action_reads(self):
@@ -297,11 +398,19 @@ class StarterRulesTest(TestCase):
 		values = {rule.case: [item.value for item in rule.conditions] for rule in self.rules}
 		self.assertEqual(values["service_transfer"], ["T0300\nT0400"])
 		self.assertEqual(values["service_transfer_bank"], [SERVICE_IBAN])
-		self.assertEqual(values["sales_invoice"], ["deposit", r"RE-\d{4}-\d{4}"])
-		self.assertEqual(values["purchase_invoice"], ["withdrawal", r"INV-\d{4}-\d+"])
+		self.assertEqual(values["sales_invoice"], ["deposit", "", r"RE-\d{4}-\d{4}"])
+		self.assertEqual(values["purchase_invoice"], ["withdrawal", "", r"INV-\d{4}-\d+"])
+		self.assertEqual(
+			[(item.fact, item.operator) for item in self.by_case["purchase_invoice"].conditions],
+			[
+				("direction", "equals"),
+				("counterparty_party", "is not set"),
+				("description", "matches pattern"),
+			],
+		)
 		self.assertEqual(values["wage_tax"], ["withdrawal", TAX_OFFICE_IBAN])
 		self.assertEqual(values["social_security"], ["withdrawal", INSURER_IBAN])
-		self.assertEqual(values["net_wages"], ["withdrawal", EMPLOYEE_IBAN])
+		self.assertEqual(values["net_wages"], ["withdrawal", EMPLOYEE_IBAN, "gehalt|lohn"])
 
 	def test_the_ibans_of_several_payees_of_a_role(self):
 		other = "DE11123456780000000012"
@@ -311,6 +420,120 @@ class StarterRulesTest(TestCase):
 		rules, _missing = starter_rules(settings, "ext")
 		(wages,) = [rule for rule in rules if rule.case == "net_wages"]
 		self.assertEqual(wages.conditions[1].value, f"{EMPLOYEE_IBAN}\n{other}")
+
+
+class WagesAndSocialSecurityTest(TestCase):
+	"""Net wages need the word of a salary in the text, so that a reimbursement to the same person is never taken for
+	it; both rules propose a payout that differs from the posted liability against the nearest one; social security
+	is also known by the creditor id of its fund, which collects from changing accounts."""
+
+	def setUp(self):
+		settings = replace(
+			FULL,
+			payees=(
+				*FULL.payees,
+				LiabilityPayee(("social_security",), (), (CREDITOR_ID, "DE11ZZZ00000000001")),
+			),
+		)
+		self.rules, _missing = starter_rules(settings, "ext")
+		self.by_case = {rule.case: rule for rule in self.rules}
+
+	def test_the_parameters(self):
+		self.assertEqual(liability_payment.WAGE_MARKER, "gehalt|lohn")
+		parameters = {
+			case: dict(self.by_case[case].parameters) for case in ("wage_tax", "social_security", "net_wages")
+		}
+		self.assertEqual(parameters["wage_tax"], {"remark": REMARKS["wage_tax"]})
+		self.assertEqual(
+			parameters["social_security"],
+			{
+				"propose_nearest": True,
+				"creditor_id_from_description": True,
+				"remark": REMARKS["social_security"],
+			},
+		)
+		self.assertEqual(parameters["net_wages"], {"propose_nearest": True, "remark": REMARKS["net_wages"]})
+
+	def test_the_conditions_of_social_security(self):
+		self.assertEqual(
+			[
+				(item.group, item.fact, item.operator, item.value)
+				for item in self.by_case["social_security"].conditions
+			],
+			[
+				(1, "direction", "equals", "withdrawal"),
+				(1, "counterparty_iban", "is one of", INSURER_IBAN),
+				(2, "direction", "equals", "withdrawal"),
+				(2, "creditor_id", "is one of", f"{CREDITOR_ID}\nDE11ZZZ00000000001"),
+			],
+		)
+		compiled(self.by_case["social_security"])
+
+	def test_a_salary_matches_net_wages(self):
+		for text in ("Gehalt 11/2026", "GEHALT NOVEMBER", "Lohn/Gehalt 2026-11", "Nettolohn"):
+			with self.subTest(text=text):
+				facts = withdrawal(
+					description=text, counterparty_iban=EMPLOYEE_IBAN, counterparty_is_own_account=False
+				)
+				self.assertEqual(matching(self.rules, facts), [("net_wages", frozenset())])
+
+	def test_a_reimbursement_to_the_same_person_is_no_salary(self):
+		for text in ("Erstattung Auslagen 11/2026", "Reisekosten Oktober", "Kostenerstattung"):
+			with self.subTest(text=text):
+				facts = withdrawal(
+					description=text, counterparty_iban=EMPLOYEE_IBAN, counterparty_is_own_account=False
+				)
+				self.assertEqual(matching(self.rules, facts), [])
+		without_text = withdrawal(counterparty_iban=EMPLOYEE_IBAN, counterparty_is_own_account=False)
+		self.assertEqual(matching(self.rules, without_text), [])
+		evaluation = compiled(self.by_case["net_wages"]).evaluate(without_text)
+		self.assertEqual((evaluation.truth, evaluation.unknown), (Truth.UNKNOWN, frozenset({"description"})))
+
+	def test_social_security_from_another_account_by_its_creditor_id(self):
+		facts = withdrawal(
+			description="Beitrag 11/2026",
+			counterparty_iban=STRANGER_IBAN,
+			counterparty_is_own_account=False,
+			creditor_id=CREDITOR_ID,
+		)
+		self.assertEqual(matching(self.rules, facts), [("social_security", frozenset())])
+		unknown_id = withdrawal(
+			description="Beitrag 11/2026", counterparty_iban=STRANGER_IBAN, counterparty_is_own_account=False
+		)
+		self.assertEqual(matching(self.rules, unknown_id), [])
+
+	def test_without_creditor_ids_social_security_tests_the_iban_alone(self):
+		rules, _missing = starter_rules(FULL, "ext")
+		(social,) = [rule for rule in rules if rule.case == "social_security"]
+		self.assertEqual({item.group for item in social.conditions}, {1})
+
+	def test_a_rule_loaded_in_the_earlier_form_is_named_with_a_newer_starter_version(self):
+		types = REGISTRY.fact_types(TRIGGER)
+		earlier = {
+			"net_wages": replace(
+				self.by_case["net_wages"],
+				conditions=tuple(
+					item for item in self.by_case["net_wages"].conditions if item.fact != "description"
+				),
+				parameters={"remark": REMARKS["net_wages"]},
+			),
+			"social_security": replace(
+				self.by_case["social_security"],
+				conditions=tuple(
+					item for item in self.by_case["social_security"].conditions if item.group == 1
+				),
+				parameters={"remark": REMARKS["social_security"]},
+			),
+		}
+		for case, loaded_before in earlier.items():
+			with self.subTest(case=case):
+				now = starter_hashes(self.by_case[case], types, (REMARKS[case],))
+				before = (KnownVersion(1, rule_hash(as_loaded(loaded_before))),)
+				self.assertEqual(standing(now, before), Standing.NEWER)
+				self.assertEqual(
+					standing(now, (KnownVersion(1, rule_hash(as_loaded(self.by_case[case]))),)),
+					Standing.UNCHANGED,
+				)
 
 
 class MissingSettingsTest(TestCase):

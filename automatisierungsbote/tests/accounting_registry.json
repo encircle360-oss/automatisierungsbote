@@ -393,7 +393,8 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
-				"title": "Bank fee"
+				"title": "Bank fee",
+				"fallback": false
 			}
 		},
 		{
@@ -473,7 +474,8 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.",
-				"title": "Interest"
+				"title": "Interest",
+				"fallback": false
 			}
 		},
 		{
@@ -508,7 +510,8 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "The payment of one open invoice: a Payment Entry on the date of the row, received for a sales invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and reconciled with the row.",
-				"title": "Payment of an invoice"
+				"title": "Payment of an invoice",
+				"fallback": false
 			}
 		},
 		{
@@ -525,7 +528,8 @@
 				"parameters": [],
 				"describe": "describe_label",
 				"summary": "Shows the kind of the row on its proposal and posts nothing.",
-				"title": "Label of the row kind"
+				"title": "Label of the row kind",
+				"fallback": false
 			}
 		},
 		{
@@ -540,6 +544,24 @@
 				"undo": "undo",
 				"compared": true,
 				"parameters": [
+					{
+						"type": "check",
+						"key": "propose_nearest",
+						"label": "Propose the Nearest Liability",
+						"help": "A payment that matches no open liability exactly is proposed against the nearest open liability of its payee, with the difference, for a person to confirm; it is never posted automatically.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "check",
+						"key": "creditor_id_from_description",
+						"label": "Creditor ID From the Description",
+						"help": "A row without a creditor ID of its own is matched to the payees by the creditor ID after CRED in its description.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
 					{
 						"type": "text",
 						"key": "remark",
@@ -560,7 +582,80 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "The payment of posted liabilities: a Bank Entry on the date of the row that debits each liability account it pays, with its party where it has one, and credits the bank account, reconciled with the row.",
-				"title": "Payment of liabilities"
+				"title": "Payment of liabilities",
+				"fallback": false
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.party_payment",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.party_payment",
+				"build": "Builder(bank.party_payment)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "check",
+						"key": "allow_on_account",
+						"label": "Allow Payment on Account",
+						"help": "A payment of one party that no open invoice fits is posted on account, without an invoice. Without it, such a payment waits for its invoice: it is proposed, and the sweep looks at the row again.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "number",
+						"key": "max_days_invoice_after_payment",
+						"label": "Days an Invoice May Follow Its Payment",
+						"help": "How many days after the payment an invoice it pays may be dated; empty, 31.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "lines",
+						"key": "period_phrases",
+						"label": "Phrases of the Current Month",
+						"help": "Phrases that stand for the month of the row's date, one per line, each matched as whole words, whatever the case. They tell apart open invoices of the same amount, as of a monthly fee; empty, a few common English and German phrases.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "number",
+						"key": "max_days_payment_after_invoice",
+						"label": "Days a Payment May Follow Its Invoice",
+						"help": "How many days after its invoice's date a payment may come at most; empty, without a limit.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						],
+						"document_type": null,
+						"filters": []
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "The payment to or from the supplier or customer whose Bank Account carries the counterparty's account: a Payment Entry on the date of the row between the bank account and the party, allocated to the open invoices the row names or to the one invoice of its amount, or on account where the rule allows it, and reconciled with the row.",
+				"title": "Payment to the party of the counterparty",
+				"fallback": false
 			}
 		},
 		{
@@ -595,7 +690,8 @@
 				],
 				"describe": "describe_proposal",
 				"summary": "One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and credits the transit account.",
-				"title": "Transfer between own accounts"
+				"title": "Transfer between own accounts",
+				"fallback": false
 			}
 		},
 		{
@@ -608,6 +704,7 @@
 				"evaluate": "guard.<locals>.evaluate",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -629,6 +726,7 @@
 				"evaluate": "guard.<locals>.evaluate",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -650,6 +748,7 @@
 				"evaluate": "automatic_allowed",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -671,6 +770,7 @@
 				"evaluate": "guard.<locals>.evaluate",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -730,12 +830,30 @@
 				"evaluate": "decision_certain",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
 					"bank.liability_payment"
 				],
 				"title": "Posting certain",
+				"explain": "explain_check",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.invoice_window",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.invoice_window",
+				"evaluate": "invoice_window",
+				"actions": [
+					"bank.party_payment"
+				],
+				"title": "Invoices within the window of the payment",
 				"explain": "explain_check",
 				"confirmation_only": false,
 				"remedy": null
@@ -751,6 +869,7 @@
 				"evaluate": "no_tax_line",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -772,6 +891,7 @@
 				"evaluate": "guard.<locals>.evaluate",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -793,12 +913,47 @@
 				"evaluate": "guard.<locals>.evaluate",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
 					"bank.liability_payment"
 				],
 				"title": "Not reconciled elsewhere",
+				"explain": "explain_check",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.party_active",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.party_active",
+				"evaluate": "party_active",
+				"actions": [
+					"bank.party_payment"
+				],
+				"title": "Party enabled and not on hold",
+				"explain": "explain_check",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.party_of_master_data",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.party_of_master_data",
+				"evaluate": "party_of_master_data",
+				"actions": [
+					"bank.party_payment"
+				],
+				"title": "Party of the counterparty in the master data",
 				"explain": "explain_check",
 				"confirmation_only": false,
 				"remedy": null
@@ -814,6 +969,7 @@
 				"evaluate": "guard.<locals>.evaluate",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -835,6 +991,7 @@
 				"evaluate": "guard.<locals>.evaluate",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -856,6 +1013,7 @@
 				"evaluate": "guard.<locals>.evaluate",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -877,6 +1035,7 @@
 				"evaluate": "guard.<locals>.evaluate",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -898,6 +1057,7 @@
 				"evaluate": "voucher_balances",
 				"actions": [
 					"bank.transfer_leg",
+					"bank.party_payment",
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
@@ -939,7 +1099,9 @@
 					"description"
 				],
 				"redact": null,
-				"title": "Kind of a bank row"
+				"title": "Kind of a bank row",
+				"max_tokens": 512,
+				"timeout_seconds": 30
 			}
 		},
 		{
@@ -995,6 +1157,8 @@
 		"Currency",
 		"Currency of the bank account",
 		"Date of the balance",
+		"Days a Payment May Follow Its Invoice",
+		"Days an Invoice May Follow Its Payment",
 		"Debit and credit agree: {amount}.",
 		"Debit equals credit",
 		"Deposit and withdrawal",
@@ -1003,12 +1167,15 @@
 		"Description",
 		"End-to-end reference",
 		"Event code of the payment service",
+		"Every invoice paid lies within the dates the rule allows.",
 		"Fee Expense Account",
 		"IBANs of the party",
 		"Interest Income Account",
 		"Interest comes in, but this row goes out.",
 		"Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.",
 		"Invoice paid",
+		"Invoices of the voucher",
+		"Invoices within the window of the payment",
 		"Kind of voucher",
 		"Largest fee",
 		"Largest interest",
@@ -1023,8 +1190,14 @@
 		"More than the outstanding amount: {amount} of {outstanding}.",
 		"Neither the bank transaction code nor the text names a bank fee or interest.",
 		"No Bank is set up yet, and a Bank Account needs one; someone who may create Banks, such as a System Manager, sets it up first.",
+		"No customer or supplier in the master data has the counterparty's account.",
+		"No invoice is named; the invoice {number} is the one open invoice of the party with the amount {amount}.",
 		"No maximum amount for automatic execution is set, so a person confirms.",
+		"No open invoice of the party fits the payment.",
+		"No open liability matches the amount {amount} exactly; the nearest is {outstanding} of {period}, {difference} apart, and a person confirms the payment against it.",
+		"No open liability matches the amount {amount}, and no single one is the nearest; a person chooses what the payment settles.",
 		"No open liability matches the amount {amount}.",
+		"No open liability of the payee comes near the amount {amount}. Post the liability, such as the payroll journal, dated on or before the row; the row is then looked at again.",
 		"No tax line",
 		"No voucher is linked to the row yet.",
 		"No voucher is proposed, because the posting is not certain: {reason}",
@@ -1034,6 +1207,8 @@
 		"Not known: {field}.",
 		"Not reconciled elsewhere",
 		"Nothing of the row is allocated yet.",
+		"Of these, only the invoice {number} is dated in {period}, the month of the row; as the text names no period, a person confirms.",
+		"Of these, the text names the period {period} of the invoice {number}.",
 		"On or after the start date",
 		"One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and credits the transit account.",
 		"Other accounts were posted.",
@@ -1041,7 +1216,11 @@
 		"Outstanding amount",
 		"Own bank accounts",
 		"Paid amount",
+		"Paid on account",
 		"Part of the row is allocated already.",
+		"Parties with the counterparty's account",
+		"Party enabled and not on hold",
+		"Party of the counterparty in the master data",
 		"Party of the payment",
 		"Party type of a line",
 		"Pattern of Purchase Invoice Numbers",
@@ -1050,6 +1229,7 @@
 		"Payment made",
 		"Payment received",
 		"Payment type",
+		"Phrases of the Current Month",
 		"Posting",
 		"Posting certain",
 		"Posting date",
@@ -1102,20 +1282,31 @@
 		"The counterparty's IBAN is not an IBAN of {party}.",
 		"The counterparty's IBAN is recorded for another party, {party}, so the payment is not posted for this one.",
 		"The counterparty's IBAN is recorded for no other party.",
+		"The counterparty's account belongs to a party this action does not pay: {party_type}.",
+		"The counterparty's account belongs to {party} in the master data.",
 		"The currency of the row, {row}, does not fit.",
 		"The currency of the row, {row}, is not the currency of the bank account {account}.",
 		"The currency of the row, {row}, is not the currency of the invoice, {invoice}.",
 		"The direction of the row does not fit what is posted.",
 		"The event code {event} marks a transfer of the payment service.",
+		"The invoice is paid in part: {amount} of {outstanding}.",
+		"The invoice {number} is on hold for payment.",
+		"The invoice {number} of {date} lies outside the dates the rule allows for the payment.",
+		"The invoice {number} offers a cash discount until {date}, which may be taken; a person decides.",
 		"The invoice {number} that the text names is not open.",
 		"The other leg of the transfer is not there yet; this leg is posted on its own through the transit account.",
 		"The other leg of the transfer is the row {mirror}.",
 		"The party has no IBAN, so the counterparty could not be checked against it.",
+		"The party is not the one the master data name for the counterparty's account now.",
+		"The party is the one the master data name for the counterparty's account.",
 		"The payment of a purchase invoice goes out, but this row comes in.",
 		"The payment of a sales invoice comes in, but this row goes out.",
 		"The payment of one open invoice: a Payment Entry on the date of the row, received for a sales invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and reconciled with the row.",
 		"The payment of posted liabilities: a Bank Entry on the date of the row that debits each liability account it pays, with its party where it has one, and credits the bank account, reconciled with the row.",
+		"The payment of {amount} to or from {party} goes on account, without an invoice; it waits for its invoice unless the rule allows a payment on account.",
 		"The payment service shows the transfer, but its record is not there yet.",
+		"The payment to or from the supplier or customer whose Bank Account carries the counterparty's account: a Payment Entry on the date of the row between the bank account and the party, allocated to the open invoices the row names or to the one invoice of its amount, or on account where the rule allows it, and reconciled with the row.",
+		"The payments to {party} are on hold.",
 		"The posting period is closed.",
 		"The posting period is open.",
 		"The row has no counterparty IBAN, so it could not be checked against the party.",
@@ -1144,6 +1335,8 @@
 		"The text names no period.",
 		"The text names several open invoices: {numbers}.",
 		"The text names the invoice {numbers}.",
+		"The text names the invoice {number} of {party}, another party.",
+		"The text names the open invoices {numbers}, outstanding {amount}.",
 		"The text names the period {period}.",
 		"The text names the period {quoted}, which no open liability has.",
 		"The text names the purchase invoice {numbers}.",
@@ -1177,13 +1370,17 @@
 		"outgoing",
 		"payment of liabilities, {debit} against {credit}",
 		"payment received from {party} for {invoice}, {amount}",
+		"payment received from {party} on account, {amount}",
 		"payment to {party} for {invoice}, {amount}",
+		"payment to {party} on account, {amount}",
 		"something else",
 		"the payment of an invoice",
 		"transfer between own accounts, {debit} against {credit}",
 		"wages or salary",
 		"{amount} ({direction})",
+		"{count} open invoices of the party have the amount {amount}; a person chooses.",
 		"{count} own bank accounts have the counterparty's IBAN.",
+		"{count} parties share the counterparty's account; only the invoice tells which one is paid, so a person confirms.",
 		"{count} rows could be the other leg of the transfer.",
 		"{count} rows that could be the other leg of the transfer have no date.",
 		"{count} sets of open liabilities match the amount.",
@@ -1191,6 +1388,9 @@
 		"{lead}, {counterparty}",
 		"{lead}, {counterparty}: {text}",
 		"{lead}: {text}",
+		"{party} is disabled.",
+		"{party} is enabled and not on hold.",
+		"{party} is frozen.",
 		"{vouchers} vouchers are linked to the row already.",
 		"{voucher}",
 		"{voucher}, {debit} against {credit}"
@@ -1200,6 +1400,9 @@
 			"transfer",
 			"service_transfer",
 			"service_transfer_bank",
+			"supplier_payment",
+			"customer_payment",
+			"shared_supplier_payment",
 			"sales_invoice",
 			"purchase_invoice",
 			"fee",
@@ -1212,6 +1415,9 @@
 			"transfer": "Transfer between own bank accounts",
 			"service_transfer": "Payment service transfer: the record of the service",
 			"service_transfer_bank": "Payment service transfer: the row of the bank",
+			"supplier_payment": "Payment to a supplier of the counterparty's account",
+			"customer_payment": "Payment from a customer of the counterparty's account",
+			"shared_supplier_payment": "Payment to one of the suppliers sharing an account, proposed only",
 			"sales_invoice": "Payment of one sales invoice",
 			"purchase_invoice": "Payment of one purchase invoice",
 			"fee": "Bank fees",
@@ -1224,6 +1430,9 @@
 			"transfer": "Transfer between own accounts, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"service_transfer": "Payment service transfer, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"service_transfer_bank": "Payment service transfer, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"supplier_payment": "Supplier payment, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"customer_payment": "Customer payment, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"shared_supplier_payment": "Supplier payment, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"sales_invoice": "Payment of {invoice}, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"purchase_invoice": "Payment of {invoice}, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"fee": "Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",

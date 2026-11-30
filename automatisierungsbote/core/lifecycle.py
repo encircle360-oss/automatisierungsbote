@@ -8,7 +8,9 @@ these functions only say whether a change is allowed for a role, and refuse with
   retired when it is amended or no longer needed. A retired version stays as it was and never comes back.
 - A mode can be changed on a draft, a released or a suspended version, never on a retired one. Every mode change
   needs a reason. A version reaches `automatic` only from `shadow` and only when the hit-rate gate (`gate.py`) has
-  passed for it; a draft never starts in `automatic`."""
+  passed for it; a draft never starts in `automatic`.
+- A version whose action is a fallback (`registry.Action.fallback`) is never `automatic`, neither when it is
+  released nor by a change of mode (`mode_allowed`)."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -129,12 +131,29 @@ def state_transition(source: RuleState, target: RuleState, *, role: str, reason:
 	return found
 
 
+def mode_allowed(mode: Mode, *, fallback: bool) -> None:
+	"""Whether a rule may be in a mode at all; raises `TransitionRefused` for `automatic` on a fallback action, which
+	is at best a proposal."""
+	if Mode(mode) == Mode.AUTOMATIC and fallback is not False:
+		raise TransitionRefused(
+			"fallback_not_automatic", "a rule whose action is a fallback is never automatic"
+		)
+
+
 def mode_transition(
-	state: RuleState, source: Mode, target: Mode, *, role: str, reason: str, gate_passed: bool = False
+	state: RuleState,
+	source: Mode,
+	target: Mode,
+	*,
+	role: str,
+	reason: str,
+	gate_passed: bool = False,
+	fallback: bool = False,
 ) -> ModeTransition:
 	"""The change of a rule's mode for a role; raises `TransitionRefused` when the state does not allow a mode
-	change, when the change is not in the table, when the role may not make it, when no reason is given, or when it
-	needs the hit-rate gate and the gate has not passed. A draft never becomes `automatic`."""
+	change, when the change is not in the table, when the role may not make it, when no reason is given, when the
+	target is `automatic` and the rule's action is a fallback, or when it needs the hit-rate gate and the gate has
+	not passed. A draft never becomes `automatic`."""
 	state, source, target = RuleState(state), Mode(source), Mode(target)
 	if state not in MODE_STATES:
 		raise TransitionRefused("state_not_allowed", f"the mode of a {state} rule cannot change")
@@ -145,6 +164,7 @@ def mode_transition(
 		raise TransitionRefused("role_not_allowed", f"the role {role!r} may not change the mode of a rule")
 	if not _reason_given(reason):
 		raise TransitionRefused("reason_missing", "a change of mode needs a reason")
+	mode_allowed(target, fallback=fallback)
 	if found.needs_gate and (state == RuleState.DRAFT or gate_passed is not True):
 		raise TransitionRefused(
 			"gate_not_passed", "a rule becomes automatic only after its shadow decisions pass"

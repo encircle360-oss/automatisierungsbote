@@ -561,6 +561,15 @@ def answering(builder=build):
 	return make_registry(build=build_with_kind)
 
 
+def answering_with(template: PromptTemplate) -> Registry:
+	"""The registry of `answering` with another declaration of the template `party.kind`."""
+
+	def build_with_kind(facts, parameters):
+		return {**build(facts, parameters), "kind": str(facts.get("party_kind", ""))}
+
+	return make_registry(build=build_with_kind, template=template)
+
+
 def ask(rules, stub=None, *, registry=None, **options):
 	stub = stub if stub is not None else Stub()
 	options = {"model": "example-model", "ask": stub, "model_steps_allowed": True} | options
@@ -643,6 +652,45 @@ class ModelQuestionTest(TestCase):
 					("", 30000, MODEL),
 				)
 				self.assertEqual(dict(decision.model_call.facts_sent), {PARTY: "Example Supplies Ltd"})
+
+	def test_the_question_carries_the_limits_the_template_declares_and_the_decision_records_them(self):
+		template = PromptTemplate(
+			"party.kind",
+			1,
+			(PARTY,),
+			render,
+			answer=Classification(("supplier", "other")),
+			max_tokens=4096,
+			timeout_seconds=90,
+		)
+		evaluated, stub = ask([released(rule(model_step=STEP))], registry=answering_with(template))
+		(question,) = stub.questions
+		self.assertEqual((question.max_tokens, question.timeout_seconds), (4096, 90))
+		recorded = evaluated.decision.content()["model_call"]["question"]
+		self.assertEqual((recorded["max_tokens"], recorded["timeout_seconds"]), (4096, 90))
+		default, _stub = ask([released(rule(model_step=STEP))])
+		recorded = default.decision.content()["model_call"]["question"]
+		self.assertEqual((recorded["max_tokens"], recorded["timeout_seconds"]), (512, 30))
+
+	def test_an_answer_cut_at_the_length_limit_is_no_answer_and_keeps_what_came_back(self):
+		cut = '{"answer": "suppl'
+		evaluated, _stub = ask([released(rule(model_step=STEP))], Stub(cut, "model_answer_truncated", 4100))
+		decision = evaluated.decision
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.execute), (Outcome.PROPOSAL, Mode.PROPOSAL, False)
+		)
+		self.assertEqual(codes(decision), ["model_no_answer", "model_answer_truncated"])
+		self.assertNotIn("party_kind", decision.facts)
+		call = decision.model_call
+		self.assertEqual((call.answer, call.raw_answer, call.duration_ms), (ModelAnswer.NO_ANSWER, cut, 4100))
+		self.assertEqual(dict(call.answer_facts), {})
+
+	def test_a_valid_text_that_came_too_late_is_no_answer(self):
+		late = '{"answer": "supplier"}'
+		evaluated, _stub = ask([released(rule(model_step=STEP))], Stub(late, "model_timeout", 31000))
+		self.assertEqual(codes(evaluated.decision), ["model_no_answer", "model_timeout"])
+		self.assertNotIn("party_kind", evaluated.decision.facts)
+		self.assertEqual(evaluated.decision.model_call.raw_answer, late)
 
 	def test_an_adapter_that_raises_or_answers_with_something_else_is_no_answer(self):
 		for adapter in (failing, lambda question: '{"answer": "supplier"}'):
@@ -936,6 +984,13 @@ class LogLineTest(TestCase):
 				log_line("decided", **fields)
 		with self.assertRaises(ValueError):
 			log_line("Decided")
+
+	def test_the_limits_of_a_model_call_fit_a_line(self):
+		line = log_line("model_asked", reason="model_answer_truncated", max_tokens=512, timeout_seconds=30)
+		self.assertEqual(
+			line,
+			"automatisierungsbote event=model_asked max_tokens=512 timeout_seconds=30 reason=model_answer_truncated",
+		)
 
 	def test_the_fields_of_a_decision_fit_a_line(self):
 		made = rule(model_step=ModelStep("party.kind", 1, "party_kind"))

@@ -21,7 +21,12 @@ Only rules that are released and not off take part. The effective mode is the mo
 `proposal` for a case that is not certain. In `shadow` the class is the one the rule reaches on its own, without
 the caps of automatic execution: the master switch, and the checks that only decide whether a person confirms
 (`confirmation_checks`), which the verdict names instead (`confirmation_needed`). So shadow decisions measure
-whether the rule proposes the right result; nothing in `shadow` is executed or shown as a proposal."""
+whether the rule proposes the right result; nothing in `shadow` is executed or shown as a proposal.
+
+A rule whose action is a fallback (`RuleEvaluation.fallback`) is at best a proposal, in every mode: where it would
+be certain, it is a proposal with the reason `fallback_proposal_only`, in `shadow` as well, so that it never counts
+as certain anywhere. In the mode `proposal` it reads as any rule in that mode. That it yields to every other rule
+that matches or could match is decided before the outcome (`evaluation.py`)."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
@@ -52,7 +57,8 @@ class RuleEvaluation:
 	"""What the engine learned about one rule for one case: its state and mode, whether its conditions matched,
 	which facts it read were unknown, whether unknown conditions are supported by what is known, the results of its
 	checks with the names of those that only decide whether a person confirms, and the answer of its model step if
-	it has one. Without being told otherwise, unknown conditions count as supported."""
+	it has one, and whether its action is a fallback. Without being told otherwise, unknown conditions count as
+	supported."""
 
 	rule: RuleRef
 	state: RuleState
@@ -64,6 +70,7 @@ class RuleEvaluation:
 	model_answer: ModelAnswer | None = None
 	supported: bool = True
 	confirmation_checks: frozenset[str] = frozenset()
+	fallback: bool = False
 
 	def __post_init__(self) -> None:
 		object.__setattr__(self, "state", RuleState(self.state))
@@ -163,8 +170,16 @@ def _single(evaluation: RuleEvaluation, *, automatic_allowed: bool) -> Verdict:
 		named = [Reason("check_failed", name) for name in failed]
 		reasons = named + [reason for reason in reasons if reason.code != "check_failed"]
 		return Verdict(Outcome.PROPOSAL, _capped(mode), execute=False, rules=rules, reasons=tuple(reasons))
+	needed = tuple(Reason("confirmation_needed", name) for name in confirm)
+	if evaluation.fallback and mode != Mode.PROPOSAL:
+		return Verdict(
+			Outcome.PROPOSAL,
+			_capped(mode),
+			execute=False,
+			rules=rules,
+			reasons=(Reason("fallback_proposal_only"), *needed),
+		)
 	if mode == Mode.SHADOW:
-		needed = tuple(Reason("confirmation_needed", name) for name in confirm)
 		return Verdict(Outcome.CERTAIN, mode, execute=False, rules=rules, reasons=(Reason("shadow"), *needed))
 	if mode == Mode.PROPOSAL:
 		return Verdict(Outcome.PROPOSAL, mode, execute=False, rules=rules, reasons=(Reason("mode_proposal"),))

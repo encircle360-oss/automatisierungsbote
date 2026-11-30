@@ -7,18 +7,23 @@
 
 The model is called in-process, as Frappe's own test of a Flow Model's connection does, so it needs neither Flow's
 daemon nor a web worker: it runs inside the background job of the engine. The request takes the messages of the
-question, at most `MAX_TOKENS` tokens, a timeout of `TIMEOUT_SECONDS` and no retry, the temperature 0 unless the
-operator set one in the model's extra params, and a structured output: a JSON schema where the model takes one,
-otherwise a JSON object. The library drops what a model does not take; the answer is read strictly by the core either
-way.
+question, the output tokens and the timeout its template declares (`Question.max_tokens`, `Question.timeout_seconds`),
+no retry, and a structured output: a JSON schema where the model takes one, otherwise a JSON object. It sets no
+temperature: the service's default applies unless the operator set one in the model's extra params. The library
+drops what a model does not take; the answer is read strictly by the core either way.
+
+An answer the service reports as cut at the length limit (the finish reason `length` of its choice, to which the
+library maps each service's own name for it) is no answer with the reason `model_answer_truncated`, and one that
+comes after the timeout is no answer with the reason `model_timeout`; both keep the text that came back for the
+record, and neither is read.
 
 What this module relies on of Frappe, which `tests/test_flow_adapter.py` checks against the Frappe the CI installs:
 the DocType Flow Model with its fields title, enabled, embedding, model_id and roles; `model_config(model,
 check_permission=...)` and `litellm_route(model_id, api_base)` of `frappe.flow.lib.model`; and of the library
-`completion` with its option `drop_params`, `Timeout` and `supports_response_schema`.
+`completion` with its option `drop_params`, `Timeout`, `supports_response_schema` and the finish reason of a choice.
 
-The log gets one line per call with the template and its version, the model, the duration and the class of a
-failure; never the prompt, the facts or the answer, which the decision holds."""
+The log gets one line per call with the template and its version, the model, the duration, the limits of the call and
+the reason and the class of a failure; never the prompt, the facts or the answer, which the decision holds."""
 
 import importlib.util
 import time
@@ -35,8 +40,8 @@ from automatisierungsbote.records.settings import model_identity, model_open_to
 FLOW_MODEL = "Flow Model"
 FLOW_LIBRARY = "frappe.flow.lib.model"
 MODEL_LIBRARY = "litellm"
-TIMEOUT_SECONDS = 30
-MAX_TOKENS = 512
+CUT = "length"
+"""The finish reason of a choice whose text stopped at the length limit, as the library reports it."""
 FIXED = frozenset(
 	{
 		"model",
@@ -73,7 +78,19 @@ class _Unavailable(Exception):
 
 
 class ModelTimeout(Exception):
-	"""The model did not answer within the timeout."""
+	"""The model did not answer within the timeout; `text` is what came back after it, if anything."""
+
+	def __init__(self, text: str | None = None) -> None:
+		super().__init__("the model did not answer within the timeout")
+		self.text = text if isinstance(text, str) else ""
+
+
+class AnswerTruncated(Exception):
+	"""The service reports that the answer stopped at the length limit; `text` is what came back of it."""
+
+	def __init__(self, text: str | None) -> None:
+		super().__init__("the answer stopped at the length limit")
+		self.text = text if isinstance(text, str) else ""
 
 
 @dataclass(frozen=True)
@@ -154,8 +171,8 @@ def request(resolved: _Resolved, question: Question) -> dict[str, object]:
 	kwargs |= {
 		"model": resolved.route,
 		"messages": question.messages(),
-		"max_tokens": MAX_TOKENS,
-		"timeout": TIMEOUT_SECONDS,
+		"max_tokens": question.max_tokens,
+		"timeout": question.timeout_seconds,
 		"num_retries": 0,
 		"drop_params": True,
 	}
@@ -163,8 +180,6 @@ def request(resolved: _Resolved, question: Question) -> dict[str, object]:
 		kwargs["api_key"] = resolved.api_key
 	if resolved.api_base:
 		kwargs["api_base"] = resolved.api_base
-	if "temperature" not in resolved.params:
-		kwargs["temperature"] = 0
 	kwargs["response_format"] = (
 		{
 			"type": "json_schema",
@@ -177,14 +192,24 @@ def request(resolved: _Resolved, question: Question) -> dict[str, object]:
 
 
 def completion(kwargs: Mapping[str, object]) -> str:
-	"""The text the model answers: the one place that calls the library. Tests put a stub transport in its place."""
+	"""The text the model answers: the one place that calls the library. Tests put a stub transport in its place.
+
+	It raises `AnswerTruncated` for an answer the service reports as cut at the length limit, and `ModelTimeout`
+	for one that comes after the timeout, also where the service or the library does not stop the call itself."""
 	import litellm
 
+	started = time.monotonic()
 	try:
 		response = litellm.completion(**kwargs)
 	except litellm.Timeout:
 		raise ModelTimeout from None
-	text = response.choices[0].message.content
+	choice = response.choices[0]
+	text = choice.message.content
+	if getattr(choice, "finish_reason", None) == CUT:
+		raise AnswerTruncated(text)
+	limit = kwargs.get("timeout")
+	if isinstance(limit, int | float) and time.monotonic() - started > limit:
+		raise ModelTimeout(text)
 	if not isinstance(text, str):
 		raise TypeError("the model answered without text")
 	return text
@@ -206,8 +231,10 @@ def ask(model: str | None, user: str, question: Question) -> RawAnswer:
 		text = completion(request(resolved, question))
 	except _Unavailable as refused:
 		failure, known = refused.code, refused.identity or known
-	except ModelTimeout:
-		failure = "model_timeout"
+	except AnswerTruncated as cut:
+		failure, text = "model_answer_truncated", cut.text
+	except ModelTimeout as late:
+		failure, text = "model_timeout", late.text
 	except Exception as raised:
 		failure, error = "model_provider_error", type(raised).__name__
 	finally:
@@ -220,7 +247,9 @@ def ask(model: str | None, user: str, question: Question) -> RawAnswer:
 		model_step=f"{question.template}@{question.template_version}",
 		model=known,
 		duration_ms=duration,
+		max_tokens=question.max_tokens,
+		timeout_seconds=question.timeout_seconds,
 		reason=failure or None,
 		error=error,
 	)
-	return RawAnswer("" if failure else text, known, duration, failure)
+	return RawAnswer(text, known, duration, failure)

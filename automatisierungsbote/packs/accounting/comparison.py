@@ -18,8 +18,8 @@ the submitted vouchers reconciled with it, each as a plain `Voucher`. `compare_s
 In substance means what reaches the general ledger and the open items. For a Journal Entry: its lines by account,
 side and amount, each line on its own, with lines of zero left out; the party of a line where the preview names one;
 the cost center of a line where the preview names one; and the posting date. For a Payment Entry: its payment type,
-the bank's ledger account and no deduction, the paid amount, the party, exactly one invoice with an allocation, that
-allocation, and the posting date. Texts do not count: the remark, the reference and its date, and the voucher type
+the bank's ledger account and no deduction, the paid amount, the party, the invoices with an allocation, the same as
+the preview's, or none for a payment on account, each allocation, and the posting date. Texts do not count: the remark, the reference and its date, and the voucher type
 of a Journal Entry."""
 
 from collections import Counter
@@ -226,10 +226,50 @@ def _payment_difference(proposed: Mapping[str, object], voucher: Voucher) -> Dif
 		return Code.OTHER_AMOUNTS, str(voucher.paid_amount)
 	if (voucher.party_type, voucher.party) != (proposed.get("party_type"), proposed.get("party")):
 		return Code.OTHER_PARTY, voucher.party or ""
-	allocated = [item for item in voucher.references if item.allocated]
-	invoice = (proposed.get("invoice_doctype"), proposed.get("invoice"))
-	if len(allocated) != 1 or (allocated[0].doctype, allocated[0].name) != invoice:
+	wanted = _proposed_references(proposed)
+	if wanted is None:
+		return Code.FIELD_INVALID, "references"
+	allocated = sorted(
+		(item for item in voucher.references if item.allocated), key=lambda item: (item.doctype, item.name)
+	)
+	if [(item.doctype, item.name) for item in allocated] != [(item.doctype, item.name) for item in wanted]:
 		return Code.OTHER_INVOICE, ", ".join(item.name for item in allocated)
-	if allocated[0].allocated != proposed.get("allocated_amount"):
-		return Code.OTHER_ALLOCATION, str(allocated[0].allocated)
+	for posted, item in zip(allocated, wanted, strict=True):
+		if posted.allocated != item.allocated:
+			return Code.OTHER_ALLOCATION, str(posted.allocated)
 	return _date_difference(proposed, voucher)
+
+
+def _proposed_references(proposed: Mapping[str, object]) -> list[InvoiceReference] | None:
+	"""The invoices the preview's Payment Entry allocates to, sorted: its list of references, none for a payment on
+	account, or the one invoice of the payment of an invoice; None when one cannot be read."""
+	references = proposed.get("references")
+	if references is None:
+		items: object = [
+			{
+				"invoice_doctype": proposed.get("invoice_doctype"),
+				"invoice": proposed.get("invoice"),
+				"allocated_amount": proposed.get("allocated_amount"),
+			}
+		]
+	else:
+		items = references
+	if not isinstance(items, list | tuple):
+		return None
+	found = []
+	for item in items:
+		if (
+			not isinstance(item, Mapping)
+			or not isinstance(item.get("invoice_doctype"), str)
+			or not isinstance(item.get("invoice"), str)
+		):
+			return None
+		try:
+			found.append(
+				InvoiceReference(
+					item["invoice_doctype"], item["invoice"], _exact(item.get("allocated_amount"))
+				)
+			)
+		except ValueError:
+			return None
+	return sorted(found, key=lambda item: (item.doctype, item.name))

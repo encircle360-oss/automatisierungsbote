@@ -1,5 +1,7 @@
 """Payments against posted liabilities, such as wage tax, social security, a VAT prepayment or net wages: the row
-pays a configured payee exactly what one liability, or one period's set of the payee's liabilities, leaves open."""
+pays a configured payee exactly what one liability, or one period's set of the payee's liabilities, leaves open. A
+rule may ask for a payment that matches nothing exactly to be proposed against the nearest open liability, which a
+person then confirms."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -103,15 +105,81 @@ def _payment(row: BankRow, posting_date: date, currency: str, explanation) -> Li
 	return LiabilityPayment(tuple(explanation), Posting(posting_date, currency, tuple(lines)))
 
 
+def _distance(explanation: tuple[OpenLiability, ...], paid: Decimal) -> Decimal:
+	return abs(_total(explanation) - paid)
+
+
+def _nearest(
+	row: BankRow,
+	posting_date: date,
+	currency: str,
+	explanations: list[tuple[OpenLiability, ...]],
+	quoted: frozenset[str],
+	paid: Decimal,
+) -> Result[LiabilityPayment]:
+	"""The payment against the one open liability nearest to the amount, only ever proposed: it pays the row's amount
+	and leaves the difference open on the liability account, or puts it there. Not certain when the text quotes a
+	period that has no open liability; when the nearest is further from the amount than its own amount, which is no
+	explanation of the payment, such as what an earlier month left open while the liability of this one is not
+	posted yet; or when no single liability is the nearest."""
+	if quoted:
+		in_period = [item for item in explanations if normalise_period(item[0].period) in quoted]
+		if explanations and not in_period:
+			return not_certain(
+				reason(Code.PERIOD_MISMATCH, quoted=tuple(sorted(quoted))),
+				candidates=tuple(_payment(row, posting_date, currency, item) for item in explanations),
+			)
+		explanations = in_period
+	if not explanations:
+		return not_certain(reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount=paid))
+	distance = min(_distance(item, paid) for item in explanations)
+	nearest = [item for item in explanations if _distance(item, paid) == distance]
+	candidates = tuple(_payment(row, posting_date, currency, item) for item in nearest)
+	if all(distance >= _total(item) for item in nearest):
+		return not_certain(reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount=paid), candidates=candidates)
+	if len(nearest) > 1 or len(nearest[0]) > 1:
+		return not_certain(reason(Code.NEAREST_LIABILITY_UNCLEAR, amount=paid), candidates=candidates)
+	(liability,) = nearest[0]
+	outstanding = normalise_amount(liability.amount)
+	lines = (
+		PostingLine(
+			Role.LIABILITY, Side.DEBIT, paid, qualifier=liability.account_role, party=liability.party
+		),
+		PostingLine(Role.BANK, Side.CREDIT, paid, qualifier=row.account),
+	)
+	period = normalise_period(liability.period)
+	return certain(
+		LiabilityPayment((liability,), Posting(posting_date, currency, lines, proposal_only=True)),
+		reason(
+			Code.NEAREST_LIABILITY,
+			amount=paid,
+			outstanding=outstanding,
+			difference=distance,
+			period=period,
+		),
+		reason(Code.PROPOSAL_ONLY),
+		reason(Code.PERIOD_MATCHES_REFERENCE, period=period)
+		if quoted
+		else reason(Code.PERIOD_NOT_IN_REFERENCE),
+	)
+
+
 def match_liability_payment(
-	row: BankRow, liabilities: Iterable[OpenLiability], payees: Iterable[LiabilityPayee]
+	row: BankRow,
+	liabilities: Iterable[OpenLiability],
+	payees: Iterable[LiabilityPayee],
+	*,
+	propose_nearest: bool = False,
 ) -> Result[LiabilityPayment]:
 	"""Whether a withdrawal pays exactly one posted liability, or one period's set of liabilities of one payee.
 
 	The payee is recognised by the counterparty IBAN or the creditor id. The explanations are each open liability of
 	the payee alone and, per period, the sum of all of the payee's open liabilities of that period. Certain when
 	exactly one explanation equals the amount exactly and, if the text or a reference quotes a period, its period
-	is one of them. The posting debits each liability account and credits the bank."""
+	is one of them. The posting debits each liability account and credits the bank.
+
+	With `propose_nearest`, a payment that no explanation matches exactly is proposed against the nearest open
+	liability of its payees (`_nearest`); an exact match is certain as without it."""
 	amount = amount_of(row)
 	if isinstance(amount, Reason):
 		return not_certain(amount)
@@ -141,6 +209,8 @@ def match_liability_payment(
 			reason(Code.PERIOD_MISMATCH, quoted=tuple(sorted(quoted))),
 			candidates=tuple(_payment(row, posting_date, currency, item) for item in by_amount),
 		)
+	if not fitting and propose_nearest:
+		return _nearest(row, posting_date, currency, explanations, quoted, -amount)
 	if not fitting:
 		return not_certain(
 			reason(Code.NO_LIABILITY_MATCHES_AMOUNT, amount=-amount),

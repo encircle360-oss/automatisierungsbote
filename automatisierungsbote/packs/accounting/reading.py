@@ -294,6 +294,22 @@ def _counts(account: Mapping[str, object], company: str) -> bool:
 	return not account.get("party_internal") or company in (account.get("party_companies") or ())
 
 
+def counted_parties(
+	identifier: tuple[str, str], accounts: Iterable[Mapping[str, object]], company: str
+) -> tuple[tuple[str, str], ...]:
+	"""The distinct parties, as party type and name, whose Bank Accounts carry the identifier and count for a row of
+	the company, sorted."""
+	return tuple(
+		sorted(
+			{
+				(str(account["party_type"]), str(_text(account["party"])))
+				for account in accounts
+				if _carries(account, identifier) and _counts(account, company)
+			}
+		)
+	)
+
+
 def party_facts(
 	identifier: tuple[str, str] | None, accounts: Iterable[Mapping[str, object]], company: str
 ) -> dict[str, object]:
@@ -302,11 +318,7 @@ def party_facts(
 	exactly one, and the party type when all of them have the same; empty (`None`) where there is no such value."""
 	if identifier is None:
 		return {}
-	parties = {
-		(str(account["party_type"]), str(_text(account["party"])))
-		for account in accounts
-		if _carries(account, identifier) and _counts(account, company)
-	}
+	parties = set(counted_parties(identifier, accounts, company))
 	types = {party_type for party_type, _party in parties}
 	return {
 		"counterparty_party": next(iter(parties))[1] if len(parties) == 1 else None,

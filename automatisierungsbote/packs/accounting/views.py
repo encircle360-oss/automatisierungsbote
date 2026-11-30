@@ -28,6 +28,7 @@ from automatisierungsbote.core.display import (
 )
 from automatisierungsbote.packs.accounting import labels
 from automatisierungsbote.packs.accounting.actions import DECLARED
+from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
 from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 from automatisierungsbote.packs.accounting.results import Code, Status
 
@@ -75,6 +76,37 @@ PHRASES: Mapping[Code, str] = {
 	Code.COUNTERPARTY_IBAN_OF_OTHER_PARTY: "The counterparty's IBAN is recorded for another party, {party}, so the "
 	"payment is not posted for this one.",
 	Code.COUNTERPARTY_IBAN_OF_NO_OTHER_PARTY: "The counterparty's IBAN is recorded for no other party.",
+	Code.PARTY_FROM_MASTER_DATA: "The counterparty's account belongs to {party} in the master data.",
+	Code.NO_PARTY_OF_COUNTERPARTY: "No customer or supplier in the master data has the counterparty's account.",
+	Code.PARTY_TYPE_NOT_PAID: "The counterparty's account belongs to a party this action does not pay: "
+	"{party_type}.",
+	Code.SHARED_IDENTIFIER: "{count} parties share the counterparty's account; only the invoice tells which one "
+	"is paid, so a person confirms.",
+	Code.INVOICES_NAMED: "The text names the open invoices {numbers}, outstanding {amount}.",
+	Code.INVOICE_AMOUNT_UNIQUE: "No invoice is named; the invoice {number} is the one open invoice of the party "
+	"with the amount {amount}.",
+	Code.SEVERAL_INVOICES_FIT: "{count} open invoices of the party have the amount {amount}; a person chooses.",
+	Code.INVOICE_OF_NAMED_PERIOD: "Of these, the text names the period {period} of the invoice {number}.",
+	Code.INVOICE_OF_BOOKING_MONTH: "Of these, only the invoice {number} is dated in {period}, the month of the row; "
+	"as the text names no period, a person confirms.",
+	Code.NO_OPEN_INVOICE: "No open invoice of the party fits the payment.",
+	Code.PAYMENT_ON_ACCOUNT: "The payment of {amount} to or from {party} goes on account, without an invoice; it "
+	"waits for its invoice unless the rule allows a payment on account.",
+	Code.PARTIAL_PAYMENT_NAMED: "The invoice is paid in part: {amount} of {outstanding}.",
+	Code.CASH_DISCOUNT_POSSIBLE: "The invoice {number} offers a cash discount until {date}, which may be taken; a "
+	"person decides.",
+	Code.INVOICE_OF_OTHER_PARTY: "The text names the invoice {number} of {party}, another party.",
+	Code.INVOICE_ON_HOLD: "The invoice {number} is on hold for payment.",
+	Code.INVOICE_OUTSIDE_WINDOW: "The invoice {number} of {date} lies outside the dates the rule allows for the "
+	"payment.",
+	Code.INVOICES_WITHIN_WINDOW: "Every invoice paid lies within the dates the rule allows.",
+	Code.PARTY_ACTIVE: "{party} is enabled and not on hold.",
+	Code.PARTY_DISABLED: "{party} is disabled.",
+	Code.PARTY_FROZEN: "{party} is frozen.",
+	Code.PARTY_ON_HOLD: "The payments to {party} are on hold.",
+	Code.PARTY_OF_MASTER_DATA: "The party is the one the master data name for the counterparty's account.",
+	Code.PARTY_NOT_OF_MASTER_DATA: "The party is not the one the master data name for the counterparty's account "
+	"now.",
 	Code.BANK_FEE: "The row is a bank fee.",
 	Code.INTEREST: "The row is interest.",
 	Code.NOT_FEE_OR_INTEREST: "Neither the bank transaction code nor the text names a bank fee or interest.",
@@ -90,6 +122,12 @@ PHRASES: Mapping[Code, str] = {
 	Code.PERIOD_MATCHES_REFERENCE: "The text names the period {period}.",
 	Code.PERIOD_NOT_IN_REFERENCE: "The text names no period.",
 	Code.PERIOD_MISMATCH: "The text names the period {quoted}, which no open liability has.",
+	Code.NEAREST_LIABILITY: "No open liability matches the amount {amount} exactly; the nearest is {outstanding} of "
+	"{period}, {difference} apart, and a person confirms the payment against it.",
+	Code.NEAREST_LIABILITY_UNCLEAR: "No open liability matches the amount {amount}, and no single one is the "
+	"nearest; a person chooses what the payment settles.",
+	Code.NO_LIABILITY_NEAR_AMOUNT: "No open liability of the payee comes near the amount {amount}. Post the "
+	"liability, such as the payroll journal, dated on or before the row; the row is then looked at again.",
 	Code.COUNTERPARTY_STOPPED: "The counterparty is on the stop list.",
 	Code.COUNTERPARTY_NOT_STOPPED: "The counterparty is not on the stop list.",
 	Code.AMOUNT_WITHIN_CAP: "The amount {amount} is within the limit for automatic posting, {cap}.",
@@ -209,10 +247,22 @@ INVOICE_PLACES = (("Sales Invoice", "name"), ("Purchase Invoice", "bill_no"))
 the supplier."""
 INVOICE_KINDS = {"sales": INVOICE_PLACES[:1], "purchase": INVOICE_PLACES[1:]}
 INVOICE_CODES = frozenset(
-	{Code.INVOICE_NUMBER_FOUND, Code.SEVERAL_INVOICES_NAMED, Code.NAMED_INVOICE_NOT_OPEN}
+	{
+		Code.INVOICE_NUMBER_FOUND,
+		Code.SEVERAL_INVOICES_NAMED,
+		Code.NAMED_INVOICE_NOT_OPEN,
+		Code.INVOICES_NAMED,
+		Code.INVOICE_AMOUNT_UNIQUE,
+		Code.INVOICE_OF_NAMED_PERIOD,
+		Code.INVOICE_OF_BOOKING_MONTH,
+		Code.CASH_DISCOUNT_POSSIBLE,
+		Code.INVOICE_OF_OTHER_PARTY,
+		Code.INVOICE_ON_HOLD,
+		Code.INVOICE_OUTSIDE_WINDOW,
+	}
 )
 
-AMOUNTS = frozenset({"amount", "outstanding", "bound", "cap", "debit", "credit"})
+AMOUNTS = frozenset({"amount", "outstanding", "difference", "bound", "cap", "debit", "credit"})
 DATES = frozenset({"date", "start"})
 LISTS = frozenset({"numbers", "quoted", "roles", "balances"})
 NAMED = frozenset({"field", "setting"})
@@ -261,6 +311,11 @@ NAMES: Mapping[str, str] = {
 	"purchase_pattern": "Pattern of Purchase Invoice Numbers",
 	"on": "Date of the balance",
 	"service_account": "Bank Account of the Payment Service",
+	"max_days_invoice_after_payment": "Days an Invoice May Follow Its Payment",
+	"max_days_payment_after_invoice": "Days a Payment May Follow Its Invoice",
+	"references": "Invoices of the voucher",
+	"counterparty_party_count": "Parties with the counterparty's account",
+	"period_phrases": "Phrases of the Current Month",
 }
 """The plain names of the fields and settings that a reason names by their key."""
 
@@ -283,8 +338,17 @@ EVIDENCE = frozenset(
 		Code.COUNTERPARTY_IS_OWN_BANK,
 		Code.PROPOSAL_ONLY,
 		Code.LIABILITY_MATCHED,
+		Code.NEAREST_LIABILITY,
 		Code.PERIOD_MATCHES_REFERENCE,
 		Code.PERIOD_NOT_IN_REFERENCE,
+		Code.PARTY_FROM_MASTER_DATA,
+		Code.SHARED_IDENTIFIER,
+		Code.INVOICES_NAMED,
+		Code.INVOICE_AMOUNT_UNIQUE,
+		Code.PARTIAL_PAYMENT_NAMED,
+		Code.INVOICE_OF_NAMED_PERIOD,
+		Code.INVOICE_OF_BOOKING_MONTH,
+		Code.NO_OPEN_INVOICE,
 	}
 )
 """The codes that speak for a posting; the first reason of a decision that is not among them is why it is not
@@ -334,6 +398,10 @@ TITLES: Mapping[str, str] = {
 
 VOUCHER_CHECKS = frozenset({"bank.voucher_balances", "bank.no_tax_line", "bank.counterparty_not_other_party"})
 """The checks that judge the voucher, which have nothing to judge when none is proposed."""
+ACTION_VOUCHER_CHECKS: Mapping[str, frozenset[str]] = {
+	PARTY_PAYMENT: frozenset({"bank.party_active", "bank.invoice_window"})
+}
+"""The checks an action brings that judge its voucher."""
 PARTY_CHECK = "bank.counterparty_of_party"
 IBAN_CODES = frozenset(
 	{Code.COUNTERPARTY_IBAN_OF_PARTY, Code.COUNTERPARTY_IBAN_NOT_OF_PARTY, Code.COUNTERPARTY_IBAN_NOT_CHECKED}
@@ -356,6 +424,8 @@ WHAT: Mapping[str, str] = {action.name: action.what for action in DECLARED if ac
 WHAT_JOURNAL = "{voucher}, {debit} against {credit}"
 WHAT_RECEIPT = "payment received from {party} for {invoice}, {amount}"
 WHAT_PAYMENT = "payment to {party} for {invoice}, {amount}"
+WHAT_RECEIPT_ON_ACCOUNT = "payment received from {party} on account, {amount}"
+WHAT_PAYMENT_ON_ACCOUNT = "payment to {party} on account, {amount}"
 WHAT_VOUCHER = "{voucher}"
 NO_VOUCHER = {
 	Status.NOT_CERTAIN.value: "No voucher is proposed, because the posting is not certain: {reason}",
@@ -419,6 +489,7 @@ VOUCHER_LABELS = (
 	"Allocated amount",
 	"Outstanding amount",
 	"Party of the payment",
+	"Paid on account",
 )
 ERPNEXT_TERMS = (
 	JOURNAL_ENTRY,
@@ -714,31 +785,67 @@ def _payment(voucher: Mapping[str, object]) -> VoucherView:
 		("Paid amount", _money(voucher.get("paid_amount"), currency)),
 		("Bank Account", _link("Bank Account", voucher.get("bank_account"))),
 		("Ledger account of the bank", _text(voucher.get("bank_ledger_account"))),
-		("Invoice paid", _link(voucher.get("invoice_doctype"), voucher.get("invoice"))),
-		("Allocated amount", _money(voucher.get("allocated_amount"), currency)),
-		("Outstanding amount", _money(voucher.get("outstanding"), currency)),
+		*_allocations(voucher, currency),
 		("Reference", _text(voucher.get("reference_no"))),
 	)
 	rows = tuple(Row(label, value) for label, value in pairs if value is not None)
 	return VoucherView(Term(PAYMENT_ENTRY), rows, remark=_text(voucher.get("remarks")))
 
 
+def _references(voucher: Mapping[str, object]) -> list[Mapping[str, object]]:
+	"""The invoices a Payment Entry allocates to: its list of references, or its one invoice."""
+	found = voucher.get("references")
+	if isinstance(found, list | tuple):
+		return [item for item in found if isinstance(item, Mapping)]
+	return [
+		{
+			"invoice_doctype": voucher.get("invoice_doctype"),
+			"invoice": voucher.get("invoice"),
+			"allocated_amount": voucher.get("allocated_amount"),
+			"outstanding": voucher.get("outstanding"),
+		}
+	]
+
+
+def _allocations(voucher: Mapping[str, object], currency: object) -> list[tuple[str, object]]:
+	pairs: list[tuple[str, object]] = []
+	for item in _references(voucher):
+		pairs += [
+			("Invoice paid", _link(item.get("invoice_doctype"), item.get("invoice"))),
+			("Allocated amount", _money(item.get("allocated_amount"), currency)),
+			("Outstanding amount", _money(item.get("outstanding"), currency)),
+		]
+	unallocated = _amount(voucher.get("unallocated_amount"))
+	if unallocated:
+		pairs.append(("Paid on account", _money(unallocated, currency)))
+	return pairs
+
+
+def _invoices(voucher: Mapping[str, object]) -> object:
+	"""The invoices a Payment Entry pays, as references, one or several; None for a payment on account."""
+	found = tuple(
+		Reference(name, ((doctype, "name"),)) if doctype else name
+		for item in _references(voucher)
+		if (name := _text(item.get("invoice")))
+		for doctype in (_text(item.get("invoice_doctype")),)
+	)
+	if not found:
+		return None
+	return found[0] if len(found) == 1 else found
+
+
 def _what(action: object, voucher: Mapping[str, object]) -> Sentence:
 	"""What a voucher is, without whether it is proposed or posted."""
 	if voucher.get("doctype") == PAYMENT_ENTRY:
-		template = WHAT_RECEIPT if voucher.get("payment_type") == "Receive" else WHAT_PAYMENT
-		party, invoice = _text(voucher.get("party")), _text(voucher.get("invoice"))
-		invoice_doctype = _text(voucher.get("invoice_doctype"))
-		return Sentence(
-			template,
-			{
-				"party": _party(party, _text(voucher.get("party_type"))) if party else None,
-				"invoice": Reference(invoice, ((invoice_doctype, "name"),))
-				if invoice and invoice_doctype
-				else invoice,
-				"amount": _money(voucher.get("paid_amount"), voucher.get("currency")),
-			},
-		)
+		receive = voucher.get("payment_type") == "Receive"
+		party, invoices = _text(voucher.get("party")), _invoices(voucher)
+		values = {
+			"party": _party(party, _text(voucher.get("party_type"))) if party else None,
+			"amount": _money(voucher.get("paid_amount"), voucher.get("currency")),
+		}
+		if invoices is None and "references" in voucher:
+			return Sentence(WHAT_RECEIPT_ON_ACCOUNT if receive else WHAT_PAYMENT_ON_ACCOUNT, values)
+		return Sentence(WHAT_RECEIPT if receive else WHAT_PAYMENT, values | {"invoice": invoices})
 	if voucher.get("doctype") == JOURNAL_ENTRY:
 		lines = _lines(voucher)
 		values = {"debit": _accounts(lines, "debit"), "credit": _accounts(lines, "credit")}
@@ -786,7 +893,7 @@ def describe_proposal(preview: Mapping[str, object]) -> ProposalView:
 	else:
 		template = NO_VOUCHER.get(str(preview.get("status")), NO_VOUCHER_WHY)
 		headline = Sentence(template, {"reason": against})
-	unchecked = set(VOUCHER_CHECKS)
+	unchecked = set(VOUCHER_CHECKS) | ACTION_VOUCHER_CHECKS.get(str(preview.get("action")), frozenset())
 	if not any(_member(code) in IBAN_CODES for code, _params in reasons):
 		unchecked.add(PARTY_CHECK)
 	return ProposalView(headline, None, why, frozenset(unchecked))
@@ -816,6 +923,8 @@ TEXTS = tuple(
 			WHAT_JOURNAL,
 			WHAT_RECEIPT,
 			WHAT_PAYMENT,
+			WHAT_RECEIPT_ON_ACCOUNT,
+			WHAT_PAYMENT_ON_ACCOUNT,
 			WHAT_VOUCHER,
 			*NO_VOUCHER.values(),
 			NO_VOUCHER_BARE,

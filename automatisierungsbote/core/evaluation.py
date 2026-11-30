@@ -9,7 +9,12 @@
    unknown conditions are supported by what is known goes to the outcome with them; a rule with a model step that
    waits only for its answer counts as supported, and so does a rule that lacks a fact because its provider failed,
    so that the failure reaches a person.
-3. Model step: a rule with a model step yields to a rule without one that matches; it takes no part then, and the
+3. Fallback: a rule whose action is a fallback (`Action.fallback`) yields to every rule with another action that
+   matches or could match, a rule that is invalid included: it takes no part then, and the decision names it with
+   `fallback_yields`. Only when no such rule takes part do the fallback rules take part, as any rules do; two that
+   match are several rules that match, and one that matches is at best a proposal (`outcome.py`). A fallback rule
+   that does not match, or could match only on facts that nothing known supports, yields nothing and is not named.
+4. Model step: a rule with a model step yields to a rule without one that matches; it takes no part then, and the
    decision names it with `model_step_yields`. For exactly one matching rule with a model step, or for exactly one
    whose conditions are unknown only because they test the facts its answer adds, the model is asked once
    through the adapter of the case (`Case.ask`), never for a rule that does not match, and not at all when the
@@ -17,12 +22,12 @@
    redaction makes of them, and is not asked while a fact the template requires is unknown or empty. A valid
    answer adds its facts; the conditions of a rule that tests them are evaluated again with them. No valid answer
    leaves the case at most a proposal, with the reason. The call is recorded as it happened (`ModelCall`).
-4. Preview and checks: for exactly one matching rule its action builds the preview from the rule's parameters and,
+5. Preview and checks: for exactly one matching rule its action builds the preview from the rule's parameters and,
    under `rule`, the key, version and company of the rule it runs for and, for a model step, the name of its answer
    (`with_rule`), and the checks of the action and those the rule adds run on the facts and the preview. A check
    that raises or answers with something else than its own check result has failed (`check_error`); a preview that
    cannot be built fails the check `engine.preview` and leaves no preview.
-5. Verdict and decision: the core's `derive_outcome` decides, with the names of the checks the registry declares as
+6. Verdict and decision: the core's `derive_outcome` decides, with the names of the checks the registry declares as
    only deciding whether a person confirms, and `Decision.from_verdict` records it, with the facts the answer added
    among the facts.
 
@@ -87,6 +92,8 @@ LOG_FIELDS = (
 	"model_answer",
 	"model",
 	"duration_ms",
+	"max_tokens",
+	"timeout_seconds",
 	"agreement",
 	"reason",
 	"count",
@@ -299,6 +306,8 @@ def _question(
 		prompt=prompt,
 		allowed=allowed,
 		fields=fields,
+		max_tokens=template.max_tokens,
+		timeout_seconds=template.timeout_seconds,
 	)
 
 
@@ -357,6 +366,11 @@ def _model_step(
 type _Candidate = tuple[ReleasedRule, int, CompiledConditions]
 
 
+def _takes_part(evaluation: RuleEvaluation) -> bool:
+	"""Whether a rule takes part in the outcome of a case: it matches, or it could match."""
+	return evaluation.match == Truth.TRUE or (evaluation.match == Truth.UNKNOWN and evaluation.supported)
+
+
 def evaluate_case(
 	case: Case, registry: Registry, rules: Sequence[ReleasedRule], guard: Guard = isolated
 ) -> Evaluated:
@@ -383,6 +397,7 @@ def evaluate_case(
 			continue
 		result = compiled.evaluate(collected.facts)
 		rule: Rule = released.rule  # type: ignore[assignment]
+		fallback = registry.action(rule.action).fallback
 		if result.truth == Truth.TRUE:
 			matching.append((released, len(evaluations), compiled))
 		waits = (
@@ -400,9 +415,17 @@ def evaluate_case(
 				result.truth,
 				result.unknown | collected.unknown,
 				supported=result.supported or waits or bool(result.unknown & collected.unknown),
+				fallback=fallback,
 			)
 		)
 	yielded: set[int] = set()
+	if any(_takes_part(item) for item in evaluations if not item.fallback):
+		for index, item in enumerate(evaluations):
+			if item.fallback and _takes_part(item):
+				yielded.add(index)
+				reasons.append(Reason("fallback_yields", f"{item.rule.key} v{item.rule.version}"))
+		matching = [item for item in matching if item[1] not in yielded]
+		pending = [item for item in pending if item[1] not in yielded]
 	deterministic = [item for item in matching if item[0].rule.model_step is None]  # type: ignore[union-attr]
 	if deterministic:
 		for released, index, _compiled_conditions in sorted(

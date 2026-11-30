@@ -13,12 +13,13 @@ from automatisierungsbote.packs.accounting.actions import (
 	interest,
 	invoice_payment,
 	liability_payment,
+	party_payment,
 	transfer_leg,
 )
 from automatisierungsbote.packs.accounting.actions.parts import PackAction
 from automatisierungsbote.packs.accounting.plans import Context
 
-MODULES = (transfer_leg, invoice_payment, fee, interest, liability_payment)
+MODULES = (transfer_leg, party_payment, invoice_payment, fee, interest, liability_payment)
 """The modules of the actions; their order is the order of the starter rules and of the suggestions."""
 
 DECLARED: tuple[PackAction, ...] = tuple(module.ACTION for module in MODULES)

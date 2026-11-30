@@ -475,6 +475,111 @@ class LiabilityPaymentTest(TestCase):
 		self.assertEqual(no_tax_line({}, preview).reason.code, "tax_line")
 
 
+CREDITOR_ID = "DE98ZZZ09999999999"
+WAGES = OpenLiability("net_wages", COMPANY, Decimal("2500.00"), "2026-12", "Example Employee")
+EMPLOYEE_TYPES = {("net_wages", "Example Employee"): "Employee"}
+
+
+class NearestLiabilityPaymentTest(TestCase):
+	"""The parameters a newer version of the starter rules of net wages and social security sets."""
+
+	def test_the_action_declares_the_parameters(self):
+		self.assertEqual(
+			[item.key for item in PLAN_PARAMETERS["bank.liability_payment"]],
+			["propose_nearest", "creditor_id_from_description", "remark"],
+		)
+
+	def test_a_payout_that_differs_from_the_liability_is_proposed_and_never_automatic(self):
+		payout = row(amount=Decimal("-2480.00"), counterparty_iban=EMPLOYEE_IBAN, text="Gehalt 12/2026")
+		built = context(
+			payout,
+			site=replace(SITE, unallocated=Decimal("2480.00")),
+			liabilities=(WAGES,),
+			party_types=EMPLOYEE_TYPES,
+		)
+		preview = build_liability_payment(built, PARAMETERS | {"propose_nearest": True})
+		self.assertEqual((preview["status"], preview["proposal_only"]), ("certain", True))
+		self.assertEqual(preview["reasons"][0]["code"], "nearest_liability")
+		self.assertEqual(
+			[
+				(line["account"], line["debit"], line["credit"], line["party"])
+				for line in preview["voucher"]["lines"]
+			],
+			[
+				("Net wages", Decimal("2480.00"), Decimal(0), "Example Employee"),
+				("Giro account", Decimal(0), Decimal("2480.00"), None),
+			],
+		)
+		results = {check.name: check.evaluate({}, preview) for check in CHECKS}
+		self.assertEqual(
+			[name for name, result in results.items() if not result.passed], ["bank.automatic_allowed"]
+		)
+		self.assertEqual(results["bank.automatic_allowed"].reason.code, "proposal_only")
+		canonical_json(preview)
+		for parameters in (PARAMETERS, PARAMETERS | {"propose_nearest": "yes"}):
+			with self.subTest(parameters=parameters):
+				preview = build_liability_payment(built, parameters)
+				self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
+				self.assertFalse(preview["proposal_only"])
+
+	def test_an_exact_payout_stays_automatic(self):
+		payout = row(amount=Decimal("-2500.00"), counterparty_iban=EMPLOYEE_IBAN, text="Gehalt 12/2026")
+		built = context(payout, liabilities=(WAGES,), party_types=EMPLOYEE_TYPES)
+		preview = build_liability_payment(built, PARAMETERS | {"propose_nearest": True})
+		self.assertEqual((preview["status"], preview["proposal_only"]), ("certain", False))
+
+	def test_the_managing_director_on_the_stop_list_is_only_proposed(self):
+		"""The IBAN of a managing director stays on the stop list: the salary is proposed, never posted alone."""
+		payout = row(amount=Decimal("-2500.00"), counterparty_iban=EMPLOYEE_IBAN, text="Gehalt 12/2026")
+		built = context(
+			payout,
+			settings=replace(SETTINGS, stopped_ibans=(EMPLOYEE_IBAN,)),
+			site=replace(SITE, unallocated=Decimal("2500.00")),
+			liabilities=(WAGES,),
+			party_types=EMPLOYEE_TYPES,
+		)
+		preview = build_liability_payment(built, PARAMETERS | {"propose_nearest": True})
+		self.assertEqual(preview["status"], "certain")
+		results = {check.name: check.evaluate({}, preview) for check in CHECKS}
+		self.assertEqual([name for name, result in results.items() if not result.passed], ["bank.stop_list"])
+
+	def test_the_creditor_id_from_the_description(self):
+		"""A fund that collects from changing accounts is known by its creditor id, which older rows carry only in
+		their description."""
+		settings = replace(
+			SETTINGS,
+			liability_accounts=(*SETTINGS.liability_accounts, LiabilityAccount("social_security", "Social")),
+			payees=(*SETTINGS.payees, LiabilityPayee(("social_security",), (), (CREDITOR_ID,))),
+		)
+		social = OpenLiability("social_security", COMPANY, Decimal("980.40"), "2026-12")
+		collected = row(
+			amount=Decimal("-980.40"),
+			counterparty_iban=STRANGER_IBAN,
+			text=f"Beitrag 12/2026 MREF+M-1 CRED+{CREDITOR_ID}",
+		)
+		built = context(collected, settings=settings, liabilities=(social,))
+		preview = build_liability_payment(built, PARAMETERS | {"creditor_id_from_description": True})
+		self.assertEqual(preview["status"], "certain")
+		self.assertEqual(preview["voucher"]["lines"][0]["account"], "Social")
+		for parameters in (PARAMETERS, PARAMETERS | {"creditor_id_from_description": 1}):
+			with self.subTest(parameters=parameters):
+				preview = build_liability_payment(built, parameters)
+				self.assertEqual(
+					(preview["status"], preview["reasons"][0]["code"]),
+					("not applicable", "counterparty_not_a_payee"),
+				)
+		structured = replace(collected, creditor_id="DE11ZZZ00000000001")
+		preview = build_liability_payment(
+			replace(built, row=structured), PARAMETERS | {"creditor_id_from_description": True}
+		)
+		self.assertEqual(preview["reasons"][0]["code"], "counterparty_not_a_payee")
+		unreadable = replace(collected, text="Beitrag 12/2026 CRED+DE00ZZZ09999999999")
+		preview = build_liability_payment(
+			replace(built, row=unreadable), PARAMETERS | {"creditor_id_from_description": True}
+		)
+		self.assertEqual(preview["reasons"][0]["code"], "counterparty_not_a_payee")
+
+
 class GuardResultsTest(TestCase):
 	def codes(self, built: Context, rule=RULE) -> dict:
 		return {
@@ -562,6 +667,7 @@ class BuildersTest(TestCase):
 			ACTIONS,
 			(
 				"bank.transfer_leg",
+				"bank.party_payment",
 				"bank.invoice_payment",
 				"bank.fee",
 				"bank.interest",

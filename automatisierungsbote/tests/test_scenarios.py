@@ -377,7 +377,7 @@ class PositiveScenarioTest(ScenarioTestCase):
 		name = self.row(
 			GIRO, DAY, deposit=1428, bank_party_iban=CUSTOMER_IBAN, description=f"Zahlung {invoice}"
 		)
-		decision = self.confirm(name, "sales_invoice")
+		decision = self.confirm(name, "customer_payment")
 		self.assertEqual(decision.result_type, "Payment Entry")
 		self.assertEqual(
 			exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(0)
@@ -393,7 +393,7 @@ class PositiveScenarioTest(ScenarioTestCase):
 		name = self.row(
 			GIRO, DAY, withdrawal=357, bank_party_iban=SUPPLIER_IBAN, description="Rechnung INV-2026-0815"
 		)
-		decision = self.assert_executed(name, "purchase_invoice", "Payment Entry")
+		decision = self.assert_executed(name, "supplier_payment", "Payment Entry")
 		entry = frappe.get_doc("Payment Entry", decision.result_document)
 		self.assertEqual(
 			(entry.payment_type, entry.party, entry.references[0].reference_name), ("Pay", SUPPLIER, invoice)
@@ -539,19 +539,12 @@ class NearMissScenarioTest(ScenarioTestCase):
 		name = self.row(
 			GIRO, DAY, deposit=611, bank_party_iban=CUSTOMER_IBAN, description=f"{first} {second}"
 		)
-		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"several_invoices_named"})
-
-	def test_an_amount_off_by_one_cent(self):
-		invoice = sales_invoice(622)
-		name = self.row(
-			GIRO, DAY, deposit=621.99, bank_party_iban=CUSTOMER_IBAN, description=f"Zahlung {invoice}"
-		)
 		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"partial_payment"})
 
-	def test_a_partial_payment(self):
+	def test_a_partial_payment_by_a_payer_outside_the_master_data(self):
 		invoice = sales_invoice(633)
 		name = self.row(
-			GIRO, DAY, deposit=300, bank_party_iban=CUSTOMER_IBAN, description=f"Teilzahlung {invoice}"
+			GIRO, DAY, deposit=300, bank_party_iban=STRANGER_IBAN, description=f"Teilzahlung {invoice}"
 		)
 		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"partial_payment"})
 
@@ -573,10 +566,8 @@ class NearMissScenarioTest(ScenarioTestCase):
 		self.assertEqual(failed_checks(decision), {"bank.counterparty_of_party"})
 		invoice = sales_invoice(656)
 		name = self.row(GIRO, DAY, deposit=656, description=f"Zahlung {invoice}")
-		decision = self.assert_not_booked(
-			name, checks={"bank.counterparty_of_party"}, codes={"counterparty_iban_not_checked"}
-		)
-		self.assertEqual(failed_checks(decision), {"bank.counterparty_of_party"})
+		decision = self.assert_not_booked(name, codes={"facts_unknown"})
+		self.assertEqual(decision.outcome, "Candidate", reasons(decision))
 
 	def test_a_counterparty_on_the_stop_list(self):
 		scenario_settings(
@@ -591,6 +582,31 @@ class NearMissScenarioTest(ScenarioTestCase):
 		name = self.row(GIRO, DAY, withdrawal=666, bank_party_iban=SUPPLIER_IBAN, description="INV-2026-0666")
 		decision = self.assert_not_booked(name, checks={"bank.stop_list"})
 		self.assertEqual(failed_checks(decision), {"bank.stop_list"})
+
+	def test_a_payout_that_differs_from_the_posted_net_wages(self):
+		"""Proposed against the nearest liability with the difference, never posted without a person."""
+		wages = account("Net wages payable")
+		post_liability(wages, 4444.44, "Employee", self.person)
+		name = self.row(GIRO, DAY, withdrawal=4400, bank_party_iban=EMPLOYEE_IBAN, description="Gehalt")
+		decision = self.assert_not_booked(
+			name, checks={"bank.automatic_allowed"}, codes={"nearest_liability"}
+		)
+		self.assertEqual(
+			(decision.rule_key, failed_checks(decision)), ("bank.net_wages.ext", {"bank.automatic_allowed"})
+		)
+		lines = json.loads(decision.preview)["voucher"]["lines"]
+		self.assertEqual(
+			[(line["account"], line["party"]) for line in lines],
+			[(wages, self.person), (account("Giro"), None)],
+		)
+
+	def test_a_reimbursement_to_an_employee_is_no_salary(self):
+		name = self.row(
+			GIRO, DAY, withdrawal=87.3, bank_party_iban=EMPLOYEE_IBAN, description="Erstattung Auslagen"
+		)
+		decision = self.decided(name)
+		self.assertEqual((decision.outcome, decision.executed), ("None", 0), reasons(decision))
+		self.assertFalse(decision.rule_key)
 
 	def test_an_amount_above_the_cap(self):
 		post_liability(account("Wage tax payable"), 6177)
@@ -659,6 +675,32 @@ class NearMissScenarioTest(ScenarioTestCase):
 			return
 		self.drain()
 		self.assert_not_booked(name, checks={"bank.account_currency"})
+
+
+class PartialPaymentScenarioTest(ScenarioTestCase):
+	"""A customer of the master data who pays one named invoice in part, also short by one cent: the invoice keeps the
+	rest open, and the payment is posted in the mode Automatic, as its payment terms offer no cash discount."""
+
+	def setUp(self):
+		super().setUp()
+		self.use("Automatic", automatic=True)
+
+	def test_one_named_invoice_paid_in_part(self):
+		for amount, paid, rest in ((622, 621.99, "0.01"), (634, 300, "334")):
+			with self.subTest(paid=paid):
+				invoice = sales_invoice(amount)
+				name = self.row(
+					GIRO,
+					DAY,
+					deposit=paid,
+					bank_party_iban=CUSTOMER_IBAN,
+					description=f"Teilzahlung {invoice}",
+				)
+				decision = self.assert_executed(name, "customer_payment", "Payment Entry")
+				self.assertIn("partial_payment_named", preview_codes(decision))
+				self.assertEqual(
+					exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(rest)
+				)
 
 
 class ConfirmDespiteScenarioTest(ScenarioTestCase):
@@ -738,7 +780,7 @@ class ConfirmDespiteScenarioTest(ScenarioTestCase):
 		self.confirm_despite(name, {"bank.automatic_allowed"})
 
 	def test_a_payer_the_books_do_not_know_for_the_party(self):
-		for amount, iban in ((657, None), (658, STRANGER_IBAN)):
+		for amount, iban in ((658, STRANGER_IBAN),):
 			with self.subTest(iban=iban):
 				invoice = sales_invoice(amount)
 				fields = {"bank_party_iban": iban} if iban else {}
@@ -768,8 +810,10 @@ class ConfirmDespiteScenarioTest(ScenarioTestCase):
 		name = self.row(
 			GIRO, DAY, deposit=659, bank_party_iban=OTHER_PARTY_IBAN, description=f"Zahlung {invoice}"
 		)
-		self.assertIn("counterparty_iban_of_other_party", self.check_codes(name))
-		self.assert_refused(name, "bank.counterparty_not_other_party", BOOKKEEPER)
+		decision = self.decided(name)
+		self.assertEqual(decision.rule_key, "bank.supplier_payment.ext", reasons(decision))
+		self.assertIn("payment_on_account", preview_codes(decision))
+		self.assert_refused(name, "bank.decision_certain", BOOKKEEPER)
 
 	def test_remembering_the_payers_iban_for_the_party(self):
 		invoice = sales_invoice(661)
@@ -798,7 +842,7 @@ class ConfirmDespiteScenarioTest(ScenarioTestCase):
 		name = self.row(
 			GIRO, DAY, deposit=662, bank_party_iban=NEW_PAYER_IBAN, description=f"Zahlung {invoice}"
 		)
-		self.assert_executed(name, "sales_invoice", "Payment Entry")
+		self.assert_executed(name, "customer_payment", "Payment Entry")
 
 	def test_without_the_right_to_create_bank_accounts_nothing_is_remembered(self):
 		invoice = sales_invoice(663)
@@ -1135,9 +1179,9 @@ class WaitingScenarioTest(ScenarioTestCase):
 				self.sweep_twice(name)
 				self.assert_rechecked(name)
 				if mode == "Proposal":
-					decision = self.confirm(name, "sales_invoice")
+					decision = self.confirm(name, "customer_payment")
 				else:
-					decision = self.assert_executed(name, "sales_invoice", "Payment Entry")
+					decision = self.assert_executed(name, "customer_payment", "Payment Entry")
 				self.assertEqual(
 					exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(0)
 				)
@@ -1150,7 +1194,7 @@ class WaitingScenarioTest(ScenarioTestCase):
 			GIRO, DAY, deposit=1519, bank_party_iban=CUSTOMER_IBAN, description=f"Zahlung {invoice}"
 		)
 		self.sweep_twice(name)
-		self.assert_executed(name, "sales_invoice", "Payment Entry")
+		self.assert_executed(name, "customer_payment", "Payment Entry")
 		self.assertEqual(self.generations(name), [1])
 
 	def test_a_liability_payment_before_the_liability_is_posted(self):
@@ -1166,6 +1210,16 @@ class WaitingScenarioTest(ScenarioTestCase):
 		self.assert_rechecked(name)
 		self.assert_executed(name, "wage_tax")
 		self.assertEqual(balance(liability), before)
+
+	def test_net_wages_paid_before_the_payroll_journal_is_posted(self):
+		self.use("Automatic", automatic=True)
+		wages = account("Net wages payable")
+		name = self.row(GIRO, DAY, withdrawal=3888.88, bank_party_iban=EMPLOYEE_IBAN, description="Gehalt")
+		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"no_liability_near_amount"})
+		post_liability(wages, 3888.88, "Employee", self.person)
+		self.sweep_twice(name)
+		self.assert_rechecked(name)
+		self.assert_executed(name, "net_wages")
 
 	def test_a_waiting_proposal_keeps_its_generation_while_nothing_arrives(self):
 		self.use("Proposal")

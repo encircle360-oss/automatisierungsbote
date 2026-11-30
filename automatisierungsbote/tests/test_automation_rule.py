@@ -13,7 +13,7 @@ from frappe.tests import IntegrationTestCase
 from automatisierungsbote import rules, site_registry
 from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.gate import ShadowRecord
-from automatisierungsbote.core.registry import Registry, build
+from automatisierungsbote.core.registry import Action, Registry, build
 from automatisierungsbote.core.rules import rule_hash
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.records.rules import rule_name
@@ -353,6 +353,29 @@ class TransitionsTest(RuleTestCase):
 			with self.patch_records(records), self.assertRaises(frappe.ValidationError):
 				rules.change_mode(proposal.name, "Automatic", "Not from proposal")
 
+	def test_a_rule_whose_action_is_a_fallback_never_becomes_automatic(self):
+		fallback = "todo.fallback"
+		registry = pack.registry()
+		registry.declare(Action(fallback, pack.build, pack.execute, pack.undo, fallback=True), pack=pack.NAME)
+		self.enterContext(site_registry.using(registry))
+		rule = reload(make_rule(new_key(), release=True, action=fallback))
+		records = [
+			ShadowRecord(
+				rules.gate_subject(rule),
+				frappe.utils.get_datetime(f"2026-0{month}-0{day} 10:00").astimezone(),
+				checks_passed=True,
+				agreed=True,
+			)
+			for month in (1, 2, 3)
+			for day in range(1, 7)
+		]
+		with as_user(user("manager")), self.patch_records(records):
+			self.assertTrue(rules.gate(rule.name)["passed"])
+			with self.assertRaisesRegex(frappe.ValidationError, "fallback"):
+				rules.change_mode(rule.name, "Automatic", "The gate passed")
+			self.assertEqual(rules.change_mode(rule.name, "Proposal", "Show the proposals"), "Proposal")
+		self.assertEqual(reload(rule).mode, "Proposal")
+
 	def patch_records(self, records):
 		return mock.patch("automatisierungsbote.rules.shadow_records", return_value=records)
 
@@ -414,6 +437,18 @@ class AmendTest(RuleTestCase):
 
 
 class OptionsTest(RuleTestCase):
+	def test_the_form_knows_which_action_is_a_fallback_so_that_change_mode_does_not_offer_automatic(self):
+		registry = pack.registry()
+		registry.declare(
+			Action("todo.fallback", pack.build, pack.execute, pack.undo, fallback=True), pack=pack.NAME
+		)
+		with site_registry.using(registry), as_user(user("manager")):
+			options = rules.rule_options(pack.TRIGGER, pack.ACTION)
+		self.assertEqual(
+			{item["value"]: item.get("fallback") for item in options["actions"]},
+			{pack.ACTION: None, "todo.fallback": True},
+		)
+
 	def test_the_form_offers_what_the_packs_declare_with_the_labels_of_the_facts(self):
 		with as_user(user("manager")):
 			options = rules.rule_options(pack.TRIGGER, pack.ACTION)

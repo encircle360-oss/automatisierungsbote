@@ -18,7 +18,16 @@ from typing import Any
 from automatisierungsbote.core.display import Reference
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.names import NAME, is_name
-from automatisierungsbote.core.questions import ANSWER_TYPES, Answer, Choice
+from automatisierungsbote.core.questions import (
+	ANSWER_TYPES,
+	MAX_TOKENS,
+	MAX_TOKENS_LIMIT,
+	TIMEOUT_LIMIT,
+	TIMEOUT_SECONDS,
+	Answer,
+	Choice,
+	within_limits,
+)
 from automatisierungsbote.core.results import CheckResult, Comparison
 
 __all__ = [
@@ -436,7 +445,11 @@ class Action:
 
 	`summary`, when given, is a plain English sentence that the user interface translates: what the action produces
 	in general terms, such as the kind of voucher it posts and its lines, which the rule sheet shows; `title`, when
-	given, is the plain English name a person picks the action by, which the user interface translates."""
+	given, is the plain English name a person picks the action by, which the user interface translates.
+
+	`fallback=True` makes the action a fallback, such as a proposal from what was booked before: a rule with it takes
+	part in a case only when no rule with another action matches or could match, and it is at best a proposal,
+	whatever its mode; it never becomes automatic (`evaluation.py`, `outcome.py`, `lifecycle.mode_allowed`)."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
@@ -447,6 +460,7 @@ class Action:
 	describe: Callable[[Preview], Any] | None = None
 	summary: str | None = None
 	title: str | None = None
+	fallback: bool = False
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -454,6 +468,8 @@ class Action:
 			_check_callable(Kind.ACTION, self.name, label, getattr(self, label))
 		if not isinstance(self.compared, bool):
 			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is compared")
+		if not isinstance(self.fallback, bool):
+			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is a fallback")
 		owner = f"the action {self.name!r}"
 		if isinstance(self.parameters, str) or not isinstance(self.parameters, Iterable):
 			raise InvalidEntry(f"the parameters of {owner} are not a list of parameters")
@@ -543,7 +559,12 @@ class PromptTemplate:
 	at all. `redact(facts)`, when given, receives the facts the template names and returns what is sent instead,
 	such as a derived fact in place of a raw one; `render(facts)` then receives only what is sent, and the decision
 	records exactly that. A template without an answer cannot be used by a rule. `title`, when given, is the plain
-	English name a person picks the template by."""
+	English name a person picks the template by.
+
+	`max_tokens` and `timeout_seconds` bound the call: the output tokens the model may answer with, which for a model
+	that reasons before it answers include its reasoning, and the seconds it may take. They are whole numbers from 1
+	up to `MAX_TOKENS_LIMIT` and `TIMEOUT_LIMIT`. They bound the call, not what is asked, so a change of them is no
+	new version of the template; the decision records the limits it was asked with."""
 
 	name: str
 	version: int
@@ -553,12 +574,19 @@ class PromptTemplate:
 	required: tuple[str, ...] = ()
 	redact: Callable[[Facts], Facts] | None = None
 	title: str | None = None
+	max_tokens: int = MAX_TOKENS
+	timeout_seconds: int = TIMEOUT_SECONDS
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
 		owner = f"the prompt template {self.name!r}"
 		if not isinstance(self.version, int) or isinstance(self.version, bool) or self.version < 1:
 			raise InvalidEntry(f"{owner} has no version from 1 up")
+		if not within_limits(self.max_tokens, self.timeout_seconds):
+			raise InvalidEntry(
+				f"{owner} limits its call to whole numbers from 1 up to {MAX_TOKENS_LIMIT} tokens and "
+				f"{TIMEOUT_LIMIT} seconds"
+			)
 		object.__setattr__(self, "facts", _names(owner, "facts", self.facts))
 		_check_callable(Kind.PROMPT_TEMPLATE, self.name, "render function", self.render)
 		if self.answer is not None and not isinstance(self.answer, ANSWER_TYPES):

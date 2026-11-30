@@ -676,6 +676,236 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 			self.registry.action("bank.invoice_payment").execute(preview)
 
 
+def iban(number: int) -> str:
+	"""An invented German IBAN with bank code 12345678, the account number and valid check digits."""
+	bban = f"12345678{number:010d}"
+	return f"DE{98 - int(bban + '131400') % 97:02d}{bban}"
+
+
+def party_with_iban(party_type: str, name: str, account: str, **values) -> str:
+	"""A Customer or Supplier and its Bank Account with the IBAN given; the party is made once."""
+	if party_type == "Customer":
+		fields = {
+			"customer_name": name,
+			"customer_group": leaf("Customer Group"),
+			"territory": leaf("Territory"),
+		}
+	else:
+		fields = {"supplier_name": name, "supplier_group": leaf("Supplier Group")}
+	make(party_type, name, fields | values)
+	make(
+		"Bank Account",
+		f"{name} {account[-4:]} - {BANK}",
+		{
+			"account_name": f"{name} {account[-4:]}",
+			"bank": BANK,
+			"party_type": party_type,
+			"party": name,
+			"iban": account,
+		},
+	)
+	return account
+
+
+def invoice(party_type: str, party: str, amount, posting_date, number: str | None = None) -> str:
+	"""A submitted Sales Invoice of a customer or Purchase Invoice of a supplier, due in 30 days."""
+	values = {
+		"company": COMPANY,
+		"posting_date": posting_date,
+		"set_posting_time": 1,
+		"due_date": add_days(posting_date, 30),
+		"currency": "EUR",
+	}
+	if party_type == "Customer":
+		values |= {
+			"doctype": "Sales Invoice",
+			"customer": party,
+			"selling_price_list": PRICE_LIST,
+			"items": [{"item_code": ITEM, "qty": 1, "rate": amount, "income_account": account("Sales")}],
+		}
+	else:
+		values |= {
+			"doctype": "Purchase Invoice",
+			"supplier": party,
+			"bill_no": number,
+			"bill_date": posting_date,
+			"items": [
+				{
+					"item_code": ITEM,
+					"qty": 1,
+					"rate": amount,
+					"expense_account": account("Administrative Expenses"),
+				}
+			],
+		}
+	document = frappe.get_doc(values).insert()
+	document.submit()
+	return document.name
+
+
+def outstanding(doctype: str, name: str) -> Decimal:
+	return exact(frappe.db.get_value(doctype, name, "outstanding_amount"))
+
+
+class PartyPaymentTest(AccountingSiteTestCase):
+	"""The payment to the party of the counterparty's account. Each test has parties of its own, so that the open
+	invoices of other tests do not count."""
+
+	ACTION = "bank.party_payment"
+
+	def party_failed(self, name: str, preview: dict) -> dict:
+		facts = self.facts(name)
+		return {
+			check.name: result.reason.code
+			for check in self.registry.checks_for(self.ACTION)
+			if not (result := check.evaluate(facts, preview)).passed
+		}
+
+	def run_party(self, name: str, **parameters) -> tuple[dict, dict]:
+		preview = self.preview(self.ACTION, name, **parameters)
+		self.assertEqual(self.party_failed(name, preview), {}, preview["reasons"])
+		with acting_as(ACTOR):
+			reference = self.registry.action(self.ACTION).execute(preview)
+		self.assertEqual(transaction_state(name), ("Reconciled", Decimal(0)))
+		return preview, reference
+
+	def test_a_supplier_paid_for_two_invoices_it_names(self):
+		supplier = "Example Party Supplies One"
+		account_iban = party_with_iban("Supplier", supplier, iban(2001))
+		first = invoice("Supplier", supplier, 60, add_days(DAY, -10), "PP-1001")
+		second = invoice("Supplier", supplier, 40, add_days(DAY, -8), "PP-1002")
+		name = transaction(
+			GIRO, DAY, withdrawal=100, bank_party_iban=account_iban, description="PP-1001 PP-1002"
+		)
+		facts = self.facts(name)
+		self.assertEqual(
+			(
+				facts["counterparty_party"],
+				facts["counterparty_party_type"],
+				facts["counterparty_party_count"],
+			),
+			(supplier, "Supplier", 1),
+		)
+		preview, out = self.run_party(name)
+		entry = frappe.get_doc("Payment Entry", out["name"])
+		self.assertEqual((entry.payment_type, entry.party_type, entry.party), ("Pay", "Supplier", supplier))
+		self.assertEqual(
+			sorted((row.reference_name, exact(row.allocated_amount)) for row in entry.references),
+			sorted([(first, Decimal(60)), (second, Decimal(40))]),
+		)
+		self.assertEqual(
+			(entry.reference_no, getdate(entry.posting_date), entry.bank_account), (name, DAY, GIRO)
+		)
+		payable = frappe.db.get_value("Company", COMPANY, "default_payable_account")
+		self.assertEqual(
+			sorted(ledger("Payment Entry", out["name"])),
+			sorted(
+				[
+					(account("Giro"), Decimal(0), Decimal(100), None, DAY),
+					(payable, Decimal(60), Decimal(0), supplier, DAY),
+					(payable, Decimal(40), Decimal(0), supplier, DAY),
+				]
+			),
+		)
+		self.assertEqual(
+			(outstanding("Purchase Invoice", first), outstanding("Purchase Invoice", second)), (0, 0)
+		)
+		document = frappe.get_doc("Bank Transaction", name)
+		self.assertEqual(site.compare(document, preview).reason.code, "voucher_agrees")
+		self.assertEqual(site.suggest(document), self.ACTION)
+		posted = site.posted_voucher("Payment Entry", out["name"])
+		self.assertEqual(len(posted["references"]), 2)
+		self.undo(self.ACTION, out, Decimal(100))
+		self.assertEqual(
+			(outstanding("Purchase Invoice", first), outstanding("Purchase Invoice", second)),
+			(Decimal(60), Decimal(40)),
+		)
+
+	def test_a_customer_pays_by_the_company_s_own_direct_debit(self):
+		"""The row carries the customer's IBAN and the company's mandate reference, no invoice number: the one open
+		invoice of the customer with the amount is paid."""
+		customer = "Example Party Customer One"
+		account_iban = party_with_iban("Customer", customer, iban(2002))
+		sale = invoice("Customer", customer, 49, add_days(DAY, -14))
+		name = transaction(
+			GIRO,
+			DAY,
+			deposit=49,
+			bank_party_iban=account_iban,
+			description="SEPA-BASISLASTSCHRIFT EREF+DD-0001 MREF+EXT-0001 CRED+DE98ZZZ09999999999",
+		)
+		preview, out = self.run_party(name)
+		self.assertEqual(preview["reasons"][-1]["code"], "invoice_amount_unique")
+		entry = frappe.get_doc("Payment Entry", out["name"])
+		self.assertEqual((entry.payment_type, entry.party), ("Receive", customer))
+		self.assertEqual(outstanding("Sales Invoice", sale), Decimal(0))
+		self.undo(self.ACTION, out, Decimal(49))
+
+	def test_an_invoice_dated_after_its_payment(self):
+		"""ERPNext takes a Payment Entry allocated to an invoice dated after it: the general ledger carries the
+		payment on its own date, and the invoice is paid."""
+		supplier = "Example Party Supplies Two"
+		account_iban = party_with_iban("Supplier", supplier, iban(2003))
+		later = invoice("Supplier", supplier, 30, add_days(DAY, 5), "PP-2001")
+		name = transaction(GIRO, DAY, withdrawal=30, bank_party_iban=account_iban, description="Advance")
+		_preview, out = self.run_party(name)
+		payable = frappe.db.get_value("Company", COMPANY, "default_payable_account")
+		self.assertIn((payable, Decimal(30), Decimal(0), supplier, DAY), ledger("Payment Entry", out["name"]))
+		self.assertEqual(outstanding("Purchase Invoice", later), Decimal(0))
+		self.undo(self.ACTION, out, Decimal(30))
+		self.assertEqual(outstanding("Purchase Invoice", later), Decimal(30))
+
+	def test_a_payment_without_an_invoice_waits_unless_the_rule_allows_it_on_account(self):
+		supplier = "Example Party Supplies Three"
+		account_iban = party_with_iban("Supplier", supplier, iban(2004))
+		name = transaction(GIRO, DAY, withdrawal=25, bank_party_iban=account_iban, description="Order 77")
+		waiting = self.preview(self.ACTION, name)
+		self.assertEqual(
+			(waiting["status"], waiting["reasons"][-1]["code"]), ("not certain", "payment_on_account")
+		)
+		_preview, out = self.run_party(name, allow_on_account=True)
+		entry = frappe.get_doc("Payment Entry", out["name"])
+		self.assertEqual((list(entry.references), exact(entry.unallocated_amount)), ([], Decimal(25)))
+		self.undo(self.ACTION, out, Decimal(25))
+
+	def test_master_data_changed_since_the_preview_is_refused(self):
+		supplier = "Example Party Supplies Four"
+		account_iban = party_with_iban("Supplier", supplier, iban(2005))
+		invoice("Supplier", supplier, 12, add_days(DAY, -3), "PP-4001")
+		name = transaction(GIRO, DAY, withdrawal=12, bank_party_iban=account_iban, description="PP-4001")
+		preview = self.preview(self.ACTION, name)
+		self.assertEqual(self.party_failed(name, preview), {})
+		frappe.db.set_value("Bank Account", f"{supplier} {account_iban[-4:]} - {BANK}", "disabled", 1)
+		with acting_as(ACTOR), self.assertRaises(site.Refused):
+			self.registry.action(self.ACTION).execute(preview)
+		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal(12)))
+
+	def test_a_supplier_whose_payments_are_on_hold_is_not_paid(self):
+		supplier = "Example Party Supplies Five"
+		account_iban = party_with_iban("Supplier", supplier, iban(2006), on_hold=1, hold_type="Payments")
+		invoice("Supplier", supplier, 14, add_days(DAY, -3), "PP-5001")
+		name = transaction(GIRO, DAY, withdrawal=14, bank_party_iban=account_iban, description="PP-5001")
+		preview = self.preview(self.ACTION, name)
+		self.assertEqual(self.party_failed(name, preview), {"bank.party_active": "party_on_hold"})
+
+	def test_suppliers_sharing_an_account_are_told_apart_by_the_invoice_and_only_proposed(self):
+		shared = iban(2007)
+		first, second = "Example Marketplace Seller One", "Example Marketplace Seller Two"
+		party_with_iban("Supplier", first, shared)
+		party_with_iban("Supplier", second, shared)
+		bill = invoice("Supplier", second, 75, add_days(DAY, -2), "MS-0001")
+		name = transaction(GIRO, DAY, withdrawal=75, bank_party_iban=shared, description="Order 302-0000001")
+		self.assertEqual(self.facts(name)["counterparty_party_count"], 2)
+		preview = self.preview(self.ACTION, name)
+		self.assertEqual((preview["status"], preview["proposal_only"]), ("certain", True))
+		self.assertEqual(self.party_failed(name, preview), {"bank.automatic_allowed": "proposal_only"})
+		with acting_as(ACTOR):
+			out = self.registry.action(self.ACTION).execute(preview)
+		self.assertEqual(frappe.db.get_value("Payment Entry", out["name"], "party"), second)
+		self.assertEqual(outstanding("Purchase Invoice", bill), Decimal(0))
+		self.undo(self.ACTION, out, Decimal(75))
+
+
 FEE = MappingProxyType({"phrases": ("account fee",), "max_amount": Decimal(50)})
 
 
