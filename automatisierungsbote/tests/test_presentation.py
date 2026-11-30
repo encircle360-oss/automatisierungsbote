@@ -3,6 +3,7 @@ groups, what happened, and the summary of a row of the list; built from the stor
 declare, and never failing for what a pack or a stored value does."""
 
 import re
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -38,13 +39,14 @@ from automatisierungsbote.records.presentation import (
 	summarise,
 )
 from automatisierungsbote.tests.accounting_data import BANK_IBAN, CUSTOMER_IBAN, row
-from automatisierungsbote.tests.test_accounting_plans import PARAMETERS, SALES, context
+from automatisierungsbote.tests.test_accounting_plans import PARAMETERS, SALES, SITE, context
 
 APP = Path(__file__).resolve().parents[1]
 FORMATTER = Formatter(number=number_text)
 REGISTRY = build([accounting])
 RULE = RuleRef("bank.fees", 2, "a" * 64)
 FEE_PARAMETERS = PARAMETERS | {"codes": ("805",), "max_amount": Decimal(50)}
+MODE_PROPOSAL = (Reason("mode_proposal"),)
 FACTS = {
 	"bank_transaction": "row-1",
 	"bank_account": "giro",
@@ -64,7 +66,7 @@ def stored(
 	*,
 	outcome=Outcome.PROPOSAL,
 	mode=Mode.PROPOSAL,
-	reasons=(Reason("mode_proposal"),),
+	reasons=MODE_PROPOSAL,
 	checks=(),
 	facts=FACTS,
 	rules=(RULE,),
@@ -84,13 +86,13 @@ def stored(
 		reasons=tuple(reasons),
 		preview=preview,
 	)
-	values = decision_fields(decision) | {"name": "dec-1", "rule": "bank.fees-2" if rules else None}
+	values = decision_fields(decision) | {"name": "dec-1", "rule": "bank.fees-2" if len(rules) == 1 else None}
 	return values | fields, check_rows(decision)
 
 
 def fee_preview():
 	fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
-	return build_fee(context(fee), FEE_PARAMETERS)
+	return build_fee(context(fee, site=replace(SITE, unallocated=Decimal("7.50"))), FEE_PARAMETERS)
 
 
 def fee_checks(preview):
@@ -203,7 +205,8 @@ class FeeProposalTest(TestCase):
 class NoVoucherTest(TestCase):
 	def test_checks_without_a_voucher_are_not_evaluated_not_failed(self):
 		deposit = row(amount=Decimal("500.00"), text="Payment RE-2027-0001", counterparty_iban=CUSTOMER_IBAN)
-		preview = build_invoice_payment(context(deposit, invoices=(SALES,)), PARAMETERS)
+		site = replace(SITE, unallocated=Decimal("500.00"))
+		preview = build_invoice_payment(context(deposit, invoices=(SALES,), site=site), PARAMETERS)
 		results = tuple(check.evaluate({}, preview) for check in REGISTRY.checks_for("bank.invoice_payment"))
 		view = shown(
 			stored(
@@ -223,13 +226,13 @@ class NoVoucherTest(TestCase):
 		checks = view["checks"]
 		self.assertEqual(
 			[item["name"] for item in checks["failed"]],
-			["bank.counterparty_of_party", "bank.decision_certain"],
+			["bank.decision_certain"],
 		)
 		self.assertEqual(
 			[item["name"] for item in checks["not_evaluated"]], ["bank.no_tax_line", "bank.voucher_balances"]
 		)
 		self.assertEqual(checks["not_evaluated"][0]["text"], "Not known: Voucher.")
-		self.assertEqual(checks["passed_summary"], "12 checks passed")
+		self.assertEqual(checks["passed_summary"], "11 checks passed")
 		self.assertIn(
 			{"text": "The check Posting certain did not pass, so a person decides.", "link": None},
 			view["happened"],
@@ -498,7 +501,7 @@ class GenericTest(TestCase):
 		self.assertEqual(voucher["title"], "Proposed action")
 		self.assertEqual(
 			[(item["label"], item["value"]["text"]) for item in voucher["rows"]],
-			[("description", "Check <b>it</b>"), ("amount", "1.50"), ("nested", "a: 1, 2")],
+			[("amount", "1.50"), ("description", "Check <b>it</b>"), ("nested", "a: 1, 2")],
 		)
 		self.assertEqual(voucher["lines"], [])
 		self.assertEqual(view["parameters"], [])
@@ -634,7 +637,13 @@ class SummaryTest(TestCase):
 		self.assertEqual(summarise(fields, note_pack(), FORMATTER, None)["rule"], "")
 
 
-SOURCES = [path for path in APP.rglob("*.py") if "tests" not in path.parts and "packs" not in path.parts]
+SOURCES = [
+	path
+	for path in APP.rglob("*.py")
+	if "tests" not in path.parts and "packs" not in path.parts and path.name != "gate.py"
+]
+"""The modules whose reasons a decision can hold: the packs have their own sentences, and the reasons of the
+hit-rate gate are shown on the rule, never on a decision."""
 
 
 def emitted_codes() -> set[str]:
@@ -678,3 +687,42 @@ class CoreReasonsTest(TestCase):
 		self.assertIsInstance(REGISTRY.action("bank.fee").describe(fee_preview()), ProposalView)
 		self.assertIsInstance(Parameter("a", "b"), Parameter)
 		self.assertIsInstance(Sentence("x"), Sentence)
+
+
+class EdgeTest(TestCase):
+	def test_several_failed_checks_are_named_in_one_sentence_and_an_unknown_reason_keeps_its_detail(self):
+		view = shown(
+			stored(
+				None,
+				reasons=(
+					Reason("check_failed", "bank.period_open"),
+					Reason("check_failed", "bank.stop_list"),
+					Reason("made_up", "with a detail"),
+				),
+			)
+		)
+		self.assertEqual(
+			[item["text"] for item in view["happened"][:2]],
+			[
+				"The checks Posting period open, Counterparty not on the stop list did not pass, so a person "
+				"decides.",
+				"made_up: with a detail",
+			],
+		)
+
+	def test_a_shadow_decision_of_a_trigger_without_a_comparer_shows_the_code_of_its_basis(self):
+		view = shown(
+			stored(
+				None,
+				facts={},
+				subject=("Note", "note-1"),
+				mode=Mode.SHADOW,
+				shadow_agreement="Unknown",
+				comparison_basis="nothing_yet",
+			),
+			registry=note_pack(),
+		)
+		self.assertIn(
+			"Shadow: nothing was posted, and it is not compared yet: nothing_yet",
+			[item["text"] for item in view["happened"]],
+		)
