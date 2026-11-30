@@ -585,6 +585,31 @@ class NearMissScenarioTest(ScenarioTestCase):
 		decision = self.assert_not_booked(name, checks={"bank.stop_list"})
 		self.assertEqual(failed_checks(decision), {"bank.stop_list"})
 
+	def test_a_payout_that_differs_from_the_posted_net_wages(self):
+		"""Proposed against the nearest liability with the difference, never posted without a person."""
+		wages = account("Net wages payable")
+		post_liability(wages, 4444.44, "Employee", self.person)
+		name = self.row(GIRO, DAY, withdrawal=4400, bank_party_iban=EMPLOYEE_IBAN, description="Gehalt")
+		decision = self.assert_not_booked(
+			name, checks={"bank.automatic_allowed"}, codes={"nearest_liability"}
+		)
+		self.assertEqual(
+			(decision.rule_key, failed_checks(decision)), ("bank.net_wages.ext", {"bank.automatic_allowed"})
+		)
+		lines = json.loads(decision.preview)["voucher"]["lines"]
+		self.assertEqual(
+			[(line["account"], line["party"]) for line in lines],
+			[(wages, self.person), (account("Giro"), None)],
+		)
+
+	def test_a_reimbursement_to_an_employee_is_no_salary(self):
+		name = self.row(
+			GIRO, DAY, withdrawal=87.3, bank_party_iban=EMPLOYEE_IBAN, description="Erstattung Auslagen"
+		)
+		decision = self.decided(name)
+		self.assertEqual((decision.outcome, decision.executed), ("None", 0), reasons(decision))
+		self.assertFalse(decision.rule_key)
+
 	def test_an_amount_above_the_cap(self):
 		post_liability(account("Wage tax payable"), 6177)
 		name = self.row(GIRO, DAY, withdrawal=6177, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer")
@@ -972,6 +997,16 @@ class WaitingScenarioTest(ScenarioTestCase):
 		self.assert_rechecked(name)
 		self.assert_executed(name, "wage_tax")
 		self.assertEqual(balance(liability), before)
+
+	def test_net_wages_paid_before_the_payroll_journal_is_posted(self):
+		self.use("Automatic", automatic=True)
+		wages = account("Net wages payable")
+		name = self.row(GIRO, DAY, withdrawal=3888.88, bank_party_iban=EMPLOYEE_IBAN, description="Gehalt")
+		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"no_liability_near_amount"})
+		post_liability(wages, 3888.88, "Employee", self.person)
+		self.sweep_twice(name)
+		self.assert_rechecked(name)
+		self.assert_executed(name, "net_wages")
 
 	def test_a_waiting_proposal_keeps_its_generation_while_nothing_arrives(self):
 		self.use("Proposal")
