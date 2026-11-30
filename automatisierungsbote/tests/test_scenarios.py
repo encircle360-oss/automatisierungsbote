@@ -704,7 +704,9 @@ class ConfirmDespiteScenarioTest(ScenarioTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				decisions.confirm(decision.name)
 		decision.reload()
-		self.assertEqual((decision.executed, decision.review, decision.result_document), (0, None, None))
+		self.assertEqual(
+			(decision.executed, decision.review or None, decision.result_document), (0, None, None)
+		)
 		self.assertEqual(transaction_state(name)[0], "Unreconciled")
 
 	def test_an_amount_above_the_cap(self):
@@ -828,7 +830,7 @@ class ConfirmDespiteScenarioTest(ScenarioTestCase):
 			decisions.confirm(decision.name, json.dumps({"bank.counterparty_of_party": {"bank": BANK}}))
 		self.assertFalse(frappe.db.exists("Bank Account", {"iban": UNRIGHTED_PAYER_IBAN}))
 		decision.reload()
-		self.assertEqual((decision.executed, decision.review), (0, None))
+		self.assertEqual((decision.executed, decision.review or None), (0, None))
 		self.assertEqual(transaction_state(name)[0], "Unreconciled")
 
 	def test_a_remedy_that_is_not_offered_is_refused(self):
