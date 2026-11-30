@@ -754,6 +754,17 @@ class ByHandTest(TestCase):
 			without_name, "Recorded by clerk@example.com on 2027-01-12T09:30:00, with the voucher:"
 		)
 
+	def test_several_chosen_candidates_are_each_marked(self):
+		why = shown(by_hand(chosen=[1, 0]))["proposal"]["why"]
+		self.assertEqual(
+			why[:2],
+			[
+				"Chosen, rank 1: Journal Entry JV-9. The voucher names the row; Amount equals the row",
+				"Chosen, rank 2: bank.fee. No reasons were shown.",
+			],
+		)
+		self.assertNotIn("The person chose none of the candidates.", why)
+
 	def test_a_shown_value_that_does_not_read_shows_what_is_known(self):
 		fields, checks = by_hand()
 		broken = shown(

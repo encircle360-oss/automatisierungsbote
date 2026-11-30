@@ -57,7 +57,21 @@ PRESENTED = {
 class DescriptionTest(TestCase):
 	def test_the_provider_names_the_app_its_version_and_the_interface(self):
 		self.assertEqual(
-			contract.description("0.3.1"), {"app": "automatisierungsbote", "version": "0.3.1", "interface": 1}
+			contract.description("0.3.1"),
+			{
+				"app": "automatisierungsbote",
+				"version": "0.3.1",
+				"interface": 1,
+				"functions": [
+					"confirm",
+					"describe",
+					"proposals",
+					"record_manual",
+					"record_undo",
+					"reject",
+					"rule_draft",
+				],
+			},
 		)
 		self.assertEqual((contract.INTERFACE, contract.ROW_LIMIT), (1, 200))
 

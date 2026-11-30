@@ -114,6 +114,12 @@ class ShownTest(TestCase):
 			by_hand_preview(("Payment Entry", "ACC-PAY-1"), SHOWN)["result"]["doctype"], "Payment Entry"
 		)
 
+	def test_several_chosen_candidates_are_stored_as_a_list(self):
+		other = CANDIDATE | {"rank": 2}
+		shown = {"candidates": [CANDIDATE, other, other], "chosen": (2, 0), "preview_digest": "x"}
+		self.assertEqual(shown_record(shown)["chosen"], [2, 0])
+		self.assertEqual(shown_record(shown | {"chosen": [1]})["chosen"], [1])
+
 	def test_anything_else_is_refused_with_the_part_that_is_wrong(self):
 		many = [CANDIDATE] * (SHOWN_CANDIDATES + 1)
 		wrong = {
@@ -137,6 +143,11 @@ class ShownTest(TestCase):
 				SHOWN | {"chosen": -1},
 				SHOWN | {"chosen": "0"},
 				SHOWN | {"chosen": False},
+				SHOWN | {"chosen": []},
+				SHOWN | {"chosen": [0, 0]},
+				SHOWN | {"chosen": [0, 1]},
+				SHOWN | {"chosen": [True]},
+				SHOWN | {"chosen": ["0"]},
 			),
 			"preview_digest": (
 				SHOWN | {"preview_digest": ""},

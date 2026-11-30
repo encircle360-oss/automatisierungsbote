@@ -157,9 +157,15 @@ class DescribeTest(ProviderTestCase):
 		self.assertNotIn("bankbote", sys.modules)
 
 	def test_the_provider_describes_itself(self):
+		described = PROVIDER.describe()
 		self.assertEqual(
-			PROVIDER.describe(), {"app": "automatisierungsbote", "version": __version__, "interface": 1}
+			{key: described[key] for key in ("app", "version", "interface")},
+			{"app": "automatisierungsbote", "version": __version__, "interface": 1},
 		)
+		self.assertEqual(serialisable(described), described)
+		for function in described["functions"]:
+			self.assertTrue(callable(getattr(PROVIDER, function)), function)
+		self.assertIn("record_undo", described["functions"])
 
 
 class ProposalsTest(ProviderTestCase):
@@ -353,6 +359,16 @@ class RecordManualTest(ProviderTestCase):
 		self.assertIn(done["decision"], [(item["link"] or {}).get("name") for item in closed["happened"]])
 		self.assertNotIn(open_proposal, [row.name for row in decisions.open_proposals(COMPANY, limit=1000)])
 
+	def test_a_payment_of_several_invoices_records_every_chosen_candidate(self):
+		row = fee_row()
+		shown = SHOWN | {"candidates": SHOWN["candidates"] * 3, "chosen": [2, 0]}
+		with as_user(CLERK):
+			done = PROVIDER.record_manual(row, journal(by_hand(row)), shown)
+		self.assertEqual(
+			json.loads(frappe.db.get_value(DECISION, done["decision"], "preview"))["shown"]["chosen"], [2, 0]
+		)
+		self.assertTrue(decisions.verify(done["decision"])["valid"])
+
 	def test_two_calls_for_the_same_voucher_record_it_once(self):
 		row = fee_row()
 		voucher = by_hand(row)
@@ -429,7 +445,7 @@ def unlink(row: str, voucher: str) -> None:
 	transaction_doc.save()
 
 
-class RecordManualUndoneTest(ProviderTestCase):
+class RecordUndoTest(ProviderTestCase):
 	def recorded(self, row: str) -> tuple[str, str]:
 		voucher = by_hand(row)
 		with as_user(CLERK):
@@ -456,7 +472,7 @@ class RecordManualUndoneTest(ProviderTestCase):
 		frappe.get_doc("Journal Entry", voucher).cancel()
 
 		with as_user(CLERK):
-			done = PROVIDER.record_manual_undone(row, journal(voucher), "  Posted to the wrong account ")
+			done = PROVIDER.record_undo(row, journal(voucher), "  Posted to the wrong account ")
 		self.assertEqual(serialisable(done), done)
 		self.assertEqual(done, {"ok": True, "decision": decision, "recorded": True})
 		stored = frappe.get_doc(DECISION, decision)
@@ -494,7 +510,7 @@ class RecordManualUndoneTest(ProviderTestCase):
 		decision, voucher = self.recorded(row)
 		unlink(row, voucher)
 		with as_user(CLERK):
-			self.assertTrue(PROVIDER.record_manual_undone(row, journal(voucher), "Wrong row")["recorded"])
+			self.assertTrue(PROVIDER.record_undo(row, journal(voucher), "Wrong row")["recorded"])
 		later = proposal(row, self.rule)
 		self.assertEqual(frappe.db.get_value(DECISION, later, "generation"), 3)
 		table = frappe.qb.DocType(DECISION)
@@ -510,7 +526,7 @@ class RecordManualUndoneTest(ProviderTestCase):
 		self.assertNotIn(later, looked_at)
 		with as_user(CLERK):
 			self.assertEqual(
-				PROVIDER.record_manual_undone(row, journal(voucher), "Wrong row"),
+				PROVIDER.record_undo(row, journal(voucher), "Wrong row"),
 				{"ok": True, "decision": decision, "recorded": False},
 			)
 
@@ -519,11 +535,9 @@ class RecordManualUndoneTest(ProviderTestCase):
 		decision, voucher = self.recorded(row)
 		unlink(row, voucher)
 		with as_user(CLERK):
-			first = PROVIDER.record_manual_undone(row, journal(voucher), "Wrong row")
+			first = PROVIDER.record_undo(row, journal(voucher), "Wrong row")
 			moment = frappe.db.get_value(DECISION, decision, "undone_at")
-			second = PROVIDER.record_manual_undone(
-				row, (journal(voucher)["doctype"], voucher), "Other reason"
-			)
+			second = PROVIDER.record_undo(row, (journal(voucher)["doctype"], voucher), "Other reason")
 		self.assertEqual(
 			(first["recorded"], second), (True, {"ok": True, "decision": decision, "recorded": False})
 		)
@@ -536,7 +550,7 @@ class RecordManualUndoneTest(ProviderTestCase):
 		decision, voucher = self.recorded(row)
 		foreign = by_hand(other)
 		frappe.get_doc("Journal Entry", foreign).cancel()
-		undo = PROVIDER.record_manual_undone
+		undo = PROVIDER.record_undo
 		with as_user(OUTSIDER):
 			self.refused(lambda: undo(row, journal(voucher), "Wrong row"), "row_not_found")
 		with as_user(CLERK):
@@ -569,7 +583,7 @@ class RecordManualUndoneTest(ProviderTestCase):
 		frappe.db.savepoint("workbench")
 		frappe.get_doc("Journal Entry", voucher).cancel()
 		with as_user(CLERK):
-			self.refused(lambda: PROVIDER.record_manual_undone(row, journal(voucher), ""), "reason_missing")
+			self.refused(lambda: PROVIDER.record_undo(row, journal(voucher), ""), "reason_missing")
 		frappe.db.rollback(save_point="workbench")
 		self.assertEqual(frappe.db.get_value("Journal Entry", voucher, "docstatus"), 1)
 		self.assertEqual(transaction_state(row)[0], "Reconciled")
