@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 d8721fb6fee880523ec9022c2f2447172f92d73ea3659aaa2afa95db87da9049 -->
+<!-- translated from CHANGELOG.md sha256 dcce90a6a7d55988578dba1966352756c1426a9ff9d27bdb81212cdf822b8618 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -24,6 +24,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Ändern an einem Vorschlag zeigt kein JSON-Feld mehr: Jeder erklärte Parameter ist ein Eingabefeld, ein Text erklärt seine Platzhalter und zeigt den Text, den der Beleg erhielte; JSON erscheint nur für Werte, die die Aktion nicht erklärt, benannt und erklärt.
 - Sätze, die ein Mensch zu einer Entscheidung liest, nennen eine Regel mit Titel und Version, nie mit ihrem Schlüssel; das Formular kennzeichnet jeden Grund eines Vorschlags als dafür oder dagegen, und eine Kennzeichnung sagt, dass ihr Bestätigen nichts bucht.
 - Die Muster der Rechnungsnummern stehen in einem eingeklappten Abschnitt Erweitert: Muster der Rechnungsnummern mit einer schlichten Erklärung, wann noch eines nötig ist.
+
+### Behoben
+
+- Der Zeitraum einer Zahlung auf gebuchte Verbindlichkeiten wird gelesen, wie Lohnabrechnung und Kassen ihn schreiben, wo der Text keinen mit Zahlen nennt: ein Monat mit seinem Namen und einem vierstelligen Jahr (`Gehalt Oktober 2026`, `Lohn Okt. 2026`) und der Beitragszeitraum einer Kasse von einem Monat (`BEITRAG 1026 - 1026`). Eine Wendung des Monats nach dem Datum der Zahlung (`den aktuellen Monat`, `den letzten Kalendermonat`) unterscheidet zwei offene Monate mit demselben Betrag, genau oder als nächstliegende, und lehnt nie eine Zahlung ab. Texte, die schon einen Zeitraum nannten, bedeuten dasselbe, und die Kundenzahlung liest Monate mit Namen wie bisher ([Paket Buchhaltung](docs/de/accounting.md#zahlungen-auf-gebuchte-verbindlichkeiten)).
 
 ## [0.5.0] - 2026-11-30
 
