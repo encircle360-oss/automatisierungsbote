@@ -1760,6 +1760,8 @@ SHARED_IBAN = "DE97123456780000000016"
 SCOPED_IBAN = "DE70123456780000000017"
 DISABLED_IBAN = "DE43123456780000000018"
 LONELY_IBAN = "DE16123456780000000019"
+HOLDING_SUPPLIER_IBAN = "DE86123456780000000020"
+GROUP_CUSTOMER_IBAN = "DE59123456780000000021"
 MERCHANT = "EXAMPLE-MERCHANT-7"
 
 
@@ -1815,6 +1817,26 @@ class PartyFactsTest(AccountingSiteTestCase):
 				.name
 			)
 		party_bank_account("Employee", holding_employee, "Holding employee", iban=LONELY_IBAN)
+		supplier(
+			"Example Holding Supplier",
+			is_internal_supplier=1,
+			represents_company=OTHER_COMPANY,
+			companies=[{"company": OTHER_COMPANY}],
+		)
+		party_bank_account("Supplier", "Example Holding Supplier", "Holding supplier", iban=HOLDING_SUPPLIER_IBAN)
+		make(
+			"Customer",
+			"Example Group Customer",
+			{
+				"customer_name": "Example Group Customer",
+				"customer_group": leaf("Customer Group"),
+				"territory": leaf("Territory"),
+				"is_internal_customer": 1,
+				"represents_company": OTHER_COMPANY,
+				"companies": [{"company": COMPANY}],
+			},
+		)
+		party_bank_account("Customer", "Example Group Customer", "Group customer", iban=GROUP_CUSTOMER_IBAN)
 		supplier("Example Merchant")
 		party_bank_account("Supplier", "Example Merchant", "Merchant", bank_account_no=MERCHANT)
 
@@ -1851,6 +1873,12 @@ class PartyFactsTest(AccountingSiteTestCase):
 
 	def test_an_employee_of_another_company_does_not_count(self):
 		self.assertEqual(self.party(bank_party_iban=LONELY_IBAN), (None, None, 0))
+
+	def test_an_internal_party_counts_for_the_companies_it_may_transact_with(self):
+		self.assertEqual(self.party(bank_party_iban=HOLDING_SUPPLIER_IBAN), (None, None, 0))
+		self.assertEqual(
+			self.party(bank_party_iban=GROUP_CUSTOMER_IBAN), ("Example Group Customer", "Customer", 1)
+		)
 
 	def test_without_an_iban_the_account_number(self):
 		self.assertEqual(
