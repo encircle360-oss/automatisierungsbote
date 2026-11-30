@@ -691,3 +691,13 @@ class PartyPaymentViewTest(TestCase):
 				}
 			),
 		)
+
+
+class SeveralInvoicesSentenceTest(TestCase):
+	def test_the_sentence_names_the_invoices_it_counts_and_how_it_chose_them(self):
+		"""The workbench offers the invoices of the row's direction and currency within a window of dates; the
+		sentence names the invoices it means and the same limits, so that the two never contradict each other."""
+		sentence = views.PHRASES[Code.SEVERAL_INVOICES_FIT]
+		for part in ("{numbers}", "currency and direction of the row", "within the days the rule allows"):
+			with self.subTest(part=part):
+				self.assertIn(part, sentence)
