@@ -77,7 +77,6 @@ IBAN_IDENTIFIER, ACCOUNT_NUMBER_IDENTIFIER = "iban", "account_number"
 PARTY_TYPES = ("Customer", "Supplier", "Employee")
 """The party types whose Bank Accounts name the party of a counterparty."""
 ACTIVE_EMPLOYEE = "Active"
-PARTY_FACTS = ("counterparty_party", "counterparty_party_type", "counterparty_party_count")
 
 FROM_FIELD, FROM_DESCRIPTION = "field", "description"
 SEPA_TAGS: Mapping[str, str] = {

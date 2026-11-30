@@ -334,7 +334,8 @@ class PartyInTheFactsTest(TestCase):
 	def test_known_and_empty_when_no_party_carries_the_iban(self):
 		found_facts = self.facts(transaction(), [])
 		self.assertEqual(
-			{key: found_facts[key] for key in PARTY_FACTS}, dict(zip(PARTY_FACTS, (None, None, 0)))
+			{key: found_facts[key] for key in PARTY_FACTS},
+			{"counterparty_party": None, "counterparty_party_type": None, "counterparty_party_count": 0},
 		)
 
 	def test_unknown_without_an_identifier_or_without_the_bank_accounts(self):
