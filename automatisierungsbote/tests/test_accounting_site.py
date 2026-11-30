@@ -2282,15 +2282,19 @@ class FixedAccountTest(AccountingSiteTestCase):
 		)
 
 	def test_the_starter_rule_of_the_payment_service_fees_decides_an_invented_fee_row(self):
-		from automatisierungsbote.core.conditions import Truth
+		from automatisierungsbote.core.conditions import Truth, compile_conditions
 		from automatisierungsbote.packs.accounting.starter import starter_rules
 		from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 
 		rules, _missing = starter_rules(site.load_settings(COMPANY), "ext")
 		(rule,) = [rule for rule in rules if rule.case == "service_fees"]
-		conditions = to_conditions(
-			[ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions],
-			self.registry.fact_types("bank.transaction_submitted"),
+		types = self.registry.fact_types("bank.transaction_submitted")
+		conditions = compile_conditions(
+			to_conditions(
+				[ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions],
+				types,
+			),
+			types,
 		)
 		fee = transaction(
 			SERVICE, DAY, withdrawal=0.35, transaction_type="T1107-fee", description="Refund fee"
