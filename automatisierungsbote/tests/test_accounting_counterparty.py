@@ -128,14 +128,18 @@ class IdentifierTest(TestCase):
 	def test_an_iban_that_cannot_be_read_is_no_identifier(self):
 		"""The row names an account that cannot be read, so its account number does not stand in for it."""
 		self.assertIsNone(
-			counterparty_identifier(transaction(bank_party_iban="DE00 broken", bank_party_account_number="X1"))
+			counterparty_identifier(
+				transaction(bank_party_iban="DE00 broken", bank_party_account_number="X1")
+			)
 		)
 
 	def test_a_row_without_either_has_none(self):
 		for number in (None, "", "  ", 42):
 			with self.subTest(number=number):
 				self.assertIsNone(
-					counterparty_identifier(transaction(bank_party_iban=None, bank_party_account_number=number))
+					counterparty_identifier(
+						transaction(bank_party_iban=None, bank_party_account_number=number)
+					)
 				)
 
 
@@ -153,7 +157,9 @@ class LookupTest(TestCase):
 				"de06 1234 5678 0000 0000 05",
 			),
 		)
-		self.assertEqual(iban_forms("DE0612345678"), ("DE0612345678", "DE06 1234 5678", "de0612345678", "de06 1234 5678"))
+		self.assertEqual(
+			iban_forms("DE0612345678"), ("DE0612345678", "DE06 1234 5678", "de0612345678", "de06 1234 5678")
+		)
 
 	def test_the_field_and_values_of_an_identifier(self):
 		self.assertEqual(lookup_values(SUPPLIER), ("iban", iban_forms(SUPPLIER_IBAN)))
@@ -176,7 +182,11 @@ class PartyFactsTest(TestCase):
 
 	def test_exactly_one_party(self):
 		self.assertEqual(
-			found(SUPPLIER, account(), account(party="Example Customer", party_type="Customer", iban=CUSTOMER_IBAN)),
+			found(
+				SUPPLIER,
+				account(),
+				account(party="Example Customer", party_type="Customer", iban=CUSTOMER_IBAN),
+			),
 			{
 				"counterparty_party": "Example Supplies Ltd",
 				"counterparty_party_type": "Supplier",
@@ -200,11 +210,19 @@ class PartyFactsTest(TestCase):
 		facts_found = found(SUPPLIER, account(), account(party="Example Marketplace Seller"))
 		self.assertEqual(
 			facts_found,
-			{"counterparty_party": None, "counterparty_party_type": "Supplier", "counterparty_party_count": 2},
+			{
+				"counterparty_party": None,
+				"counterparty_party_type": "Supplier",
+				"counterparty_party_count": 2,
+			},
 		)
 
 	def test_stored_ibans_are_compared_normalised(self):
-		for stored in ("de06 1234 5678 0000 0000 05", " DE06123456780000000005 ", "DE06\t1234567800000000 05"):
+		for stored in (
+			"de06 1234 5678 0000 0000 05",
+			" DE06123456780000000005 ",
+			"DE06\t1234567800000000 05",
+		):
 			with self.subTest(stored=stored):
 				self.assertEqual(found(SUPPLIER, account(iban=stored))["counterparty_party_count"], 1)
 
@@ -241,7 +259,9 @@ class PartyFactsTest(TestCase):
 			"party missing": account(party_found=False),
 			"disabled supplier": account(party_disabled=1),
 			"disabled customer": account(party_type="Customer", party_disabled=1),
-			"internal supplier of another company": account(party_internal=1, party_companies=(OTHER_COMPANY,)),
+			"internal supplier of another company": account(
+				party_internal=1, party_companies=(OTHER_COMPANY,)
+			),
 			"internal supplier without companies": account(party_internal=1, party_companies=()),
 			"employee who has left": employee(iban=SUPPLIER_IBAN, party_status="Left"),
 			"inactive employee": employee(iban=SUPPLIER_IBAN, party_status="Inactive"),
@@ -252,7 +272,11 @@ class PartyFactsTest(TestCase):
 			with self.subTest(case=case):
 				self.assertEqual(
 					found(SUPPLIER, item),
-					{"counterparty_party": None, "counterparty_party_type": None, "counterparty_party_count": 0},
+					{
+						"counterparty_party": None,
+						"counterparty_party_type": None,
+						"counterparty_party_count": 0,
+					},
 				)
 
 	def test_a_party_that_does_not_count_does_not_make_a_shared_iban_shared(self):
@@ -262,7 +286,9 @@ class PartyFactsTest(TestCase):
 	def test_parties_of_the_company(self):
 		cases = {
 			"bank account of the company": account(company=COMPANY),
-			"internal supplier of the company": account(party_internal=1, party_companies=(OTHER_COMPANY, COMPANY)),
+			"internal supplier of the company": account(
+				party_internal=1, party_companies=(OTHER_COMPANY, COMPANY)
+			),
 			"internal customer of the company": account(
 				party_type="Customer", party_internal=1, party_companies=[COMPANY]
 			),
@@ -272,12 +298,20 @@ class PartyFactsTest(TestCase):
 				self.assertEqual(found(SUPPLIER, item)["counterparty_party_count"], 1)
 		self.assertEqual(
 			found(("iban", EMPLOYEE_IBAN), employee()),
-			{"counterparty_party": "HR-EMP-00001", "counterparty_party_type": "Employee", "counterparty_party_count": 1},
+			{
+				"counterparty_party": "HR-EMP-00001",
+				"counterparty_party_type": "Employee",
+				"counterparty_party_count": 1,
+			},
 		)
 
 	def test_the_company_of_the_row_decides(self):
-		self.assertEqual(found(("iban", EMPLOYEE_IBAN), employee(), company=OTHER_COMPANY)["counterparty_party_count"], 0)
-		self.assertEqual(found(("iban", EMPLOYEE_IBAN), employee(), company="")["counterparty_party_count"], 0)
+		self.assertEqual(
+			found(("iban", EMPLOYEE_IBAN), employee(), company=OTHER_COMPANY)["counterparty_party_count"], 0
+		)
+		self.assertEqual(
+			found(("iban", EMPLOYEE_IBAN), employee(), company="")["counterparty_party_count"], 0
+		)
 
 
 class PartyInTheFactsTest(TestCase):
@@ -299,7 +333,9 @@ class PartyInTheFactsTest(TestCase):
 
 	def test_known_and_empty_when_no_party_carries_the_iban(self):
 		found_facts = self.facts(transaction(), [])
-		self.assertEqual({key: found_facts[key] for key in PARTY_FACTS}, dict(zip(PARTY_FACTS, (None, None, 0))))
+		self.assertEqual(
+			{key: found_facts[key] for key in PARTY_FACTS}, dict(zip(PARTY_FACTS, (None, None, 0)))
+		)
 
 	def test_unknown_without_an_identifier_or_without_the_bank_accounts(self):
 		for values, party_accounts in (
@@ -403,7 +439,11 @@ class SepaFactsTest(TestCase):
 			description=f"EREF+E2E-TEXT MREF+M-TEXT CRED+{CREDITOR_ID}",
 		)
 		self.assertEqual(
-			(found_facts["end_to_end_reference"], found_facts["mandate_reference"], found_facts["creditor_id"]),
+			(
+				found_facts["end_to_end_reference"],
+				found_facts["mandate_reference"],
+				found_facts["creditor_id"],
+			),
 			("E2E-FIELD", "M-FIELD", "NOTPROVIDED"),
 		)
 		for key in ("end_to_end_reference", "mandate_reference", "creditor_id"):
@@ -416,7 +456,11 @@ class SepaFactsTest(TestCase):
 			description=f"Rent EREF: E2E-1 MREF: M-1 CRED: {CREDITOR_ID}",
 		)
 		self.assertEqual(
-			(found_facts["end_to_end_reference"], found_facts["mandate_reference"], found_facts["creditor_id"]),
+			(
+				found_facts["end_to_end_reference"],
+				found_facts["mandate_reference"],
+				found_facts["creditor_id"],
+			),
 			("E2E-1", "M-1", CREDITOR_ID),
 		)
 		for key in ("end_to_end_reference", "mandate_reference", "creditor_id"):

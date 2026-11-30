@@ -123,16 +123,96 @@ def own_accounts(company: str) -> tuple:
 	)
 
 
+BANK_ACCOUNT = "Bank Account"
+INDEXED_FIELDS = ("iban", "bank_account_no")
+"""The fields of Bank Account the party of a counterparty is looked up by; installing and migrating index them."""
+PARTY_RECORDS = {
+	"Customer": ["name", "disabled", "is_internal_customer as internal"],
+	"Supplier": ["name", "disabled", "is_internal_supplier as internal"],
+	"Employee": ["name", "status", "company"],
+}
+
+
+def _party_records(party_type: str, names: list[str]) -> dict[str, dict[str, object]]:
+	"""What decides whether each party counts for a company, read by name: whether a Customer or Supplier is
+	disabled and, if it is internal, the companies it may transact with; the status and company of an Employee."""
+	import frappe
+
+	rows = frappe.get_all(party_type, filters={"name": ["in", names]}, fields=PARTY_RECORDS[party_type])
+	if party_type == "Employee":
+		return {
+			row.name: {"party_found": True, "party_status": row.status, "party_company": row.company}
+			for row in rows
+		}
+	internal = sorted(row.name for row in rows if row.internal)
+	companies: dict[str, list[str]] = {}
+	if internal:
+		for item in frappe.get_all(
+			"Allowed To Transact With",
+			filters={"parenttype": party_type, "parent": ["in", internal]},
+			fields=["parent", "company"],
+		):
+			companies.setdefault(item.parent, []).append(item.company)
+	return {
+		row.name: {
+			"party_found": True,
+			"party_disabled": row.disabled,
+			"party_internal": row.internal,
+			"party_companies": tuple(companies.get(row.name, ())),
+		}
+		for row in rows
+	}
+
+
+def party_accounts(identifier: tuple[str, str]) -> list[dict[str, object]]:
+	"""The enabled Bank Accounts of Customers, Suppliers and Employees that may carry the identifier, each with what
+	decides whether its party counts (`reading.party_facts`): one look-up on the indexed IBAN or account number, and
+	for the parties found one read by name per party type, and one of the companies an internal party may transact
+	with."""
+	import frappe
+
+	field, values = reading.lookup_values(identifier)
+	rows = frappe.get_all(
+		BANK_ACCOUNT,
+		filters={
+			field: ["in", values],
+			"is_company_account": 0,
+			"disabled": 0,
+			"party_type": ["in", list(reading.PARTY_TYPES)],
+		},
+		fields=[
+			"name",
+			"party_type",
+			"party",
+			"iban",
+			"bank_account_no",
+			"is_company_account",
+			"disabled",
+			"company",
+		],
+		order_by="name",
+	)
+	records: dict[tuple[str, str], dict[str, object]] = {}
+	for party_type in reading.PARTY_TYPES:
+		names = sorted({row.party for row in rows if row.party_type == party_type and row.party})
+		if names:
+			found = _party_records(party_type, names)
+			records |= {(party_type, name): record for name, record in found.items()}
+	return [{**row, **records.get((row.party_type, row.party), {"party_found": False})} for row in rows]
+
+
 def provide(document) -> dict[str, object]:
 	"""The facts of a Bank Transaction, read from the database."""
 	values = transaction_values(document.name)
 	settings = load_settings(values.get("company"))
 	accounts = own_accounts(values["company"]) if values.get("company") else ()
+	identifier = reading.counterparty_identifier(values)
 	return reading.facts(
 		values,
 		service_account=settings.service_bank_account if settings else None,
 		own_ibans=[account.iban for account in accounts if account.iban],
 		stopped_ibans=settings.stopped_ibans if settings else None,
+		party_accounts=party_accounts(identifier) if identifier else [],
 	)
 
 
@@ -701,6 +781,31 @@ def make_custom_fields() -> None:
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 	create_custom_fields(CUSTOM_FIELDS, update=True)
+
+
+def make_indexes() -> None:
+	"""Indexes the fields of Bank Account the party of a counterparty is looked up by. Frappe drops an index its
+	DocType does not declare whenever it syncs the table, so migrating makes them again."""
+	import frappe
+
+	for field in INDEXED_FIELDS:
+		frappe.db.add_index(BANK_ACCOUNT, [field])
+
+
+def remove_indexes() -> None:
+	"""Drops the indexes `make_indexes` made, unless the site's own customisation of Bank Account declares one."""
+	import frappe
+
+	meta = frappe.get_meta(BANK_ACCOUNT)
+	table = f"tab{BANK_ACCOUNT}"
+	for field in INDEXED_FIELDS:
+		index = f"{field}_index"
+		if meta.get_field(field).search_index or not frappe.db.has_index(table, index):
+			continue
+		if frappe.db.db_type == "postgres":
+			frappe.db.sql_ddl(f'drop index if exists "{index}"')
+		else:
+			frappe.db.sql_ddl(f"alter table `{table}` drop index `{index}`")
 
 
 def remove_custom_fields() -> None:

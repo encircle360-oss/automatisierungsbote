@@ -20,7 +20,13 @@ from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 
 IDENTITY = Identity(
 	always=("direction", "counterparty_party_type"),
-	first_of=("counterparty_party", "counterparty_iban", "creditor_id", "mandate_reference", "counterparty_name"),
+	first_of=(
+		"counterparty_party",
+		"counterparty_iban",
+		"creditor_id",
+		"mandate_reference",
+		"counterparty_name",
+	),
 	suggested=("description",),
 	name_from=("counterparty_name",),
 )

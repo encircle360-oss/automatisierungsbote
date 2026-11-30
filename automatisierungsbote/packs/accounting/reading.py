@@ -80,10 +80,28 @@ ACTIVE_EMPLOYEE = "Active"
 PARTY_FACTS = ("counterparty_party", "counterparty_party_type", "counterparty_party_count")
 
 FROM_FIELD, FROM_DESCRIPTION = "field", "description"
-SEPA_TAGS: Mapping[str, str] = {"end_to_end_reference": "EREF", "mandate_reference": "MREF", "creditor_id": "CRED"}
+SEPA_TAGS: Mapping[str, str] = {
+	"end_to_end_reference": "EREF",
+	"mandate_reference": "MREF",
+	"creditor_id": "CRED",
+}
 """The tag of each SEPA identifier in a description, by the name of its fact."""
 # The tags of the German SEPA purpose text; a value ends before the next of them.
-NEXT_TAGS = ("EREF", "KREF", "MREF", "CRED", "DEBT", "DBET", "COAM", "OAMT", "SVWZ", "ABWA", "ABWE", "IBAN", "BIC")
+NEXT_TAGS = (
+	"EREF",
+	"KREF",
+	"MREF",
+	"CRED",
+	"DEBT",
+	"DBET",
+	"COAM",
+	"OAMT",
+	"SVWZ",
+	"ABWA",
+	"ABWE",
+	"IBAN",
+	"BIC",
+)
 NEXT_TAG = re.compile(rf"\s+(?:{'|'.join(NEXT_TAGS)})(?:\+|:)")
 # The characters SEPA allows in a reference, without the blank and without `+`, which would glue two tags together.
 SEPA_REFERENCE = re.compile(r"[A-Za-z0-9/?:().,'-]{1,35}")
@@ -234,6 +252,22 @@ def counterparty_identifier(values: Mapping[str, object]) -> tuple[str, str] | N
 		return None if normalised is None else (IBAN_IDENTIFIER, normalised)
 	number = normalise_identifier(values.get("bank_party_account_number"))
 	return None if number is None else (ACCOUNT_NUMBER_IDENTIFIER, number)
+
+
+def iban_forms(iban: str) -> tuple[str, ...]:
+	"""The forms in which ERPNext's forms store a normalised IBAN: as one word and in groups of four, in upper and in
+	lower case."""
+	grouped = " ".join(iban[start : start + 4] for start in range(0, len(iban), 4))
+	return tuple(dict.fromkeys((iban, grouped, iban.lower(), grouped.lower())))
+
+
+def lookup_values(identifier: tuple[str, str]) -> tuple[str, tuple[str, ...]]:
+	"""The field of Bank Account and the values the site looks the identifier up by. The look-up only narrows the
+	Bank Accounts down by an index; `party_facts` compares what it finds normalised."""
+	kind, value = identifier
+	if kind == IBAN_IDENTIFIER:
+		return "iban", iban_forms(value)
+	return "bank_account_no", tuple(dict.fromkeys((value, value.lower())))
 
 
 def _carries(account: Mapping[str, object], identifier: tuple[str, str]) -> bool:

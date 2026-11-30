@@ -95,7 +95,13 @@ class RegisteredTest(TestCase):
 		self.assertEqual(IDENTITY.always, ("direction", "counterparty_party_type"))
 		self.assertEqual(
 			IDENTITY.first_of,
-			("counterparty_party", "counterparty_iban", "creditor_id", "mandate_reference", "counterparty_name"),
+			(
+				"counterparty_party",
+				"counterparty_iban",
+				"creditor_id",
+				"mandate_reference",
+				"counterparty_name",
+			),
 		)
 		self.assertEqual((IDENTITY.suggested, IDENTITY.name_from), (("description",), ("counterparty_name",)))
 		comparer = registry.comparer(accounting.COMPARER)

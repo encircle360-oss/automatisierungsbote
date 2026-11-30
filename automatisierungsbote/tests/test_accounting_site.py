@@ -1795,10 +1795,10 @@ class PartyFactsTest(AccountingSiteTestCase):
 			party_bank_account("Supplier", name, f"{name} shared", iban=SCOPED_IBAN)
 		supplier("Example Disabled Supplier", disabled=1)
 		party_bank_account("Supplier", "Example Disabled Supplier", "Disabled supplier", iban=DISABLED_IBAN)
-		party_bank_account(
-			"Supplier", SUPPLIER, "Disabled account", iban=DISABLED_IBAN, disabled=1
+		party_bank_account("Supplier", SUPPLIER, "Disabled account", iban=DISABLED_IBAN, disabled=1)
+		holding_employee = frappe.db.get_value(
+			"Employee", {"first_name": "Example", "company": OTHER_COMPANY}
 		)
-		holding_employee = frappe.db.get_value("Employee", {"first_name": "Example", "company": OTHER_COMPANY})
 		if not holding_employee:
 			holding_employee = (
 				frappe.get_doc(
@@ -1823,7 +1823,9 @@ class PartyFactsTest(AccountingSiteTestCase):
 			represents_company=OTHER_COMPANY,
 			companies=[{"company": OTHER_COMPANY}],
 		)
-		party_bank_account("Supplier", "Example Holding Supplier", "Holding supplier", iban=HOLDING_SUPPLIER_IBAN)
+		party_bank_account(
+			"Supplier", "Example Holding Supplier", "Holding supplier", iban=HOLDING_SUPPLIER_IBAN
+		)
 		make(
 			"Customer",
 			"Example Group Customer",
@@ -1852,18 +1854,14 @@ class PartyFactsTest(AccountingSiteTestCase):
 				self.assertTrue(frappe.db.has_index("tabBank Account", f"{field}_index"))
 
 	def test_the_party_whose_bank_account_carries_the_iban(self):
-		self.assertEqual(
-			self.party(bank_party_iban="de06 1234 5678 0000 0000 05"), (SUPPLIER, "Supplier", 1)
-		)
+		self.assertEqual(self.party(bank_party_iban="de06 1234 5678 0000 0000 05"), (SUPPLIER, "Supplier", 1))
 		self.assertEqual(
 			self.party(bank_party_iban="DE06123456780000000005", bank_party_name="Someone Else"),
 			(SUPPLIER, "Supplier", 1),
 		)
 
 	def test_an_iban_stored_in_groups_of_four(self):
-		self.assertEqual(
-			self.party(bank_party_iban=SHARED_IBAN), ("Example Grouped Supplier", "Supplier", 1)
-		)
+		self.assertEqual(self.party(bank_party_iban=SHARED_IBAN), ("Example Grouped Supplier", "Supplier", 1))
 
 	def test_several_parties_with_the_iban_name_none(self):
 		self.assertEqual(self.party(bank_party_iban=SCOPED_IBAN), (None, "Supplier", 2))
