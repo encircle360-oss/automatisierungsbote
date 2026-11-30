@@ -5,9 +5,10 @@ read exactly, a list of lines is text with one entry per line, and a text is tex
 hold stays beside the controls as a JSON object, so that nothing a person wrote by hand is lost. A stored value that
 a control would change, such as a number written as a string, stays there too.
 
-On the way back an empty control and a check that is off leave their parameter out; a whole number is an integer
-and any other number a `Decimal`, never a float; and the parameters are written as `core.canonical.written_json`
-writes them. Every problem is named with the parameter it is in and a code the desk translates."""
+On the way back an empty control and a check that is off leave their parameter out; a number written without a
+fraction is an integer and one with a fraction a `Decimal`, never a float; and the parameters are written as
+`core.canonical.written_json` writes them. Every problem is named with the parameter it is in and a code the desk
+translates."""
 
 import re
 from collections.abc import Iterable, Mapping
@@ -67,7 +68,10 @@ def _shown(parameter: Parameter, value: object) -> object:
 		case ParameterType.NUMBER:
 			if value is None:
 				return ""
-			return decimal_text(value) if isinstance(value, Decimal) else str(value)
+			if isinstance(value, Decimal):
+				text = decimal_text(value)
+				return text if "." in text else f"{text}.0"
+			return str(value)
 		case ParameterType.LINES:
 			return "\n".join(value) if isinstance(value, list) else ""
 		case _:
@@ -103,8 +107,9 @@ def _number(value: object) -> int | Decimal | None:
 		return None
 	if NUMBER.fullmatch(text) is None:
 		raise ValueError
-	number = Decimal(text.replace(",", "."))
-	return int(number) if number == number.to_integral_value() else number
+	if "." in text or "," in text:
+		return Decimal(text.replace(",", "."))
+	return int(text)
 
 
 def _lines(value: object) -> list[str] | None:
