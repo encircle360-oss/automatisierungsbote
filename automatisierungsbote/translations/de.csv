@@ -881,3 +881,7 @@ Values,Werte
 The rows of a group must all hold; one of the groups must hold. Add Condition and Edit Condition below the table offer the values each fact takes.,"Alle Zeilen einer Gruppe müssen zutreffen; eine der Gruppen muss zutreffen. Bedingung hinzufügen und Bedingung bearbeiten unter der Tabelle bieten die Werte an, die ein Fakt annehmen kann."
 What the rule does when its conditions hold; the list shows what each action produces.,"Was die Regel tut, wenn ihre Bedingungen zutreffen; die Liste zeigt, was jede Aktion erzeugt."
 "Which document and event start an evaluation, such as the submit of a Bank Transaction.","Welches Dokument und welches Ereignis eine Auswertung starten, etwa das Buchen einer Banktransaktion."
+Change at least one value; the others stay as the rule gives them.,"Ändern Sie mindestens einen Wert; die übrigen bleiben, wie die Regel sie vorgibt."
+Other Values,Weitere Werte
+The values of the rule are filled in. Only what you change replaces them for this document.,"Die Werte der Regel sind eingetragen. Nur was Sie ändern, ersetzt sie für dieses Dokument."
+"Values the action does not declare, as a JSON object; usually empty.","Werte, die die Aktion nicht vorsieht, als JSON-Objekt; meist leer."
