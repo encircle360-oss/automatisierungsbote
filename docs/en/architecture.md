@@ -65,6 +65,6 @@ The DocTypes of the core are in `automatisierungsbote/automatisierungsbote/docty
 - **`messages.py`** holds the messages of the server as English source texts.
 - **`integrations/`** holds what the app provides to other apps through a hook that names it, and nothing else of the app imports it, which a test holds: `integrations/bankbote.py` is the provider of interface 1 for the reconciliation workbench of Bankbote, and `integrations/contract.py`, without Frappe, its values ([Interface for the Bankbote reconciliation workbench](bankbote-interface.md)). An integration imports nothing of the other app.
 
-The accounting pack brings the DocTypes of its settings per company, Bank Posting Settings, and of their stop list, and the field `automation_decision` on Journal Entry and Payment Entry, which `install.py` makes and removes; a hook on the decision log links a voucher to the decision it was posted for.
+The accounting pack brings the DocTypes of its settings per company, Bank Posting Settings, and of their stop list, and the field `automation_decision` on Journal Entry and Payment Entry, which `install.py` makes and removes, as it makes and removes the indexes on the IBAN and the account number of Bank Account that the party of a counterparty is looked up by; a hook on the decision log links a voucher to the decision it was posted for.
 
 The engine reacts to the submit of any document through one wildcard hook, evaluates in a background job and sweeps every 15 minutes; [Engine](engine.md) describes it.

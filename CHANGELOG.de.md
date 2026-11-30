@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 5b587967995cdeeab3948004a3d6777114fed4e8a44b70a6b844315c8f354cae -->
+<!-- translated from CHANGELOG.md sha256 b3911d9c871e4e084b881d76b486606f9b3ed1cc31c64fdee962e683b48197df -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,15 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Die Partei der Gegenseite aus den Stammdaten von ERPNext: Die Fakten `counterparty_party`, `counterparty_party_type` und `counterparty_party_count` nennen den Kunden, Lieferanten oder Mitarbeiter, dessen eigenes Bankkonto genau die IBAN der Zeile trägt oder, für eine Zeile ohne IBAN, ihre Kontonummer, verglichen ohne Leerzeichen und Groß- und Kleinschreibung und nie nach dem Namen. Sie sind unbekannt für eine Zeile ohne beides, bekannt leer, wenn keine Partei sie trägt, und wenn mehrere sie tragen, sagt die Anzahl es und die Partei bleibt leer, damit keine Regel versehentlich eine wählt. Deaktivierte Bankkonten und Parteien zählen nicht, ein interner Kunde oder Lieferant zählt nur für die Unternehmen, mit denen er handeln darf, und ein Mitarbeiter nur für sein Unternehmen, solange er aktiv ist. Jede ausgewertete Zeile braucht ein Nachschlagen in IBAN oder Kontonummer des Bankkontos, die Installation und Migration indizieren ([Paket Buchhaltung](docs/de/accounting.md#die-partei-der-gegenseite)).
+- Die Ende-zu-Ende-Referenz, die Mandatsreferenz und die Gläubiger-ID einer Zeile, deren Feld fehlt oder leer ist, werden aus den SEPA-Marken `EREF`, `MREF` und `CRED` ihrer Beschreibung gelesen, und zwar streng: Eine fehlerhafte Marke, zwei Werte oder `NOTPROVIDED` ergeben keinen Wert. Die Fakten `end_to_end_reference_source`, `mandate_reference_source` und `creditor_id_source` sagen, ob ein Wert aus dem Feld oder aus der Beschreibung kam; ein gefülltes Feld gilt wie bisher.
+
+### Geändert
+
+- Regel daraus anlegen prüft die Partei der Gegenseite und ihren Parteityp, wo die Stammdaten genau eine Partei nennen, damit die Regel weiter gilt, wenn sich die IBAN der Partei ändert; sonst prüft sie wie bisher die IBAN.
 
 ## [0.4.0] - 2026-11-30
 
