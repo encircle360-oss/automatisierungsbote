@@ -712,6 +712,7 @@ def transit_legs(
 	"""The legs of transfers that executed decisions of the company posted, the latest first, at most `limit`, each
 	with its row and the lines its voucher left on the transit account up to `until`; and whether there were more."""
 	import frappe
+	from frappe.query_builder import Order
 
 	decision, rule = frappe.qb.DocType(DECISION), frappe.qb.DocType(RULE)
 	found = (
@@ -724,7 +725,7 @@ def transit_legs(
 		.where(decision.subject_type == BANK_TRANSACTION)
 		.where(decision.result_type == JOURNAL_ENTRY)
 		.where(rule.action == TRANSFER_LEG)
-		.orderby(decision.creation, order=frappe.qb.desc)
+		.orderby(decision.creation, order=Order.desc)
 		.orderby(decision.name)
 		.limit(limit + 1)
 		.run(as_dict=True)
