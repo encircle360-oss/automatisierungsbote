@@ -812,7 +812,7 @@ class PartyPaymentTest(AccountingSiteTestCase):
 		)
 		document = frappe.get_doc("Bank Transaction", name)
 		self.assertEqual(site.compare(document, preview).reason.code, "voucher_agrees")
-		self.assertEqual(site.suggest(document), self.ACTION)
+		self.assertEqual(site.suggest(document).action, self.ACTION)
 		posted = site.posted_voucher("Payment Entry", out["name"])
 		self.assertEqual(len(posted["references"]), 2)
 		self.undo(self.ACTION, out, Decimal(100))
