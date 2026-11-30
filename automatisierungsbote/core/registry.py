@@ -30,6 +30,7 @@ __all__ = [
 	"Fact",
 	"FactProvider",
 	"FactType",
+	"Identity",
 	"InvalidEntry",
 	"Kind",
 	"Parameter",
@@ -141,6 +142,26 @@ class Fact:
 
 
 @dataclass(frozen=True)
+class Identity:
+	"""Which facts identify a case of a trigger, for a rule a person makes from a decision: `always` the facts a
+	condition tests whenever they are known, such as the direction of a payment; `first_of` the facts of which the
+	first known one is tested, such as the counterparty's IBAN, else its creditor id, else its name; `suggested` the
+	facts that are only named to the person as a suggestion, such as a text that changes from case to case. None of
+	them is a fact that changes per document, such as an amount or a date."""
+
+	always: tuple[str, ...] = ()
+	first_of: tuple[str, ...] = ()
+	suggested: tuple[str, ...] = ()
+
+	def __post_init__(self) -> None:
+		for label in ("always", "first_of", "suggested"):
+			object.__setattr__(self, label, _names("the identity of a case", label, getattr(self, label)))
+
+	def facts(self) -> tuple[str, ...]:
+		return tuple(dict.fromkeys((*self.always, *self.first_of, *self.suggested)))
+
+
+@dataclass(frozen=True)
 class Trigger:
 	"""Which document type and event start an evaluation, with a cheap filter on the document.
 
@@ -151,7 +172,10 @@ class Trigger:
 
 	`describe(facts)`, when given, returns the `display.DocumentView` of a document from the facts its decision
 	stored: how a person reads it in the form and the list of decisions. Without it the document is shown as the
-	table of its facts with their labels."""
+	table of its facts with their labels.
+
+	`identity`, when given, says which facts identify a case (`Identity`), so that a person can make a rule from a
+	decision; without it such a rule starts without conditions."""
 
 	name: str
 	document_type: str
@@ -160,6 +184,7 @@ class Trigger:
 	company_field: str = "company"
 	date_field: str = "posting_date"
 	describe: Callable[[Facts], Any] | None = None
+	identity: Identity | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.TRIGGER, self.name)
@@ -177,6 +202,8 @@ class Trigger:
 			if not isinstance(value, str) or FIELD.fullmatch(value) is None:
 				raise InvalidEntry(f"the {label} {value!r} of the trigger {self.name!r} is not a field name")
 		_check_optional_callable(Kind.TRIGGER, self.name, "description", self.describe)
+		if self.identity is not None and not isinstance(self.identity, Identity):
+			raise InvalidEntry(f"the identity of the trigger {self.name!r} is not an identity")
 
 
 @dataclass(frozen=True)
@@ -358,12 +385,19 @@ class Comparer:
 	returns a `Comparison`: agreed or disagreed with the document it compared with, or pending while nothing has
 	been done yet. It only reads. A trigger has at most one comparer.
 
-	`explain(code)`, when given, returns the `display.Sentence` of the reason a comparison gives."""
+	`explain(code)`, when given, returns the `display.Sentence` of the reason a comparison gives.
+
+	`describe(doctype, name)`, when given, returns the `display.VoucherView` of the document a person posted, which the
+	form of a decision shows next to the proposal, or None; `suggest(document)` returns the name of the action whose
+	form the document a person posted for the subject has, or None, for a rule made from the decision. Both read the
+	site, only for a reader the app has let read what they show, and write nothing."""
 
 	name: str
 	trigger: str
 	compare: Callable[[Any, Preview], Comparison]
 	explain: Callable[[str], Any] | None = None
+	describe: Callable[[str, str], Any] | None = None
+	suggest: Callable[[Any], str | None] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.COMPARER, self.name)
@@ -373,6 +407,8 @@ class Comparer:
 			)
 		_check_callable(Kind.COMPARER, self.name, "compare function", self.compare)
 		_check_optional_callable(Kind.COMPARER, self.name, "explanation", self.explain)
+		_check_optional_callable(Kind.COMPARER, self.name, "description", self.describe)
+		_check_optional_callable(Kind.COMPARER, self.name, "suggestion", self.suggest)
 
 
 type Declaration = Trigger | FactProvider | Action | Check | PromptTemplate | Comparer
@@ -562,6 +598,13 @@ class Registry:
 				f"the prompt template {template.name!r} names the unknown fact {name!r}"
 				for name in template.facts
 				if name not in facts
+			]
+		for trigger in self._declarations(Kind.TRIGGER):
+			known = {fact.key for fact in self.facts(trigger.name)}
+			found += [
+				f"the trigger {trigger.name!r} identifies a case by the unknown fact {name!r}"
+				for name in (trigger.identity.facts() if trigger.identity else ())
+				if name not in known
 			]
 		comparers: dict[str, list[str]] = {}
 		for comparer in self._declarations(Kind.COMPARER):
