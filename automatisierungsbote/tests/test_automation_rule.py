@@ -545,6 +545,20 @@ class OptionsTest(RuleTestCase):
 		)
 		json.dumps(options)
 
+	def test_the_form_offers_for_each_fact_the_comparisons_of_its_kind(self):
+		with site_registry.using(build(PACKS)), as_user(user("manager")):
+			options = rules.rule_options("bank.transaction_submitted")
+		facts = {item["value"]: item for item in options["facts"]}
+		self.assertEqual(
+			facts["direction"]["operators"],
+			["equals", "is not", "is one of", "is not one of", "is set", "is not set"],
+		)
+		self.assertEqual(facts["bank_account"]["operators"], facts["direction"]["operators"])
+		self.assertIn("matches pattern", facts["description"]["operators"])
+		self.assertNotIn("matches pattern", facts["direction"]["operators"])
+		self.assertIn("between", facts["amount"]["operators"])
+		self.assertNotIn("starts with", facts["amount"]["operators"])
+
 	def test_a_person_without_access_to_rules_gets_no_options(self):
 		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
 			rules.rule_options()

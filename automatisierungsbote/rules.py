@@ -65,6 +65,7 @@ from automatisierungsbote.records.conditions import (
 	InvalidRows,
 	chosen_value,
 	condition_values,
+	offered,
 	to_conditions,
 )
 from automatisierungsbote.records.parameters import (
@@ -453,13 +454,14 @@ def _templates() -> list[dict]:
 
 
 def _fact(fact, observes: bool = False) -> dict:
-	"""A fact for the form: its key, label and type, the values it offers or the document type of its values, and
-	whether its values are chosen from the rows, masked or plain."""
+	"""A fact for the form: its key, label and type, the values it offers or the document type of its values,
+	whether its values are chosen from the rows, masked or plain, and the comparisons the form offers for it."""
 	found = {"value": fact.key, "label": _(fact.label), "type": str(fact.type)}
 	if fact.choices:
 		found["choices"] = [{"value": value, "label": _(label)} for value, label in fact.choices]
 	if fact.document_type:
 		found["document_type"] = fact.document_type
+	found["operators"] = list(offered(fact.type, chosen=bool(fact.choices or fact.document_type)))
 	if observes:
 		found["observed"] = "plain" if fact.plain else "masked"
 	return found
@@ -543,6 +545,9 @@ def _parameter(item, company: str | None) -> dict:
 		"label": _(item.label),
 		"help": _(item.help) if item.help else "",
 		"placeholders": [f"{{{name}}}" for name in item.placeholders],
+		"placeholder_help": [
+			{"name": f"{{{name}}}", "label": _(said)} for name, said in item.placeholder_help
+		],
 	}
 	if item.type in LINK_TYPES:
 		found["document_type"] = item.document_type

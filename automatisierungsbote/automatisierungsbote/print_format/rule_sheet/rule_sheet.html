@@ -47,7 +47,7 @@ print; every value goes through the filter e, which escapes it. -#}
 	{%- endif %}
 
 	<h2>{{ s.labels.action_section | e }}</h2>
-	<p><strong>{{ s.labels.action | e }}:</strong> <span class="ab-code">{{ s.action.name | e }}</span></p>
+	<p><strong>{{ s.labels.action | e }}:</strong> {{ s.action.title | e }}{% if s.action.title != s.action.name %} <span class="ab-code">({{ s.action.name | e }})</span>{% endif %}</p>
 	{%- if s.action.summary %}
 	<p>{{ s.action.summary | e }}</p>
 	{%- endif %}

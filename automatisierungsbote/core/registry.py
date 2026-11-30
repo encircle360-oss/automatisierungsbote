@@ -256,7 +256,11 @@ class Trigger:
 	table of its facts with their labels.
 
 	`identity`, when given, says which facts identify a case (`Identity`), so that a person can make a rule from a
-	decision; without it such a rule starts without conditions."""
+	decision; without it such a rule starts without conditions.
+
+	`pending(values)`, when given with the fields it reads (`pending_fields`), says from those fields of a document
+	whether it still waits for a person, such as a bank row that nothing has reconciled yet: a proposal about a
+	document that no longer waits is not open. Without it a document waits as long as its proposal is open."""
 
 	name: str
 	document_type: str
@@ -266,6 +270,8 @@ class Trigger:
 	date_field: str = "posting_date"
 	describe: Callable[[Facts], Any] | None = None
 	identity: Identity | None = None
+	pending: Callable[[Mapping[str, object]], bool] | None = None
+	pending_fields: tuple[str, ...] = ()
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.TRIGGER, self.name)
@@ -285,6 +291,19 @@ class Trigger:
 		_check_optional_callable(Kind.TRIGGER, self.name, "description", self.describe)
 		if self.identity is not None and not isinstance(self.identity, Identity):
 			raise InvalidEntry(f"the identity of the trigger {self.name!r} is not an identity")
+		_check_optional_callable(Kind.TRIGGER, self.name, "test of a waiting document", self.pending)
+		if isinstance(self.pending_fields, str) or not isinstance(self.pending_fields, Iterable):
+			raise InvalidEntry(
+				f"the pending fields of the trigger {self.name!r} are not a list of field names"
+			)
+		fields = tuple(self.pending_fields)
+		if not all(isinstance(item, str) and FIELD.fullmatch(item) for item in fields):
+			raise InvalidEntry(f"the pending fields of the trigger {self.name!r} are not field names")
+		if bool(fields) != (self.pending is not None):
+			raise InvalidEntry(
+				f"the trigger {self.name!r} names the fields of its test of a waiting document with it"
+			)
+		object.__setattr__(self, "pending_fields", fields)
 
 
 @dataclass(frozen=True)
@@ -408,7 +427,8 @@ class LinkFilter:
 @dataclass(frozen=True)
 class Parameter:
 	"""One parameter an action takes from the rule: its key, its type, the English label and help text the user
-	interface translates, for a text the names of the placeholders `{name}` it may use, and for a link or links the
+	interface translates, for a text the names of the placeholders `{name}` it may use with an English sentence of what
+	each stands for (`placeholder_help`), and for a link or links the
 	document type of the documents it names and the filters (`LinkFilter`) they must meet. A document that is
 	disabled never fits a link; the site knows which document types can be disabled."""
 
@@ -419,6 +439,7 @@ class Parameter:
 	placeholders: tuple[str, ...] = ()
 	document_type: str | None = None
 	filters: tuple[LinkFilter, ...] = ()
+	placeholder_help: tuple[tuple[str, str], ...] = ()
 
 	def __post_init__(self) -> None:
 		if not is_name(self.key) or self.key in RESERVED_PARAMETERS:
@@ -435,6 +456,10 @@ class Parameter:
 		object.__setattr__(self, "placeholders", _names(owner, "placeholders", self.placeholders))
 		if self.placeholders and self.type is not ParameterType.TEXT:
 			raise InvalidEntry(f"{owner} is no text and so has no placeholders")
+		help_ = _choices(owner, self.placeholder_help)
+		if not {name for name, _said in help_} <= set(self.placeholders):
+			raise InvalidEntry(f"{owner} explains a placeholder it does not have")
+		object.__setattr__(self, "placeholder_help", help_)
 		if isinstance(self.filters, str) or not isinstance(self.filters, Iterable):
 			raise InvalidEntry(f"the filters of {owner} are not a list of filters")
 		filters = tuple(self.filters)

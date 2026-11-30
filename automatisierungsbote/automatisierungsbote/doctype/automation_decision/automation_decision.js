@@ -163,12 +163,26 @@ function parts_html(parts) {
 	return (parts || []).map((part) => (part.link ? link_html(part.link, part.text) : e(part.text))).join("");
 }
 
-function list_html(items) {
-	if (!items || !items.length) {
-		return "";
-	}
-	const items_html = items.map((parts) => `<li>${parts_html(parts)}</li>`).join("");
-	return `<ul>${items_html}</ul>`;
+// The reasons of the proposal, each marked as the pack states it: one that speaks against the proposal never reads
+// as if it passed.
+const reason_marks = () => ({
+	passed: ["green", __("For the proposal")],
+	failed: ["red", __("Against the proposal")],
+});
+
+function why_html(proposal) {
+	const states = proposal.why_states || [];
+	const marks = reason_marks();
+	const items_html = (proposal.why_parts || [])
+		.map((parts, index) => {
+			const mark = marks[states[index]];
+			const mark_html = mark
+				? `<span class="indicator ${e(mark[0])}" title="${e(mark[1])}"><span class="sr-only">${e(mark[1])}</span></span> `
+				: "";
+			return `<li>${mark_html}${parts_html(parts)}</li>`;
+		})
+		.join("");
+	return items_html ? `<ul>${items_html}</ul>` : "";
 }
 
 function check_items_html(items) {
@@ -247,7 +261,7 @@ function presentation_html(frm, view) {
 		section_html(__("The document"), document_html(view)) +
 		section_html(view.proposal.title, voucher_html(view.proposal)) +
 		`</div>` +
-		section_html(__("Why"), list_html(view.proposal.why_parts)) +
+		section_html(__("Why"), why_html(view.proposal)) +
 		section_html(__("Checks"), checks_html(view.checks)) +
 		section_html(__("What happened"), happened_html(view.happened)) +
 		section_html(__("Compared with what a person posted"), comparison_html(view.comparison)) +
@@ -367,8 +381,11 @@ function parameters_html(view) {
 	return `${intro_html}<br>${e(__("The action takes:"))}<ul>${items_html}</ul>`;
 }
 
-// Change asks for the own values as JSON when the parameters of the rule do not read as controls.
-function change_as_json(frm) {
+// Change asks for the own values as JSON only when the parameters of the rule do not read as controls, and says why.
+function change_as_json(frm, problem) {
+	const why_html = `<p class="text-warning">${e(
+		problem || __("The action of this rule declares no values that can be shown as fields.")
+	)}</p>`;
 	frappe.prompt(
 		[
 			{
@@ -376,7 +393,7 @@ function change_as_json(frm) {
 				fieldtype: "Code",
 				options: "JSON",
 				label: __("Own Values"),
-				description: parameters_html(frm.automatisierungsbote_view),
+				description: why_html + parameters_html(frm.automatisierungsbote_view),
 				reqd: 1,
 			},
 		],
@@ -394,13 +411,19 @@ function own_value_field(parameter, value) {
 	if (parameter.type === "lines") {
 		help.push(__("One per line."));
 	}
-	if (parameter.placeholders.length) {
+	const explained = parameter.placeholder_help || [];
+	if (parameter.placeholders.length && !explained.length) {
 		help.push(__("Placeholders: {0}", [parameter.placeholders.join(", ")]));
 	}
+	const placeholders_html = explained.length
+		? `<br>${e(__("Each of these is replaced by its value:"))}<ul>${explained
+				.map((item) => `<li><code>${e(item.name)}</code>: ${e(item.label)}</li>`)
+				.join("")}</ul>`
+		: "";
 	const field = {
 		fieldname: parameter.key,
 		label: e(parameter.label),
-		description: e(help.filter(Boolean).join(" ")),
+		description: e(help.filter(Boolean).join(" ")) + placeholders_html,
 		default: value,
 	};
 	if (parameter.type === "check") {
@@ -457,7 +480,7 @@ function change(frm) {
 				})
 				.then(({ message: form }) => {
 					if (form.values === null || (!form.parameters.length && !form.other)) {
-						change_as_json(frm);
+						change_as_json(frm, form.problem);
 						return;
 					}
 					change_in_controls(frm, rule, form);
@@ -465,7 +488,39 @@ function change(frm) {
 		});
 }
 
+// The keys the rule holds beyond what the action declares, which only JSON can show; empty when there are none.
+function other_keys(form) {
+	try {
+		return Object.keys(JSON.parse(form.other || "{}"));
+	} catch (error) {
+		return [];
+	}
+}
+
+// Below a text with placeholders, the text the voucher would get with what is typed, as the server builds it.
+function show_text_preview(frm, dialog, parameter) {
+	const area = dialog.fields_dict[`preview_${parameter.key}`];
+	if (!area) {
+		return;
+	}
+	const text = dialog.get_value(parameter.key) || "";
+	frappe
+		.call({
+			method: DECISIONS + ".change_preview",
+			args: { decision: frm.doc.name, values: JSON.stringify(text ? { [parameter.key]: text } : {}) },
+			quiet: true,
+		})
+		.then(({ message }) => {
+			const said_html = message.remark
+				? `<strong>${e(__("The voucher gets this text:"))}</strong> ${e(message.remark)}`
+				: `<span class="text-danger">${e(message.problem)}</span>`;
+			area.$wrapper.html(`<p class="text-muted">${said_html}</p>`);
+		});
+}
+
 function change_in_controls(frm, rule, form) {
+	const kept = other_keys(form);
+	const previewed = form.parameters.filter((parameter) => parameter.placeholders.length && !parameter.unreadable);
 	const dialog = new frappe.ui.Dialog({
 		title: __("Change"),
 		size: "large",
@@ -477,15 +532,27 @@ function change_in_controls(frm, rule, form) {
 					__("The values of the rule are filled in. Only what you change replaces them for this document.")
 				)}</p>`,
 			},
-			...form.parameters.map((parameter) => own_value_field(parameter, form.values[parameter.key])),
-			{ fieldtype: "Section Break", label: __("Other Values"), collapsible: 1 },
-			{
-				fieldtype: "Code",
-				fieldname: "other",
-				label: __("Other Values"),
-				options: "JSON",
-				description: e(__("Values the action does not declare, as a JSON object; usually empty.")),
-			},
+			...form.parameters.flatMap((parameter) => {
+				const field = own_value_field(parameter, form.values[parameter.key]);
+				return previewed.includes(parameter)
+					? [field, { fieldtype: "HTML", fieldname: `preview_${parameter.key}` }]
+					: [field];
+			}),
+			...(kept.length
+				? [
+						{ fieldtype: "Section Break", label: __("Other Values") },
+						{
+							fieldtype: "HTML",
+							options: `<p class="text-muted">${e(
+								__(
+									"The rule also holds values the action does not offer as fields: {0}. They can only be shown as JSON; leave them as they are unless you know what they do.",
+									[kept.join(", ")]
+								)
+							)}</p>`,
+						},
+						{ fieldtype: "Code", fieldname: "other", label: __("Other Values"), options: "JSON" },
+				  ]
+				: []),
 		],
 		primary_action_label: __("Execute"),
 		primary_action() {
@@ -529,6 +596,15 @@ function change_in_controls(frm, rule, form) {
 		},
 	});
 	dialog.show();
+	for (const parameter of previewed) {
+		show_text_preview(frm, dialog, parameter);
+		const field = dialog.fields_dict[parameter.key];
+		field.$input &&
+			field.$input.on(
+				"input",
+				frappe.utils.debounce(() => show_text_preview(frm, dialog, parameter), 400)
+			);
+	}
 }
 
 function call(frm, method, args) {
@@ -604,6 +680,8 @@ function show(frm) {
 			frm.automatisierungsbote_view = message;
 			add_style();
 			frm.dashboard.add_section(presentation_html(frm, message));
+			frm.page.set_indicator(message.status.label, message.status.color);
+			add_review_buttons(frm, message);
 		}
 		const asked_html = model_step_html(frm);
 		if (asked_html) {
@@ -614,6 +692,19 @@ function show(frm) {
 	frappe
 		.call({ method: DECISIONS + ".presentation", args: { decision: name } })
 		.then(({ message }) => shown(message), () => shown(null));
+}
+
+// Confirm, Change and Reject only while the server says the decision waits for a person: not executed, not handled,
+// not superseded, and its document still waiting, as the review queue and the workbench count it.
+function add_review_buttons(frm, view) {
+	if (!view.waiting || !frappe.user.has_role(["Automatisierungsbote Reviewer", "Automatisierungsbote Manager"])) {
+		return;
+	}
+	if (frm.doc.outcome === "Proposal" && frm.doc.preview && frm.doc.rule) {
+		frm.add_custom_button(__("Confirm"), () => confirm_dialog(frm));
+		frm.add_custom_button(__("Change"), () => change(frm));
+	}
+	frm.add_custom_button(__("Reject"), () => ask(frm, "reject", __("Reject")));
 }
 
 frappe.ui.form.on("Automation Decision", {
@@ -634,14 +725,6 @@ frappe.ui.form.on("Automation Decision", {
 		);
 		if (!frappe.user.has_role(["Automatisierungsbote Reviewer", "Automatisierungsbote Manager"])) {
 			return;
-		}
-		const open = frm.doc.mode === "Proposal" && !frm.doc.review && !frm.doc.executed;
-		if (open && frm.doc.outcome === "Proposal" && frm.doc.preview && frm.doc.rule) {
-			frm.add_custom_button(__("Confirm"), () => confirm_dialog(frm));
-			frm.add_custom_button(__("Change"), () => change(frm));
-		}
-		if (open && ["Proposal", "Candidate"].includes(frm.doc.outcome)) {
-			frm.add_custom_button(__("Reject"), () => ask(frm, "reject", __("Reject")));
 		}
 		if (frm.doc.executed && frm.doc.result_document && !frm.doc.undone_at) {
 			frm.add_custom_button(__("Undo"), () => ask(frm, "undo", __("Undo")));

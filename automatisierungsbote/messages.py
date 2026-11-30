@@ -296,6 +296,7 @@ REVIEWER_ROLE = "Automatisierungsbote Reviewer"
 """The name of the role that handles decisions, which a refusal of Frappe names translated
 (`core.lifecycle.REVIEWER`)."""
 NOT_RECORDED_BY_HAND = "No decision by hand about the document records this voucher."
+INVOICE_KIND_UNKNOWN = "Patterns are derived from sales or purchase invoices only, not from {0}."
 
 TEXTS = tuple(
 	text

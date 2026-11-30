@@ -23,7 +23,14 @@ from automatisierungsbote.core.canonical import written_json
 from automatisierungsbote.core.conditions import Operator
 from automatisierungsbote.core.display import Formatter, Sentence, Term, render, text
 from automatisierungsbote.core.questions import Choice, Classification, Extraction
-from automatisierungsbote.core.registry import LINK_TYPES, Parameter, ParameterType, Registry, RegistryError
+from automatisierungsbote.core.registry import (
+	LINK_TYPES,
+	Kind,
+	Parameter,
+	ParameterType,
+	Registry,
+	RegistryError,
+)
 from automatisierungsbote.messages import ANSWER_FACT, OTHER_PARAMETERS, PARAMETERS_UNREADABLE
 from automatisierungsbote.records.conditions import OPERATORS
 from automatisierungsbote.records.parameters import editor_values, linked_text
@@ -235,6 +242,16 @@ def trigger_text(name: str, registry: Registry, formatter: Formatter) -> str:
 	return _say(Sentence(template, {"doctype": doctype}), formatter)
 
 
+def entry_labels(registry: Registry, formatter: Formatter) -> dict[str, str]:
+	"""How the form of a rule offers each trigger and each action, by its name: a trigger in words, an action by its
+	translated title or else its name."""
+	labels = {name: trigger_text(name, registry, formatter) for name in registry.names(Kind.TRIGGER)}
+	for name in registry.names(Kind.ACTION):
+		title = registry.action(name).title
+		labels[name] = formatter.translate(title) if title else name
+	return labels
+
+
 def _parameter_value(parameter: Parameter, value: object, formatter: Formatter) -> str:
 	if parameter.type == ParameterType.CHECK:
 		return formatter.translate("Yes" if value else "No")
@@ -256,6 +273,7 @@ def _action(fields: Mapping[str, object], registry: Registry, formatter: Formatt
 	declared = action.parameters if action is not None else ()
 	section: dict[str, object] = {
 		"name": name,
+		"title": formatter.translate(action.title) if action is not None and action.title else name,
 		"summary": formatter.translate(action.summary) if action is not None and action.summary else "",
 		"parameters": [],
 		"other": [],

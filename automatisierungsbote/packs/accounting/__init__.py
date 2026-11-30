@@ -3,13 +3,14 @@
 The decisions, the previews and the checks are pure functions without Frappe; `site` reads and writes the site and
 imports Frappe only inside its functions."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 
 from automatisierungsbote.core.registry import Action, Comparer, FactProvider, Registry, Remedy, Trigger
 from automatisierungsbote.packs.accounting import labels, site, views
 from automatisierungsbote.packs.accounting.actions import DECLARED
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
-from automatisierungsbote.packs.accounting.reading import FACTS
+from automatisierungsbote.packs.accounting.reading import FACTS, site_amount
 from automatisierungsbote.packs.accounting.suggestions import IDENTITY
 
 NAME = "accounting"
@@ -30,6 +31,16 @@ def is_submitted_transaction(document: object) -> bool:
 	)
 
 
+WAITING_FIELDS = ("docstatus", "unallocated_amount")
+
+
+def row_waits(values: Mapping[str, object]) -> bool:
+	"""Whether a Bank Transaction still waits for a person, from its fields: submitted and with an amount not yet
+	allocated to a voucher. A row reconciled by any means, or cancelled, waits for nobody."""
+	unallocated = site_amount(values.get("unallocated_amount"))
+	return values.get("docstatus") == 1 and unallocated is not None and unallocated > 0
+
+
 def register(registry: Registry) -> None:
 	"""Adds the trigger on submitted Bank Transactions, their facts, the actions of the pack as their modules
 	declare them (`actions`) and the checks of the pack, the
@@ -44,6 +55,8 @@ def register(registry: Registry) -> None:
 			date_field="date",
 			describe=views.describe_row,
 			identity=IDENTITY,
+			pending=row_waits,
+			pending_fields=WAITING_FIELDS,
 		),
 		pack=NAME,
 	)

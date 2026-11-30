@@ -479,6 +479,34 @@ EVIDENCE = frozenset(
 """The codes that speak for a posting; the first reason of a decision that is not among them is why it is not
 certain."""
 
+CAUTIONS = frozenset(
+	{
+		Code.COUNTERPARTY_IBAN_NOT_OF_PARTY,
+		Code.COUNTERPARTY_IBAN_NOT_CHECKED,
+		Code.PERIOD_NOT_IN_REFERENCE,
+		Code.NEAREST_LIABILITY,
+		Code.NO_OPEN_INVOICE,
+		Code.TRANSFER_LEG_ALONE,
+	}
+)
+"""The codes that describe the posting but are a warning a person must see: they are shown as failed."""
+NOTES = frozenset(
+	{Code.PROPOSAL_ONLY, Code.TRANSIT_BALANCE, Code.TRANSFER_LEG_POSTING, Code.CASH_DISCOUNT_POSSIBLE}
+)
+"""The codes that only add a note, neither for nor against the proposal."""
+
+
+def reason_state(code: object) -> str:
+	"""Whether a reason speaks for a proposal (`passed`), against it (`failed`) or is only a note (`info`); a code
+	the pack does not know is against it, so that it is never shown ticked."""
+	member = _member(code)
+	if member in NOTES:
+		return "info"
+	if member in EVIDENCE and member not in CAUTIONS:
+		return "passed"
+	return "failed"
+
+
 REMEMBER_IBAN = "Remember this IBAN for {party}"
 REMEMBER_IBAN_HELP = (
 	"Creates a Bank Account of {party} with the IBAN {iban} together with the posting, so that the next payment "
@@ -639,7 +667,10 @@ LABEL_KINDS: Mapping[str, str] = {
 }
 LABELLED = "Proposed: only a label; the model reads the row as {kind}"
 UNLABELLED = "Proposed: only a label, but the model gave no kind that can be used"
-LABEL_POSTS_NOTHING = "A label posts nothing: a person handles the row and rejects the proposal."
+LABEL_POSTS_NOTHING = (
+	"Confirming posts nothing: a label only names the kind of the row. Post the row by hand, then reject this "
+	"proposal."
+)
 
 DETAIL = re.compile(r"; (?=[a-z_]+=)")
 
@@ -1026,10 +1057,13 @@ def describe_proposal(preview: Mapping[str, object]) -> ProposalView:
 	reasons of the pack in sentences."""
 	reasons = _reasons(preview.get("reasons"))
 	why = tuple(_sentence_or_code(code, params) for code, params in reasons)
+	states = tuple(reason_state(code) for code, _params in reasons)
 	voucher = preview.get("voucher")
 	if isinstance(voucher, Mapping):
 		what = _what(preview.get("action"), voucher)
-		return ProposalView(Sentence(PROPOSED, {"what": what}), describe_voucher(voucher), why, what=what)
+		return ProposalView(
+			Sentence(PROPOSED, {"what": what}), describe_voucher(voucher), why, what=what, why_states=states
+		)
 	against = _against(reasons)
 	if against is None:
 		headline = Sentence(NO_VOUCHER_BARE)
@@ -1039,7 +1073,7 @@ def describe_proposal(preview: Mapping[str, object]) -> ProposalView:
 	unchecked = set(VOUCHER_CHECKS) | ACTION_VOUCHER_CHECKS.get(str(preview.get("action")), frozenset())
 	if not any(_member(code) in IBAN_CODES for code, _params in reasons):
 		unchecked.add(PARTY_CHECK)
-	return ProposalView(headline, None, why, frozenset(unchecked))
+	return ProposalView(headline, None, why, frozenset(unchecked), why_states=states)
 
 
 def describe_label(preview: Mapping[str, object]) -> ProposalView:
@@ -1049,7 +1083,7 @@ def describe_label(preview: Mapping[str, object]) -> ProposalView:
 		headline = Sentence(LABELLED, {"kind": Term(LABEL_KINDS[kind])})  # type: ignore[index]
 	else:
 		headline = Sentence(UNLABELLED)
-	return ProposalView(headline, None, (Sentence(LABEL_POSTS_NOTHING),))
+	return ProposalView(headline, None, (Sentence(LABEL_POSTS_NOTHING),), why_states=("info",))
 
 
 TEXTS = tuple(

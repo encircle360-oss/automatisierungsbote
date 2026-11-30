@@ -332,6 +332,29 @@ class ValidationTest(TestCase):
 				self.assertRefused(Action, "fee", build_preview, execute, undo, title=title)
 				self.assertRefused(PromptTemplate, "kind", 1, (), render, title=title)
 
+	def test_a_trigger_may_say_from_fields_of_its_document_whether_it_still_waits_for_a_person(self):
+		"""A proposal about a document that no longer waits, such as a bank row reconciled by other means, is no
+		longer open; the trigger says so from the fields it names, read from the document."""
+		self.assertEqual((TRIGGER.pending, TRIGGER.pending_fields), (None, ()))
+
+		def waits(values):
+			return values.get("docstatus") == 1
+
+		trigger = Trigger(
+			"submitted", "Bank Transaction", "on_submit", applies, pending=waits, pending_fields=["docstatus"]
+		)
+		self.assertEqual(trigger.pending_fields, ("docstatus",))
+		self.assertTrue(trigger.pending({"docstatus": 1}))
+		for keywords in (
+			{"pending": waits},
+			{"pending_fields": ("docstatus",)},
+			{"pending": "waits", "pending_fields": ("docstatus",)},
+			{"pending": waits, "pending_fields": ("Doc Status",)},
+			{"pending": waits, "pending_fields": "docstatus"},
+		):
+			with self.subTest(keywords=keywords):
+				self.assertRefused(Trigger, "submitted", "Bank Transaction", "on_submit", applies, **keywords)
+
 	def test_a_trigger_has_a_document_type_an_event_and_a_filter(self):
 		self.assertRefused(Trigger, "Bad Name", "Bank Transaction", "on_submit", applies)
 		for document_type in ("", " ", None, "Bank:Transaction"):
@@ -481,6 +504,22 @@ class ValidationTest(TestCase):
 		self.assertEqual(text(reference, Formatter()), "HR-EMP-00001")
 		with self.assertRaises(InvalidView):
 			Parameter("remark", "text", "Remark").reference("HR-EMP-00001")
+
+	def test_a_placeholder_of_a_text_may_say_in_words_what_it_stands_for(self):
+		remark = Parameter(
+			"remark",
+			"text",
+			"Remark",
+			placeholders=("amount", "rule_key"),
+			placeholder_help=[("amount", "The amount of the row")],
+		)
+		self.assertEqual(remark.placeholder_help, (("amount", "The amount of the row"),))
+		self.assertEqual(Parameter("remark", "text", "Remark", placeholders=("amount",)).placeholder_help, ())
+		for help_ in ((("currency", "The currency"),), (("amount", " "),), "amount", (("amount",),)):
+			with self.subTest(help=help_):
+				self.assertRefused(
+					Parameter, "remark", "text", "Remark", placeholders=("amount",), placeholder_help=help_
+				)
 
 	def test_the_engine_reserves_the_parameter_rule(self):
 		"""The engine passes the rule an action runs for under `rule`, so no action declares a parameter of that name."""

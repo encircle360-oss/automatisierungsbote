@@ -56,6 +56,27 @@ class OperatorTest(TestCase):
 		self.assertEqual(OPERATORS[FactType.NUMBER], OPERATORS[FactType.DATE])
 		self.assertEqual(set().union(*OPERATORS.values()), set(Operator))
 
+	def test_not_equals_holds_for_a_known_value_that_differs(self):
+		"""The opposite of equals for a value that is known: never true for a fact that is unknown or known to be
+		empty, so that it never says more than is known."""
+		cases = (
+			("description", "Kontoführung", {"description": "Zinsen"}, Truth.TRUE),
+			("description", "kontoführung", {"description": "KONTOFÜHRUNG"}, Truth.FALSE),
+			("counterparty_iban", "DE87 1234", {"counterparty_iban": "de871234"}, Truth.FALSE),
+			("amount", Decimal("12.50"), {"amount": Decimal("12.5")}, Truth.FALSE),
+			("amount", Decimal("12.50"), {"amount": 13}, Truth.TRUE),
+			("booked_on", date(2026, 1, 1), {"booked_on": date(2026, 1, 2)}, Truth.TRUE),
+			("description", "x", {"description": None}, Truth.FALSE),
+			("description", "x", {}, Truth.UNKNOWN),
+		)
+		for fact, value, facts, expected in cases:
+			with self.subTest(fact=fact, facts=facts):
+				self.assertEqual(truth(fact, "not_equals", value, facts), expected)
+		self.assertNotIn(Operator.NOT_EQUALS, OPERATORS[FactType.BOOLEAN])
+		for fact_type in (FactType.TEXT, FactType.CODE, FactType.NUMBER, FactType.DATE):
+			with self.subTest(fact_type=fact_type):
+				self.assertIn(Operator.NOT_EQUALS, OPERATORS[fact_type])
+
 	def test_text_operators(self):
 		facts = {"description": "Kontoführung  GEBÜHR Januar"}
 		cases = (
@@ -191,6 +212,7 @@ class NegatedOperatorTest(TestCase):
 class UnknownTest(TestCase):
 	ROWS = (
 		("description", "equals", "x"),
+		("description", "not_equals", "x"),
 		("description", "is_set", None),
 		("description", "is_not_set", None),
 		("counterparty_iban", "regex", "^DE"),

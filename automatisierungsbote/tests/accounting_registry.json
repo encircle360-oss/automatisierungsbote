@@ -32,7 +32,12 @@
 					"name_from": [
 						"counterparty_name"
 					]
-				}
+				},
+				"pending": "row_waits",
+				"pending_fields": [
+					"docstatus",
+					"unallocated_amount"
+				]
 			}
 		},
 		{
@@ -460,7 +465,8 @@
 								],
 								"requirement": "accounts that are no bank, cash, receivable, payable, tax, stock or asset account"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "check",
@@ -469,7 +475,8 @@
 						"help": "Rows that come in are posted to the account.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "check",
@@ -478,7 +485,8 @@
 						"help": "Rows that go out are posted to the account.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "number",
@@ -487,7 +495,8 @@
 						"help": "The most a row may be, in the currency of the row, to be posted without a person; a larger row, and every row while this is empty, waits for a person to confirm it.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "text",
@@ -504,7 +513,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -568,7 +607,8 @@
 								],
 								"requirement": "accounts that are no bank, cash, receivable, payable, tax, stock or asset account"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "text",
@@ -585,7 +625,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -613,7 +683,8 @@
 						"help": "The bank transaction codes that mark a row of this kind, one per line.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "lines",
@@ -622,7 +693,8 @@
 						"help": "The words that mark a row of this kind in its text, one per line; each matches as whole words, whatever the case.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "lines",
@@ -631,7 +703,8 @@
 						"help": "The words that mark a row of the other kind in its text, interest for a fee and a fee for interest, one per line; a row that names both kinds is left to a person.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "number",
@@ -640,7 +713,8 @@
 						"help": "The most a row of this kind may be, in the currency of the row; without it no row is certain.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "check",
@@ -649,7 +723,8 @@
 						"help": "A row that names no counterparty is taken as a row of the account's own bank.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "text",
@@ -666,7 +741,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -694,7 +799,8 @@
 						"help": "How many earlier rows of the counterparty must have been booked for a proposal; empty, 2.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "number",
@@ -703,7 +809,8 @@
 						"help": "How many of the latest earlier bookings of the counterparty must all have been booked the same way; empty, 5.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "number",
@@ -712,7 +819,8 @@
 						"help": "How many days before the row an earlier booking may lie to count; empty, 400.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "text",
@@ -729,7 +837,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -757,7 +895,8 @@
 						"help": "The bank transaction codes that mark a row of this kind, one per line.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "lines",
@@ -766,7 +905,8 @@
 						"help": "The words that mark a row of this kind in its text, one per line; each matches as whole words, whatever the case.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "lines",
@@ -775,7 +915,8 @@
 						"help": "The words that mark a row of the other kind in its text, interest for a fee and a fee for interest, one per line; a row that names both kinds is left to a person.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "number",
@@ -784,7 +925,8 @@
 						"help": "The most a row of this kind may be, in the currency of the row; without it no row is certain.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "check",
@@ -793,7 +935,8 @@
 						"help": "A row that names no counterparty is taken as a row of the account's own bank.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "text",
@@ -810,7 +953,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -846,7 +1019,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -892,7 +1095,8 @@
 						"help": "A payment that matches no open liability exactly is proposed against the nearest open liability of its payee, with the difference, for a person to confirm; it is never posted automatically.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "check",
@@ -901,7 +1105,8 @@
 						"help": "A row without a creditor ID of its own is matched to the payees by the creditor ID after CRED in its description.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "text",
@@ -918,7 +1123,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -946,7 +1181,8 @@
 						"help": "A payment of one party that no open invoice fits is posted on account, without an invoice. Without it, such a payment waits for its invoice: it is proposed, and the sweep looks at the row again.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "number",
@@ -955,7 +1191,8 @@
 						"help": "How many days after the payment an invoice it pays may be dated; empty, 31.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "lines",
@@ -964,7 +1201,8 @@
 						"help": "Phrases that stand for the month of the row's date, one per line, each matched as whole words, whatever the case. They tell apart open invoices of the same amount, as of a monthly fee; empty, a few common English and German phrases.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "number",
@@ -973,7 +1211,8 @@
 						"help": "How many days after its invoice's date a payment may come at most; empty, without a limit.",
 						"placeholders": [],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": []
 					},
 					{
 						"type": "text",
@@ -990,7 +1229,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -1050,7 +1319,8 @@
 								"value": "Liability",
 								"requirement": "liability accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "link",
@@ -1091,7 +1361,8 @@
 								"value": "Liability",
 								"requirement": "liability accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "link",
@@ -1132,7 +1403,8 @@
 								"value": "Liability",
 								"requirement": "liability accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "link",
@@ -1173,7 +1445,8 @@
 								"value": "Liability",
 								"requirement": "liability accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "link",
@@ -1214,7 +1487,8 @@
 								"value": "Liability",
 								"requirement": "liability accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "link",
@@ -1258,7 +1532,8 @@
 								],
 								"requirement": "liability or expense accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "link",
@@ -1302,7 +1577,8 @@
 								],
 								"requirement": "liability or expense accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "link",
@@ -1346,7 +1622,8 @@
 								],
 								"requirement": "liability or expense accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "link",
@@ -1390,7 +1667,8 @@
 								],
 								"requirement": "liability or expense accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "link",
@@ -1431,7 +1709,8 @@
 								"value": "Expense",
 								"requirement": "expense accounts"
 							}
-						]
+						],
+						"placeholder_help": []
 					},
 					{
 						"type": "text",
@@ -1448,7 +1727,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -1484,7 +1793,37 @@
 							"rule_version"
 						],
 						"document_type": null,
-						"filters": []
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
 					}
 				],
 				"describe": "describe_proposal",
@@ -2046,7 +2385,6 @@
 		"A bank fee goes out, but this row comes in.",
 		"A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
 		"A debit of the tax office or the municipality, or a refund from it: a Bank Entry on the date of the row that splits the amount over the accounts of the taxes its text names, by tax and period, reconciled with the row.",
-		"A label posts nothing: a person handles the row and rejects the proposal.",
 		"A person posted the row, but the rule proposed no voucher.",
 		"A posted liability of {role} for the earlier period {period} is still open.",
 		"A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.",
@@ -2078,6 +2416,7 @@
 		"Choose the Bank the IBAN belongs to.",
 		"Church tax",
 		"Company of the rule",
+		"Confirming posts nothing: a label only names the kind of the row. Post the row by hand, then reject this proposal.",
 		"Corporation Tax Account",
 		"Corporation tax",
 		"Counterparty",

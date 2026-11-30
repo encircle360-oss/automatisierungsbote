@@ -24,7 +24,14 @@ from automatisierungsbote.packs import accounting
 from automatisierungsbote.packs.accounting.views import SUMMARIES
 from automatisierungsbote.records.conditions import OPERATORS
 from automatisierungsbote.records.reports import Event
-from automatisierungsbote.records.sheet import LABELS, PHRASES, TEXTS, condition_text, rule_sheet
+from automatisierungsbote.records.sheet import (
+	LABELS,
+	PHRASES,
+	TEXTS,
+	condition_text,
+	entry_labels,
+	rule_sheet,
+)
 
 REGISTRY = build([accounting])
 FORMATTER = Formatter()
@@ -219,6 +226,7 @@ class SheetTest(TestCase):
 		self.assertEqual(
 			(action["name"], action["summary"], action["problem"]), ("bank.fee", SUMMARIES["bank.fee"], "")
 		)
+		self.assertEqual(action["title"], "Bank fee")
 		self.assertEqual(
 			action["parameters"],
 			[
@@ -430,3 +438,13 @@ class TextsTest(TestCase):
 			with self.subTest(text=text):
 				self.assertIn(text, TEXTS)
 				self.assertNotRegex(text, r"\{\d")
+
+
+class EntryLabelsTest(TestCase):
+	def test_a_trigger_in_words_and_an_action_by_its_title_or_its_name(self):
+		labels = entry_labels(REGISTRY, FORMATTER)
+		self.assertEqual(labels["bank.transaction_submitted"], "When a Bank Transaction is submitted")
+		self.assertEqual(labels["bank.fee"], "Bank fee")
+		registry = Registry()
+		registry.declare(Action("todo.create", dict, str, str), pack="test")
+		self.assertEqual(entry_labels(registry, FORMATTER), {"todo.create": "todo.create"})

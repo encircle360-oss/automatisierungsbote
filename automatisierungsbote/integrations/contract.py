@@ -111,10 +111,20 @@ def _checks(groups: Mapping[str, Sequence[Mapping[str, object]]]) -> dict[str, l
 	}
 
 
+def _reason_items(proposal: Mapping) -> list[dict[str, str]]:
+	"""Each reason with whether it speaks for the proposal (`passed`), against it (`failed`) or is a note (`info`)."""
+	states = list(proposal.get("why_states") or ())
+	return [
+		{"text": text, "state": states[index] if index < len(states) else "info"}
+		for index, text in enumerate(proposal["why"])
+	]
+
+
 def proposal_view(presented: Mapping[str, object]) -> dict[str, object]:
 	"""A proposal as the workbench reads it, in the language of the person: the headline in two sentences, the
 	voucher with its rows and its lines in debit and credit or None with the sentence why there is none, the reasons
-	of the rule, the notes why a person decides, and the checks in groups."""
+	of the rule, as sentences and again each with its state, the notes why a person decides, and the checks in
+	groups."""
 	proposal: Mapping = presented["proposal"]  # type: ignore[assignment]
 	happened: Sequence[Mapping] = presented["happened"]  # type: ignore[assignment]
 	return {
@@ -122,6 +132,7 @@ def proposal_view(presented: Mapping[str, object]) -> dict[str, object]:
 		"voucher": _voucher(proposal["voucher"]),
 		"no_voucher": proposal["no_voucher"],
 		"reasons": list(proposal["why"]),
+		"reason_items": _reason_items(proposal),
 		"notes": [item["text"] for item in happened if item.get("link") is None],
 		"checks": _checks(presented["checks"]),  # type: ignore[arg-type]
 	}

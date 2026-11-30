@@ -299,7 +299,7 @@ Who the counterparty is lives in ERPNext's master data, not in a rule per counte
 | `transit_account` | the ledger account of money in transit, such as 1360 in SKR03 |
 | `transfer_window_days` | how many days the two legs of a transfer may be apart; 5 by default |
 | `max_automatic_amount` | a row above it is never posted automatically; without it, no row is |
-| `sales_invoice_pattern`, `purchase_invoice_pattern` | patterns of the safe subset of the rule model for the numbers of the own sales invoices and the suppliers' invoices; without a pattern, an invoice is named when its whole number appears |
+| `sales_invoice_pattern`, `purchase_invoice_pattern` | patterns of the safe subset of the rule model for the numbers of the own sales invoices and the suppliers' invoices; without a pattern, an invoice is named when its whole number appears. The form keeps them in the collapsed section Advanced: Patterns of Invoice Numbers, since the payment to the party of an IBAN needs none ([Deriving a pattern of invoice numbers](#deriving-a-pattern-of-invoice-numbers)) |
 | `fee_expense_account`, `interest_income_account` | the accounts of the roles `fee_expense` and `interest_income` |
 | `own_banks` | JSON: per Bank Account, the names and IBANs of its own bank, `{"<Bank Account>": {"names": [...], "ibans": [...]}}` |
 | `service_bank_account` | the Bank Account that holds the payment service's balance |
@@ -330,6 +330,10 @@ On the form of the settings, `service_event_codes` and `service_counterparty_iba
 A suggested IBAN travels to the browser only masked and under a key, a keyed hash of the IBAN with the site's encryption key, the user and the company; Apply sends the keys back, and the server finds the suggestions again, writes the IBANs whose key was sent and returns the value of the field. The browser therefore receives in full only the IBANs that are written into the field, which the form shows anyway; a key made for another user or company names nothing.
 
 Like the editors, no picker saves. The methods are `event_code_choices`, `apply_event_codes` (POST), `service_iban_choices` and `apply_service_ibans` (POST) of the same module; they answer only for a company whose settings the user may write, as the editors do, and `editor_summary` also gives the summaries of the two fields.
+
+### Deriving a pattern of invoice numbers
+
+A pattern is rarely needed: a payment from a customer or supplier whose IBAN is on one of their Bank Accounts is matched to them without one ([Payment to the party of an IBAN](#payment-to-the-party-of-an-iban)). It helps only to find invoice numbers in the text of rows from payers the books do not know. Below each pattern, **Derive from My Invoices** proposes one from the numbers the company has: the names of its submitted sales invoices, or the suppliers' numbers (`bill_no`) of its submitted purchase invoices, the latest 2,000 at most. Each number is read as its shape: a run of letters is kept, a run of digits becomes `\d{n}` or `\d{n,m}` with the lengths seen, and other characters are kept, escaped where the safe subset needs it. The most common shapes are joined with `|` until 95 % of the numbers match or the pattern would grow beyond 200 characters. The dialog shows the pattern, how many of the numbers it matches and an example of each shape it takes; **Use This Pattern** writes it into the field, and saving checks it as always. Nothing is saved before. The logic is `packs/accounting/number_patterns.py`, the method `derive_invoice_pattern(company, kind)` of the settings, which answers only for a company whose settings the user may write.
 
 ### Actions and their vouchers
 
