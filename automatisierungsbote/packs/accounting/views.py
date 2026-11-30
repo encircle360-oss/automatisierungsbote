@@ -23,9 +23,11 @@ from automatisierungsbote.core.display import (
 	VoucherView,
 	shorten,
 )
+from automatisierungsbote.packs.accounting.labels import LABEL
 from automatisierungsbote.packs.accounting.plans import (
 	FEE,
 	INTEREST,
+	INVOICE_PAYMENT,
 	JOURNAL_ENTRY,
 	LIABILITY_PAYMENT,
 	PAYMENT_ENTRY,
@@ -301,6 +303,24 @@ PARTY_CHECK = "bank.counterparty_of_party"
 IBAN_CODES = frozenset(
 	{Code.COUNTERPARTY_IBAN_OF_PARTY, Code.COUNTERPARTY_IBAN_NOT_OF_PARTY, Code.COUNTERPARTY_IBAN_NOT_CHECKED}
 )
+
+SUMMARIES: Mapping[str, str] = {
+	TRANSFER_LEG: "One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with "
+	"it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and "
+	"credits the transit account.",
+	INVOICE_PAYMENT: "The payment of one open invoice: a Payment Entry on the date of the row, received for a sales "
+	"invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and "
+	"reconciled with the row.",
+	FEE: "A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank "
+	"account, reconciled with the row.",
+	INTEREST: "Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest "
+	"income account, reconciled with the row; only ever proposed.",
+	LIABILITY_PAYMENT: "The payment of posted liabilities: a Bank Entry on the date of the row that debits each "
+	"liability account it pays, with its party where it has one, and credits the bank account, reconciled with the "
+	"row.",
+	LABEL: "Shows the kind of the row on its proposal and posts nothing.",
+}
+"""What each action of the pack produces, in general terms, for the rule sheet."""
 
 PROPOSED: Mapping[str, str] = {
 	FEE: "Proposed: bank fee, posted to {debit} against {credit}",
@@ -738,6 +758,7 @@ TEXTS = tuple(
 			*VARIANTS.values(),
 			*NAMES.values(),
 			*TITLES.values(),
+			*SUMMARIES.values(),
 			*PROPOSED.values(),
 			PROPOSED_JOURNAL,
 			PROPOSED_RECEIPT,
