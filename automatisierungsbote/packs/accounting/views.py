@@ -86,8 +86,8 @@ PHRASES: Mapping[Code, str] = {
 	Code.INVOICES_NAMED: "The text names the open invoices {numbers}, outstanding {amount}.",
 	Code.INVOICE_AMOUNT_UNIQUE: "No invoice is named; the invoice {number} is the one open invoice of the party "
 	"with the amount {amount}.",
-	Code.SEVERAL_INVOICES_FIT: "{count} open invoices of the party have the amount {amount}: {numbers}; a person "
-	"chooses.",
+	Code.SEVERAL_INVOICES_FIT: "{count} open invoices of the party in the currency and direction of the row, not on "
+	"hold and dated within the days the rule allows, have the amount {amount}: {numbers}; a person chooses.",
 	Code.INVOICE_OF_NAMED_PERIOD: "Of these, the text names the period {period} of the invoice {number}.",
 	Code.INVOICE_OF_BOOKING_MONTH: "Of these, only the invoice {number} is dated in {period}, the month of the row; "
 	"as the text names no period, a person confirms.",

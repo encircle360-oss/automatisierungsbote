@@ -1059,7 +1059,7 @@ The payments to {party} are on hold.,Zahlungen an {party} sind gesperrt.
 "The text names the open invoices {numbers}, outstanding {amount}.","Der Text nennt die offenen Rechnungen {numbers}, offen {amount}."
 "payment received from {party} on account, {amount}","Zahlungseingang von {party} auf Konto, {amount}"
 "payment to {party} on account, {amount}","Zahlungsausgang an {party} auf Konto, {amount}"
-"{count} open invoices of the party have the amount {amount}: {numbers}; a person chooses.","{count} offene Rechnungen der Partei lauten über {amount}: {numbers}; eine Person wählt."
+"{count} open invoices of the party in the currency and direction of the row, not on hold and dated within the days the rule allows, have the amount {amount}: {numbers}; a person chooses.","{count} offene Rechnungen der Partei in Währung und Richtung der Zeile, nicht gesperrt und innerhalb der Tage datiert, die die Regel erlaubt, lauten über {amount}: {numbers}; eine Person wählt."
 "{count} parties share the counterparty's account; only the invoice tells which one is paid, so a person confirms.","{count} Parteien teilen sich das Konto der Gegenseite; nur die Rechnung zeigt, welche bezahlt wird, daher bestätigt eine Person."
 {party} is disabled.,{party} ist deaktiviert.
 {party} is enabled and not on hold.,{party} ist aktiv und nicht gesperrt.
