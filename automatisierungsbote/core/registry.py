@@ -436,7 +436,11 @@ class Action:
 
 	`summary`, when given, is a plain English sentence that the user interface translates: what the action produces
 	in general terms, such as the kind of voucher it posts and its lines, which the rule sheet shows; `title`, when
-	given, is the plain English name a person picks the action by, which the user interface translates."""
+	given, is the plain English name a person picks the action by, which the user interface translates.
+
+	`fallback=True` makes the action a fallback, such as a proposal from what was booked before: a rule with it takes
+	part in a case only when no rule with another action matches or could match, and it is at best a proposal,
+	whatever its mode; it never becomes automatic (`evaluation.py`, `outcome.py`, `lifecycle.mode_allowed`)."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
@@ -447,6 +451,7 @@ class Action:
 	describe: Callable[[Preview], Any] | None = None
 	summary: str | None = None
 	title: str | None = None
+	fallback: bool = False
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -454,6 +459,8 @@ class Action:
 			_check_callable(Kind.ACTION, self.name, label, getattr(self, label))
 		if not isinstance(self.compared, bool):
 			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is compared")
+		if not isinstance(self.fallback, bool):
+			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is a fallback")
 		owner = f"the action {self.name!r}"
 		if isinstance(self.parameters, str) or not isinstance(self.parameters, Iterable):
 			raise InvalidEntry(f"the parameters of {owner} are not a list of parameters")

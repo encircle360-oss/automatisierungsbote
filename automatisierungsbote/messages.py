@@ -62,6 +62,8 @@ TRANSITION_REFUSALS = {
 	"mode_change_not_allowed": "The rule cannot change from its present mode to this one.",
 	"gate_not_passed": "A rule becomes automatic only from Shadow and only once its shadow decisions pass the "
 	"hit-rate gate.",
+	"fallback_not_automatic": "The action of this rule is a fallback, which is only ever proposed, so the rule "
+	"never runs in the mode Automatic. Choose Proposal or Shadow.",
 }
 
 # The reasons of the hit-rate gate (core.gate).

@@ -31,6 +31,7 @@ from automatisierungsbote.core.lifecycle import (
 	Mode,
 	RuleState,
 	TransitionRefused,
+	mode_allowed,
 	mode_transition,
 	state_transition,
 )
@@ -190,8 +191,21 @@ def release(doc) -> None:
 		frappe.throw(_(messages.RELEASE_REFUSED).format("<br>".join(problems)))
 	if rule.model_step is not None and not model_steps_allowed(doc.company):
 		frappe.throw(_(messages.MODEL_STEPS_NOT_ALLOWED).format(doc.company))
+	try:
+		mode_allowed(from_stored(MODES, doc.mode), fallback=is_fallback(rule.action))
+	except TransitionRefused as refused:
+		_refuse(refused)
 	doc.state = STATES[RuleState.RELEASED]
 	doc.content_hash = rule_hash(rule)
+
+
+def is_fallback(action: str) -> bool:
+	"""Whether an action of the registry is a fallback; an action no pack declares is none, and a rule on it is
+	refused or left out as invalid elsewhere."""
+	try:
+		return site_registry.registry().action(action).fallback
+	except RegistryError:
+		return False
 
 
 def retire_previous(doc) -> None:
@@ -282,6 +296,7 @@ def change_mode(rule: str, mode: str, reason: str = "") -> str:
 			role=acting_role(frappe.get_roles()),
 			reason=reason,
 			gate_passed=passed,
+			fallback=is_fallback(doc.action),
 		)
 	except TransitionRefused as refused:
 		_refuse(refused)
