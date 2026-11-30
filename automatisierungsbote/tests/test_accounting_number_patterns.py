@@ -19,8 +19,10 @@ class DerivePatternTest(TestCase):
 
 	def test_digit_runs_of_several_lengths_and_other_characters(self):
 		derived = derive_pattern(["RE 12/7", "RE 1234/26", "re 99/2026"])
-		self.assertEqual(derived.pattern, r"RE \d{2,4}\/\d{1,4}")
+		self.assertEqual(derived.pattern, r"RE \d{2,4}/\d{1,4}")
 		self.assertEqual((derived.matched, derived.total), (3, 3))
+		compile_pattern(derive_pattern(["A.1", "A.22"]).pattern)
+		self.assertEqual(derive_pattern(["A.1", "A.22"]).pattern, r"A\.\d{1,2}")
 
 	def test_the_most_common_shapes_until_nearly_every_number_matches(self):
 		numbers = [f"RE-{index:05d}" for index in range(18)] + ["2026-001", "GS-7"]
@@ -42,6 +44,10 @@ class DerivePatternTest(TestCase):
 	def test_without_numbers_there_is_no_pattern(self):
 		derived = derive_pattern([])
 		self.assertEqual((derived.pattern, derived.matched, derived.total, derived.share), (None, 0, 0, 0))
+
+	def test_a_number_too_long_for_a_pattern_gives_none(self):
+		derived = derive_pattern(["R" * 250])
+		self.assertEqual((derived.pattern, derived.matched, derived.total), (None, 0, 1))
 
 	def test_a_pattern_stays_within_the_bounds_of_the_safe_subset(self):
 		numbers = [f"{'X' * 40}{index}-{'Y' * 40}" for index in range(10)] + [
