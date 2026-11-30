@@ -70,7 +70,7 @@ The substance of a decision is the part of its canonical form a person acts on (
 - the rules it rests on, each with key, version and hash;
 - the preview as a whole, so the voucher with its accounts, amounts, sides, party, invoice and date, and whatever else the pack proposes;
 - every check with its name, whether it passed, its reason code and detail;
-- the reasons with code and detail, without `sweep_result_changed`;
+- the reasons with code and detail, without `sweep_result_changed` and without `fallback_yields`, so that a fallback rule released for most documents does not give every open decision a new generation only because it yields;
 - for a model step, the template, its version, whether the answer was valid and the facts it added.
 
 Not part of it are the format, the document, the generation, the facts, and of a model step the model, the facts sent, the question, the raw answer and the duration. So facts that change without changing the result are no change, and amounts are compared exactly in their canonical form (`7.50` and `7.5` are the same). A stored decision whose canonical form cannot be read is left as it is.

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 e4488d9039481b3545a257dad7a40b8617bfe804252299d15b3fbdb01224d5d5 -->
+<!-- translated from docs/en/engine.md sha256 27cc959a57ddb39968258e942174da89e931fed601aa339e061a3d409aacdb76 -->
 # Engine
 
 [English](../en/engine.md)
@@ -71,7 +71,7 @@ Die Sache einer Entscheidung ist der Teil ihrer kanonischen Form, nach dem eine 
 - die Regeln, auf denen sie beruht, jede mit Schlüssel, Version und Hash;
 - die Vorschau als Ganzes, also der Beleg mit Konten, Beträgen, Seiten, Partei, Rechnung und Datum, und was das Paket sonst vorschlägt;
 - jede Prüfung mit Namen, ob sie bestanden hat, Grundcode und Einzelheit;
-- die Gründe mit Code und Einzelheit, ohne `sweep_result_changed`;
+- die Gründe mit Code und Einzelheit, ohne `sweep_result_changed` und ohne `fallback_yields`, damit eine Rückfallregel, die für die meisten Dokumente freigegeben wird, nicht jeder offenen Entscheidung eine neue Generation gibt, nur weil sie zurücktritt;
 - bei einem Modellschritt die Vorlage, ihre Version, ob die Antwort gültig war, und die Fakten, die sie hinzufügte.
 
 Nicht dazu gehören das Format, das Dokument, die Generation, die Fakten und vom Modellschritt das Modell, die gesendeten Fakten, die Frage, die Rohantwort und die Dauer. Fakten, die sich ändern, ohne das Ergebnis zu ändern, sind also keine Änderung, und Beträge werden genau in ihrer kanonischen Form verglichen (`7.50` und `7.5` sind dasselbe). Eine gespeicherte Entscheidung, deren kanonische Form sich nicht lesen lässt, bleibt, wie sie ist.
