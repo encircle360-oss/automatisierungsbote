@@ -68,6 +68,7 @@ class EditorValuesTest(TestCase):
 		values, other = editor_values(DECLARED, '{"max_amount": 100}')
 		self.assertEqual((values["max_amount"], other), ("100", {}))
 		self.assertEqual(editor_values(DECLARED, '{"max_amount": -0.5}')[0]["max_amount"], "-0.5")
+		self.assertEqual(editor_values(DECLARED, '{"max_amount": 2.00}')[0]["max_amount"], "2.0")
 
 	def test_a_value_that_does_not_fit_its_control_stays_beside_the_controls_unchanged(self):
 		"""A control would change it, so it stays where the person sees it as it is."""
@@ -122,10 +123,10 @@ class BuildParametersTest(TestCase):
 		)
 		self.assertIsInstance(built["max_amount"], Decimal)
 
-	def test_a_number_is_read_exactly_and_a_whole_number_is_an_integer(self):
+	def test_a_number_is_read_exactly_and_one_written_without_a_fraction_is_an_integer(self):
 		for typed, expected in (
 			("100", 100),
-			("100.00", 100),
+			("100.00", Decimal("100.00")),
 			("-3", -3),
 			("+7.25", Decimal("7.25")),
 			("0,1", Decimal("0.1")),
