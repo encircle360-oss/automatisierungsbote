@@ -134,8 +134,9 @@ PHRASES: Mapping[Code, str] = {
 	Code.ACCOUNT_NOT_ALLOWED: "The rule may not post to the account {account}.",
 	Code.AMOUNT_WITHIN_BOUND: "The amount {amount} is within the largest amount of the rule, {bound}.",
 	Code.DIRECT_DEBIT_RETURN: "The row is a returned direct debit.",
-	Code.RETURN_AMOUNTS_UNKNOWN: "The text does not name the returned amount and the fee (OAMT and COAM): split the "
-	"row by hand, the returned amount against the customer or a clearing account and the fee as a bank fee.",
+	Code.RETURN_AMOUNTS_UNKNOWN: "The text does not name the returned amount and the fee (OAMT and COAM, or "
+	"ORG.BETR. and ENTG): split the row by hand, the returned amount against the customer or a clearing account and "
+	"the fee as a bank fee.",
 	Code.RETURN_AMOUNTS_DIFFER: "The returned amount {original} and the fee {fee} the text names do not add up to the "
 	"amount of the row, {amount}: split the row by hand.",
 	Code.RETURN_ACCOUNT_NOT_SET: "The rule names no clearing account, so it proposes no voucher: book the returned "

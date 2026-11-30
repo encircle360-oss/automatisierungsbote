@@ -125,22 +125,35 @@ KEYWORDS: tuple[tuple[str, TaxKind], ...] = (
 KEYWORD = "|".join(f"(?P<k{index}>{pattern})" for index, (pattern, _kind) in enumerate(KEYWORDS))
 
 MONTHS = (
+	("januar", 1),
 	("jan", 1),
+	("februar", 2),
 	("feb", 2),
+	("märz", 3),
+	("maerz", 3),
 	("mär", 3),
 	("maer", 3),
 	("mrz", 3),
+	("april", 4),
 	("apr", 4),
 	("mai", 5),
+	("juni", 6),
 	("jun", 6),
+	("juli", 7),
 	("jul", 7),
+	("august", 8),
 	("aug", 8),
+	("september", 9),
 	("sept", 9),
 	("sep", 9),
+	("oktober", 10),
 	("okt", 10),
+	("november", 11),
 	("nov", 11),
+	("dezember", 12),
 	("dez", 12),
 )
+"""The months as tax offices write them, each name before its abbreviation, so that the longer one is read."""
 MONTH_NUMBERS = dict(MONTHS)
 YEAR = r"(?:\d{4}|\d{2})"
 PERIOD = (
@@ -154,11 +167,14 @@ PERIOD = (
 	r")"
 )
 AMOUNT = r"(?P<sign>-\s?)?(?P<amount>\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?P<after>-)?"
+# A tax may follow a number without a blank, as the number of a demand, which statements glue to the next word; a
+# letter before it makes it part of another word.
+NO_LETTER_BEFORE = r"(?<![^\W\d])"
 PART = re.compile(
-	rf"(?<![\w.])(?:{KEYWORD})\s+{PERIOD}\s+{AMOUNT}(?![\d,.]\d)(?!\w)",
+	rf"{NO_LETTER_BEFORE}(?<!\.)(?:{KEYWORD})\s+{PERIOD}\s+{AMOUNT}(?![\d,.]\d)(?!\w)",
 	re.IGNORECASE,
 )
-ANY_KEYWORD = re.compile(rf"(?<!\w)(?:{KEYWORD})", re.IGNORECASE)
+ANY_KEYWORD = re.compile(rf"{NO_LETTER_BEFORE}(?:{KEYWORD})", re.IGNORECASE)
 ANY_AMOUNT = re.compile(r"\d,\d{2}")
 DUE_DATE = re.compile(r"(?<![\d.])(?P<day>\d{1,2})\.(?P<month>\d{1,2})\.(?P<year>\d{4}|\d{2})(?![\d.]\d)")
 SEPA_TAGS = re.compile(r"(?<!\S)(?:EREF|MREF|CRED|KREF|IBAN|BIC|ABWA|ABWE|DEBT)[:+]")
