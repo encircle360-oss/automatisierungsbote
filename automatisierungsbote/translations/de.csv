@@ -885,3 +885,4 @@ Change at least one value; the others stay as the rule gives them.,"Ändern Sie 
 Other Values,Weitere Werte
 The values of the rule are filled in. Only what you change replaces them for this document.,"Die Werte der Regel sind eingetragen. Nur was Sie ändern, ersetzt sie für dieses Dokument."
 "Values the action does not declare, as a JSON object; usually empty.","Werte, die die Aktion nicht vorsieht, als JSON-Objekt; meist leer."
+Setup,Einrichtung
