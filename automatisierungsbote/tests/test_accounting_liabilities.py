@@ -150,6 +150,7 @@ class LiabilityPaymentTest(TestCase):
 			("Gehalt - Muster den letzten Kalendermonat", december),
 			("Gehalt - Muster den aktuellen Monat", january),
 			("Gehalt laufender Monat", january),
+			("Gehalt Muster fuer den vergangenen Kalendermonat", december),
 		):
 			with self.subTest(text=text):
 				result = self.match(
