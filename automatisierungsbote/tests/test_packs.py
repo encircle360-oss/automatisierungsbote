@@ -156,6 +156,7 @@ class AccountingDeclarationsTest(TestCase):
 			"allow_on_account",
 			"max_days_invoice_after_payment",
 			"period_phrases",
+			"last_month_phrases",
 			"max_days_payment_after_invoice",
 			"remark",
 		)
@@ -186,6 +187,7 @@ class AccountingDeclarationsTest(TestCase):
 			"max_days_invoice_after_payment": ParameterType.NUMBER,
 			"max_days_payment_after_invoice": ParameterType.NUMBER,
 			"period_phrases": ParameterType.LINES,
+			"last_month_phrases": ParameterType.LINES,
 			"account": ParameterType.LINK,
 			"deposits": ParameterType.CHECK,
 			"withdrawals": ParameterType.CHECK,

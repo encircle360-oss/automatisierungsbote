@@ -419,6 +419,19 @@ class StarterRulesTest(TestCase):
 					"laufender Kalendermonat",
 					"laufenden Kalendermonat",
 				],
+				"last_month_phrases": [
+					"letzten Monat",
+					"letzten Kalendermonat",
+					"letzter Monat",
+					"letzter Kalendermonat",
+					"vergangenen Monat",
+					"vergangenen Kalendermonat",
+					"vergangener Monat",
+					"vergangener Kalendermonat",
+					"Vormonat",
+					"last month",
+					"previous month",
+				],
 				"remark": REMARKS["customer_payment"],
 			},
 		)
@@ -426,6 +439,19 @@ class StarterRulesTest(TestCase):
 			by_case["shared_supplier_payment"].parameters,
 			{"max_days_payment_after_invoice": 31, "remark": REMARKS["shared_supplier_payment"]},
 		)
+
+	def test_a_customer_payment_loaded_without_the_phrases_of_the_last_month_is_named_with_a_newer_starter_version(
+		self,
+	):
+		types = REGISTRY.fact_types(TRIGGER)
+		rule = self.by_case["customer_payment"]
+		earlier = replace(
+			rule,
+			parameters={key: value for key, value in rule.parameters.items() if key != "last_month_phrases"},
+		)
+		now = starter_hashes(rule, types, (REMARKS["customer_payment"],))
+		self.assertEqual(standing(now, (KnownVersion(1, rule_hash(as_loaded(earlier))),)), Standing.NEWER)
+		self.assertEqual(standing(now, (KnownVersion(1, rule_hash(as_loaded(rule))),)), Standing.UNCHANGED)
 
 	def test_a_customer_payment_loaded_with_the_earlier_phrases_is_named_with_a_newer_starter_version(self):
 		types = REGISTRY.fact_types(TRIGGER)
