@@ -1,11 +1,11 @@
-<!-- translated from README.md sha256 ac8a7678955cba581a6263331565857ce2e3123e0343cb9269b33e4b8908e58c -->
+<!-- translated from README.md sha256 a529c91f5215640dbc83a579138db5b2ff0d40a4177d4fce85d865b47f7aa96f -->
 # Automatisierungsbote
 
 [English](README.md)
 
 Automatisierungsbote automatisiert Geschäftsvorfälle in ERPNext nach Regeln. Jede Entscheidung durchläuft feste Prüfungen, landet in einer Prüfliste, wenn sie nicht sicher ist, und wird in einem Entscheidungsprotokoll festgehalten. Das erste Paket bucht aus Bank- und PayPal-Daten: Umbuchungen zwischen eigenen Konten, die Zahlung einer offenen Rechnung, Gebühren sowie Zahlungen an Behörden und Löhne gegen gebuchte Verbindlichkeiten.
 
-> **Stand: im Aufbau. Noch nichts ist einsatzfähig.** Die App lässt sich auf ERPNext 16 installieren und zeigt ihren Arbeitsbereich, automatisiert aber nichts. Bitte nicht auf einer Site mit echten Daten installieren.
+> **Stand: im Aufbau, noch nicht einsatzfähig.** Die App entscheidet gebuchte Banktransaktionen nach Regeln, im Schattenbetrieb, als Vorschlag für eine Person oder, wenn sich eine Regel bewährt hat, automatisch. Sie ist bisher nur auf Testsites gelaufen. Bitte nicht auf einer Site mit echten Daten installieren.
 
 ## Was es heute gibt
 

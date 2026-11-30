@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 fc0542a259c22f648bdbca54602eb0de5b85da11a5581ce03f6922b649daa618 -->
+<!-- translated from CHANGELOG.md sha256 06ed5a2e42509ecec0c0c44d64015801d0511dcfd2af147fc03c6ec5e13ee49e -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Geändert
+
+- Der Stand in README, Dokumentation und Sicherheitsrichtlinie sagt nicht mehr, dass die App nichts automatisiert und kein Release hat: Sie entscheidet gebuchte Banktransaktionen nach Regeln, ist noch nicht einsatzfähig und bisher nur auf Testsites gelaufen.
 
 ## [0.2.0] - 2026-11-30
 

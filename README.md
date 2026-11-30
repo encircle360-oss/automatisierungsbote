@@ -6,7 +6,7 @@ Automatisierungsbote automates business transactions in ERPNext by rules. Every 
 
 "Bote" is German for messenger or courier, and the name follows the naming of its sibling projects.
 
-> **Status: under construction. Nothing is usable yet.** The app installs on ERPNext 16 and shows its workspace, but it does not automate anything. Do not install it on a site with real data.
+> **Status: under construction, not ready for production.** The app decides submitted bank transactions by rules, in shadow, as proposals for a person or, once a rule has proven itself, automatically. It has only run on test sites so far. Do not install it on a site with real data.
 
 ## What exists today
 

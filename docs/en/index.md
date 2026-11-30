@@ -2,7 +2,7 @@
 
 [Deutsch](../de/index.md)
 
-Automatisierungsbote is a Frappe app for ERPNext 16 that is meant to automate business transactions by rules. It is under construction, and nothing in it is usable yet.
+Automatisierungsbote is a Frappe app for ERPNext 16 that is meant to automate business transactions by rules. It is under construction and not ready for production: it has only run on test sites so far.
 
 ## Pages
 
