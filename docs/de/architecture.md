@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 7a1355f7175000e688dc4c0988432f9385b8f604eb3f3980ed29c06a88456609 -->
+<!-- translated from docs/en/architecture.md sha256 724135465998a6672a0efc4c3a2d44e3a512bfe2bff987a3c80c3ec210d5a01e -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -61,6 +61,7 @@ Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doct
 - **`flow_adapter.py`** ist das eine Modul, das das Flow-Modul von Frappe und die Bibliothek berührt, mit der Frappe Modelle aufruft: Es löst das Flow Model eines Unternehmens auf und stellt ihm die Frage eines Modellschritts ([Modellschritte](model-steps.md#einrichtung)).
 - **`reports.py`** liest die Site für die Auswertungen und das Regelblatt und gibt zurück, was `records/` daraus berechnet; es schreibt nichts.
 - **`guard.py`** ist die Sperre für das, was nur die App schreibt: Entscheidungen sowie Zustand und Modus einer Regel.
+- **`access.py`** ist die eine Stelle, die prüft, wer Entscheidungen bearbeiten darf (Prüfer und Manager) und wer Regeln und Einstellungen verwaltet (Manager), mit den Rollen, die `core/lifecycle.py` nennt; eine Ablehnung nennt die Rolle, die gebraucht wird.
 - **`site_registry.py`** baut das Register der Site einmal aus den Paketen; die Tests ersetzen es durch ein eigenes Paket.
 - **`messages.py`** hält die Meldungen des Servers als englische Quelltexte.
 - **`integrations/`** hält, was die App anderen Apps über einen Hook anbietet, der es nennt, und sonst importiert es nichts in der App, was ein Test festhält: `integrations/bankbote.py` ist der Anbieter von Schnittstelle 1 für das Abgleichwerkzeug von Bankbote, und `integrations/contract.py`, ohne Frappe, dessen Werte ([Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md)). Eine Integration importiert nichts von der anderen App.

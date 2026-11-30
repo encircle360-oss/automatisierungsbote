@@ -139,10 +139,11 @@ The model is a Flow Model of Frappe's Flow module that is enabled and not meant 
 | Role | Automation Rule | Automation Decision | Automation Company Settings |
 |---|---|---|---|
 | Automatisierungsbote Manager | read, create, write and delete drafts, release, change state and mode, make a new version | read; confirm, change, reject and undo | read, create, write |
+| Automatisierungsbote Reviewer | read, report, export, print; save a draft, which it cannot change afterwards | read, report, export, print; confirm, change, reject and undo | read, report, print |
 | Automatisierungsbote | read; suspend | read | read |
 | Accounts Manager | read, report, export, print | read, report, export, print | – |
 | Accounts User | read, print | read, print | – |
 | Auditor | read, report, export, print | read, report, export, print | – |
 | System Manager | read, report, export, print | read, report, export, print | read |
 
-Nobody cancels or amends a rule through Frappe's own buttons, imports rules or decisions, or creates, writes or deletes a decision. A decision by hand is recorded for whoever may read and write the Bank Transaction and read the voucher, without a role of Automatisierungsbote; the provider for Bankbote checks these rights and records it through the app's own code ([Interface for the Bankbote reconciliation workbench](bankbote-interface.md)).
+The reviewer reads the Bank Posting Settings as Accounts User does and changes nothing there; the manager keeps them. Nobody cancels or amends a rule through Frappe's own buttons, imports rules or decisions, or creates, writes or deletes a decision. A decision by hand is recorded for whoever may read and write the Bank Transaction and read the voucher, without a role of Automatisierungsbote; the provider for Bankbote checks these rights and records it through the app's own code ([Interface for the Bankbote reconciliation workbench](bankbote-interface.md)).

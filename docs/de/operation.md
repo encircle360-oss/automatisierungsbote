@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 f7962f1b8cb7faebd0ce815f8ef87264aefe8bb5e81f981252c7f11e44a50c9b -->
+<!-- translated from docs/en/operation.md sha256 8cfffd19daf0db26c9f5d9111a66a7fb0d8acc5f7dc432698870753a916d904d -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -7,12 +7,13 @@ Diese Seite beschreibt, wie die App auf einer Site eingerichtet und benutzt wird
 
 ## Rollen
 
-Die Installation der App legt zwei Rollen an, und jede Migration legt sie wieder an, wenn sie fehlen:
+Die Installation der App legt drei Rollen an, und jede Migration legt sie wieder an, wenn sie fehlen, so dass eine Site, die nur die erste und die letzte hatte, den Prüfer bei ihrer nächsten Migration bekommt:
 
-- **Automatisierungsbote Manager** schreibt und gibt Regeln frei, ändert ihren Zustand und Modus, pflegt die Einstellungen der Unternehmen und bestätigt, ändert, lehnt ab und macht Entscheidungen rückgängig.
+- **Automatisierungsbote Manager** schreibt und gibt Regeln frei, ändert ihren Zustand und Modus, legt neue Versionen an, pflegt die Einstellungen der Unternehmen, lässt den Durchlauf eines Unternehmens laufen und liest den Zustand der Engine, und tut alles, was der Prüfer tut.
+- **Automatisierungsbote Prüfer** (englisch: Automatisierungsbote Reviewer) ist für eine Buchhalterin oder einen Buchhalter, die die Vorschläge abarbeiten. Die Rolle liest Entscheidungen, Regeln, die Einstellungen und die Auswertungen; bestätigt einen Vorschlag, auch mit eigenen Werten über Ändern; lehnt einen Vorschlag ab; macht eine ausgeführte Entscheidung rückgängig; lässt ein Dokument erneut auswerten; und speichert den Entwurf einer Regel aus einer Entscheidung (Regel aus dieser Entscheidung anlegen), den sie danach nicht mehr ändern kann und den nur ein Manager freigibt. Sonst tut sie nichts: Sie schreibt keine gespeicherte Regel, gibt keine frei, setzt keine aus, nimmt keine wieder auf, legt keine still und verwirft keine, ändert keinen Modus, legt keine neue Version an, ändert keine Einstellungen und lässt keinen Durchlauf laufen. Jede Ablehnung der App nennt die Rolle, die gebraucht wird; was Frappe selbst ablehnt, etwa das Speichern einer Regel, sagt, dass das Recht fehlt.
 - **Automatisierungsbote** ist die Rolle des handelnden Benutzers, in dessen Namen die App Dokumente erzeugt. Sie liest Regeln, Entscheidungen und Einstellungen und darf eine Regel aussetzen; sie darf keine freigeben und keinen Modus ändern.
 
-Accounts Manager, Accounts User und Auditor lesen Regeln und Entscheidungen; der System Manager liest sie und die Einstellungen. Die vollständige Übersicht steht in [Datenmodell](data-model.md#wer-was-tun-darf). Wird die App entfernt, werden beide Rollen mit jeder Zuweisung entfernt.
+Accounts Manager, Accounts User und Auditor lesen Regeln und Entscheidungen; der System Manager liest sie und die Einstellungen. Die vollständige Übersicht steht in [Datenmodell](data-model.md#wer-was-tun-darf). Wird die App entfernt, werden alle drei Rollen mit jeder Zuweisung entfernt.
 
 ## Die Einstellungen eines Unternehmens
 

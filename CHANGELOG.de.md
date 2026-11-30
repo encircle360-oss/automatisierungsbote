@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 f48dd251a1c3c2a048234d53f289f0edd1c94fb7fb23bfe450d33677ae7da4f2 -->
+<!-- translated from CHANGELOG.md sha256 3d53003634b15721b24bd569c7dcc7dfe090a58c65bd92457628ae1424a0d5d9 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -9,6 +9,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Hinzugefügt
 
+- Die Rolle Automatisierungsbote Prüfer (englisch: Automatisierungsbote Reviewer) für eine Buchhalterin oder einen Buchhalter, die die Vorschläge abarbeiten, ohne Regeln zu verwalten: Sie liest Entscheidungen, Regeln, die Einstellungen und die Auswertungen, bestätigt (auch mit eigenen Werten), lehnt ab und macht Entscheidungen rückgängig, lässt Dokumente erneut auswerten und speichert Entwürfe von Regeln aus Entscheidungen, die nur ein Manager freigibt; sie schreibt keine Regel, gibt keine frei, legt keine still, ändert keinen Modus und keine Einstellungen und lässt keinen Durchlauf laufen. Installation und Migration legen sie an; das Entfernen der App entfernt sie. Die Prüfungen der Desk-Methoden, der Methoden der Engine und des Anbieters für Bankbote fragen eine Stelle (`access.py`), und eine Ablehnung nennt die Rolle, die gebraucht wird; `role_missing` von Schnittstelle 1 nennt beide Rollen ([Betrieb](docs/de/operation.md#rollen)).
 - Eine Bedingung einer Regel wird in einem Dialog hinzugefügt und geändert, mit Bedingung hinzufügen und Bedingung bearbeiten unter der Tabelle: der Fakt mit seiner Bezeichnung, die Vergleiche, die sein Typ erlaubt, und ein Eingabefeld für den Wert, das dem Fakt folgt: eine Auswahl für einen Fakt mit einer festen Menge von Werten, eine Verknüpfung für einen Fakt, der ein Dokument nennt, ein Datum, eine Zahl, Ja oder Nein, Kästchen oder ein Wert je Zeile für ist einer von, ein niedrigster und ein höchster Wert für zwischen und keiner für ist gesetzt und ist nicht gesetzt ([Datenmodell](docs/de/data-model.md#bedingungen)).
 - Ein Fakt kann seine Werte mit Bezeichnungen aufzählen (`choices`) oder den Dokumenttyp seiner Werte nennen (`document_type`), und eine Aktion und eine Prompt-Vorlage können einen Titel haben; das Buchhaltungspaket bietet die beiden Richtungen an, verknüpft Banktransaktion, Bankkonto, Unternehmen und Währung und gibt seinen Aktionen und seiner Vorlage Titel.
 - Ändern an einem Vorschlag zeigt für jeden Parameter der Aktion ein Eingabefeld, gefüllt mit dem Wert der Regel; nur was die Person ändert, ersetzt ihn.

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 026359e92bb8a0b72723c686fe94e81cbddd52540d94a75c965719ae2dd2728d -->
+<!-- translated from docs/en/engine.md sha256 a1e281e2fb52026a13cc17a2b9b9b5b8a3a354099db54c8b10d55587d5d9ae40 -->
 # Engine
 
 [English](../en/engine.md)
@@ -94,7 +94,7 @@ Für jede Schattenentscheidung auf einer Regel mit einer Vorschau, die noch nich
 
 - **Handelnder Benutzer:** ein aktiver Systembenutzer mit der Rolle Automatisierungsbote und den Rollen, die die Aktionen brauchen; das Paket Buchhaltung braucht Accounts User. Er wird für jeden Auftrag erneut geprüft; ohne gültigen wird für das Unternehmen nichts festgehalten, und der Durchlauf überspringt es.
 - **Beginn:** Auswerten ab. Dokumente mit einem Datum davor werden nie ausgewertet, weder vom Hook noch vom Durchlauf.
-- **Erneut auswerten:** Die Schaltfläche Erneut auswerten an einer Entscheidung oder `automatisierungsbote.engine.reevaluate(subject_type, subject)` (POST, nur Manager) plant die nächste Generation ein. Abgelehnt wird es, solange eine ausgeführte Entscheidung zu dem Dokument nicht rückgängig gemacht ist, und für ein Dokument, für das kein Auslöser gilt.
+- **Erneut auswerten:** Die Schaltfläche Erneut auswerten an einer Entscheidung oder `automatisierungsbote.engine.reevaluate(subject_type, subject)` (POST, Prüfer und Manager) plant die nächste Generation ein. Abgelehnt wird es, solange eine ausgeführte Entscheidung zu dem Dokument nicht rückgängig gemacht ist, und für ein Dokument, für das kein Auslöser gilt.
 - **Sofort durchgehen:** `automatisierungsbote.engine.run_sweep(company)` (POST, nur Manager) plant die verpassten Dokumente eines Unternehmens ein, sieht seine offenen Entscheidungen erneut an und vergleicht seine Schattenentscheidungen; es liefert die Anzahlen: `enqueued`, `rechecked` (erneut ausgewertete offene Entscheidungen), `changed` (davon in einer neuen Generation festgehalten) und `compared`.
 - **Zustand:** `automatisierungsbote.engine.health(company=None)` (nur Manager) liefert die Dokumente im Rahmen ohne Entscheidung oder durch das Rückgängigmachen einer Entscheidung von Hand zurückgegeben (`unevaluated`, gezählt vor den eigenen Filtern der Auslöser, bis zu 10.000 je Unternehmen und Auslöser), die Entscheidungen des letzten Tages, die `fact_provider_failed`, `rule_invalid` oder `execution_failed` nennen (`failed`), die Einträge der Engine im Error Log des letzten Tages (`errors`) und die offenen Entscheidungen jenseits der Altersgrenze von 60 Tagen, die der Durchlauf nicht mehr ansieht und die auf eine Person warten (`left_for_person`, bis zu 10.000 je Unternehmen).
 

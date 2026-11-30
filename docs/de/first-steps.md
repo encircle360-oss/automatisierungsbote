@@ -1,9 +1,9 @@
-<!-- translated from docs/en/first-steps.md sha256 292b4ee881c07f5d84eb3afdf1f20b46884e51a75932ad7f3deba0d3d8bf63d1 -->
+<!-- translated from docs/en/first-steps.md sha256 4e3781bf8a6fc557e272f2cbd709e5142a0732fc274c69f7978a3e1fc2f5fa40 -->
 # Erste Schritte für die Buchhaltung
 
 [English](../en/first-steps.md)
 
-Diese Seite führt die Buchhaltung von einem leeren Unternehmen bis zu den ersten Zeilen, die Automatisierungsbote selbst bucht, und zurück, wenn etwas falsch war. Jeden Schritt macht ein Mensch mit der Rolle Automatisierungsbote Manager; bis zu den letzten Schritten wird nichts gebucht. Die Einzelheiten stehen in [Betrieb](operation.md) und [Paket Buchhaltung](accounting.md).
+Diese Seite führt die Buchhaltung von einem leeren Unternehmen bis zu den ersten Zeilen, die Automatisierungsbote selbst bucht, und zurück, wenn etwas falsch war. Jeden Schritt macht ein Mensch mit der Rolle Automatisierungsbote Manager; bis zu den letzten Schritten wird nichts gebucht. Die Vorschläge danach abzuarbeiten braucht nur die Rolle Automatisierungsbote Prüfer ([Betrieb](operation.md#rollen)). Die Einzelheiten stehen in [Betrieb](operation.md) und [Paket Buchhaltung](accounting.md).
 
 ## 1. Einstellungen
 

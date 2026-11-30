@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 14647ca632e16e99653f3b2bcf010f537e28818195c37f2c37ed21e8beae241c -->
+<!-- translated from docs/en/data-model.md sha256 524dea15dc6a12a2462c8e79814cb6a349e08b3d0bf8cbc2ede4a9a32ed0d31e -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -140,10 +140,11 @@ Das Modell ist ein Flow Model des Flow-Moduls von Frappe, das aktiv ist und nich
 | Rolle | Automation Rule | Automation Decision | Automation Company Settings |
 |---|---|---|---|
 | Automatisierungsbote Manager | lesen, Entwürfe anlegen, schreiben und löschen, freigeben, Zustand und Modus ändern, neue Version anlegen | lesen; bestätigen, ändern, ablehnen und rückgängig machen | lesen, anlegen, schreiben |
+| Automatisierungsbote Prüfer | lesen, Bericht, Export, Druck; einen Entwurf speichern, den die Rolle danach nicht ändern kann | lesen, Bericht, Export, Druck; bestätigen, ändern, ablehnen und rückgängig machen | lesen, Bericht, Druck |
 | Automatisierungsbote | lesen; aussetzen | lesen | lesen |
 | Accounts Manager | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | – |
 | Accounts User | lesen, Druck | lesen, Druck | – |
 | Auditor | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | – |
 | System Manager | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | lesen |
 
-Niemand storniert oder berichtigt eine Regel über die eigenen Schaltflächen von Frappe, importiert Regeln oder Entscheidungen oder legt eine Entscheidung an, schreibt oder löscht sie. Eine Entscheidung von Hand wird für jeden festgehalten, der die Banktransaktion lesen und schreiben und den Beleg lesen darf, ohne Rolle von Automatisierungsbote; der Anbieter für Bankbote prüft diese Rechte und hält sie über den eigenen Code der App fest ([Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md)).
+Der Prüfer liest die Einstellungen für Bankbuchungen wie Accounts User und ändert dort nichts; der Manager pflegt sie. Niemand storniert oder berichtigt eine Regel über die eigenen Schaltflächen von Frappe, importiert Regeln oder Entscheidungen oder legt eine Entscheidung an, schreibt oder löscht sie. Eine Entscheidung von Hand wird für jeden festgehalten, der die Banktransaktion lesen und schreiben und den Beleg lesen darf, ohne Rolle von Automatisierungsbote; der Anbieter für Bankbote prüft diese Rechte und hält sie über den eigenen Code der App fest ([Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md)).

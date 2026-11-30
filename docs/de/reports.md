@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 641316b4cc8a6a08decf418432df8f80a2855593210b4ccf7a12eabfd03c10c4 -->
+<!-- translated from docs/en/reports.md sha256 55812f36cc1ccd0c3a89d8d89c465af882967ca9059fd47b4a809cad2c1d5e71 -->
 # Auswertungen
 
 [English](../en/reports.md)
@@ -9,7 +9,7 @@ Die Zahlen berechnen reine Funktionen über einfachen Datensätzen (`records/rep
 
 ## Wer was sieht
 
-- Eine Auswertung öffnet sich für die Rollen, die über ihren DocType berichten dürfen: Automatisierungsbote Manager, Accounts Manager, Auditor und System Manager. Accounts User und die Rolle Automatisierungsbote des handelnden Benutzers lesen Entscheidungen und Regeln, berichten aber über keine, daher öffnen sich die Auswertungen für sie nicht.
+- Eine Auswertung öffnet sich für die Rollen, die über ihren DocType berichten dürfen: Automatisierungsbote Manager, Automatisierungsbote Prüfer, Accounts Manager, Auditor und System Manager. Accounts User und die Rolle Automatisierungsbote des handelnden Benutzers lesen Entscheidungen und Regeln, berichten aber über keine, daher öffnen sich die Auswertungen für sie nicht.
 - Jede Auswertung fragt nach einem Unternehmen. Sie zeigt dieses Unternehmen nur, wenn der Benutzer dessen Entscheidungen lesen darf (das Regelverzeichnis: dessen Regeln), mit den Benutzerberechtigungen auf Unternehmen so angewandt, wie Frappe sie auf ein Dokument dieses Unternehmens anwendet. Ein Benutzer, der auf ein anderes Unternehmen beschränkt ist, oder ein Unternehmen, das es nicht gibt, bekommt eine leere Auswertung und keine Meldung. Geldtransit offen braucht zusätzlich das Recht, das Hauptbuch (GL Entry) des Unternehmens zu lesen.
 - Beträge sind genaue Dezimalzahlen, als `Decimal` addiert, und der Desk formatiert jeden in seiner eigenen Währung. Nie wird über Währungen hinweg addiert: Eine Summe ist eine Zeile je Währung.
 - Texte, Beschriftungen und die Wörter für Zustände, Modi und Ausführungen stehen in der Sprache des Benutzers.

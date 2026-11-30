@@ -76,7 +76,7 @@ A row that does not exist or that the person may not read is not in `rows`. The 
 | `totals` | dict or None | `debit` and `credit` (str each), or `None` |
 | `remark` | str | its remark, or `""` |
 
-`actions.confirm.allowed` is `False` with `role_missing` for a person without the role Automatisierungsbote Manager, and with `rule_not_released` when the rule was suspended, retired or replaced since. `actions.reject.allowed` is `False` with `role_missing` for a person without the role. Checks that fail at the moment of confirming are only known then: `confirm` can still refuse an allowed proposal.
+`actions.confirm.allowed` is `False` with `role_missing` for a person with neither the role Automatisierungsbote Reviewer nor Automatisierungsbote Manager, and with `rule_not_released` when the rule was suspended, retired or replaced since. `actions.reject.allowed` is `False` with `role_missing` for a person with neither role. Checks that fail at the moment of confirming are only known then: `confirm` can still refuse an allowed proposal.
 
 **Refusals.** `invalid_input` when the argument is not a list of non-empty strings; `too_many_rows` when it has more than 200 entries.
 
@@ -100,7 +100,7 @@ Posts the voucher of an open proposal through the app's own confirmation (the bu
 
 **Refusals,** checked in this order: `invalid_input` (`decision` is not a non-empty string or `preview_digest` is not a string), `role_missing`, `decision_not_found`, `not_a_proposal`, `already_reviewed`, `already_executed`, `no_preview`, `no_single_rule`, `superseded`, `subject_handled`, `preview_changed`, `rule_not_released`, `confirmation_failed`. With `confirmation_failed` the posting was rolled back to the provider's savepoint and nothing is posted; its message ends with the sentence of the app's refusal, such as a check that fails now or an acting user that is not valid.
 
-**Rights.** The role Automatisierungsbote Manager and read on the decision. The person needs no right on vouchers: the acting user posts.
+**Rights.** The role Automatisierungsbote Reviewer or Automatisierungsbote Manager and read on the decision. The person needs no right on vouchers: the acting user posts.
 
 ## reject(decision, reason)
 
@@ -112,7 +112,7 @@ Rejects an open proposal or candidate through the app's own rejection. Nothing i
 
 **Refusals,** in this order: `invalid_input`, `role_missing`, `decision_not_found`, `not_a_proposal`, `already_reviewed`, `already_executed`, `reason_missing`.
 
-**Rights.** The role Automatisierungsbote Manager and read on the decision.
+**Rights.** The role Automatisierungsbote Reviewer or Automatisierungsbote Manager and read on the decision.
 
 ## record_manual(bank_transaction, result, shown)
 
@@ -208,7 +208,7 @@ Saves a draft of a rule made from a decision, through the app's own drafting (Cr
 
 **Refusals,** in this order: `invalid_input`, `role_missing`, `decision_not_found`, `rule_not_permitted`, `rule_draft_refused`, `no_trigger`, `no_action` (the voucher suggests no action of the pack; the person makes the rule from the form of the decision and chooses the action there), `draft_invalid` (the rule could not be saved; the message ends with the reason).
 
-**Rights.** The role Automatisierungsbote Manager, read on the decision and write on rules of the company.
+**Rights.** The role Automatisierungsbote Reviewer or Automatisierungsbote Manager, read on the decision and create on rules of the company. Only a manager releases the draft.
 
 ## Reason codes
 
@@ -216,7 +216,7 @@ Saves a draft of a rule made from a decision, through the app's own drafting (Cr
 |---|---|---|
 | `invalid_input` | all but `describe` | an argument does not have the form described here |
 | `too_many_rows` | `proposals` | more than 200 names |
-| `role_missing` | `confirm`, `reject`, `rule_draft`; `actions` of a proposal | the person lacks the role Automatisierungsbote Manager |
+| `role_missing` | `confirm`, `reject`, `rule_draft`; `actions` of a proposal | the person has neither the role Automatisierungsbote Reviewer nor Automatisierungsbote Manager |
 | `decision_not_found` | `confirm`, `reject`, `rule_draft` | the decision does not exist or the person may not read it |
 | `not_a_proposal` | `confirm`, `reject` | the decision is no open proposal (for `reject`: no proposal or candidate) |
 | `already_reviewed` | `confirm`, `reject` | a person confirmed, changed or rejected it already |
@@ -241,14 +241,14 @@ Saves a draft of a rule made from a decision, through the app's own drafting (Cr
 | `rule_draft_refused` | `rule_draft` | a rule matched the decision, and no person posted its row |
 | `no_trigger` | `rule_draft` | no trigger of a pack reads documents of the decision's type |
 | `no_action` | `rule_draft` | the voucher suggests no action |
-| `rule_not_permitted` | `rule_draft` | the person may not write rules of the company |
+| `rule_not_permitted` | `rule_draft` | the person may not create rules of the company |
 | `draft_invalid` | `rule_draft` | the draft could not be saved |
 
 The sentences are the English source texts in `automatisierungsbote/messages.py` (`PROVIDER_REFUSALS`), with their German rows in `translations/de.csv`.
 
 ## What confirming needs
 
-Confirming and rejecting need the role Automatisierungsbote Manager, as in the desk. That role also writes, releases, suspends and retires rules, changes their modes and undoes executed decisions ([Data model](data-model.md#who-may-do-what)). A bookkeeper who should only confirm or reject proposals in the workbench therefore gets all of that with it, or leaves the proposals to someone who has the role; without it the workbench shows the proposal with its buttons closed and the sentence of `role_missing`. Posting by hand, `record_manual` and `record_undo` need no role of Automatisierungsbote. Whether a separate role that only confirms and rejects is wanted is open.
+Confirming and rejecting need the role Automatisierungsbote Reviewer or Automatisierungsbote Manager, as in the desk. The reviewer is meant for a bookkeeper who works through proposals: it confirms, changes, rejects and undoes decisions, has rows evaluated again and saves drafts of rules, but writes, releases and retires no rule, changes no mode and no settings ([Operation](operation.md#roles), [Data model](data-model.md#who-may-do-what)). The manager can do all of that too. Without either role the workbench shows the proposal with its buttons closed and the sentence of `role_missing`, which names both roles. Posting by hand, `record_manual` and `record_undo` need no role of Automatisierungsbote.
 
 ## Versioning
 
