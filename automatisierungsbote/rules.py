@@ -491,6 +491,7 @@ def _parameter(item, company: str | None) -> dict:
 	if item.type in LINK_TYPES:
 		found["document_type"] = item.document_type
 		found["filters"] = parameter_links.dialog_filters(item, company)
+		found["unreadable"] = parameter_links.unreadable(item)
 	return found
 
 

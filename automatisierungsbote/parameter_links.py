@@ -4,13 +4,15 @@ the check of each document a rule names against the site, which saving, releasin
 A document fits when it exists under exactly the name the rule stores, is not disabled where its type can be, and
 meets every filter its parameter declares, with the company of the rule in place of `RULE_COMPANY`. The check reads
 the documents without asking for the permissions of the person: it only says whether a name fits, and its sentences
-name nothing but what the rule already holds."""
+name nothing but what the rule already holds. The dialog itself searches with the person's permissions; for a person
+who may not read the document type, `unreadable` says so and names the roles that may."""
 
 from collections.abc import Iterable, Mapping
 
 import frappe
 from frappe import _
 from frappe.model import default_fields
+from frappe.permissions import get_doctype_roles
 from frappe.utils import escape_html
 
 from automatisierungsbote import messages
@@ -50,6 +52,16 @@ def dialog_filters(parameter: Parameter, company: str | None) -> list[list]:
 		value = (company or "") if item.value is RULE_COMPANY else item.value
 		found.append([doctype, item.field, item.operator, list(value) if isinstance(value, tuple) else value])
 	return found
+
+
+def unreadable(parameter: Parameter) -> str:
+	"""Why the link control of the parameter can offer nothing to the person, who may not read its document type, with
+	the roles that may; nothing when the person may read it. No permission is granted."""
+	doctype = parameter.document_type
+	if not frappe.db.exists("DocType", doctype) or frappe.has_permission(doctype, "read"):
+		return ""
+	roles = sorted({_(role) for role in get_doctype_roles(doctype, "read")} - {_("Administrator")})
+	return _(messages.LINK_UNREADABLE).format(_(doctype), ", ".join(roles))
 
 
 def problem_text(declared: Iterable[Parameter], problem: ParameterProblem) -> str:

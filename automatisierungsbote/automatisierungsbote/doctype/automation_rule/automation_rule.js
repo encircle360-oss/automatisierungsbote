@@ -570,8 +570,18 @@ function parameter_field(parameter, value) {
 }
 
 // A link offers only the documents the filters of its parameter allow, which the server gives with the company of
-// the rule put in; links offer the same documents to tick several of.
+// the rule put in; links offer the same documents to tick several of. When the person may not read the documents,
+// the dialog says so with the roles that may, keeps the value as it is and offers no empty search.
 function link_field(parameter, value) {
+	if (parameter.unreadable) {
+		return {
+			fieldtype: "HTML",
+			fieldname: parameter.key,
+			options: `<div class="form-group"><label class="control-label">${html(
+				parameter.label
+			)}</label><div class="alert alert-warning" role="alert">${html(parameter.unreadable)}</div></div>`,
+		};
+	}
 	const field = {
 		fieldname: parameter.key,
 		label: html(parameter.label),
@@ -621,7 +631,10 @@ function edit_parameters(frm, form) {
 		primary_action() {
 			const values = dialog.get_values(true) || {};
 			const controls = Object.fromEntries(
-				form.parameters.map((parameter) => [parameter.key, values[parameter.key] ?? ""])
+				form.parameters.map((parameter) => [
+					parameter.key,
+					parameter.unreadable ? form.values[parameter.key] : values[parameter.key] ?? "",
+				])
 			);
 			frappe
 				.call({

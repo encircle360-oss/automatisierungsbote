@@ -33,6 +33,7 @@ PARAMETER_PROBLEMS = {
 	"link_disabled": "{0}: {1} is disabled; enable it or choose another one from the list.",
 	"link_unfit": "{0}: {1} does not fit, because the parameter takes only {2}; choose another one from the list.",
 }
+LINK_UNREADABLE = "You may not read {0}, so the list offers nothing to choose. Ask your administrator for one of the roles that may read {0}: {1}."
 LINKS_AT_EXECUTION = "Nothing was executed, because a document the parameters name no longer fits; correct the rule in a new version, or use Change to execute with own values: {0}"
 OTHER_PARAMETERS = "Other Parameters"
 PARAMETERS_UNREADABLE = "The parameters are not a JSON object whose numbers are exact; correct them as JSON."
