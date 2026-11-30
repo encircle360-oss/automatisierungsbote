@@ -16,7 +16,12 @@ Three values:
 - The conditions are true when one group is true, otherwise unknown when one group is unknown, otherwise false.
 
 A missing fact therefore never makes a positive condition true, and a rule whose conditions are unknown is at most a
-candidate (see `outcome.py`)."""
+candidate (see `outcome.py`).
+
+Unknown conditions are **supported** when one of their unknown groups has more rows that are true than rows that
+are unknown: more of what that group tests is known to hold than is missing. A group of one row, or one that holds
+only as much as it lacks, such as a direction that is true for every other row beside the one fact that tells the
+case, is not supported."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -219,12 +224,13 @@ def _compare(operator: Operator, value: Any, operand: Any) -> bool:
 
 @dataclass(frozen=True)
 class Evaluation:
-	"""The result of conditions over the facts of a case: the truth, the facts the conditions read, and those of them
-	that were unknown."""
+	"""The result of conditions over the facts of a case: the truth, the facts the conditions read, those of them
+	that were unknown, and for an unknown result whether it is supported by what is known."""
 
 	truth: Truth
 	facts_used: frozenset[str]
 	unknown: frozenset[str]
+	supported: bool = False
 
 
 @dataclass(frozen=True)
@@ -244,6 +250,7 @@ class CompiledConditions:
 		known: Mapping[str, object] = facts if isinstance(facts, Mapping) else {}
 		group_truths = []
 		unknown = set()
+		supported = False
 		for group in self.groups:
 			truths = []
 			for row in group:
@@ -251,8 +258,12 @@ class CompiledConditions:
 				if truth == Truth.UNKNOWN:
 					unknown.add(row.fact)
 				truths.append(truth)
-			group_truths.append(_all(truths))
-		return Evaluation(_any(group_truths), self.facts, frozenset(unknown))
+			group_truth = _all(truths)
+			if group_truth == Truth.UNKNOWN and truths.count(Truth.TRUE) > truths.count(Truth.UNKNOWN):
+				supported = True
+			group_truths.append(group_truth)
+		truth = _any(group_truths)
+		return Evaluation(truth, self.facts, frozenset(unknown), supported and truth == Truth.UNKNOWN)
 
 
 def _all(truths: list[Truth]) -> Truth:
