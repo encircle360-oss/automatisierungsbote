@@ -759,6 +759,33 @@ class LiabilityPaymentTest(AccountingSiteTestCase):
 		self.assertEqual(balance(wage_tax) - before, Decimal(500))
 		self.undo("bank.liability_payment", out, Decimal(500))
 
+	def test_an_undone_payment_leaves_the_liability_open_again_with_and_without_the_immutable_ledger(self):
+		"""After the undo the row is evaluated again and finds its liability: the cancelled payment and the reversal
+		that the immutable ledger posts on the day of the undo, after the row's date, count for nothing."""
+		wage_tax = account("Wage tax payable")
+		before = frappe.db.get_single_value("Accounts Settings", "enable_immutable_ledger")
+		self.addCleanup(frappe.db.set_single_value, "Accounts Settings", "enable_immutable_ledger", before)
+		for immutable, amount in ((1, 523), (0, 537)):
+			with self.subTest(immutable_ledger=immutable):
+				frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", immutable)
+				self.addCleanup(self.post_liability(wage_tax, amount).cancel)
+				name = transaction(
+					GIRO, DAY, withdrawal=amount, bank_party_iban=TAX_OFFICE_IBAN, description="Wage tax"
+				)
+				_preview, out = self.run_action("bank.liability_payment", name)
+				result = self.undo("bank.liability_payment", out, Decimal(amount))
+				self.assertEqual(result["immutable_ledger"], bool(immutable))
+				again = self.preview("bank.liability_payment", name)
+				self.assertEqual(again["status"], "certain", again["reasons"])
+				self.assertIn("liability_matched", [item["code"] for item in again["reasons"]])
+				self.assertEqual(self.failed("bank.liability_payment", again), {})
+				self.assertIn(
+					(wage_tax, Decimal(amount), Decimal(0)), [line[:3] for line in self.lines(again)]
+				)
+
+	def lines(self, preview: dict) -> list[tuple]:
+		return [(line["account"], line["debit"], line["credit"]) for line in preview["voucher"]["lines"]]
+
 	def test_a_liability_with_a_party(self):
 		person = employee()
 		save_settings(liabilities=liabilities_setting(person))
