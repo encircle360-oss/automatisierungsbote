@@ -51,21 +51,27 @@
 						"key": "bank_transaction",
 						"label": "Bank Transaction",
 						"choices": [],
-						"document_type": "Bank Transaction"
+						"document_type": "Bank Transaction",
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "bank_account",
 						"label": "Bank Account",
 						"choices": [],
-						"document_type": "Bank Account"
+						"document_type": "Bank Account",
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "company",
 						"label": "Company",
 						"choices": [],
-						"document_type": "Company"
+						"document_type": "Company",
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
@@ -81,91 +87,117 @@
 								"Withdrawal"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "number",
 						"key": "amount",
 						"label": "Amount",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "currency",
 						"label": "Currency",
 						"choices": [],
-						"document_type": "Currency"
+						"document_type": "Currency",
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "date",
 						"key": "booking_date",
 						"label": "Booking date",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "counterparty_name",
 						"label": "Counterparty name",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "counterparty_iban",
 						"label": "Counterparty IBAN",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "counterparty_account_number",
 						"label": "Counterparty account number",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "reference",
 						"label": "Reference",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "text",
 						"key": "description",
 						"label": "Description",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "transaction_type",
 						"label": "Transaction type",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "end_to_end_reference",
 						"label": "End-to-end reference",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "mandate_reference",
 						"label": "Mandate reference",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "creditor_id",
 						"label": "Creditor id",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
@@ -181,7 +213,9 @@
 								"Description"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
@@ -197,7 +231,9 @@
 								"Description"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
@@ -213,77 +249,99 @@
 								"Description"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "bank_transaction_code",
 						"label": "Bank transaction code",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "bank_transaction_code_addition",
 						"label": "Addition to the bank transaction code",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "purpose_code",
 						"label": "Purpose code",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "code",
 						"key": "service_event_code",
 						"label": "Event code of the payment service",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": true,
+						"plain": true
 					},
 					{
 						"type": "boolean",
 						"key": "service_fee_row",
 						"label": "Fee row of the payment service",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "service_bank_reference",
 						"label": "Bank reference of the payment service",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "service_related_record",
 						"label": "Related record of the payment service",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "boolean",
 						"key": "counterparty_is_own_account",
 						"label": "Counterparty is an own account",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "boolean",
 						"key": "counterparty_stopped",
 						"label": "Counterparty is on the stop list",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
 						"key": "counterparty_party",
 						"label": "Party of the counterparty",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "code",
@@ -303,17 +361,22 @@
 								"Employee"
 							]
 						],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					},
 					{
 						"type": "number",
 						"key": "counterparty_party_count",
 						"label": "Parties with the counterparty's account",
 						"choices": [],
-						"document_type": null
+						"document_type": null,
+						"observed": false,
+						"plain": false
 					}
 				],
-				"provide": "provide"
+				"provide": "provide",
+				"observe": "observe"
 			}
 		},
 		{
