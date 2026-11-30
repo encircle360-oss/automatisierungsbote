@@ -32,9 +32,9 @@ from automatisierungsbote.tests.test_accounting_site import (
 )
 
 TRIGGER = "bank.transaction_submitted"
-SEEN_IBAN = "DE02123456780000000014"
-TYPED_IBAN = "DE72123456780000000015"
-DRAFT_IBAN = "DE45123456780000000016"
+SEEN_IBAN = "DE54123456780000000014"
+TYPED_IBAN = "DE27123456780000000015"
+DRAFT_IBAN = "DE97123456780000000016"
 LATEST = getdate(add_days(today(), -3))
 
 
@@ -88,7 +88,7 @@ class ObservedRowsTest(AccountingSiteTestCase):
 		offered = {item["shown"]: item for item in answer["values"]}
 		self.assertEqual(
 			{
-				name: offered["DE02…0014"][name]
+				name: offered["DE54…0014"][name]
 				for name in ("rows", "latest", "name", "kinds", "seen", "chosen")
 			},
 			{
@@ -101,10 +101,10 @@ class ObservedRowsTest(AccountingSiteTestCase):
 			},
 		)
 		self.assertEqual(
-			{name: offered["DE72…0015"][name] for name in ("rows", "seen", "chosen")},
+			{name: offered["DE27…0015"][name] for name in ("rows", "seen", "chosen")},
 			{"rows": 0, "seen": False, "chosen": True},
 		)
-		self.assertNotIn("DE45…0016", offered)
+		self.assertNotIn("DE97…0016", offered)
 		self.assertEqual(
 			(answer["masked"], answer["limited"], answer["rows"]), (True, False, rules.OBSERVED_ROWS)
 		)
@@ -114,12 +114,12 @@ class ObservedRowsTest(AccountingSiteTestCase):
 	def test_the_chosen_keys_are_written_in_full_by_the_server(self):
 		offered = self.offered("counterparty_iban", value=TYPED_IBAN)["values"]
 		keys = {item["shown"]: item["key"] for item in offered}
-		both = json.dumps([keys["DE02…0014"], keys["DE72…0015"]])
+		both = json.dumps([keys["DE54…0014"], keys["DE27…0015"]])
 		self.assertEqual(
 			rules.apply_observed(TRIGGER, "counterparty_iban", COMPANY, "is one of", both, TYPED_IBAN),
 			{"value": f"{TYPED_IBAN}\n{SEEN_IBAN}"},
 		)
-		one = json.dumps([keys["DE02…0014"]])
+		one = json.dumps([keys["DE54…0014"]])
 		self.assertEqual(
 			rules.apply_observed(TRIGGER, "counterparty_iban", COMPANY, "equals", one, TYPED_IBAN),
 			{"value": SEEN_IBAN},
