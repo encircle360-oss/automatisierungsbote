@@ -14,7 +14,7 @@ from automatisierungsbote.core.lifecycle import RuleState
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.core.rules import rule_hash, validate_rule
 from automatisierungsbote.packs import PACKS
-from automatisierungsbote.packs.accounting import plans
+from automatisierungsbote.packs.accounting import plans, starter
 from automatisierungsbote.packs.accounting.actions import (
 	account_posting,
 	direct_debit_return,
@@ -196,7 +196,7 @@ class StarterRulesTest(TestCase):
 			"tax_office": tax_payment.TAX_PAYMENT,
 		}
 		rules, _missing = starter_rules(FULL, "ext", {"third_party_money": {"account": "Money of others"}})
-		self.assertEqual([rule.case for rule in rules], list(CASES))
+		self.assertEqual([rule.case for rule in rules], [case for case in CASES if case != "wage_tax"])
 		for rule in rules:
 			with self.subTest(case=rule.case):
 				compiled(rule)
@@ -552,10 +552,8 @@ class WagesAndSocialSecurityTest(TestCase):
 
 	def test_the_parameters(self):
 		self.assertEqual(liability_payment.WAGE_MARKER, "gehalt|lohn")
-		parameters = {
-			case: dict(self.by_case[case].parameters) for case in ("wage_tax", "social_security", "net_wages")
-		}
-		self.assertEqual(parameters["wage_tax"], {"remark": REMARKS["wage_tax"]})
+		parameters = {case: dict(self.by_case[case].parameters) for case in ("social_security", "net_wages")}
+		self.assertEqual(starter.BUILDERS["wage_tax"](FULL).parameters or {}, {})
 		self.assertEqual(
 			parameters["social_security"],
 			{
