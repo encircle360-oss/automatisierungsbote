@@ -428,8 +428,16 @@ class StandingTest(TestCase):
 	def test_the_open_draft_of_a_key(self):
 		self.assertIsNone(open_draft(()))
 		self.assertIsNone(
-			open_draft((KnownVersion(1, "a", state=RuleState.RELEASED), KnownVersion(2, "b", state=RuleState.RETIRED)))
+			open_draft(
+				(
+					KnownVersion(1, "a", state=RuleState.RELEASED),
+					KnownVersion(2, "b", state=RuleState.RETIRED),
+				)
+			)
 		)
 		self.assertEqual(
-			open_draft((KnownVersion(1, "a", state=RuleState.RELEASED), KnownVersion(2, "b", state=RuleState.DRAFT))), 2
+			open_draft(
+				(KnownVersion(1, "a", state=RuleState.RELEASED), KnownVersion(2, "b", state=RuleState.DRAFT))
+			),
+			2,
 		)

@@ -20,14 +20,18 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, getdate
+from frappe.utils import add_days, escape_html, getdate
 from frappe.utils.password import get_encryption_key
 
-from automatisierungsbote import messages
-from automatisierungsbote.core.lifecycle import MANAGER
+from automatisierungsbote import messages, site_registry
+from automatisierungsbote import rules as rules_module
+from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
+from automatisierungsbote.core.rules import next_version, rule_hash
+from automatisierungsbote.guard import writing
 from automatisierungsbote.packs.accounting import editors, pickers, reading, site, starter
 from automatisierungsbote.packs.accounting import settings as pack_settings
 from automatisierungsbote.packs.accounting.normalise import normalise_iban
+from automatisierungsbote.records.values import MODES, STATES, StoredValueError, from_stored
 
 ACCOUNT_FIELDS = ("transit_account", "fee_expense_account", "interest_income_account")
 SETTINGS = "Bank Posting Settings"
@@ -406,51 +410,127 @@ def apply_service_ibans(
 	return {"value": pickers.ibans_value(service_counterparty_ibans, chosen)}
 
 
-@frappe.whitelist(methods=["POST"])
-def load_starter_rules(company: str) -> dict:
-	"""Loads the starter rules the settings of the company allow as drafts in the mode Shadow, with their titles and
-	remarks in the language of the manager. Nothing is released, and a key that exists, in any company and version,
-	is left as it is, so a second load changes nothing. Returns the keys loaded and kept, and the rules not loaded
-	with the settings they need."""
+def _company_starter(company: object):
+	"""The starter rules the settings of the company allow and those they do not, for the manager."""
 	frappe.only_for(MANAGER)
 	if not isinstance(company, str) or not frappe.db.exists(SETTINGS, company):
 		frappe.throw(_(messages.STARTER_NO_SETTINGS).format(company))
 	suffix = starter.key_suffix(frappe.db.get_value("Company", company, "abbr"))
 	if suffix is None:
 		frappe.throw(_(messages.STARTER_NO_KEY).format(company))
-	rules, missing = starter.starter_rules(site.load_settings(company), suffix)
-	loaded, existing = [], []
+	return starter.starter_rules(site.load_settings(company), suffix)
+
+
+def _versions(key: str, *, lock: bool = False) -> list:
+	"""Every version of a key, in any company and state, the oldest first; with `lock`, read with a lock."""
+	return frappe.db.get_values(
+		RULE,
+		{"rule_key": key},
+		["name", "version", "company", "state", "content_hash", "owner"],
+		as_dict=True,
+		order_by="version asc",
+		for_update=lock,
+	)
+
+
+def _known(rows) -> tuple[starter.KnownVersion, ...]:
+	found = []
+	for row in rows:
+		try:
+			state = from_stored(STATES, row.state)
+		except StoredValueError:
+			state = RuleState.RETIRED
+		found.append(starter.KnownVersion(row.version, row.content_hash or None, state))
+	return tuple(found)
+
+
+def _remarks(rule, rows) -> set[str]:
+	"""The wordings a remark of the rule may have been loaded in: the English source and its translation in the
+	language of the person asking, of the site and of each person who made a version of the key."""
+	languages = {"en", frappe.local.lang or "en", frappe.db.get_default("lang") or "en"}
+	owners = sorted({row.owner for row in rows if row.owner})
+	if owners:
+		languages |= set(frappe.get_all("User", filters={"name": ["in", owners]}, pluck="language")) - {
+			None,
+			"",
+		}
+	source = rule.parameters["remark"]
+	return {source} | {_(source, lang=language) for language in sorted(languages)}
+
+
+def _standing(rule, rows) -> starter.Standing:
+	types = site_registry.registry().fact_types(rule.trigger)
+	return starter.standing(starter.starter_hashes(rule, types, _remarks(rule, rows)), _known(rows))
+
+
+def _starter_doc(rule, company: str, version: int | None = None):
+	"""The document of a starter rule as a draft in the mode Shadow, with its title and remark in the language of
+	the manager; for a new version of a key, with that version."""
+	parameters = {**rule.parameters, "remark": _(rule.parameters["remark"])}
+	return frappe.get_doc(
+		{
+			"doctype": RULE,
+			"rule_key": rule.key,
+			"title": _(rule.title),
+			"company": company,
+			"rule_trigger": rule.trigger,
+			"action": rule.action,
+			"parameters": json.dumps(parameters, ensure_ascii=False, sort_keys=True),
+			"checks": "\n".join(rule.checks),
+			"mode": MODES[Mode.SHADOW],
+			"conditions": [
+				{
+					"condition_group": item.group,
+					"fact": item.fact,
+					"operator": item.operator,
+					"value": item.value,
+				}
+				for item in rule.conditions
+			],
+		}
+		| ({"version": version} if version is not None else {})
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def load_starter_rules(company: str) -> dict:
+	"""Loads the starter rules the settings of the company allow as drafts in the mode Shadow, with their titles and
+	remarks in the language of the manager. Nothing is released, and a key that exists, in any company and version,
+	is left as it is, so a second load changes nothing. Returns per starter rule, in the order of the pack, whether
+	it was loaded, is unchanged, has a newer starter version (`starter.standing`) or its key is taken by another
+	company, and the rules not loaded with the settings they need; a newer starter version names the highest version
+	of the key and its open draft."""
+	rules, missing = _company_starter(company)
+	loaded, unchanged, newer, listed = [], [], [], []
 	for rule in rules:
-		if frappe.db.exists(RULE, {"rule_key": rule.key}):
-			existing.append(rule.key)
+		rows = _versions(rule.key)
+		title = _(rule.title)
+		if any(row.company != company for row in rows):
+			listed.append({"key": rule.key, "title": title, "standing": "taken"})
 			continue
-		parameters = {**rule.parameters, "remark": _(rule.parameters["remark"])}
-		frappe.get_doc(
-			{
-				"doctype": RULE,
-				"rule_key": rule.key,
-				"title": _(rule.title),
-				"company": company,
-				"rule_trigger": rule.trigger,
-				"action": rule.action,
-				"parameters": json.dumps(parameters, ensure_ascii=False, sort_keys=True),
-				"checks": "\n".join(rule.checks),
-				"conditions": [
-					{
-						"condition_group": item.group,
-						"fact": item.fact,
-						"operator": item.operator,
-						"value": item.value,
-					}
-					for item in rule.conditions
-				],
+		found = _standing(rule, rows)
+		if found == starter.Standing.NEW:
+			_starter_doc(rule, company).insert()
+			loaded.append(rule.key)
+			listed.append({"key": rule.key, "title": title, "standing": "loaded"})
+		elif found == starter.Standing.UNCHANGED:
+			unchanged.append(rule.key)
+			listed.append({"key": rule.key, "title": title, "standing": "unchanged"})
+		else:
+			item = {
+				"key": rule.key,
+				"title": title,
+				"version": max(row.version for row in rows),
+				"draft": starter.open_draft(_known(rows)),
 			}
-		).insert()
-		loaded.append(rule.key)
+			newer.append(item)
+			listed.append({**item, "standing": "newer"})
 	meta = frappe.get_meta(SETTINGS)
 	return {
+		"rules": listed,
 		"loaded": loaded,
-		"existing": existing,
+		"unchanged": unchanged,
+		"newer": newer,
 		"missing": [
 			{
 				"key": item.key,
@@ -460,6 +540,35 @@ def load_starter_rules(company: str) -> dict:
 			for item in missing
 		],
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+def create_starter_version(company: str, key: str) -> str:
+	"""Makes the starter rule the app ships now the next version of its key, as a draft in the mode Shadow with its
+	title and remark in the language of the manager, and returns its name. Only for a key of the company whose
+	versions all differ from the starter rule and that has no open draft; the versions there stay as they are, and
+	releasing the draft retires the version before it as any new version does."""
+	rules, _missing = _company_starter(company)
+	rule = next((item for item in rules if item.key == key), None)
+	if rule is None:
+		frappe.throw(_(messages.STARTER_NOT_OFFERED).format(escape_html(str(key))))
+	draft = _starter_doc(rule, company)
+	frappe.has_permission(RULE, "create", doc=draft, throw=True)
+	rows = _versions(key, lock=True)
+	if any(row.company != company for row in rows):
+		frappe.throw(_(messages.STARTER_OTHER_COMPANY).format(escape_html(key)))
+	found = _standing(rule, rows)
+	if found != starter.Standing.NEWER:
+		frappe.throw(_(messages.STARTER_UNCHANGED).format(escape_html(key)))
+	open_version = starter.open_draft(_known(rows))
+	if open_version is not None:
+		frappe.throw(_(messages.DRAFT_EXISTS).format(open_version))
+	draft = _starter_doc(rule, company, next_version(row.version for row in rows))
+	draft.content_hash = rule_hash(rules_module.core_rule(draft))
+	with writing():
+		draft.insert()
+	draft.add_comment("Info", _(messages.STARTER_VERSION_MADE))
+	return draft.name
 
 
 def _setting(meta, field: str, role: str | None) -> str:

@@ -131,7 +131,9 @@ def starter_hashes(
 			"version": 1,
 			"trigger": rule.trigger,
 			"action": rule.action,
-			"parameters": json.dumps({**rule.parameters, "remark": remark}, ensure_ascii=False, sort_keys=True),
+			"parameters": json.dumps(
+				{**rule.parameters, "remark": remark}, ensure_ascii=False, sort_keys=True
+			),
 			"checks": "\n".join(rule.checks),
 		}
 		try:

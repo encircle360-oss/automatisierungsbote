@@ -1,4 +1,5 @@
-// The manager loads the starter rules of the accounting pack into the company as drafts in the mode Shadow.
+// The manager loads the starter rules of the accounting pack into the company as drafts in the mode Shadow, and takes a
+// newer starter version of a rule as the next version of its key.
 //
 // The two JSON fields, the own banks and the liabilities, show a summary and an editor in place of the code editor,
 // which stays reachable with Show as JSON. The server reads, writes and checks the values; applying an editor only
@@ -25,7 +26,7 @@ frappe.ui.form.on("Bank Posting Settings", {
 					args: { company: frm.doc.company },
 					freeze: true,
 				})
-				.then((response) => show_starter_rules(response.message));
+				.then((response) => show_starter_rules(frm, response.message));
 		});
 	},
 	own_banks(frm) {
@@ -42,30 +43,57 @@ frappe.ui.form.on("Bank Posting Settings", {
 	},
 });
 
-function show_starter_rules(result) {
-	const list = (keys) => keys.map((key) => frappe.utils.escape_html(key)).join(", ");
-	const parts = [];
-	if (result.loaded.length) {
-		parts.push(__("Loaded as drafts in the mode Shadow: {0}", [list(result.loaded)]));
-	}
-	if (result.existing.length) {
-		parts.push(__("Already there and left as they are: {0}", [list(result.existing)]));
-	}
+// The answer names each starter rule: loaded, unchanged, with a newer starter version, or left because another company
+// has its key; a newer starter version offers to become the next version of its key as a draft, unless a draft of the
+// key is open. The rules not loaded follow with the settings they need.
+function show_starter_rules(frm, result) {
+	const e = frappe.utils.escape_html;
+	const said = {
+		loaded: () => __("Loaded as a draft in the mode Shadow."),
+		unchanged: () => __("Unchanged: a version of the rule has the content the app ships."),
+		taken: () => __("Left as it is: its key belongs to a rule of another company."),
+	};
+	const newer_html = (item) => {
+		const text = __("A newer starter version is available; the rule has version {0}, which stays as it is.", [item.version]);
+		const action_html = item.draft
+			? e(__("Version {0} is an open draft: change it, or discard it and load the starter rules again.", [item.draft]))
+			: `<button class="btn btn-xs btn-default" data-starter-key="${e(item.key)}">${e(__("Create the New Version as a Draft"))}</button>`;
+		return `${e(text)}<br>${action_html}`;
+	};
+	const rows = result.rules.map(
+		(item) =>
+			`<li><strong>${e(item.title)}</strong> (<code>${e(item.key)}</code>): ${
+				item.standing === "newer" ? newer_html(item) : e(said[item.standing]())
+			}</li>`
+	);
+	const parts = rows.length ? [`<ul>${rows.join("")}</ul>`] : [];
 	if (result.missing.length) {
-		const rows = result.missing.map(
-			(item) =>
-				`<li>${__("{0} needs {1}", [
-					frappe.utils.escape_html(item.title),
-					frappe.utils.escape_html(item.settings),
-				])}</li>`
-		);
-		parts.push(`${__("Not loaded, because a setting is missing:")}<ul>${rows.join("")}</ul>`);
+		const missing = result.missing.map((item) => `<li>${e(__("{0} needs {1}", [item.title, item.settings]))}</li>`);
+		parts.push(`<p>${e(__("Not loaded, because a setting is missing:"))}</p><ul>${missing.join("")}</ul>`);
 	}
-	frappe.msgprint({
+	if (result.newer.length) {
+		parts.push(`<p>${e(__("A new version is only an offer: own changes of a rule differ from the starter rule as well. Nothing is changed, released or retired by itself; releasing the new version retires the one before."))}</p>`);
+	}
+	const dialog = new frappe.ui.Dialog({
 		title: __("Starter Rules"),
-		message: parts.map((part) => `<p>${part}</p>`).join(""),
-		indicator: result.missing.length ? "orange" : "green",
+		fields: [{ fieldname: "result", fieldtype: "HTML", options: parts.join("") }],
 	});
+	dialog.$wrapper.on("click", "[data-starter-key]", (event) => {
+		const button = $(event.currentTarget);
+		button.prop("disabled", true);
+		frappe
+			.call({
+				method: `${SETTINGS}.create_starter_version`,
+				args: { company: frm.doc.company, key: button.attr("data-starter-key") },
+				freeze: true,
+			})
+			.then(({ message }) => {
+				button.replaceWith(
+					`<a href="/app/automation-rule/${encodeURIComponent(message)}">${e(__("Draft {0} made; open it to review and release it.", [message]))}</a>`
+				);
+			}, () => button.prop("disabled", false));
+	});
+	dialog.show();
 }
 
 function show_summaries_later(frm) {

@@ -205,6 +205,19 @@ MODEL_UNKNOWN = "{0} is not an enabled Flow Model of this site."
 STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
 STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 STARTER_ROLE = "{0} ({1})"
+STARTER_NOT_OFFERED = (
+	"{0} is no starter rule that the Bank Posting Settings of the company allow; load the starter rules again to see "
+	"what each needs."
+)
+STARTER_OTHER_COMPANY = "The key {0} belongs to a rule of another company, so no version of it is made here."
+STARTER_UNCHANGED = (
+	"A version of {0} already has the content of the starter rule, so no new version is made; load the starter "
+	"rules again to see what is offered."
+)
+STARTER_VERSION_MADE = (
+	"Made from the starter rule as this version of the app ships it. The versions before stay as they are until "
+	"this draft is released."
+)
 OWN_BANK_PLACE = "{0}: {1}"
 LIABILITY_ACCOUNT_PLACE = "Liability account {0}: {1}"
 PAYEE_PLACE = "Payee {0}: {1}"
