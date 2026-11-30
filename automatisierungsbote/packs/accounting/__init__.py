@@ -9,6 +9,7 @@ from dataclasses import replace
 from automatisierungsbote.core.registry import Action, Comparer, FactProvider, Registry, Remedy, Trigger
 from automatisierungsbote.packs.accounting import labels, site, views
 from automatisierungsbote.packs.accounting.actions import DECLARED
+from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
 from automatisierungsbote.packs.accounting.reading import FACTS, site_amount
 from automatisierungsbote.packs.accounting.suggestions import IDENTITY
@@ -22,6 +23,9 @@ REMEDIES = {
 }
 """What a person may do with a confirmation despite a check: a payer whose IBAN the books do not know for the party of
 the invoice is recorded as a Bank Account of the party, so that the next payment from it is recognised."""
+SUGGESTERS = {TAX_PAYMENT: site.tax_account_suggestions}
+"""The actions that suggest values for the parameters of a rule: the accounts of the rule of the tax office, which
+the manager confirms in Edit Parameters."""
 
 
 def is_submitted_transaction(document: object) -> bool:
@@ -77,6 +81,7 @@ def register(registry: Registry) -> None:
 				fallback=action.fallback,
 				declines=action.declines,
 				explain_decline=views.explain_check if action.declines else None,
+				suggest_parameters=SUGGESTERS.get(action.name),
 			),
 			pack=NAME,
 		)

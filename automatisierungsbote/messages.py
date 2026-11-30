@@ -242,6 +242,11 @@ LIABILITY_ACCOUNT_PLACE = "Liability account {0}: {1}"
 PAYEE_PLACE = "Payee {0}: {1}"
 SETTING_UNREADABLE = "{0} does not have the documented form; correct it as JSON."
 SERVICE_ACCOUNT_MISSING = "Choose the Bank Account of the Payment Service first."
+TAX_OFFICE_PAYEE_MISSING = (
+	"Add a payee of the wage tax with the IBAN of the tax office to the liabilities first; the other IBANs of the tax "
+	"office are added to that payee."
+)
+TAX_OFFICE_NONE_CHOSEN = "Tick at least one IBAN, or close the list to add none."
 SERVICE_ACCOUNT_INVALID = (
 	"The Bank Account of the Payment Service is not a company Bank Account of the company."
 )

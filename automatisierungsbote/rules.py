@@ -11,18 +11,21 @@
   retires the version before it in the same transaction.
 - `parameter_form` and `parameters_from_form` give the form the parameters its action declares, as controls with
   the others as JSON, a link with its document type, the filters of its control and its document by title, and turn
-  the controls back into the text of the field Parameters; they save nothing.
+  the controls back into the text of the field Parameters; they save nothing. `parameter_suggestions` gives the
+  values an action suggests for its link parameters (`Action.suggest_parameters`), each with why, which Edit
+  Parameters pre-selects where a parameter is empty and marks for the person to confirm.
 - `gate` shows the verdict of the hit-rate gate for the switch from shadow to automatic; `change_mode` asks the same
   gate and refuses the switch when it does not pass.
 - `observed_values` and `apply_observed` let the dialog of a condition choose the value of an observed fact from the
   rows of the rule's company (`core.observed`): the values travel masked and under keys unless the fact is plain, and
   the server writes the chosen ones into the value it returns; they save nothing either."""
 
+from datetime import date
 from functools import partial
 
 import frappe
 from frappe import _
-from frappe.utils import escape_html
+from frappe.utils import escape_html, formatdate
 from frappe.utils.password import get_encryption_key
 
 from automatisierungsbote import access, flow_adapter, messages, parameter_links, site_registry
@@ -45,7 +48,7 @@ from automatisierungsbote.core.lifecycle import (
 	mode_transition,
 	state_transition,
 )
-from automatisierungsbote.core.registry import LINK_TYPES, FactType, Kind, RegistryError
+from automatisierungsbote.core.registry import LINK_TYPES, FactType, Kind, RegistryError, offered_suggestions
 from automatisierungsbote.core.rules import (
 	InvalidRule,
 	Rule,
@@ -612,6 +615,37 @@ def parameters_from_form(
 	if found:
 		return {"problems": found}
 	return {"parameters": parameters_text(built), "problems": []}
+
+
+def _why(item) -> str:
+	"""Why a value is suggested, in the language of the user, a date as the user writes dates."""
+	return _(item.why).format(
+		*(formatdate(value) if isinstance(value, date) else value for value in item.detail)
+	)
+
+
+@frappe.whitelist()
+def parameter_suggestions(
+	action: str | None, company: str | None, conditions: str | list | None = None
+) -> dict:
+	"""The values the action suggests for the link parameters of a rule of the company with these conditions, each
+	with why in the language of the user, the strongest first; nothing for an action that suggests none. For whoever
+	may write or create the company's rules; the pack reads only what the user may read, and nothing is saved."""
+	_require_rules_of(company)
+	try:
+		declared = site_registry.registry().action(action)  # type: ignore[arg-type]
+	except RegistryError:
+		return {"suggestions": {}}
+	if declared.suggest_parameters is None:
+		return {"suggestions": {}}
+	parsed = frappe.parse_json(conditions) if isinstance(conditions, str) else conditions
+	rows = [row for row in parsed if isinstance(row, dict)] if isinstance(parsed, list) else []
+	found = offered_suggestions(declared, declared.suggest_parameters(company, rows))
+	return {
+		"suggestions": {
+			key: [{"value": item.value, "why": _why(item)} for item in items] for key, items in found.items()
+		}
+	}
 
 
 OBSERVED_ROWS = 5000

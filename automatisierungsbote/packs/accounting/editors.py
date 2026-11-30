@@ -293,6 +293,33 @@ def liabilities_summary(stored: object) -> dict[str, list[dict[str, object]]] | 
 	}
 
 
+def payee_ibans(stored: object, role: str) -> tuple[str, ...] | None:
+	"""The valid IBANs of the payees of a role, each once, without blanks and in upper case; None when no payee has
+	the role or the value does not fit the rows."""
+	value = _liabilities(stored)
+	payees = [item for item in (value or {}).get("payees", []) if role in item.get("roles", [])]
+	if not payees:
+		return None
+	found = (normalise_iban(entry) for item in payees for entry in item.get("ibans", []))
+	return tuple(dict.fromkeys(iban for iban in found if iban is not None))
+
+
+def add_payee_ibans(stored: object, role: str, ibans: Iterable[str]) -> str | None:
+	"""The value with the valid IBANs among `ibans` that no payee of the role has yet added to the first payee of the
+	role, written as the editor writes it; None when no payee has the role or the value does not fit the rows."""
+	rows = liabilities_rows(stored)
+	known = payee_ibans(stored, role)
+	if rows is None or known is None:
+		return None
+	added = [
+		iban for iban in dict.fromkeys(map(normalise_iban, ibans)) if iban is not None and iban not in known
+	]
+	payees = rows["payees"]
+	first = next(index for index, row in enumerate(payees) if role in row["roles"])  # type: ignore[operator]
+	payees[first] = {**payees[first], "ibans": "\n".join(filter(None, [payees[first]["ibans"], *added]))}
+	return liabilities_value(rows["accounts"], payees)
+
+
 def liability_account_allowed(company: str, account: AccountInfo) -> bool:
 	"""Whether the settings take an account as a liability account of the company, as the editor offers it."""
 	return not account_problems(company, [(LIABILITIES, account)])

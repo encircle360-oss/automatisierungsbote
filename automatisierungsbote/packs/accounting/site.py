@@ -14,7 +14,15 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
-from automatisierungsbote.packs.accounting import comparison, history, pickers, reading, suggestions, views
+from automatisierungsbote.packs.accounting import (
+	comparison,
+	history,
+	pickers,
+	reading,
+	suggestions,
+	tax_accounts,
+	views,
+)
 from automatisierungsbote.packs.accounting.actions import BUILDERS, PARAMETERS
 from automatisierungsbote.packs.accounting.actions.history_proposal import HISTORY_PROPOSAL
 from automatisierungsbote.packs.accounting.actions.invoice_payment import (
@@ -23,7 +31,7 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 )
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT, with_counterparty
-from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
+from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT, WAGE_TAX_ROLE
 from automatisierungsbote.packs.accounting.actions.transfer_leg import TRANSFER_LEG
 from automatisierungsbote.packs.accounting.checks import (
 	ACTION_CHECKS,
@@ -1311,6 +1319,103 @@ def suggest(document):
 		if problems(PARAMETERS[found.action], found.parameters, document.company):
 			return None
 	return found
+
+
+TAX_HISTORY_ROWS = 100
+"""The most earlier rows of the tax office and the municipality the suggestions of the accounts read, the latest
+first."""
+
+
+def _chart(company: str) -> list:
+	"""The ledger accounts of the company that are no group and not disabled, as far as the user may read them; none
+	for a user who may read no Account."""
+	import frappe
+
+	if not frappe.has_permission("Account", "read"):
+		return []
+	rows = frappe.get_list(
+		"Account",
+		filters={"company": company, "is_group": 0, "disabled": 0},
+		fields=["name", "account_name", "account_number", "company", "root_type", "account_type"],
+		limit_page_length=0,
+	)
+	return [
+		tax_accounts.ChartAccount(
+			row.name,
+			row.account_name or "",
+			row.account_number or None,
+			AccountInfo(row.company, row.root_type or "", row.account_type or "", False, False),
+		)
+		for row in rows
+	]
+
+
+def _tax_bookings(company: str, ibans) -> list:
+	"""The latest reconciled rows of the company from these IBANs that have exactly one voucher, a Journal Entry the
+	user may read, with the ledger account of the row's bank; none when the user may not read Bank Transactions."""
+	import frappe
+
+	if not ibans or not frappe.has_permission(BANK_TRANSACTION, "read"):
+		return []
+	rows = frappe.get_list(
+		BANK_TRANSACTION,
+		filters={
+			"company": company,
+			"docstatus": 1,
+			"status": "Reconciled",
+			HISTORY_KEY_FIELDS[reading.IBAN_IDENTIFIER]: [
+				"in",
+				[form for iban in ibans for form in reading.iban_forms(iban)],
+			],
+		},
+		fields=["name", "date", "description", "bank_account"],
+		order_by="date desc, name desc",
+		limit_page_length=TAX_HISTORY_ROWS,
+	)
+	found = []
+	for row in rows:
+		links = frappe.get_all(
+			"Bank Transaction Payments",
+			filters={"parent": row.name, "parenttype": BANK_TRANSACTION},
+			fields=["payment_document", "payment_entry"],
+		)
+		if len(links) != 1 or links[0].payment_document != JOURNAL_ENTRY:
+			continue
+		if not frappe.has_permission(JOURNAL_ENTRY, "read", doc=links[0].payment_entry):
+			continue
+		found.append(
+			tax_accounts.TaxBooking(
+				reading.site_date(row.date),
+				row.description,
+				posted_voucher(JOURNAL_ENTRY, links[0].payment_entry),
+				frappe.db.get_value("Bank Account", row.bank_account, "account")
+				if row.bank_account
+				else None,
+			)
+		)
+	return found
+
+
+def tax_account_suggestions(company: str, conditions: list) -> dict:
+	"""The suggestions for the accounts of a rule of the tax office of the company (`tax_accounts.suggest_tax_accounts`):
+	from the Journal Entries posted for the latest rows from the IBANs of the payee of the wage tax and those the
+	conditions name, from the wage tax account of the settings, and from the company's chart of accounts as the user
+	may read it. Reads only."""
+	settings = load_settings(company)
+	payees = settings.payees if settings else ()
+	ibans = dict.fromkeys(
+		[
+			*(iban for payee in payees if WAGE_TAX_ROLE in payee.account_roles for iban in payee.ibans),
+			*tax_accounts.condition_ibans(conditions),
+		]
+	)
+	wage_tax = settings.liability_account(WAGE_TAX_ROLE) if settings else None
+	return tax_accounts.suggest_tax_accounts(
+		_chart(company),
+		company,
+		_tax_bookings(company, list(ibans)),
+		wage_tax.account if wage_tax else None,
+	)
 
 
 def make_custom_fields() -> None:

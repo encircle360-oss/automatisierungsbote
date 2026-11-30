@@ -478,6 +478,25 @@ class Parameter:
 
 
 @dataclass(frozen=True)
+class ParameterSuggestion:
+	"""A value a pack suggests for a parameter of a rule, such as an account the chart of accounts or earlier bookings
+	point to, with why: a plain English sentence that the user interface translates, with `{0}`, `{1}` … filled from
+	`detail`. A suggestion is only shown; the person confirms it, never the pack."""
+
+	value: str
+	why: str
+	detail: tuple[object, ...] = ()
+
+	def __post_init__(self) -> None:
+		if not _is_text(self.value):
+			raise InvalidEntry("a suggestion names no value")
+		if not _is_text(self.why):
+			raise InvalidEntry(f"the suggestion {self.value!r} does not say why")
+		if not isinstance(self.detail, tuple):
+			raise InvalidEntry(f"the detail of the suggestion {self.value!r} is not a tuple")
+
+
+@dataclass(frozen=True)
 class Action:
 	"""What a rule does, in three steps.
 
@@ -506,7 +525,13 @@ class Action:
 	A fallback may decline: `declines(preview)`, when given, returns a `results.Reason` when the preview has nothing
 	to propose, such as no earlier booking to follow, and None otherwise. The case is then decided as if the rule had
 	not matched, and the decision names the rule with `fallback_declined` and gives that reason after it, which
-	`explain_decline(code, detail)`, when given, returns as the `display.Sentence` a person reads."""
+	`explain_decline(code, detail)`, when given, returns as the `display.Sentence` a person reads.
+
+	`suggest_parameters(company, conditions)`, when given, suggests values for the link parameters of a rule of the
+	company with these conditions (each a mapping with `fact`, `operator` and `value`, as the form holds them): a
+	mapping of the key of a parameter to its `ParameterSuggestion`s, the strongest first. It reads the site as the
+	person who edits the rule and writes nothing; the form of the rule shows the suggestions for the person to
+	confirm (`offered_suggestions`)."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
@@ -520,6 +545,7 @@ class Action:
 	fallback: bool = False
 	declines: Callable[[Preview], Any] | None = None
 	explain_decline: Callable[[str, str], Any] | None = None
+	suggest_parameters: Callable[[str, list[Mapping[str, object]]], Mapping[str, Any]] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -542,6 +568,7 @@ class Action:
 			Kind.ACTION, self.name, "test of a preview with nothing to propose", self.declines
 		)
 		_check_optional_callable(Kind.ACTION, self.name, "explanation of declining", self.explain_decline)
+		_check_optional_callable(Kind.ACTION, self.name, "suggestion of parameters", self.suggest_parameters)
 		if self.declines is not None and not self.fallback:
 			raise InvalidEntry(f"{owner} declines a preview but is no fallback")
 		if self.summary is not None and (not isinstance(self.summary, str) or not self.summary.strip()):
@@ -551,6 +578,25 @@ class Action:
 
 	def parameter(self, key: str) -> Parameter | None:
 		return next((item for item in self.parameters if item.key == key), None)
+
+
+def offered_suggestions(action: Action, found: object) -> dict[str, list[ParameterSuggestion]]:
+	"""What the form of a rule offers of the suggestions of an action: for each link parameter the action declares,
+	its suggestions in their order, each value once; anything else is left out."""
+	if not isinstance(found, Mapping):
+		return {}
+	offered: dict[str, list[ParameterSuggestion]] = {}
+	for parameter in action.parameters:
+		items = found.get(parameter.key)
+		if parameter.type not in LINK_TYPES or not isinstance(items, list | tuple):
+			continue
+		unique: dict[str, ParameterSuggestion] = {}
+		for item in items:
+			if isinstance(item, ParameterSuggestion):
+				unique.setdefault(item.value, item)
+		if unique:
+			offered[parameter.key] = list(unique.values())
+	return offered
 
 
 @dataclass(frozen=True)
