@@ -15,7 +15,13 @@ not later than `invoice_after_payment` days after it and, when the rule sets it,
    invoices paid in part, an invoice of another party, a number of no open invoice, an invoice held from payment or
    outside the window are not certain.
 2. **Amount:** no number named, and exactly one candidate has the amount outstanding: certain. Several such
-   candidates are not certain, and none of them is taken.
+   candidates, as for a customer billed the same amount every month, are decided by the period only:
+   - the text names one month, by its number and year (`01/2027`, `2027-01`), by its name and year (`Januar 2027`,
+     `January 2027`) or by a phrase of the current month the rule lists (`period_phrases`), which stands for the
+     month of the row's date, and exactly one of them is dated in that month: certain;
+   - the text names no month, and exactly one of them is dated in the month of the row's date: proposed only,
+     because a date alone is weaker evidence than words the payer chose;
+   - otherwise none of them is taken.
 3. **Cash discount:** a candidate whose terms still offer a discount and whose outstanding amount is above the
    amount could be paid with the discount, which a later stage of the app computes: not certain.
 4. **No invoice:** a payment of one party is a payment on account, certain only when the rule allows it; otherwise
@@ -24,17 +30,22 @@ not later than `invoice_after_payment` days after it and, when the rule sets it,
 
 The party of a shared account comes from its invoice, so such a payment is only ever proposed."""
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from automatisierungsbote.packs.accounting.invoices import InvoiceSettings, named_invoices
+from automatisierungsbote.packs.accounting.invoices import TEXT_FIELDS, InvoiceSettings, named_invoices
 from automatisierungsbote.packs.accounting.normalise import (
+	AFTER,
+	BEFORE,
 	normalise_amount,
 	normalise_currency,
 	normalise_date,
 	normalise_text,
+	periods,
+	reference_appears,
 	same,
 )
 from automatisierungsbote.packs.accounting.records import BankRow, InvoiceKind, KnownParty, OpenInvoice
@@ -52,6 +63,34 @@ from automatisierungsbote.packs.accounting.shared import amount_of, booking_date
 INVOICE_KINDS = {"Supplier": InvoiceKind.PURCHASE, "Customer": InvoiceKind.SALES}
 """The kind of the invoices each party type is paid against."""
 DEFAULT_INVOICE_AFTER_PAYMENT = 31
+DEFAULT_PERIOD_PHRASES = ("current month", "this month", "laufender Monat", "lfd. Monat", "aktueller Monat")
+"""The phrases that name the month of the row's date, where the rule lists none."""
+MONTHS = {
+	name: number
+	for number, names in enumerate(
+		(
+			("januar", "january", "jan"),
+			("februar", "february", "feb"),
+			("märz", "maerz", "march", "mär", "mar"),
+			("april", "apr"),
+			("mai", "may"),
+			("juni", "june", "jun"),
+			("juli", "july", "jul"),
+			("august", "aug"),
+			("september", "sept", "sep"),
+			("oktober", "october", "okt", "oct"),
+			("november", "nov"),
+			("dezember", "december", "dez", "dec"),
+		),
+		start=1,
+	)
+	for name in names
+}
+"""The names of the months in German and English, with their usual abbreviations."""
+MONTH_NAME_YEAR = re.compile(
+	BEFORE + r"(" + "|".join(sorted(MONTHS, key=len, reverse=True)) + r")\.? ((?:19|20)[0-9]{2})" + AFTER,
+	re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -82,6 +121,13 @@ class Allocation:
 	party: str
 	invoices: tuple[tuple[OpenInvoice, Decimal], ...] = ()
 	shared: bool = False
+	by_date: bool = False
+
+	@property
+	def proposal_only(self) -> bool:
+		"""Whether the payment may only be proposed: its party came out of a shared account, or its invoice only
+		from the month of the row's date."""
+		return self.shared or self.by_date
 
 
 def _outstanding(invoice: OpenInvoice) -> Decimal:
@@ -94,6 +140,24 @@ def _numbers(invoices: Iterable[OpenInvoice]) -> tuple[str, ...]:
 
 def _number(invoice: OpenInvoice) -> str:
 	return (normalise_text(invoice.number) or "").casefold()
+
+
+def _month(day: date) -> str:
+	return f"{day.year}-{day.month:02d}"
+
+
+def named_months(row: BankRow, day: date, phrases: Iterable[str]) -> frozenset[str]:
+	"""The periods that the row's texts name: months as `YYYY-MM`, by number and year, by name and year, or by one
+	of the phrases of the current month, which stands for the month of the row's date; and quarters as `YYYY-Qn`,
+	which name no month, so that a text naming one decides no invoice by its month."""
+	texts = [getattr(row, name) for name in TEXT_FIELDS]
+	found = set(periods(*texts))
+	for value in texts:
+		haystack = normalise_text(value) or ""
+		found |= {f"{year}-{MONTHS[name.casefold()]:02d}" for name, year in MONTH_NAME_YEAR.findall(haystack)}
+		if any(reference_appears(phrase, haystack) for phrase in phrases):
+			found.add(_month(day))
+	return frozenset(found)
 
 
 def _discount_possible(invoice: OpenInvoice, day: date) -> bool:
@@ -109,9 +173,11 @@ def allocate_party_payment(
 	window: PaymentWindow,
 	*,
 	on_account: bool,
+	period_phrases: Iterable[str] = DEFAULT_PERIOD_PHRASES,
 ) -> Result[Allocation]:
 	"""Which open invoices of the parties the row pays, by the stages of the module; `on_account` says whether the
-	rule allows a payment of one party without an invoice to be certain."""
+	rule allows a payment of one party without an invoice to be certain, `period_phrases` which phrases name the
+	month of the row's date."""
 	found = list(parties)
 	if not found:
 		return not_applicable(reason(Code.NO_PARTY_OF_COUNTERPARTY))
@@ -138,7 +204,8 @@ def allocate_party_payment(
 	named = named_invoices(row, company, kind, pattern)
 	if isinstance(named, Reason):
 		return not_certain(*evidence, named)
-	stage = _Stage(party_type, frozenset(names), kind, amount, currency, day, window, evidence)
+	months = named_months(row, day, period_phrases)
+	stage = _Stage(party_type, frozenset(names), kind, amount, currency, day, window, evidence, months)
 	invoices_named, numbers = named
 	if invoices_named or numbers:
 		return stage.named(invoices_named, numbers, pays_invoices)
@@ -164,6 +231,7 @@ class _Stage:
 	day: date
 	window: PaymentWindow
 	evidence: tuple[Reason, ...]
+	months: frozenset[str] = frozenset()
 
 	@property
 	def shared(self) -> bool:
@@ -173,10 +241,10 @@ class _Stage:
 		return not_certain(*self.evidence, *reasons, candidates=candidates)
 
 	def _paid(
-		self, invoices: tuple[tuple[OpenInvoice, Decimal], ...], *reasons: Reason
+		self, invoices: tuple[tuple[OpenInvoice, Decimal], ...], *reasons: Reason, by_date: bool = False
 	) -> Result[Allocation]:
 		party = invoices[0][0].party if invoices else next(iter(self.names))
-		allocation = Allocation(self.party_type, party, invoices, self.shared)
+		allocation = Allocation(self.party_type, party, invoices, self.shared, by_date)
 		return certain(allocation, *self.evidence, *reasons)
 
 	def named(
@@ -236,6 +304,27 @@ class _Stage:
 				return reason(Code.FIELD_INVALID, field="outstanding")
 		return None
 
+	def _by_period(self, exact: tuple[OpenInvoice, ...], paid: Decimal) -> Result[Allocation]:
+		"""Several open invoices of the amount: the one of the month the text names, or, proposed only, the one of
+		the month of the row's date; otherwise none."""
+		several = reason(Code.SEVERAL_INVOICES_FIT, count=len(exact), amount=paid)
+		named = bool(self.months)
+		month = (next(iter(self.months)) if len(self.months) == 1 else None) if named else _month(self.day)
+		dated = [
+			item
+			for item in exact
+			if (day := normalise_date(item.posting_date)) is not None and _month(day) == month
+		]
+		if len(dated) != 1:
+			return self._failed(several, candidates=exact)
+		code = Code.INVOICE_OF_NAMED_PERIOD if named else Code.INVOICE_OF_BOOKING_MONTH
+		return self._paid(
+			((dated[0], paid),),
+			several,
+			reason(code, number=dated[0].number, period=month),
+			by_date=not named,
+		)
+
 	def unnamed(self, fitting: list[OpenInvoice], *, on_account: bool) -> Result[Allocation]:
 		"""Stages 2 to 4: the one invoice of the amount, a possible cash discount, or a payment on account."""
 		paid = abs(self.amount)
@@ -247,9 +336,7 @@ class _Stage:
 				((exact[0], paid),), reason(Code.INVOICE_AMOUNT_UNIQUE, number=exact[0].number, amount=paid)
 			)
 		if exact:
-			return self._failed(
-				reason(Code.SEVERAL_INVOICES_FIT, count=len(exact), amount=paid), candidates=exact
-			)
+			return self._by_period(exact, paid)
 		discounted = sorted(
 			(item for item in fitting if _discount_possible(item, self.day) and _outstanding(item) > paid),
 			key=lambda item: item.number,

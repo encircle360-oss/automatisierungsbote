@@ -66,6 +66,8 @@ class Code(StrEnum):
 	INVOICES_NAMED = "invoices_named"
 	INVOICE_AMOUNT_UNIQUE = "invoice_amount_unique"
 	SEVERAL_INVOICES_FIT = "several_invoices_fit"
+	INVOICE_OF_NAMED_PERIOD = "invoice_of_named_period"
+	INVOICE_OF_BOOKING_MONTH = "invoice_of_booking_month"
 	NO_OPEN_INVOICE = "no_open_invoice"
 	PAYMENT_ON_ACCOUNT = "payment_on_account"
 	PARTIAL_PAYMENT_NAMED = "partial_payment_named"
