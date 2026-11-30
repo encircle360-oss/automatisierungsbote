@@ -990,3 +990,5 @@ Nothing of this is offered with the confirmation: {0}.,Nichts davon wird mit der
 The choices of the confirmation are not a JSON object.,Die Auswahl der Bestätigung ist kein JSON-Objekt.
 "Checks that protect the books do not pass, so the proposal cannot be confirmed:","Prüfungen, die die Bücher schützen, bestehen nicht; der Vorschlag lässt sich daher nicht bestätigen:"
 These checks keep the voucher from being posted without a person. Confirming posts it despite them:,"Diese Prüfungen verhindern, dass der Beleg ohne einen Menschen gebucht wird. Mit der Bestätigung wird er trotz ihrer gebucht:"
+1 document is being evaluated again in the new mode.,1 Dokument wird im neuen Modus erneut ausgewertet.
+{0} documents are being evaluated again in the new mode.,{0} Dokumente werden im neuen Modus erneut ausgewertet.

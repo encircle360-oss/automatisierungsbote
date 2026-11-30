@@ -10,8 +10,8 @@ them here; nothing here reads or writes the site. Every figure is defined by one
 - `postings` lists every executed decision of the range, undone ones included, in a stable order.
 - `shadow` counts the shadow decisions of each rule version as agreed, disagreed (also by the basis of the
   comparison) and pending, beside the verdict of the hit-rate gate; `disagreements` lists the disagreeing ones.
-- `history` reads the changes of state and mode of a rule version from its Version log, and `register` lists every
-  rule version with who made and released it, how it was suspended or retired, and its decisions.
+- `history` reads the changes of state and mode of a rule version from its Version log, `last_mode_change` the time
+  of its latest change of mode, and `register` lists every rule version with who made and released it, how it was suspended or retired, and its decisions.
 
 Amounts are the amounts of the documents as the trigger of their pack describes them (`presentation.document_amount`),
 exactly, as `Decimal`. A date is the date of the document a decision is about, which the site gives as
@@ -530,6 +530,15 @@ def history(versions: Sequence[Mapping[str, object]], readings: Mapping[str, str
 			before, after = (_word(readings, value) for value in changes["mode"])
 			events.append(Event(MODE, at, by, reason, before, after))
 	return tuple(events)
+
+
+def last_mode_change(versions: Sequence[Mapping[str, object]]) -> datetime | None:
+	"""The time of the latest change of mode in the Version log of a rule version, whatever the order of the log;
+	None when the log records none with a time."""
+	return max(
+		(event.at for event in history(versions, {}) if event.kind == MODE and event.at is not None),
+		default=None,
+	)
 
 
 def _day(value: object) -> date | None:

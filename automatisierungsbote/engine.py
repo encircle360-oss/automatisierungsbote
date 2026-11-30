@@ -41,6 +41,7 @@ import frappe
 from frappe import _
 from frappe.query_builder.functions import Max
 from frappe.utils import add_to_date, getdate, now_datetime, strip_html
+from pypika.terms import Criterion
 
 from automatisierungsbote import access, decisions, flow_adapter, messages, parameter_links, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
@@ -75,6 +76,7 @@ from automatisierungsbote.records.decisions import (
 	recheck_problem,
 	reevaluation_problem,
 )
+from automatisierungsbote.records.reports import last_mode_change
 from automatisierungsbote.records.rules import model_step_of, rule_from_fields
 from automatisierungsbote.records.settings import scope_problem
 from automatisierungsbote.records.values import (
@@ -115,6 +117,10 @@ does not evaluate it every quarter of an hour for ever."""
 RECHECK_CURSOR = "automatisierungsbote:recheck:{company}"
 """The cache key of where the second look of the sweep stopped in a company; losing it starts again from the
 oldest."""
+MODE_CHANGE_JOB = "automatisierungsbote.engine.evaluate_after_mode_change"
+MODE_CHANGE_CURSOR = "automatisierungsbote:mode_change:{company}"
+"""The cache key of where the evaluation after a change of mode stopped in a company, and the job id of the pass
+scheduled right after the change; losing the key starts again from the oldest."""
 # What a second look at an open decision came to: skipped (locked, no longer open, out of scope, or it needs a
 # model step), the same result again, or a change that was recorded.
 SKIPPED, SAME, CHANGED = "skipped", "same", "changed"
@@ -129,6 +135,7 @@ STEP = "automatisierungsbote_step"
 RECORD = "automatisierungsbote_record"
 SWEEP = "automatisierungsbote_sweep"
 RECHECK = "automatisierungsbote_recheck"
+MODE_CHANGE = "automatisierungsbote_mode_change"
 COMPARE = "automatisierungsbote_compare"
 
 
@@ -538,6 +545,7 @@ def sweep() -> None:
 	for company in companies:
 		_sweep_company(registry, company)
 		_recheck_company(registry, company)
+		_evaluate_after_mode_change(registry, company)
 	try:
 		_compare_pending(registry, COMPARISON_BATCH)
 		_compare_again(registry, COMPARISON_BATCH)
@@ -701,12 +709,11 @@ def recheck_cursor(company: str) -> str:
 	return RECHECK_CURSOR.format(company=company)
 
 
-def _open_query(company: str, *, recent: bool):
-	"""The query of the open decisions of a company without its select: each the latest of its document, not
-	executed, not handled by a person, not certain, without a model step, not left by an execution that failed, for
-	a document nothing was ever executed for, apart from a decision by hand that was undone, and whose evaluation did
-	not fail in the last day; with `recent` those
-	whose document was first evaluated within RECHECK_DAYS, otherwise those first evaluated before."""
+def _unhandled_query(company: str):
+	"""The query of the decisions of a company that wait without its select, and the alias of the first decision of
+	their document: each the latest of its document, not executed, not handled by a person, not left by an execution
+	that failed, for a document nothing was ever executed for, apart from a decision by hand that was undone, and whose
+	evaluation did not fail in the last day."""
 	decision = frappe.qb.DocType(DECISION)
 	first, later, done = (frappe.qb.DocType(DECISION).as_(alias) for alias in ("first", "later", "done"))
 	errors = frappe.qb.DocType("Error Log")
@@ -714,7 +721,6 @@ def _open_query(company: str, *, recent: bool):
 	def same_document(other):
 		return (other.subject_type == decision.subject_type) & (other.subject == decision.subject)
 
-	cutoff = add_to_date(now_datetime(), days=-RECHECK_DAYS)
 	query = (
 		frappe.qb.from_(decision)
 		.join(first)
@@ -736,15 +742,30 @@ def _open_query(company: str, *, recent: bool):
 		)
 		.where(decision.company == company)
 		.where(decision.executed == 0)
-		.where(decision.outcome != OUTCOMES[Outcome.CERTAIN])
 		.where(decision.review.isnull() | (decision.review == ""))
-		.where(decision.prompt_template.isnull() | (decision.prompt_template == ""))
 		.where(decision.reasons.not_like('%"code":"execution_failed"%'))
 		.where(later.name.isnull())
 		.where(done.name.isnull())
 		.where(errors.name.isnull())
 	)
-	return query.where(first.creation > cutoff if recent else first.creation <= cutoff)
+	return query, first
+
+
+def _cutoff():
+	"""The moment before which a document first evaluated is past the age limit of the second look."""
+	return add_to_date(now_datetime(), days=-RECHECK_DAYS)
+
+
+def _open_query(company: str, *, recent: bool):
+	"""The query of the open decisions of a company without its select: those that wait (`_unhandled_query`) and are
+	not certain and without a model step; with `recent` those whose document was first evaluated within RECHECK_DAYS,
+	otherwise those first evaluated before."""
+	decision = frappe.qb.DocType(DECISION)
+	query, first = _unhandled_query(company)
+	query = query.where(decision.outcome != OUTCOMES[Outcome.CERTAIN]).where(
+		decision.prompt_template.isnull() | (decision.prompt_template == "")
+	)
+	return query.where(first.creation > _cutoff() if recent else first.creation <= _cutoff())
 
 
 OPEN_FIELDS = ("name", "subject_type", "subject", "generation", "creation")
@@ -863,6 +884,171 @@ def _recheck(registry: Registry, row) -> str:
 			return SAME if changed is False else SKIPPED
 		evaluated = replace(evaluated, decision=rechecked(evaluated.decision))
 		return CHANGED if _decide(registry, evaluated, scope.company, key) else SKIPPED
+
+
+# The evaluation again after a change of mode
+
+
+def mode_change_cursor(company: str) -> str:
+	return MODE_CHANGE_CURSOR.format(company=company)
+
+
+def _mode_changes(company: str, rule: str | None = None) -> dict[str, object]:
+	"""The released rule versions of the company, or the one named, whose mode was changed within RECHECK_DAYS, each
+	with the time of its latest change of mode from its Version log."""
+	filters = {"company": company, "docstatus": 1, "state": STATES[RuleState.RELEASED]}
+	if rule is not None:
+		filters["name"] = rule
+	names = frappe.get_all(RULE, filters=filters, pluck="name")
+	if not names:
+		return {}
+	versions = frappe.get_all(
+		"Version",
+		filters={
+			"ref_doctype": RULE,
+			"docname": ["in", names],
+			"creation": [">", _cutoff()],
+			"data": ["like", '%"mode"%'],
+		},
+		fields=["docname", "owner", "creation", "data"],
+		order_by="creation asc, name asc",
+		limit=0,
+	)
+	by_rule: dict[str, list] = {}
+	for version in versions:
+		by_rule.setdefault(version.docname, []).append(version)
+	changes = {name: last_mode_change(found) for name, found in by_rule.items()}
+	return {name: at for name, at in changes.items() if at is not None}
+
+
+def _changed_query(company: str, changes: dict[str, object]):
+	"""The query of the decisions of the company that wait (`_unhandled_query`), rest on a rule version in `changes`
+	and were made before its latest change of mode, for a document first evaluated within RECHECK_DAYS; certain
+	decisions and those with a model step among them. None without a change."""
+	if not changes:
+		return None
+	decision = frappe.qb.DocType(DECISION)
+	query, first = _unhandled_query(company)
+	made_before = Criterion.any(
+		[(decision.rule == name) & (decision.creation < at) for name, at in sorted(changes.items())]
+	)
+	return query.where(made_before).where(first.creation > _cutoff())
+
+
+def _changed_decisions(company: str, changes: dict[str, object], limit: int) -> list:
+	"""At most `limit` decisions to evaluate again after a change of mode, oldest first after where the last pass
+	stopped and then from the oldest again, so that a document that cannot be evaluated now keeps none of the others
+	waiting."""
+	decision = frappe.qb.DocType(DECISION)
+
+	def page(after, size: int) -> list:
+		query = _changed_query(company, changes).select(*(decision[field] for field in OPEN_FIELDS))
+		if after:
+			query = query.where(
+				(decision.creation > after[0])
+				| ((decision.creation == after[0]) & (decision.name > after[1]))
+			)
+		return query.orderby(decision.creation).orderby(decision.name).limit(size).run(as_dict=True)
+
+	cursor = None
+	with suppress(Exception):
+		cursor = frappe.cache.get_value(mode_change_cursor(company), use_local_cache=False)
+	rows = page(cursor, limit) if isinstance(cursor, list | tuple) and len(cursor) == 2 else []
+	if len(rows) < limit:
+		taken = {row.name for row in rows}
+		rows += [row for row in page(None, limit - len(rows)) if row.name not in taken]
+	return rows
+
+
+def _company_in_scope(company: str) -> bool:
+	"""Whether the company evaluates documents and has a valid acting user."""
+	settings = frappe.db.get_value(SETTINGS, company, list(SETTINGS_FIELDS), as_dict=True)
+	if scope_problem(settings, settings.evaluate_from if settings else None):
+		return False
+	count = _message_count()
+	try:
+		acting_user(company)
+	except frappe.ValidationError:
+		_drop_messages(count)
+		_log("acting_user_invalid", company=company)
+		return False
+	return True
+
+
+def _evaluate_after_mode_change(registry: Registry, company: str, limit: int = SWEEP_BATCH) -> int:
+	"""Schedules the next evaluation of the documents whose decisions wait on a rule version whose mode was changed
+	since they were made (`_changed_query`), at most `limit` each time; returns how many. The to-do follows from the
+	decisions and the Version log alone: a pass right after the change and every sweep take it up, and a decision
+	drops out once its document has a later one. A document out of the scope of its company, or that no trigger
+	applies to any more, is left as it is."""
+	frappe.db.savepoint(SWEEP)
+	try:
+		rows = []
+		if _company_in_scope(company):
+			changes = _mode_changes(company)
+			rows = _changed_decisions(company, changes, limit) if changes else []
+	except Exception as error:
+		frappe.db.rollback(save_point=SWEEP)
+		_log("sweep_failed", company=company, step="mode_change", error=type(error).__name__)
+		return 0
+	frappe.db.release_savepoint(SWEEP)
+	scheduled = 0
+	for row in rows:
+		frappe.db.savepoint(MODE_CHANGE)
+		try:
+			scheduled += _schedule_again(registry, row)
+		except Exception as error:
+			frappe.db.rollback(save_point=MODE_CHANGE)
+			_log("sweep_failed", company=company, step="mode_change", error=type(error).__name__)
+			continue
+		frappe.db.release_savepoint(MODE_CHANGE)
+	if rows:
+		with suppress(Exception):
+			frappe.cache.set_value(mode_change_cursor(company), [str(rows[-1].creation), rows[-1].name])
+	_log("evaluated_again", company=company, count=scheduled)
+	return scheduled
+
+
+def _schedule_again(registry: Registry, row) -> bool:
+	"""Schedules the next generation of the document of a decision that waits, through the job of Evaluate Again;
+	False when the document is gone, has an executed decision that stands, or is out of scope."""
+	if not frappe.db.exists("DocType", row.subject_type) or not frappe.db.exists(
+		row.subject_type, row.subject
+	):
+		return False
+	rows = decisions.decisions_of(row.subject_type, row.subject)
+	if reevaluation_problem(rows):
+		return False
+	generation = next_generation(rows)
+	if _scope(registry, row.subject_type, row.subject, generation, _quiet) is None:
+		return False
+	_enqueue_after_commit(row.subject_type, row.subject, generation)
+	return True
+
+
+def evaluate_after_mode_change(company: str) -> int:
+	"""The job scheduled after the commit of a change of mode: the first pass of `_evaluate_after_mode_change` for the
+	company, so that the person does not wait for the sweep. Never raises."""
+	try:
+		return _evaluate_after_mode_change(site_registry.registry(), company)
+	except Exception as error:
+		_log("sweep_failed", company=company, step="mode_change", error=type(error).__name__)
+		return 0
+
+
+@frappe.whitelist()
+def evaluated_again(rule: str) -> int:
+	"""How many documents whose decisions wait on the rule version are still to be evaluated again after its latest
+	change of mode, up to HEALTH_LIMIT; 0 while its company is out of scope. For whoever may read the rule."""
+	doc = frappe.get_doc(RULE, rule)
+	doc.check_permission("read")
+	if not _company_in_scope(doc.company):
+		return 0
+	query = _changed_query(doc.company, _mode_changes(doc.company, doc.name))
+	if query is None:
+		return 0
+	decision = frappe.qb.DocType(DECISION)
+	return len(query.select(decision.name).limit(HEALTH_LIMIT).run(pluck=True))
 
 
 # Shadow comparisons
@@ -1057,6 +1243,7 @@ def run_sweep(company: str) -> dict:
 		"enqueued": enqueued,
 		"rechecked": rechecked_count,
 		"changed": changed,
+		"evaluated_again": _evaluate_after_mode_change(registry, company),
 		"compared": _compare_pending(registry, COMPARISON_BATCH, company)
 		+ _compare_again(registry, COMPARISON_BATCH, company),
 	}

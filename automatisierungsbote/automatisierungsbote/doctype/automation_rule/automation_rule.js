@@ -440,6 +440,29 @@ function change_mode(frm) {
 	);
 }
 
+// While documents whose decisions wait on this version are evaluated again after its latest change of mode, the form
+// says how many are left; the server counts them from the decisions themselves.
+function show_evaluated_again(frm) {
+	if (frm.doc.docstatus !== 1 || frm.doc.state !== "Released") {
+		return;
+	}
+	const name = frm.doc.name;
+	frappe.call("automatisierungsbote.engine.evaluated_again", { rule: name }).then(({ message }) => {
+		if (frm.doc.name !== name) {
+			return;
+		}
+		if (!message) {
+			frm.set_intro("");
+			return;
+		}
+		const text =
+			message === 1
+				? __("1 document is being evaluated again in the new mode.")
+				: __("{0} documents are being evaluated again in the new mode.", [message]);
+		frm.set_intro(html(text), "blue");
+	});
+}
+
 function show_gate(frm) {
 	frappe.call(`${RULES}.gate`, { rule: frm.doc.name }).then(({ message }) => {
 		const reasons = message.reasons.map((reason) => `<li>${frappe.utils.escape_html(reason.text)}</li>`).join("");
@@ -729,6 +752,7 @@ frappe.ui.form.on("Automation Rule", {
 		}
 		const state = frm.doc.state;
 		frm.page.set_indicator(__(state), STATE_COLOURS[state] || "gray");
+		show_evaluated_again(frm);
 		frm.add_custom_button(__("Rule Sheet"), () => open_rule_sheet(frm));
 		const actions = __("Actions");
 		if (frm.doc.docstatus === 1) {
