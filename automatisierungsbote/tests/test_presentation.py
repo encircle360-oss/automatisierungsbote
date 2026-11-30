@@ -10,7 +10,15 @@ from pathlib import Path
 from unittest import TestCase
 
 from automatisierungsbote.core.decision import Decision, Subject
-from automatisierungsbote.core.display import DocumentView, Formatter, ProposalView, Sentence, number_text
+from automatisierungsbote.core.display import (
+	DocumentView,
+	Formatter,
+	Money,
+	ProposalView,
+	Sentence,
+	Summary,
+	number_text,
+)
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.registry import (
@@ -35,7 +43,10 @@ from automatisierungsbote.records.presentation import (
 	CORE_REASONS,
 	TEXTS,
 	Circumstances,
+	comparison_basis,
+	document_amount,
 	present,
+	proposal_headline,
 	summarise,
 )
 from automatisierungsbote.tests.accounting_data import BANK_IBAN, CUSTOMER_IBAN, row
@@ -732,3 +743,58 @@ class EdgeTest(TestCase):
 			"Shadow: nothing was posted, and it is not compared yet: nothing_yet",
 			[item["text"] for item in view["happened"]],
 		)
+
+
+class ReportHelpersTest(TestCase):
+	"""What the reports read of a decision: the amount of its document, what it proposed, and the basis of its shadow
+	comparison, each in the words of the presentation."""
+
+	def test_the_amount_of_the_document_is_the_signed_amount_of_the_summary(self):
+		fields, _checks = stored(fee_preview())
+		self.assertEqual(document_amount(fields, REGISTRY), Money(Decimal("-7.50"), "EUR"))
+		deposit = stored(fee_preview(), facts=FACTS | {"direction": "deposit"})[0]
+		self.assertEqual(document_amount(deposit, REGISTRY), Money(Decimal("7.50"), "EUR"))
+
+	def test_a_document_without_an_amount_has_none(self):
+		fields, _checks = stored(None, facts={"note.title": "T"}, subject=("Note", "note-1"))
+		self.assertIsNone(document_amount(fields, note_pack()))
+		self.assertIsNone(document_amount(stored(None, facts={})[0], REGISTRY))
+
+	def test_an_amount_without_a_currency_and_one_that_is_not_finite(self):
+		def described(amount):
+			registry = Registry()
+			registry.declare(
+				Trigger(
+					"note.saved",
+					"Note",
+					"on_update",
+					lambda document: True,
+					describe=lambda facts: DocumentView(Sentence("A note"), summary=Summary(amount=amount)),
+				),
+				pack="test",
+			)
+			return document_amount(stored(None, facts={}, subject=("Note", "note-1"))[0], registry)
+
+		self.assertEqual(described(Decimal("2.5")), Money(Decimal("2.5")))
+		self.assertIsNone(described(Decimal("NaN")))
+		self.assertIsNone(described(Money(Decimal("Infinity"), "EUR")))
+		self.assertIsNone(described("12"))
+
+	def test_what_was_proposed_in_one_sentence(self):
+		fields, _checks = stored(fee_preview())
+		self.assertEqual(
+			proposal_headline(fields, REGISTRY, FORMATTER),
+			"Proposed: bank fee, posted to Bank charges against Giro account",
+		)
+		self.assertEqual(proposal_headline(stored(None)[0], REGISTRY, FORMATTER), "")
+
+	def test_the_basis_of_the_comparison_in_the_sentence_of_the_comparer_or_by_its_code(self):
+		fields, _checks = stored(
+			fee_preview(), mode=Mode.SHADOW, shadow_agreement="Disagreed", comparison_basis="other_accounts"
+		)
+		self.assertEqual(
+			comparison_basis(fields, REGISTRY, FORMATTER), "Other accounts were posted."
+		)
+		odd = stored(None, facts={}, subject=("Note", "note-1"), comparison_basis="nothing_yet")[0]
+		self.assertEqual(comparison_basis(odd, note_pack(), FORMATTER), "nothing_yet")
+		self.assertEqual(comparison_basis(stored(None)[0], REGISTRY, FORMATTER), "")
