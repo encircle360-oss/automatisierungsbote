@@ -8,6 +8,7 @@ from automatisierungsbote.packs.accounting import labels, site, views
 from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
 from automatisierungsbote.packs.accounting.plans import ACTIONS, PARAMETERS
 from automatisierungsbote.packs.accounting.reading import FACTS
+from automatisierungsbote.packs.accounting.suggestions import IDENTITY
 
 NAME = "accounting"
 TRIGGER = "bank.transaction_submitted"
@@ -33,6 +34,7 @@ def register(registry: Registry) -> None:
 			is_submitted_transaction,
 			date_field="date",
 			describe=views.describe_row,
+			identity=IDENTITY,
 		),
 		pack=NAME,
 	)
@@ -52,7 +54,17 @@ def register(registry: Registry) -> None:
 		)
 	for check in (*CHECKS, *INVOICE_CHECKS):
 		registry.declare(check, pack=NAME)
-	registry.declare(Comparer(COMPARER, TRIGGER, site.compare, explain=views.explain_comparison), pack=NAME)
+	registry.declare(
+		Comparer(
+			COMPARER,
+			TRIGGER,
+			site.compare,
+			explain=views.explain_comparison,
+			describe=site.describe_compared,
+			suggest=site.suggest,
+		),
+		pack=NAME,
+	)
 	registry.declare(labels.TEMPLATE, pack=NAME)
 	registry.declare(
 		Action(
