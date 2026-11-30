@@ -8,6 +8,7 @@ from automatisierungsbote.core.registry import Parameter, ParameterType
 from automatisierungsbote.packs.accounting.actions.parts import (
 	EQUALS,
 	ONE_OF,
+	PATTERN,
 	SOURCE,
 	Built,
 	PackAction,
@@ -81,27 +82,47 @@ def build_liability_payment(context: Context, parameters: Mapping[str, object]) 
 	return preview
 
 
-def _liability(role: str):
+WAGE_MARKER = "gehalt|lohn"
+"""What the description of a payout of net wages must contain, so that a reimbursement of expenses to the same
+person is never taken for the salary."""
+NEAREST = {"propose_nearest": True}
+"""The parameters of the starter rules of net wages and social security: a payout that differs from the posted
+liability is proposed against the nearest one."""
+
+
+def _liability(role: str, marker: str | None = None, parameters: Mapping[str, object] | None = None):
 	def build(settings: BankPostingSettings) -> Built:
-		ibans = tuple(
-			iban for payee in settings.payees if role in payee.account_roles for iban in payee.ibans
-		)
+		mine = [payee for payee in settings.payees if role in payee.account_roles]
+		ibans = tuple(iban for payee in mine for iban in payee.ibans)
 		if settings.liability_account(role) is None or not ibans:
 			return ("liabilities",)
-		return StarterContent(
-			LIABILITY_PAYMENT,
-			(
-				StarterCondition("direction", EQUALS, "withdrawal"),
-				StarterCondition("counterparty_iban", ONE_OF, unique_lines(ibans)),
-			),
-		)
+		first = [
+			StarterCondition("direction", EQUALS, "withdrawal"),
+			StarterCondition("counterparty_iban", ONE_OF, unique_lines(ibans)),
+		]
+		if marker:
+			first.append(StarterCondition("description", PATTERN, marker))
+		conditions = tuple(first)
+		creditor_ids = tuple(item for payee in mine for item in payee.creditor_ids)
+		if parameters and parameters.get("creditor_id_from_description") and creditor_ids:
+			conditions += (
+				StarterCondition("direction", EQUALS, "withdrawal", 2),
+				StarterCondition("creditor_id", ONE_OF, unique_lines(creditor_ids), 2),
+			)
+		return StarterContent(LIABILITY_PAYMENT, conditions, dict(parameters) if parameters else None)
 
 	return build
 
 
-def _starter(case: str, title: str, remark: str) -> StarterEntry:
+def _starter(
+	case: str,
+	title: str,
+	remark: str,
+	marker: str | None = None,
+	parameters: Mapping[str, object] | None = None,
+) -> StarterEntry:
 	"""The starter rule of the liabilities whose role is the case."""
-	return StarterEntry(case, title, f"{remark}, {SOURCE}", _liability(case), role=case)
+	return StarterEntry(case, title, f"{remark}, {SOURCE}", _liability(case, marker, parameters), role=case)
 
 
 def _suggests(
@@ -120,8 +141,13 @@ ACTION = PackAction(
 	what="payment of liabilities, {debit} against {credit}",
 	starter=(
 		_starter("wage_tax", "Wage tax", "Wage tax"),
-		_starter("social_security", "Social security contributions", "Social security contributions"),
-		_starter("net_wages", "Net wages", "Net wages"),
+		_starter(
+			"social_security",
+			"Social security contributions",
+			"Social security contributions",
+			parameters=NEAREST | {"creditor_id_from_description": True},
+		),
+		_starter("net_wages", "Net wages", "Net wages", WAGE_MARKER, NEAREST),
 	),
 	suggests=_suggests,
 )
