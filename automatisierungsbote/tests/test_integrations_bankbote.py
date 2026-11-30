@@ -133,7 +133,7 @@ class ProviderTestCase(IntegrationTestCase):
 					"acting_user": ACTOR,
 				}
 			).insert(ignore_permissions=True)
-		cls.rule = fee_rule()
+		cls.rule = frappe.get_doc("Automation Rule", fee_rule().name)
 
 	def setUp(self):
 		patcher = mock.patch("frappe.enqueue")
