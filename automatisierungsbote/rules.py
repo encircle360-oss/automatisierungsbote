@@ -663,7 +663,9 @@ def _seen(provider, company: str, fact: str) -> list:
 
 
 @frappe.whitelist()
-def observed_values(trigger: str, fact: str, company: str, operator: str, value: str | None = None) -> dict:
+def observed_values(
+	trigger: str, fact: str, company: str | None, operator: str, value: str | None = None
+) -> dict:
 	"""The values of an observed fact on the latest submitted documents of the company that the trigger evaluates,
 	the most frequent first, each with the number of its rows, the kinds of document seen, the date of its latest
 	and the name a person recognises it by, and the values of the condition, which are chosen. Each travels under a
@@ -684,7 +686,7 @@ def observed_values(trigger: str, fact: str, company: str, operator: str, value:
 
 @frappe.whitelist(methods=["POST"])
 def apply_observed(
-	trigger: str, fact: str, company: str, operator: str, keys: str | list, value: str | None = None
+	trigger: str, fact: str, company: str | None, operator: str, keys: str | list, value: str | None = None
 ) -> dict:
 	"""The value of the condition from the keys chosen: the values offered again whose key is among them, in full,
 	one per line for is one of, keeping the lines of the condition that stay chosen as they were typed. A key of
