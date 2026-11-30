@@ -13,8 +13,9 @@ declared facts and the preview. Nothing here writes anything or changes what a c
 that could judge nothing because nothing was proposed is only shown apart."""
 
 import json
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -29,6 +30,7 @@ from automatisierungsbote.core.display import (
 	Term,
 	VoucherView,
 	cell,
+	parts,
 	render,
 	text,
 )
@@ -82,21 +84,50 @@ CORE_CHECKS: Mapping[str, str] = {"engine.preview": "Proposal of the action"}
 
 STATUS_UNDONE, STATUS_EXECUTED = "Undone", "Executed"
 STATUS_SUPERSEDED, STATUS_OPEN = "Superseded", "Open Proposal"
-STATUS_NONE, STATUS_SHADOW = "No rule applies", "Shadow: {agreement}"
-AGREEMENT_COLORS = {"Agreed": "green", "Disagreed": "red"}
+STATUS_NONE = "No rule applies"
+STATUS_SHADOW = {
+	"Agreed": ("Shadow: agrees", "green"),
+	"Disagreed": ("Shadow: disagrees", "red"),
+	"Unknown": ("Shadow: not compared yet", "gray"),
+}
+"""The status of a shadow decision by its comparison, in words a person reads rather than the stored value."""
+STATUS_OUTCOMES = {
+	"Certain": "Certain, not executed",
+	"Proposal": "Proposal",
+	"Candidate": "Candidate",
+	"None": STATUS_NONE,
+}
+
+PROPOSED, POSTED, UNDONE_STATE, CHANGED, SHADOW = "proposed", "posted", "undone", "changed", "shadow"
+STATES = {
+	PROPOSED: ("Proposed: {what}", "Proposed voucher"),
+	POSTED: ("Posted: {what}", "Posted voucher"),
+	UNDONE_STATE: ("Posted and taken back: {what}", "Posted voucher, taken back"),
+	CHANGED: ("Posted with own values in place of the proposal: {what}", "Proposed voucher"),
+	SHADOW: ("Would be posted: {what}", "Voucher that would be posted"),
+}
+"""The second sentence of the headline and the title of the voucher by whether the voucher was proposed, posted,
+posted and taken back, posted with a person's own values, or would be posted in the mode Shadow."""
 
 GENERIC_HEADLINE = "{doctype} {name}"
 GENERIC_PROPOSAL = "Proposed: {action}"
+GENERIC_WHAT = "{action}"
 GENERIC_VOUCHER = "Proposed action"
 NOT_KNOWN = "Not known: {facts}"
 PASSED_ONE, PASSED_MANY = "1 check passed", "{count} checks passed"
 
-SHADOW_AGREED = "Shadow: nothing was posted. A person posted the same voucher, so the decision agrees:"
+SHADOW_AGREED = "Shadow: nothing was posted. A person posted the same voucher, so the decision agrees."
 SHADOW_DISAGREED = (
 	"Shadow: nothing was posted. A person posted another voucher, so the decision disagrees: {basis}"
 )
 SHADOW_PENDING = "Shadow: nothing was posted, and it is not compared yet: {basis}"
 SHADOW_FRESH = "Shadow: nothing was posted, and it is not compared yet."
+COMPARED = "The voucher a person posted:"
+COMPARED_TITLE = "The voucher a person posted"
+VOUCHER_LINK = "{doctype} {name}"
+MARK_LABEL, MARK_ROW = "Comparison", "Differs"
+MARK_PROPOSED_ONLY = "Differs: not in the voucher a person posted"
+MARK_POSTED_ONLY = "Differs: not in the proposal"
 EXECUTED_BY_PERSON = "Executed, and it created:"
 EXECUTED_ALONE = "Executed without a person, and it created:"
 REVIEWS = {
@@ -115,13 +146,15 @@ DECISION, RULE = "Automation Decision", "Automation Rule"
 @dataclass(frozen=True)
 class Circumstances:
 	"""What the site knows of a decision beyond its fields: the action of its rule, the rule's title, the names of
-	the people who reviewed and undid it, and the later decision that supersedes it."""
+	the people who reviewed and undid it, the later decision that supersedes it, and the voucher a person posted for
+	the document as the comparer of its trigger describes it, for a reader who may read it."""
 
 	action: str | None = None
 	rule_title: str | None = None
 	reviewed_by: str | None = None
 	undone_by: str | None = None
 	superseded_by: str | None = None
+	compared: VoucherView | None = None
 
 
 def _stored(value: object) -> object:
@@ -180,6 +213,9 @@ class _Decision:
 		self.action_name = circumstances.action or (self.preview or {}).get("action")
 		self.labels = {fact.key: fact.label for fact in registry.facts()}
 		self.document = self._document()
+		amount = self.document.summary.amount
+		if formatter.currency is None and isinstance(amount, Money) and amount.currency:
+			self.formatter = replace(formatter, currency=amount.currency)
 		self.proposal = self._proposal()
 
 	def say(self, value: object) -> str:
@@ -233,6 +269,7 @@ class _Decision:
 		return ProposalView(
 			Sentence(GENERIC_PROPOSAL, {"action": name} if name else {}),
 			VoucherView(Term(GENERIC_VOUCHER), rows),
+			what=Sentence(GENERIC_WHAT, {"action": name}) if name else None,
 		)
 
 	def check(self, name: str):
@@ -276,7 +313,6 @@ def _plain(value: object, formatter: Formatter) -> object:
 
 def _status(decision: _Decision) -> dict[str, str]:
 	fields = decision.fields
-	agreement = str(fields.get("shadow_agreement") or "Unknown")
 	if fields.get("undone_at"):
 		label, color = STATUS_UNDONE, "gray"
 	elif fields.get("executed"):
@@ -286,8 +322,7 @@ def _status(decision: _Decision) -> dict[str, str]:
 	elif decision.circumstances.superseded_by:
 		label, color = STATUS_SUPERSEDED, "gray"
 	elif fields.get("mode") == "Shadow":
-		shadow = Sentence(STATUS_SHADOW, {"agreement": Term(agreement)})
-		return {"label": render(shadow, decision.formatter), "color": AGREEMENT_COLORS.get(agreement, "gray")}
+		label, color = STATUS_SHADOW.get(str(fields.get("shadow_agreement") or ""), STATUS_SHADOW["Unknown"])
 	elif fields.get("outcome") == "None":
 		label, color = STATUS_NONE, "gray"
 	elif fields.get("mode") == "Proposal" and fields.get("outcome") in ("Proposal", "Candidate"):
@@ -296,14 +331,28 @@ def _status(decision: _Decision) -> dict[str, str]:
 		else:
 			label, color = "Candidate", "orange"
 	else:
-		label, color = str(fields.get("outcome") or ""), "gray"
+		outcome = str(fields.get("outcome") or "")
+		label, color = STATUS_OUTCOMES.get(outcome, outcome), "gray"
 	return {"label": decision.translated(label), "color": color}
+
+
+def _state(decision: _Decision) -> str:
+	fields = decision.fields
+	if fields.get("executed"):
+		if fields.get("undone_at"):
+			return UNDONE_STATE
+		return CHANGED if fields.get("review") == "Changed" else POSTED
+	return SHADOW if fields.get("mode") == "Shadow" else PROPOSED
 
 
 def _headline(decision: _Decision) -> list[str]:
 	document = render(decision.document.headline, decision.formatter)
-	if decision.proposal is not None:
-		return [document, render(decision.proposal.headline, decision.formatter)]
+	proposal = decision.proposal
+	if proposal is not None and proposal.what is not None:
+		sentence = Sentence(STATES[_state(decision)][0], {"what": proposal.what})
+		return [document, render(sentence, decision.formatter)]
+	if proposal is not None:
+		return [document, render(proposal.headline, decision.formatter)]
 	if (
 		decision.fields.get("outcome") == "Candidate"
 		and decision.reasons
@@ -337,10 +386,13 @@ def _document(decision: _Decision) -> dict[str, object]:
 	}
 
 
-def _voucher(decision: _Decision, voucher: VoucherView) -> dict[str, object]:
+def _voucher(
+	decision: _Decision, voucher: VoucherView, link: Mapping[str, object] | None = None
+) -> dict[str, object]:
 	formatter = decision.formatter
 	return {
 		"title": decision.say(voucher.title),
+		"link": dict(link) if link else None,
 		"rows": _rows(decision, voucher.rows),
 		"lines": [
 			{
@@ -358,23 +410,40 @@ def _voucher(decision: _Decision, voucher: VoucherView) -> dict[str, object]:
 	}
 
 
+def _labelled(decision: _Decision, doctype: object, name: object) -> dict[str, object] | None:
+	"""A link to a voucher, labelled with its kind and name."""
+	if not isinstance(doctype, str) or not doctype or not isinstance(name, str) or not name:
+		return None
+	label = render(Sentence(VOUCHER_LINK, {"doctype": Term(doctype), "name": name}), decision.formatter)
+	return _link(doctype, name, label)
+
+
+def _posted(decision: _Decision) -> dict[str, object] | None:
+	if _state(decision) not in (POSTED, UNDONE_STATE):
+		return None
+	return _labelled(decision, decision.fields.get("result_type"), decision.fields.get("result_document"))
+
+
 def _proposal(decision: _Decision) -> dict[str, object]:
 	view = decision.proposal
+	title = decision.translated(STATES[_state(decision)][1])
 	if view is None:
-		return {"voucher": None, "no_voucher": "", "why": []}
+		return {"title": title, "voucher": None, "no_voucher": "", "why": [], "why_parts": []}
 	return {
-		"voucher": None if view.voucher is None else _voucher(decision, view.voucher),
+		"title": title,
+		"voucher": None if view.voucher is None else _voucher(decision, view.voucher, _posted(decision)),
 		"no_voucher": "" if view.voucher is not None else render(view.headline, decision.formatter),
 		"why": [render(item, decision.formatter) for item in view.why],
+		"why_parts": [parts(item, decision.formatter) for item in view.why],
 	}
 
 
-def _check_text(decision: _Decision, name: str, code: str, detail: str) -> str:
+def _check_sentence(decision: _Decision, name: str, code: str, detail: str) -> object:
 	check = decision.check(name)
 	if check is not None and check.explain is not None:
 		sentence = _attempt(lambda: check.explain(code, detail), Sentence)
 		if sentence is not None:
-			return render(sentence, decision.formatter)
+			return sentence
 	if code in CORE_REASONS:
 		return decision.core_reason(code, detail)
 	return f"{code}: {detail}" if detail else code
@@ -389,12 +458,14 @@ def _checks(decision: _Decision, rows: Sequence[Mapping[str, object]]) -> dict[s
 	unchecked = _not_evaluated(decision)
 	for row in rows:
 		name = str(row.get("check_name") or "")
+		said = _check_sentence(
+			decision, name, str(row.get("reason_code") or ""), str(row.get("detail") or "")
+		)
 		item = {
 			"name": name,
 			"title": decision.check_title(name),
-			"text": _check_text(
-				decision, name, str(row.get("reason_code") or ""), str(row.get("detail") or "")
-			),
+			"text": decision.say(said),
+			"parts": parts(said, decision.formatter),
 		}
 		group = "passed" if row.get("passed") else "not_evaluated" if name in unchecked else "failed"
 		groups[group].append(item)
@@ -460,16 +531,69 @@ def _comparison(decision: _Decision) -> dict[str, object] | None:
 	if fields.get("mode") != "Shadow":
 		return None
 	basis = _basis(decision)
-	compared = _link(fields.get("compared_type"), fields.get("compared_document"))
 	agreement = fields.get("shadow_agreement")
 	formatter = decision.formatter
 	if agreement == "Agreed":
-		return _item(decision.translated(SHADOW_AGREED), compared)
+		return _item(decision.translated(SHADOW_AGREED))
 	if agreement == "Disagreed":
-		return _item(render(Sentence(SHADOW_DISAGREED, {"basis": basis}), formatter), compared)
+		return _item(render(Sentence(SHADOW_DISAGREED, {"basis": basis}), formatter))
 	if basis is not None:
 		return _item(render(Sentence(SHADOW_PENDING, {"basis": basis}), formatter))
 	return _item(decision.translated(SHADOW_FRESH))
+
+
+def _line_key(line: Mapping[str, Mapping[str, object]]) -> tuple[object, ...]:
+	return tuple(line[part]["text"] for part in ("account", "debit", "credit", "party"))
+
+
+def _mark_lines(lines: list[dict[str, object]], other: list[dict[str, object]] | None, mark: str) -> None:
+	"""Marks each line that the other voucher does not have as often, in words."""
+	left = Counter(_line_key(line) for line in other) if other is not None else None  # type: ignore[arg-type]
+	for line in lines:
+		key = _line_key(line)  # type: ignore[arg-type]
+		if left is None or left[key] > 0:
+			if left is not None:
+				left[key] -= 1
+			line["mark"] = ""
+		else:
+			line["mark"] = mark
+
+
+def _mark_rows(rows: list[dict[str, object]], other: list[dict[str, object]] | None, mark: str) -> None:
+	values = {row["label"]: row["value"]["text"] for row in other} if other is not None else None  # type: ignore[index]
+	for row in rows:
+		same = values is None or values.get(row["label"]) == row["value"]["text"]  # type: ignore[index]
+		row["mark"] = "" if same else mark
+
+
+def _compared(decision: _Decision) -> dict[str, object] | None:
+	"""A disagreeing shadow decision's voucher next to the one a person posted, with what differs in words."""
+	fields, view = decision.fields, decision.circumstances.compared
+	if fields.get("mode") != "Shadow" or fields.get("shadow_agreement") != "Disagreed":
+		return None
+	if not isinstance(view, VoucherView):
+		return None
+	link = _labelled(decision, fields.get("compared_type"), fields.get("compared_document"))
+	posted = _voucher(decision, view, link)
+	voucher = decision.proposal.voucher if decision.proposal is not None else None
+	proposed = _voucher(decision, voucher) if voucher is not None else None
+	mark_row = decision.translated(MARK_ROW)
+	_mark_lines(
+		posted["lines"], proposed["lines"] if proposed else None, decision.translated(MARK_POSTED_ONLY)
+	)  # type: ignore[arg-type]
+	_mark_rows(posted["rows"], proposed["rows"] if proposed else None, mark_row)  # type: ignore[arg-type]
+	if proposed is not None:
+		_mark_lines(proposed["lines"], posted["lines"], decision.translated(MARK_PROPOSED_ONLY))  # type: ignore[arg-type]
+		_mark_rows(proposed["rows"], posted["rows"], mark_row)  # type: ignore[arg-type]
+	basis = _basis(decision)
+	return {
+		"difference": decision.say(basis) if basis is not None else "",
+		"proposed_title": decision.translated(STATES[SHADOW][1]),
+		"posted_title": decision.translated(COMPARED_TITLE),
+		"mark_label": decision.translated(MARK_LABEL),
+		"proposed": proposed,
+		"posted": posted,
+	}
 
 
 def _happened(decision: _Decision) -> list[dict[str, object]]:
@@ -478,6 +602,9 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 	comparison = _comparison(decision)
 	if comparison is not None:
 		items.append(comparison)
+		compared = _labelled(decision, fields.get("compared_type"), fields.get("compared_document"))
+		if compared is not None:
+			items.append(_item(decision.translated(COMPARED), compared))
 	if fields.get("executed"):
 		created = EXECUTED_BY_PERSON if fields.get("review") else EXECUTED_ALONE
 		items.append(
@@ -557,6 +684,7 @@ def present(
 		"proposal": _proposal(decision),
 		"checks": _checks(decision, checks),
 		"happened": _happened(decision),
+		"comparison": _compared(decision),
 		"parameters": _parameters(decision),
 	}
 
@@ -565,16 +693,17 @@ def summarise(
 	fields: Mapping[str, object], registry: Registry, formatter: Formatter, rule_title: str | None
 ) -> dict[str, str]:
 	"""What a row of the list of decisions shows: the date, the amount, the counterparty and a short text of the
-	document, the title of the rule, and all of it in one line."""
+	document, the title of the rule, all of it in one line, and the status as the form of the decision shows it."""
 	decision = _Decision(fields, registry, formatter, Circumstances())
 	summary = decision.document.summary
 	values = {"date": summary.day, "amount": summary.amount, "party": summary.party, "text": summary.text}
-	parts = {key: decision.say(value) for key, value in values.items()}
+	said = {key: decision.say(value) for key, value in values.items()}
 	return {
 		"name": str(fields.get("name") or ""),
-		**parts,
+		**said,
 		"rule": rule_title or str(fields.get("rule_key") or ""),
-		"line": SUMMARY_SEPARATOR.join(part for part in parts.values() if part),
+		"line": SUMMARY_SEPARATOR.join(part for part in said.values() if part),
+		"status": _status(decision),
 	}
 
 
@@ -618,7 +747,9 @@ TEXTS = tuple(
 			STATUS_SUPERSEDED,
 			STATUS_OPEN,
 			STATUS_NONE,
-			STATUS_SHADOW,
+			*(label for label, _color in STATUS_SHADOW.values()),
+			*STATUS_OUTCOMES.values(),
+			*(text for pair in STATES.values() for text in pair),
 			GENERIC_HEADLINE,
 			GENERIC_PROPOSAL,
 			GENERIC_VOUCHER,
@@ -629,6 +760,13 @@ TEXTS = tuple(
 			SHADOW_DISAGREED,
 			SHADOW_PENDING,
 			SHADOW_FRESH,
+			COMPARED,
+			COMPARED_TITLE,
+			VOUCHER_LINK,
+			MARK_LABEL,
+			MARK_ROW,
+			MARK_PROPOSED_ONLY,
+			MARK_POSTED_ONLY,
 			EXECUTED_BY_PERSON,
 			EXECUTED_ALONE,
 			*REVIEWS.values(),
@@ -642,4 +780,4 @@ TEXTS = tuple(
 	)
 )
 """Every English text of the presentation, for the test of the translations. The words of the select fields it
-shows (the outcome, the review, the agreement) are translated with the DocType."""
+shows (the review) are translated with the DocType."""

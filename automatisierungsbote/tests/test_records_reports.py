@@ -373,7 +373,7 @@ class ShadowTest(TestCase):
 				"subject": "row-1",
 				"rule_key": "bank.fees",
 				"rule_version": 2,
-				"proposed": "Proposed: bank fee, posted to Bank charges against Giro account",
+				"proposed": "Proposed: bank fee, Bank charges against Giro account",
 				"compared_type": "Journal Entry",
 				"compared_document": "JV-dec-2",
 				"difference": "Other accounts were posted.",

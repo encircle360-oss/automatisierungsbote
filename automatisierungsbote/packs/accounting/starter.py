@@ -11,11 +11,10 @@ rule whose settings are missing is not built; `starter_rules` names the settings
 The titles and the templates of the remarks are English source texts that the desk translates when it loads the
 rules; the key of each rule is `bank.<case>.<company>`, with the abbreviation of the company as a plain name."""
 
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from automatisierungsbote.core.names import is_name
+from automatisierungsbote.core.names import key_suffix as key_suffix
 from automatisierungsbote.packs.accounting.plans import (
 	FEE,
 	INTEREST,
@@ -102,7 +101,6 @@ INTEREST_PATTERN = "zins|interest"
 closing ends its word, so that a final payment ("Abschlusszahlung") is no fee."""
 
 LIABILITY_ROLES = {"wage_tax": "wage_tax", "social_security": "social_security", "net_wages": "net_wages"}
-_NOT_PLAIN = re.compile(r"[^a-z0-9]+")
 
 
 @dataclass(frozen=True)
@@ -137,17 +135,6 @@ class MissingSettings:
 	title: str
 	fields: tuple[str, ...]
 	role: str | None = None
-
-
-def key_suffix(abbreviation: object) -> str | None:
-	"""The abbreviation of a company as the last part of a plain rule key, or None when nothing of it is left."""
-	if not isinstance(abbreviation, str):
-		return None
-	text = _NOT_PLAIN.sub("_", abbreviation.lower()).strip("_")
-	if not text:
-		return None
-	text = text if text[0].isalpha() else f"c{text}"
-	return text if is_name(text) else None
 
 
 def _lines(values: tuple[str, ...]) -> str:

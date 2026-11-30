@@ -201,6 +201,12 @@ REPORT_CUT = (
 )
 NO_TRANSIT_ACCOUNT = "The Bank Posting Settings of {0} name no transit account."
 
+# Making a rule from a decision.
+RULE_DRAFT_REFUSED = (
+	"A rule is made only from a decision on which no rule matched, or whose document a person posted."
+)
+RULE_DRAFT_NO_TRIGGER = "No trigger the packs declare reads documents of the type {0}."
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())

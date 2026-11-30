@@ -102,6 +102,11 @@ def _role(role: str) -> str:
 	return _(label) if label else role
 
 
+def _role_labels() -> dict[str, str]:
+	"""The label of each role the pack knows, in the language of the user."""
+	return {role: _role(role) for role in editors.ROLES}
+
+
 def _rows(value) -> list:
 	rows = frappe.parse_json(value) if isinstance(value, str) else value
 	if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
@@ -137,12 +142,12 @@ def editor_summary(own_banks: str | None = None, liabilities: str | None = None)
 
 @frappe.whitelist()
 def own_banks_editor(company: str, own_banks: str | None = None) -> dict:
-	"""A row for each company Bank Account of the company and for each other Bank Account the field names; no rows
-	when the field does not have the documented form."""
+	"""A row for each enabled company Bank Account of the company, the ones the pack reads, and for each other Bank
+	Account the field names; no rows when the field does not have the documented form."""
 	_require_settings_of(company)
 	accounts = frappe.get_all(
 		"Bank Account",
-		filters={"company": company, "is_company_account": 1},
+		filters={"company": company, "is_company_account": 1, "disabled": 0},
 		pluck="name",
 		order_by="name asc",
 	)
@@ -168,13 +173,15 @@ def apply_own_banks(company: str, rows: str | list) -> dict:
 
 @frappe.whitelist()
 def liabilities_editor(liabilities: str | None = None) -> dict:
-	"""The liability accounts and payees as rows, no rows when the field does not fit them, and the roles to offer:
-	those the pack knows, then the others the field names. It reads nothing of the site but what the caller sends, so
+	"""The liability accounts and payees as rows, each account with the label of its role, no rows when the field does
+	not fit them, and the roles to offer: those the pack knows, then the others the field names. It reads nothing of the site but what the caller sends, so
 	it needs no company."""
 	frappe.has_permission(SETTINGS, "write", throw=True)
 	rows = editors.liabilities_rows(liabilities)
 	named = [row["role"] for row in (rows or {}).get("accounts", []) if row["role"]]
 	roles = dict.fromkeys([*editors.ROLES, *named])
+	if rows is not None:
+		rows["accounts"] = editors.labelled_roles(rows["accounts"], _role_labels())
 	return {
 		"rows": rows,
 		"roles": [{"value": role, "label": _role(role)} for role in roles],
@@ -184,10 +191,10 @@ def liabilities_editor(liabilities: str | None = None) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def apply_liabilities(company: str, accounts: str | list, payees: str | list) -> dict:
-	"""The value of the field Liability Accounts and Payees from the rows of the editor, and its problems in the
-	language of the user, each with its row."""
+	"""The value of the field Liability Accounts and Payees from the rows of the editor, where a role may be given by
+	its label, and its problems in the language of the user, each with its row."""
 	_require_settings_of(company)
-	value = editors.liabilities_value(_rows(accounts), _rows(payees))
+	value = editors.liabilities_value(editors.stored_roles(_rows(accounts), _role_labels()), _rows(payees))
 	named = {row["account"] for row in json.loads(value or "{}").get("accounts", []) if row["account"]}
 	infos = {name: _account(name) for name in named}
 	meta = frappe.get_meta(SETTINGS)

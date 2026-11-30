@@ -86,6 +86,17 @@ The form shows the parameters as a table of their labels and values. On a draft,
 
 The text the form writes is the JSON a person would write: keys sorted, two spaces of indentation, one item per line, characters as they are, an empty control left out. It reads back as the same parameters, so a rule that goes through the form unchanged keeps its hash; only a check stored as off is left out. The methods are `automatisierungsbote.rules.parameter_form(action, parameters)` and `parameters_from_form(action, values, other)` (POST); neither saves anything.
 
+## A rule from a decision
+
+A decision on which no rule matched is where a rule begins. On such a decision, and on one whose document a person posted by hand, the manager opens with **Create Rule from This Decision** a new draft of an Automation Rule of the decision's company. Nothing is saved until the manager saves the draft, and nothing is released. The draft is prefilled from the facts the decision stored:
+
+- the trigger of the decision, and the mode Shadow;
+- conditions with equality on the facts that identify the case and are known for it, as the pack declares them for its trigger (`Identity`): for a bank row the direction, and the counterparty's IBAN, else its creditor id, else the mandate reference, else its name. The amount, the date and a reference that changes per document are never a condition. The text of the row is only named in a note above the form, for the manager to decide whether words of it identify every such case;
+- the action whose form the voucher a person posted for the document has, as the pack's comparer tells it; for the accounting pack, a Payment Entry against one invoice suggests `bank.invoice_payment`, and a Bank Entry between the bank account and only the transit, fee, interest or liability accounts of the settings suggests the action that posts it. Otherwise the action stays empty, and the note says so. The parameters stay empty;
+- a key from the first part of the trigger's name, a readable part of the counterparty's name, else of the action, and the company's suffix, such as `bank.example_customer_gmbh.ext`, with a number when the key is taken; the manager can change it. The title stays empty.
+
+The prefill is computed by a pure function over the stored facts (`records.drafts.draft_rule`). The whitelisted method `automatisierungsbote.decisions.rule_draft(decision)` reads it for the manager with the right to read the decision and to write rules of its company, and changes nothing.
+
 ## States and modes
 
 A rule version has a state and a mode. The state says whether it takes part at all; the mode says how far it may go. The roles are names here and are checked against the person elsewhere: `Automatisierungsbote Manager` is the manager, and `Automatisierungsbote` is the acting user of the engine.

@@ -8,11 +8,13 @@ from unittest import TestCase
 from automatisierungsbote.core.display import (
 	DocumentView,
 	Formatter,
+	Found,
 	InvalidView,
 	Line,
 	Link,
 	Money,
 	ProposalView,
+	Reference,
 	Row,
 	Sentence,
 	Summary,
@@ -20,6 +22,7 @@ from automatisierungsbote.core.display import (
 	VoucherView,
 	cell,
 	number_text,
+	parts,
 	render,
 	shorten,
 	text,
@@ -188,3 +191,153 @@ class ViewsTest(TestCase):
 		with self.assertRaises(InvalidView):
 			VoucherView(Term("x"), rows=("row",))  # type: ignore[arg-type]
 		self.assertEqual(ProposalView(Sentence("x"), not_evaluated={"a"}).not_evaluated, frozenset({"a"}))  # type: ignore[arg-type]
+
+
+CUSTOMER = Reference("10004", (("Customer", "name"),), titled=True)
+INVOICE = Reference("anlp-10004-002", (("Sales Invoice", "name"), ("Purchase Invoice", "bill_no")))
+SITE = {
+	("Customer", "10004"): Found("Customer", "10004", "10004", "Example Customer GmbH"),
+	("Sales Invoice", "anlp-10004-002"): Found("Sales Invoice", "ANLP-10004-002", "ANLP-10004-002"),
+	("Purchase Invoice", "re-77"): Found("Purchase Invoice", "ACC-PINV-1", "RE-77", "Example Supplier"),
+}
+
+
+def find(reference: Reference) -> Found | None:
+	for doctype, _field in reference.places:
+		found = SITE.get((doctype, reference.value))
+		if found is not None:
+			return found
+	return None
+
+
+FINDING = Formatter(
+	translate=german, number=lambda value: number_text(value, decimal=",", group="."), find=find
+)
+
+
+class ReferenceTest(TestCase):
+	def test_a_reference_is_shown_as_the_site_finds_it_with_its_title_when_titled(self):
+		self.assertEqual(text(CUSTOMER, FINDING), "Example Customer GmbH (10004)")
+		self.assertEqual(text(INVOICE, FINDING), "ANLP-10004-002")
+		self.assertEqual(text(Reference("re-77", INVOICE.places), FINDING), "RE-77")
+		self.assertEqual(
+			text(Reference("re-77", INVOICE.places, titled=True), FINDING), "Example Supplier (RE-77)"
+		)
+
+	def test_a_cell_links_to_the_document_the_site_finds(self):
+		self.assertEqual(
+			cell(CUSTOMER, FINDING),
+			{
+				"text": "Example Customer GmbH (10004)",
+				"link": {"doctype": "Customer", "name": "10004"},
+				"amount": False,
+			},
+		)
+		self.assertEqual(
+			cell(Reference("re-77", INVOICE.places), FINDING)["link"],
+			{"doctype": "Purchase Invoice", "name": "ACC-PINV-1"},
+		)
+
+	def test_what_the_site_does_not_find_or_the_reader_may_not_read_is_shown_as_stored(self):
+		unknown = Reference("10005", (("Customer", "name"),), titled=True)
+		self.assertEqual(text(unknown, FINDING), "10005")
+		self.assertEqual(cell(unknown, FINDING)["link"], None)
+		self.assertEqual(text(CUSTOMER, FORMATTER), "10004")
+
+	def test_a_title_that_is_empty_or_the_name_itself_is_not_repeated(self):
+		for title in (None, "", " ", "10004"):
+			with self.subTest(title=title):
+				formatter = Formatter(
+					find=lambda reference, title=title: Found("Customer", "10004", "10004", title)
+				)
+				self.assertEqual(text(CUSTOMER, formatter), "10004")
+
+	def test_a_site_that_fails_or_answers_with_something_else_finds_nothing(self):
+		def broken(reference):
+			raise RuntimeError("the site is down")
+
+		for formatter in (Formatter(find=broken), Formatter(find=lambda reference: "10004")):
+			with self.subTest(formatter=formatter):
+				self.assertEqual(text(CUSTOMER, formatter), "10004")
+				self.assertIsNone(cell(CUSTOMER, formatter)["link"])
+
+	def test_a_reference_names_its_places_as_pairs_of_document_type_and_field(self):
+		for places in ((), ("Customer",), (("Customer", ""),), (("", "name"),), [("Customer", "name")]):
+			with self.subTest(places=places), self.assertRaises(InvalidView):
+				Reference("10004", places)  # type: ignore[arg-type]
+		with self.assertRaises(InvalidView):
+			Reference("", (("Customer", "name"),))
+
+
+class CurrencyTest(TestCase):
+	def test_an_amount_without_a_currency_takes_the_currency_of_the_formatter(self):
+		formatter = Formatter(number=FORMATTER.number, currency="EUR")
+		self.assertEqual(text(Money(Decimal("1190")), formatter), "1.190,00 EUR")
+		self.assertEqual(text(Money(Decimal("5"), "USD"), formatter), "5,00 USD")
+		self.assertEqual(text(Decimal("3"), formatter), "3,00")
+
+
+class PartsTest(TestCase):
+	def test_a_sentence_in_parts_with_a_link_for_each_document_found(self):
+		sentence = Sentence(
+			"The text names the invoice {numbers} of {party}.",
+			{"numbers": (INVOICE, Reference("x-1", INVOICE.places)), "party": CUSTOMER},
+		)
+		self.assertEqual(
+			parts(sentence, FINDING),
+			[
+				{"text": "The text names the invoice ", "link": None},
+				{"text": "ANLP-10004-002", "link": {"doctype": "Sales Invoice", "name": "ANLP-10004-002"}},
+				{"text": ", x-1 of ", "link": None},
+				{"text": "Example Customer GmbH (10004)", "link": {"doctype": "Customer", "name": "10004"}},
+				{"text": ".", "link": None},
+			],
+		)
+		self.assertEqual(
+			"".join(part["text"] for part in parts(sentence, FINDING)), render(sentence, FINDING)
+		)
+
+	def test_parts_of_a_sentence_in_a_sentence_and_of_a_link(self):
+		inner = Sentence("{party} pays", {"party": CUSTOMER})
+		self.assertEqual(
+			parts(
+				Sentence(
+					"Withdrawal of {amount} on {date}",
+					{"amount": inner, "date": Link("Bank Account", "Giro")},
+				),
+				FINDING,
+			),
+			[
+				{"text": "Ausgang über ", "link": None},
+				{"text": "Example Customer GmbH (10004)", "link": {"doctype": "Customer", "name": "10004"}},
+				{"text": " pays am ", "link": None},
+				{"text": "Giro", "link": {"doctype": "Bank Account", "name": "Giro"}},
+			],
+		)
+
+	def test_parts_of_a_plain_value_and_of_a_sentence_that_does_not_fill(self):
+		self.assertEqual(parts("Fee", FINDING), [{"text": "Fee", "link": None}])
+		self.assertEqual(parts(None, FINDING), [])
+		self.assertEqual(parts(Sentence("Broken {"), FINDING), [{"text": "Broken {", "link": None}])
+		self.assertEqual(
+			parts(Sentence("{a} and {b}", {"a": "{b}"}), FINDING), [{"text": "{b} and …", "link": None}]
+		)
+		self.assertEqual(
+			parts(Sentence("{a}{b}", {"a": "", "b": CUSTOMER}), FINDING)[0]["link"],
+			{"doctype": "Customer", "name": "10004"},
+		)
+
+	def test_a_value_that_looks_like_a_marker_stays_text(self):
+		self.assertEqual(
+			parts(Sentence("{a} {b}", {"a": "\x000\x00", "b": CUSTOMER}), FINDING)[0],
+			{"text": "\x000\x00 ", "link": None},
+		)
+
+
+class ProposalWhatTest(TestCase):
+	def test_a_proposal_may_say_what_its_voucher_is_apart_from_whether_it_is_proposed(self):
+		what = Sentence("bank fee")
+		self.assertEqual(ProposalView(Sentence("Proposed: bank fee"), what=what).what, what)
+		self.assertIsNone(ProposalView(Sentence("x")).what)
+		with self.assertRaises(InvalidView):
+			ProposalView(Sentence("x"), what="bank fee")  # type: ignore[arg-type]

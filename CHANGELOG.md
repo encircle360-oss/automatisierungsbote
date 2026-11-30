@@ -15,6 +15,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The charges of the accounting pack take the phrases of the other kind (`other_phrases`): a fee row that names interest, or an interest row that names a fee, is left to a person.
 - The reason codes `rule_not_evaluated`, `confirmation_needed` and, in the accounting pack, `amount_cap_not_set`.
 - The sweep looks again by itself at the open decisions of the last 60 days, such as the bank row of a transfer that came before the record of the payment service, a payment before its invoice is submitted or before its liability is posted: it evaluates them again without writing, at most 25 per company each time and in turn, and records the next generation, with the reason `sweep_result_changed`, only when the result differs in substance; in Automatic it posts what has become certain as a first evaluation would. It never asks a model, and it leaves decisions a person has handled, documents with an executed or undone decision and failed executions alone. `run_sweep` reports `rechecked` and `changed`, `health` the open decisions past the age limit as `left_for_person` ([Engine](docs/en/engine.md#second-look-at-open-decisions)).
+- Create Rule from This Decision: on a decision on which no rule matched, or whose document a person posted, the manager opens a new draft rule in the mode Shadow, prefilled with the trigger, conditions on the facts that identify the case, the action the posted voucher suggests and a key; nothing is saved until the manager saves it. A trigger declares the facts that identify a case (`identity`), and a comparer may describe the voucher a person posted (`describe`) and suggest its action (`suggest`).
 
 ### Changed
 
@@ -25,6 +26,13 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The starter rule of bank fees also takes the bank's closing of the account (Abschluss, Rechnungsabschluss, Abschlussposten, Kontoabschluss), more compound words of fees, and leaves a row that names interest to a person; a site that loaded the starter rules before changes its fee rule by hand ([Starter rules](docs/en/accounting.md#starter-rules)).
 - A decision a later evaluation supersedes shows as Superseded whatever its mode, and confirming or changing a superseded proposal names the newer decision.
 - The status in the README, the documentation and the security policy no longer says that the app automates nothing and has no release: it decides submitted bank transactions by rules, is not ready for production and has only run on test sites.
+- A decision says whether its voucher was proposed, posted, posted and taken back, posted with a person's own values, or would be posted in the mode Shadow, in its headline and in the title of its voucher; a posted voucher is linked in the first line of the block.
+- A party reads with its name and number, such as Example Customer GmbH (10004), and an invoice as ERPNext names it, both linked, wherever a decision names them; the names are read when the decision is shown, only where the user may read them, and are never stored. Every amount in a sentence carries its currency.
+- The status of a shadow decision says agrees, disagrees or not compared yet, and the list shows the status in the words of the form.
+- A shadow decision that disagrees links the voucher a person posted and shows it next to the voucher that would have been posted, with each line that differs marked in words, for a user who may read it.
+- After Evaluate Again the form offers to open the new decision once it exists.
+- The list of decisions gives the summary of the document the room: the outcome and the ID are no longer columns, and the mode with the rule's title has a fixed width.
+- The editor of the own banks offers only enabled company Bank Accounts and keeps its text areas compact; the table of liability accounts shows the label of a role.
 
 ## [0.2.0] - 2026-11-30
 
