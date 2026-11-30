@@ -398,7 +398,16 @@ def _liabilities(settings: BankPostingSettings, until: date | None):
 				"company": settings.company,
 				"is_cancelled": 0,
 			},
-			fields=["posting_date", "voucher_type", "voucher_no", "debit", "credit", "party_type", "party"],
+			fields=[
+				"posting_date",
+				"voucher_type",
+				"voucher_no",
+				"debit",
+				"credit",
+				"party_type",
+				"party",
+				"is_opening",
+			],
 			order_by="posting_date, creation",
 			limit=0,
 		)
