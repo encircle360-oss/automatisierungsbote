@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
 from automatisierungsbote.core.conditions import Conditions, Group, Operator, Row
 from automatisierungsbote.core.registry import FactType
 from automatisierungsbote.records.conditions import (
@@ -13,6 +14,7 @@ from automatisierungsbote.records.conditions import (
 	ConditionRow,
 	InvalidRows,
 	RowProblem,
+	offered,
 	parse_value,
 	to_conditions,
 )
@@ -72,6 +74,52 @@ class OperatorsTest(TestCase):
 		self.assertEqual(
 			{SHAPES[OPERATORS[operator]] for operator in Operator}, {"none", "lines", "range", "one"}
 		)
+
+
+class OfferedTest(TestCase):
+	"""The comparisons the form offers for a fact follow its kind: a fact with a closed set of values or one that
+	names a document is equal to a value, not equal to it, one of several, set or not set; a text is compared as a
+	text; a number and a date in their order. What the core allows besides stays allowed for a stored condition."""
+
+	def test_the_comparisons_offered_for_each_kind_of_fact(self):
+		chosen = ("equals", "is not", "is one of", "is set", "is not set")
+		self.assertEqual(offered(FactType.CODE, chosen=True), chosen)
+		self.assertEqual(offered(FactType.TEXT, chosen=True), chosen)
+		self.assertEqual(
+			offered(FactType.TEXT),
+			(
+				"equals",
+				"is not",
+				"is one of",
+				"starts with",
+				"ends with",
+				"contains",
+				"matches pattern",
+				"is set",
+				"is not set",
+			),
+		)
+		self.assertEqual(offered(FactType.CODE), offered(FactType.TEXT))
+		ordered = (
+			"equals",
+			"is not",
+			"is one of",
+			"between",
+			"greater than",
+			"less than",
+			"is set",
+			"is not set",
+		)
+		self.assertEqual(offered(FactType.NUMBER), ordered)
+		self.assertEqual(offered(FactType.DATE), ordered)
+		self.assertEqual(offered(FactType.BOOLEAN), ("equals", "is set", "is not set"))
+
+	def test_everything_offered_is_allowed_for_the_type(self):
+		for fact_type in FactType:
+			for chosen in (False, True):
+				with self.subTest(fact_type=fact_type, chosen=chosen):
+					allowed = {OPERATORS[operator] for operator in ALLOWED[fact_type]}
+					self.assertLessEqual(set(offered(fact_type, chosen=chosen)), allowed)
 
 
 class GroupsTest(TestCase):
