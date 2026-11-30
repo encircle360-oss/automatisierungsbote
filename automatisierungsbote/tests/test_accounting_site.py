@@ -2350,3 +2350,18 @@ class FixedAccountTest(AccountingSiteTestCase):
 			second_account=account("Value added tax"),
 		)
 		self.assertIsNone(site.suggest(frappe.get_doc("Bank Transaction", other)))
+
+
+class IndexTest(AccountingSiteTestCase):
+	"""The indexes the app makes are its own: making them again outside an install or a migrate, as after a sync of the
+	table dropped them, records no Property Setter on ERPNext's DocTypes."""
+
+	def test_making_the_indexes_again_records_no_property_setter(self):
+		frappe.db.sql_ddl("alter table `tabBank Transaction` drop index if exists `bank_party_iban_index`")
+		site.make_indexes()
+		self.assertTrue(frappe.db.has_index("tabBank Transaction", "bank_party_iban_index"))
+		for doctype in ("Bank Account", "Bank Transaction"):
+			with self.subTest(doctype=doctype):
+				self.assertFalse(
+					frappe.db.exists("Property Setter", {"doc_type": doctype, "property": "search_index"})
+				)
