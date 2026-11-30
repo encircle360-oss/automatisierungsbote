@@ -419,7 +419,11 @@ function change_state(frm, change, title) {
 }
 
 function change_mode(frm) {
-	const modes = ["Off", "Shadow", "Proposal", "Automatic"].filter((mode) => mode !== frm.doc.mode);
+	const action = ((frm.rule_options && frm.rule_options.actions) || []).find((item) => item.value === frm.doc.action);
+	const fallback = Boolean(action && action.fallback);
+	const modes = ["Off", "Shadow", "Proposal", "Automatic"].filter(
+		(mode) => mode !== frm.doc.mode && !(fallback && mode === "Automatic")
+	);
 	frappe.prompt(
 		[
 			{
@@ -427,6 +431,9 @@ function change_mode(frm) {
 				fieldtype: "Select",
 				label: __("New Mode"),
 				options: modes.map((mode) => ({ value: mode, label: __(mode) })),
+				description: fallback
+					? __("The action of this rule is a fallback, which is only ever proposed, so Automatic is not offered.")
+					: "",
 				reqd: 1,
 			},
 			{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },

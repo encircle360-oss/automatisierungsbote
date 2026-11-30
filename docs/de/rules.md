@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 cf4a57e57ea252e695248e364a57019856ee8550fbadef1115a59c2cd933f4f9 -->
+<!-- translated from docs/en/rules.md sha256 aec4cd2c65a99c2046dcdf9f4a98babfe290ba437b690316ac6a6cab2e8dcf7b -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -122,7 +122,7 @@ Eine Regelversion hat einen Zustand und einen Modus. Der Zustand sagt, ob sie ü
 
 Eine stillgelegte Version kommt nie zurück. Die Engine darf nur aussetzen, nach einem Rückgängigmachen, das die Regel als falsch benennt.
 
-Die Modi, vom geringsten zum stärksten, sind aus, Schatten, Vorschlag und automatisch. Der Verwalter darf den Modus einer Version im Entwurf, freigegeben oder ausgesetzt ändern, immer mit Grund, von jedem Modus in jeden anderen mit einer Ausnahme: Automatisch erreicht eine Version nur aus dem Schattenmodus, nur wenn die Trefferquoten-Schwelle für sie bestanden ist, und nie als Entwurf. Eine Version, deren Aktion ein Rückfall ist (siehe [Ergebnisse](#ergebnisse)), erreicht automatisch nie: Die Änderung wird abgelehnt, ebenso die Freigabe einer solchen Version im Modus automatisch, mit einem Satz, der Vorschlag und Schatten als ihre Modi nennt.
+Die Modi, vom geringsten zum stärksten, sind aus, Schatten, Vorschlag und automatisch. Der Verwalter darf den Modus einer Version im Entwurf, freigegeben oder ausgesetzt ändern, immer mit Grund, von jedem Modus in jeden anderen mit einer Ausnahme: Automatisch erreicht eine Version nur aus dem Schattenmodus, nur wenn die Trefferquoten-Schwelle für sie bestanden ist, und nie als Entwurf. Eine Version, deren Aktion ein Rückfall ist (siehe [Ergebnisse](#ergebnisse)), erreicht automatisch nie: Die Änderung wird abgelehnt, ebenso die Freigabe einer solchen Version im Modus automatisch, mit einem Satz, der Vorschlag und Schatten als ihre Modi nennt, und Modus ändern bietet für sie Automatisch nicht an, sagt aber unter der Auswahl, warum.
 
 ## Ergebnisse
 

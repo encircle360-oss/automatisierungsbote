@@ -396,6 +396,7 @@ def _actions() -> list[dict]:
 				"value": name,
 				"label": _titled(name, action.title),
 				"description": _(action.summary) if action.summary else "",
+				"fallback": action.fallback,
 			}
 		)
 	return found
@@ -438,7 +439,8 @@ def rule_options(
 	answer_as: str | None = None,
 ) -> dict:
 	"""What the form of a rule offers: the triggers in words, the actions, checks and prompt templates the packs
-	declare by their translated titles, each action with what it produces and each template with its version,
+	declare by their translated titles, each action with what it produces and whether it is a fallback, which
+	Change Mode never offers Automatic for, and each template with its version,
 	whether the company allows model steps, the facts of the trigger with their translated labels, the values each
 	offers or the document type of its values, and those the answer of the model step adds, the comparisons each type
 	of fact allows, and which values each comparison takes."""

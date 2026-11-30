@@ -121,7 +121,7 @@ A rule version has a state and a mode. The state says whether it takes part at a
 
 A retired version never comes back. The engine may only suspend, after an undo that names the rule wrong.
 
-The modes, from least to most, are off, shadow, proposal and automatic. The manager may change the mode of a draft, released or suspended version, always with a reason, from any mode to any other with one exception: a version reaches automatic only from shadow, only when the hit-rate gate has passed for it, and never as a draft. A version whose action is a fallback (see [Outcomes](#outcomes)) never reaches automatic: the change is refused, as is the release of such a version in automatic, with a sentence that names Proposal and Shadow as its modes.
+The modes, from least to most, are off, shadow, proposal and automatic. The manager may change the mode of a draft, released or suspended version, always with a reason, from any mode to any other with one exception: a version reaches automatic only from shadow, only when the hit-rate gate has passed for it, and never as a draft. A version whose action is a fallback (see [Outcomes](#outcomes)) never reaches automatic: the change is refused, as is the release of such a version in automatic, with a sentence that names Proposal and Shadow as its modes, and Change Mode does not offer Automatic for it but says why below the choice.
 
 ## Outcomes
 
