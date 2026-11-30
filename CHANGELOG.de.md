@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 6981ed0673558f0af56dcff2ca2929e877e65dfa66240cb288197fac871624f2 -->
+<!-- translated from CHANGELOG.md sha256 f0bf53b02d84b61e90f8cbcfe7ba633be094e549a95488bd82a1b334a1495b30 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -11,6 +11,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 - Die eigenen Banken und die Verbindlichkeiten der Einstellungen für Bankbuchungen und die Parameter einer Regel werden bearbeitet, ohne JSON zu schreiben: eine Übersicht im Formular, bei den eigenen Banken mit gekürzten IBANs, und ein Editor in einem Dialog. Die eigenen Banken haben einen Abschnitt für jedes Firmenkonto des Unternehmens, die Verbindlichkeiten eine Tabelle der Konten nach Rolle mit einer Suche der Konten, die die Einstellungen annehmen, und die Liste der Zahlungsempfänger, die Parameter ein Feld für jeden Parameter, den die Aktion erklärt, exakt gelesen, und alles andere bleibt als JSON erhalten. Übernehmen nennt jedes Problem der Prüfung mit seiner Zeile in der Sprache des Benutzers und setzt nur das Feld; Als JSON anzeigen hält den gespeicherten Wert erreichbar, und sein Format bleibt unverändert.
 - Aktionen erklären ihre Parameter mit Schlüssel, Typ (Ankreuzfeld, Zahl, Zeilen oder Text), Beschriftung, Hilfe und Platzhaltern; die sechs Aktionen des Pakets Buchhaltung erklären ihre auf Englisch und Deutsch.
+
+### Behoben
+
+- Das Paket Buchhaltung lehnte jedes Konto vom Typ Tax ab, sodass ein Verbindlichkeitskonto vom Typ Tax in den Einstellungen für Bankbuchungen nicht genannt und seine Zahlung nicht eingerichtet werden konnte. Ein Verbindlichkeitskonto der Einstellungen darf jetzt vom Typ Tax sein, wenn seine Kontenart Passiva ist, und nur die Sollbuchung einer Verbindlichkeitszahlung darf es bebuchen; die Einstellungen, die Prüfung `bank.no_tax_line` (mit dem neuen Grund `tax_liability_debited`) und `execute` vor und nach dem Buchen, mit den Kontotypen und Einstellungen der Site, wenden dieselbe Regel an. Jede andere Steuerzeile bleibt abgelehnt, und die Startregeln enthalten weiterhin keine Regel für die Umsatzsteuer-Vorauszahlung.
 
 ## [0.1.0] - 2026-11-29
 

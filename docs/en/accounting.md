@@ -179,7 +179,7 @@ The fact provider gives: `bank_transaction`, `bank_account`, `company`, `directi
 | `liabilities` | JSON: the liability accounts by role with the period of their liabilities, and their payees: `{"accounts": [{"role": "wage_tax", "account": "<Account>", "period": "month"}], "payees": [{"roles": ["wage_tax"], "ibans": [...], "creditor_ids": [...], "party": "<Party>"}]}` |
 | `stopped_counterparties` | the stop list, rows of **Bank Posting Stop Counterparty** (German "Gesperrte Gegenseite"): `iban`, `reason` (Intercompany, Managing Director or Other) and `note`; rows from or to these IBANs always go to review |
 
-The payees are JSON, not a table, because a payee has lists of its own (roles, IBANs, creditor ids), and a table would need a further DocType; the form edits both JSON fields without JSON ([Editing the own banks and the liabilities](#editing-the-own-banks-and-the-liabilities)). Before saving, the settings are checked: patterns of the safe subset, valid IBANs, the documented form of both JSON fields, every account a ledger of the company that is enabled and of the right root type (transit: asset or liability; fee: expense; interest: income; liabilities: liability), no tax account, the transit account no Bank or Cash account, and every Bank Account named a company Bank Account of the company. The role Automatisierungsbote Manager edits the settings; Accounts Manager and Accounts User read them.
+The payees are JSON, not a table, because a payee has lists of its own (roles, IBANs, creditor ids), and a table would need a further DocType; the form edits both JSON fields without JSON ([Editing the own banks and the liabilities](#editing-the-own-banks-and-the-liabilities)). Before saving, the settings are checked: patterns of the safe subset, valid IBANs, the documented form of both JSON fields, every account a ledger of the company that is enabled and of the right root type (transit: asset or liability; fee: expense; interest: income; liabilities: liability), a tax account only as a liability account (see [Tax accounts](#tax-accounts)), the transit account no Bank or Cash account, and every Bank Account named a company Bank Account of the company. The role Automatisierungsbote Manager edits the settings; Accounts Manager and Accounts User read them.
 
 ### Editing the own banks and the liabilities
 
@@ -198,7 +198,7 @@ Each action has three steps. `build(facts, parameters)` gathers the context of t
 
 The parameters of an action are those of the rule. The engine adds `rule`, with the rule's `key`, `version` and `company`; without it nothing is decided. `remark` is an optional template of the voucher's remark, with the placeholders `{rule_key}`, `{rule_version}`, `{bank_transaction}`, `{posting_date}`, `{amount}`, `{currency}` and `{invoice}`; by default it is `Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}`.
 
-Every voucher is posted on the row's date, never moved, carries the row's name as its reference (`cheque_no` of a Journal Entry, `reference_no` of a Payment Entry) and the row's date as the reference date, and has no tax line.
+Every voucher is posted on the row's date, never moved, carries the row's name as its reference (`cheque_no` of a Journal Entry, `reference_no` of a Payment Entry) and the row's date as the reference date, and has no tax line other than the debit of a liability account that [Tax accounts](#tax-accounts) allows.
 
 | Action | Voucher | Lines | How it is posted |
 |---|---|---|---|
@@ -210,7 +210,7 @@ Every voucher is posted on the row's date, never moved, carries the row's name a
 
 `bank.fee` and `bank.interest` take the parameters `codes` (bank transaction codes), `phrases` (phrases of the text), `max_amount` and `accept_unknown_counterparty`; the own bank comes from `own_banks`. Every action that posts takes `remark`; `bank.label` takes none. Each action declares its parameters with their types, labels and help texts in English and German, so that the form of a rule edits them ([Rule model](rules.md#parameters)). Each leg of a transfer is posted on its own, whether its other leg was found or not; the transit account comes back to zero once both legs are posted. A payment service transfer posts the service's record only when its event code is one of the settings', and the bank row only once the service's record is found.
 
-After creating a voucher, `execute` reads it back and refuses it unless its lines, amounts and date are exactly those of the preview, and unless the Bank Transaction is then reconciled with nothing left unallocated. Amounts go to Frappe as floats, which is how Frappe stores them.
+After creating a voucher, `execute` reads it back and refuses it unless its lines, amounts and date are exactly those of the preview, unless its lines pass the rule of [Tax accounts](#tax-accounts) with the account types and settings of the site, and unless the Bank Transaction is then reconciled with nothing left unallocated. Amounts go to Frappe as floats, which is how Frappe stores them.
 
 ### Link to the decision
 
@@ -218,11 +218,38 @@ Journal Entry and Payment Entry have the field `automation_decision` (Automation
 
 ### Checks on a site
 
-The checks read the preview. `bank.decision_certain` passes when the pack's decision is certain, with its first reason, and fails with the reason against it; `bank.automatic_allowed` fails for interest, which is only proposed; `bank.voucher_balances` fails for a Journal Entry whose debits and credits differ or are not the row's amount, and for a Payment Entry that allocates nothing, more than it pays or more than is outstanding; `bank.no_tax_line` fails for a line on a tax account. The others report the guards on the row: the stop list, the amount cap, the start date, the open period, nothing allocated, the currency of the Bank Account's ledger account, a submitted row, the company of the rule (the row, its Bank Account and the settings), and no voucher linked to or reserved for the row by anything else.
+The checks read the preview. `bank.decision_certain` passes when the pack's decision is certain, with its first reason, and fails with the reason against it; `bank.automatic_allowed` fails for interest, which is only proposed; `bank.voucher_balances` fails for a Journal Entry whose debits and credits differ or are not the row's amount, and for a Payment Entry that allocates nothing, more than it pays or more than is outstanding; `bank.no_tax_line` fails for a line on a tax account, apart from the debit of a liability payment to a liability account of the settings (`tax_liability_debited`, see [Tax accounts](#tax-accounts)). The others report the guards on the row: the stop list, the amount cap, the start date, the open period, nothing allocated, the currency of the Bank Account's ledger account, a submitted row, the company of the rule (the row, its Bank Account and the settings), and no voucher linked to or reserved for the row by anything else.
 
 `bank.counterparty_of_party` applies to the payment of an invoice only. It passes when the row's counterparty IBAN is an IBAN of the invoice's party (`counterparty_iban_of_party`), and fails when the row or the party has no IBAN (`counterparty_iban_not_checked`) or when the IBAN is another one (`counterparty_iban_not_of_party`). So a payer whom the books do not know is never taken for the party without a person. As a confirmation runs every check again, such a payment is posted by hand, or the payer's IBAN is first entered as a Bank Account of the party and the row evaluated again.
 
-`execute` itself refuses a preview that fails one of the checks that say whether the voucher is right: the open period, nothing allocated, the currency, a submitted row, the company, nothing reconciled elsewhere, a certain decision, a balanced voucher and no tax line. The stop list, the cap, the start date and automatic execution decide whether a person must confirm the preview first, which is the engine's part. Before posting, `execute` checks the row again on the site.
+`execute` itself refuses a preview that fails one of the checks that say whether the voucher is right: the open period, nothing allocated, the currency, a submitted row, the company, nothing reconciled elsewhere, a certain decision, a balanced voucher and no tax line. The stop list, the cap, the start date and automatic execution decide whether a person must confirm the preview first, which is the engine's part. Before posting, `execute` checks the row again on the site, and the tax lines with the account types and the settings the site holds then, not those of the preview: an account that has become a tax account since the preview, or a tax account the settings no longer name, is refused.
+
+### Tax accounts
+
+No voucher of the pack posts value added tax: a voucher without an invoice must not feed input tax, output tax or anything else of a VAT return. ERPNext marks such accounts with the account type Tax, but also other tax accounts, among them tax liabilities. Paying a posted liability is no posting of value added tax, so the rule is narrower than the account type:
+
+- A **liability account** of the settings (`liabilities`) may be an account of type Tax when its root type is Liability. The settings name it explicitly, per role.
+- The voucher of `bank.liability_payment` may debit such an account, and only an account the settings name in this way; `bank.no_tax_line` passes with `tax_liability_debited` and the accounts. The preview lists the liability accounts of the settings with root type Liability as `liability_accounts`.
+- Everything else stays refused: a tax account as the transit, fee or interest account, a tax account of another root type as a liability account, a tax line on the credit side, any tax line in the voucher of a transfer leg, a fee, interest or the payment of an invoice, and a bank ledger account of type Tax.
+
+The settings, the check, the second check of `execute` before posting and the one after it apply the same rule. The shadow comparison reads the general ledger by account, side and amount, not account types: a person who pays the liability as the preview proposes agrees, a person who posts it to another account disagrees.
+
+What ERPNext's German charts of accounts (version 16) type as Tax:
+
+| Chart | Accounts of type Tax | Root type |
+|---|---|---|
+| SKR03 mit Kontonummern | 1571, 1576, 1577 Abziehbare Vorsteuer | Asset |
+| SKR03 mit Kontonummern | 1771, 1776 Umsatzsteuer, 1787 Umsatzsteuer nach § 13b UStG, 1780 Umsatzsteuer-Vorauszahlung | Liability |
+| SKR04 mit Kontonummern | 1401, 1404, 1406 Abziehbare Vorsteuer, 1950 Aktive latente Steuern | Asset |
+| SKR04 mit Kontonummern | 3800, 3801, 3804, 3806 Umsatzsteuer, 3820 Umsatzsteuer-Vorauszahlungen | Liability |
+| SKR04 mit Kontonummern | 7600 Körperschaftsteuer, 7610 Gewerbesteuer | Expense |
+
+The wage tax liability has no type there: SKR04 3730 Verb. aus Lohn- und Kirchensteuer has none, and SKR03 has no wage tax account, so a company adds one, such as 1741 Verbindlichkeiten aus Lohn- und Kirchensteuer, and may type it Tax like the other tax liabilities. Earlier years' value added tax (SKR03 1790, 1791), the special prepayment 1/11 (SKR03 1781, SKR04 3830) and the tax provisions (SKR04 3020, 3030, 3035) have no type either. So:
+
+- **Wage and church tax** can be paid against its posted liability whether the company types the account Tax or not.
+- **The VAT prepayment account** (SKR03 1780, SKR04 3820) is of type Tax with root type Liability, so the account type alone no longer keeps it out of the settings, and its payment is a liability payment in form: the debit goes to the prepayment account. The pack ships no rule for it, see [Starter rules](#starter-rules). The input tax accounts (root type Asset) and the trade and corporation tax expense accounts (root type Expense) stay refused.
+
+For SKR03 with the wage tax account added, the liability accounts of the payroll read, for example: `{"accounts": [{"role": "wage_tax", "account": "1741 - Verbindlichkeiten aus Lohn- und Kirchensteuer - <Abbr>", "period": "month"}, {"role": "net_wages", "account": "1740 - Verbindlichkeiten aus Lohn und Gehalt - <Abbr>"}], "payees": [{"roles": ["wage_tax"], "ibans": ["<IBAN of the tax office>"]}]}`.
 
 `execute` and `undo` run as the session user and never switch users. They refuse a user without the role Automatisierungsbote, the role of the engine's acting user; the vouchers and the reconciliation then need the role Accounts User, whose permissions ERPNext checks.
 
@@ -287,7 +314,7 @@ From a draft to automatic posting:
 4. **Hit-Rate Gate** on the rule shows whether its shadow decisions pass: at least 15, over at least one calendar month, all agreeing.
 5. **Change Mode** to Automatic, with a reason, once the gate passes; and in the Automation Company Settings, Allow Automatic Execution. Until then, the mode Proposal puts each decision into the queue for a person to confirm.
 
-Interest is never posted automatically, whatever its mode. Not among the starter rules are the VAT prepayment, because the settings refuse a tax account as a liability account and its payee is often the same tax office as that of the wage tax, so that a rule by the IBAN could not tell the two apart; the withholding tax on interest, which the action does not split off; and invoice numbers that appear only in the reference of a row, because a condition on the reference would be unknown on most rows.
+Interest is never posted automatically, whatever its mode. Not among the starter rules are the VAT prepayment: the settings take its account as a liability account (see [Tax accounts](#tax-accounts)), but its amount must equal the return filed, which the pack does not read, the posting that settles the return into the prepayment account may come after the payment, so that nothing is open to match yet, and its payee is often the same tax office as that of the wage tax, so that a rule by the IBAN could not tell the two apart; the withholding tax on interest, which the action does not split off; and invoice numbers that appear only in the reference of a row, because a condition on the reference would be unknown on most rows.
 
 ## Reason codes
 
@@ -363,7 +390,8 @@ Interest is never posted automatically, whatever its mode. Not among the starter
 | `voucher_balances` | The voucher balances and has the row's amount. |
 | `voucher_unbalanced` | The voucher does not balance, or its amount is not the row's. |
 | `no_tax_line` | The voucher has no line on a tax account. |
-| `tax_line` | The voucher has a line on a tax account. |
+| `tax_line` | The voucher has a line on a tax account that the rule of tax accounts does not allow. |
+| `tax_liability_debited` | The voucher's only lines on tax accounts are debits of liability accounts of the settings; `accounts` names them. |
 | `row_not_reconciled` | The shadow comparison: no voucher is reconciled with the row yet. |
 | `row_partly_reconciled` | The shadow comparison: part of the row is still unallocated. |
 | `row_cancelled` | The shadow comparison: the row was cancelled. |
@@ -389,9 +417,9 @@ The pack names accounts only by their role and does not resolve them. For a comp
 | `transit` | 1360 Geldtransit |
 | `fee_expense` | 4970 Nebenkosten des Geldverkehrs |
 | `interest_income` | 2650 Sonstige Zinsen und ähnliche Erträge |
-| `liability` `wage_tax` | 1741 Verbindlichkeiten aus Lohn- und Kirchensteuer |
+| `liability` `wage_tax` | 1741 Verbindlichkeiten aus Lohn- und Kirchensteuer, which ERPNext's chart does not have; the company adds it |
 | `liability` `social_security` | 1742 Verbindlichkeiten im Rahmen der sozialen Sicherheit |
-| `liability` `vat_prepayment` | 1780 Umsatzsteuer-Vorauszahlungen |
+| `liability` `vat_prepayment` | 1780 Umsatzsteuer-Vorauszahlung, of type Tax (no starter rule) |
 | `liability` `net_wages` | 1740 Verbindlichkeiten aus Lohn und Gehalt |
 
 For PayPal as a payment service, a deposit from the bank carries the event code `T0300`, and a withdrawal to the bank `T0400` or `T0403`. The codes are settings, not part of the code, so a site lists the ones its records carry.

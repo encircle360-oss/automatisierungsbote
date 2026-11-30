@@ -154,6 +154,7 @@ class Context:
 	liabilities: tuple[OpenLiability, ...] = ()
 	party_types: Mapping[tuple[str, str], str] = field(default_factory=dict)
 	account_types: Mapping[str, str] = field(default_factory=dict)
+	root_types: Mapping[str, str] = field(default_factory=dict)
 
 
 def _reasons(result: Result) -> list[dict[str, object]]:
@@ -513,7 +514,8 @@ def build_interest(context: Context, parameters: Mapping[str, object]) -> dict[s
 
 def build_liability_payment(context: Context, parameters: Mapping[str, object]) -> dict[str, object]:
 	"""The payment of posted liabilities: a Bank Entry that debits each liability account, with its party where it
-	has one, and credits the bank's ledger account."""
+	has one, and credits the bank's ledger account. The preview names the liability accounts of the settings with
+	root type Liability (`liability_accounts`), the only accounts of type Tax its voucher may debit."""
 
 	def decide():
 		result = match_liability_payment(context.row, context.liabilities, context.settings.payees)
@@ -521,7 +523,15 @@ def build_liability_payment(context: Context, parameters: Mapping[str, object]) 
 			return result, None
 		return result, _journal(context, parameters, result.value.posting)
 
-	return _preview(LIABILITY_PAYMENT, context, parameters, decide)
+	preview = _preview(LIABILITY_PAYMENT, context, parameters, decide)
+	preview["liability_accounts"] = sorted(
+		{
+			item.account
+			for item in context.settings.liability_accounts
+			if context.root_types.get(item.account) == "Liability"
+		}
+	)
+	return preview
 
 
 BUILDERS: Mapping[str, Callable[[Context, Mapping[str, object]], dict[str, object]]] = {

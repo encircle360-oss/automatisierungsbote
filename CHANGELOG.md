@@ -11,6 +11,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The own banks and the liabilities of the Bank Posting Settings and the parameters of a rule are edited without writing JSON: a summary on the form, with masked IBANs for the own banks, and an editor in a dialog. The own banks have a section for each company Bank Account of the company; the liabilities a table of the accounts by role, with a search of the accounts the settings take, and the list of payees; the parameters a field for each parameter the action declares, read exactly, with everything else kept as JSON. Apply names each problem of the validation with its row in the language of the user and only sets the field; Show as JSON keeps the stored value reachable, and its format is unchanged.
 - Actions declare their parameters with key, type (check, number, lines or text), label, help text and placeholders; the six actions of the accounting pack declare theirs in English and German.
 
+### Fixed
+
+- The accounting pack refused every account of type Tax, so a liability account typed Tax could not be named in the Bank Posting Settings and its payment could not be configured. A liability account of the settings may now be of type Tax when its root type is Liability, and only the debit of a liability payment may post to it; the settings, the check `bank.no_tax_line` (with the new reason `tax_liability_debited`) and `execute` before and after posting, with the account types and settings of the site, apply the same rule. Every other tax line stays refused, and the starter rules still ship no rule for the VAT prepayment.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
