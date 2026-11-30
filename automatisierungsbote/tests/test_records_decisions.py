@@ -322,3 +322,9 @@ class RecheckTest(TestCase):
 				self.assertEqual(recheck_problem(mine | {"review": review}, [mine]), "reviewed")
 		self.assertEqual(recheck_problem(mine | {"outcome": "Certain"}, [mine]), "certain")
 		self.assertEqual(recheck_problem(mine | {"prompt_template": "bank.row_kind"}, [mine]), "model_step")
+		failed = json.dumps([{"code": "execution_failed", "detail": "ValidationError: refused"}])
+		self.assertEqual(recheck_problem(mine | {"reasons": failed}, [mine]), "execution_failed")
+		other = json.dumps([{"code": "check_failed", "detail": "execution_failed"}])
+		for reasons in (other, "not json", '{"code": "execution_failed"}', '["execution_failed"]', None):
+			with self.subTest(reasons=reasons):
+				self.assertIsNone(recheck_problem(mine | {"reasons": reasons}, [mine]))

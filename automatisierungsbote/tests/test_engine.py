@@ -959,6 +959,21 @@ class RecheckTest(RecheckTestCase):
 			engine.sweep()
 		self.assertIn("sweep_failed", self.log.events())
 
+	def test_a_failed_execution_is_not_tried_again_by_the_sweep(self):
+		def refuse(preview):
+			frappe.throw("The test action refuses.")
+
+		self.settings(self.company, automatic_allowed=1)
+		self.use_registry(pack.engine_registry(execute=refuse))
+		name = self.waiting("Automatic")
+		self.arrive(name)
+		self.assertEqual(self.recheck(), (1, 1))
+		_first, failed = decisions_about(name)
+		self.assertEqual((failed.outcome, failed.executed), ("Proposal", 0))
+		self.assertEqual(codes(failed), ["sweep_result_changed", "execution_failed"])
+		self.assertEqual(self.recheck(), (0, 0))
+		self.assertEqual(len(decisions_about(name)), 2)
+
 	def test_without_a_valid_acting_user_nothing_is_looked_at(self):
 		name = self.waiting("Proposal")
 		self.arrive(name)
