@@ -1063,3 +1063,5 @@ This rule depends on:,Diese Regel hängt ab von:
 Ticking a check adds no check: every check listed here runs for this action anyway.,Das Anhaken fügt keine Prüfung hinzu: Jede hier aufgeführte Prüfung läuft für diese Aktion ohnehin.
 "Confirming posts nothing: a label only names the kind of the row. Post the row by hand, then reject this proposal.",Bestätigen bucht nichts: Eine Kennzeichnung nennt nur die Art der Zeile. Buchen Sie die Zeile von Hand und lehnen Sie dann diesen Vorschlag ab.
 "{title}, version {version}","{title}, Version {version}"
+For the proposal,Spricht für den Vorschlag
+Against the proposal,Spricht gegen den Vorschlag

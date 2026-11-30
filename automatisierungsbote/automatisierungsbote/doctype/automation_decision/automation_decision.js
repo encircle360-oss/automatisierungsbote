@@ -163,12 +163,26 @@ function parts_html(parts) {
 	return (parts || []).map((part) => (part.link ? link_html(part.link, part.text) : e(part.text))).join("");
 }
 
-function list_html(items) {
-	if (!items || !items.length) {
-		return "";
-	}
-	const items_html = items.map((parts) => `<li>${parts_html(parts)}</li>`).join("");
-	return `<ul>${items_html}</ul>`;
+// The reasons of the proposal, each marked as the pack states it: one that speaks against the proposal never reads
+// as if it passed.
+const reason_marks = () => ({
+	passed: ["green", __("For the proposal")],
+	failed: ["red", __("Against the proposal")],
+});
+
+function why_html(proposal) {
+	const states = proposal.why_states || [];
+	const marks = reason_marks();
+	const items_html = (proposal.why_parts || [])
+		.map((parts, index) => {
+			const mark = marks[states[index]];
+			const mark_html = mark
+				? `<span class="indicator ${e(mark[0])}" title="${e(mark[1])}"><span class="sr-only">${e(mark[1])}</span></span> `
+				: "";
+			return `<li>${mark_html}${parts_html(parts)}</li>`;
+		})
+		.join("");
+	return items_html ? `<ul>${items_html}</ul>` : "";
 }
 
 function check_items_html(items) {
@@ -247,7 +261,7 @@ function presentation_html(frm, view) {
 		section_html(__("The document"), document_html(view)) +
 		section_html(view.proposal.title, voucher_html(view.proposal)) +
 		`</div>` +
-		section_html(__("Why"), list_html(view.proposal.why_parts)) +
+		section_html(__("Why"), why_html(view.proposal)) +
 		section_html(__("Checks"), checks_html(view.checks)) +
 		section_html(__("What happened"), happened_html(view.happened)) +
 		section_html(__("Compared with what a person posted"), comparison_html(view.comparison)) +
