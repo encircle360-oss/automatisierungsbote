@@ -482,7 +482,7 @@ class StarterRulesOnRealisticRowsTest(TestCase):
 		decided = decide(WITH_SERVICE, ("card-payment", "closing", "rent"))
 		self.assertEqual(
 			decided["card-payment"][2],
-			("no_rule_matches", *("rule_not_evaluated",) * 6),
+			("no_rule_matches", *("rule_not_evaluated",) * 7),
 		)
 		self.assertNotIn("rule_not_evaluated", decided["closing"][2])
 		self.assertEqual(decided["rent"][2], ("no_rule_matches",))
