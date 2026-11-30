@@ -64,6 +64,7 @@ FIELDS = {
 		"subject": ("Dynamic Link", "subject_type"),
 		"company": ("Link", "Company"),
 		"generation": ("Int", None),
+		"origin": ("Select", "Rule\nPerson"),
 		"outcome": ("Select", "Certain\nProposal\nCandidate\nNone"),
 		"mode": ("Select", "Off\nShadow\nProposal\nAutomatic"),
 		"executed": ("Check", None),
@@ -315,6 +316,10 @@ class DecisionDefinitionTest(TestCase):
 			encoding="utf-8"
 		)
 		self.assertIn("hide_name_column: true", script)
+
+	def test_a_decision_is_one_of_a_rule_unless_the_app_records_one_a_person_took(self):
+		origin = data_fields("Automation Decision")["origin"]
+		self.assertEqual((origin["default"], origin["label"], origin.get("read_only")), ("Rule", "Origin", 1))
 
 	def test_a_shadow_comparison_starts_unknown(self):
 		self.assertEqual(data_fields("Automation Decision")["shadow_agreement"]["default"], "Unknown")

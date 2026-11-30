@@ -116,6 +116,7 @@ testpaths = [
     "automatisierungsbote/tests/test_report_files.py",
     "automatisierungsbote/tests/test_translations.py",
     "automatisierungsbote/tests/test_docs.py",
+    "automatisierungsbote/tests/test_integrations_contract.py",
 ]
 addopts = "--strict-markers"
 
@@ -127,6 +128,7 @@ source = [
     "automatisierungsbote.records",
     "automatisierungsbote.site_registry",
     "automatisierungsbote.about",
+    "automatisierungsbote.integrations.contract",
 ]
 branch = true
 # The adapter of the accounting pack to the site needs Frappe; its tests run on a bench (test_accounting_site.py).

@@ -102,6 +102,12 @@ class HooksTest(TestCase):
 			hooks.doc_events["Automation Decision"], {"after_insert": [link], "on_update": [link]}
 		)
 
+	def test_the_provider_of_the_reconciliation_workbench_is_named_by_its_hook_alone(self):
+		"""Bankbote reads the hook when it is installed; without Bankbote the entry is a name nobody reads."""
+		self.assertEqual(
+			hooks.bankbote_reconciliation_providers, ["automatisierungsbote.integrations.bankbote.PROVIDER"]
+		)
+
 	def test_the_approved_custom_fields_of_the_accounting_pack(self):
 		"""F1 and F2: the decision a voucher was posted for, on Journal Entry and Payment Entry, read only and not
 		copied; install.py makes them, so they are no file of the app."""
