@@ -116,7 +116,7 @@ class FeeProposalTest(TestCase):
 			self.view["headline"],
 			[
 				"Withdrawal of 7.50 EUR on 2027-01-11, Example Bank: Account fee 12/2026",
-				"Proposed: bank fee, posted to Bank charges against Giro account",
+				"Proposed: bank fee, Bank charges against Giro account",
 			],
 		)
 		self.assertEqual(self.view["status"], {"label": "Open Proposal", "color": "orange"})
@@ -611,7 +611,7 @@ class GenericTest(TestCase):
 	def test_the_action_comes_from_the_preview_when_the_site_names_none(self):
 		view = shown(stored(fee_preview()))
 		self.assertEqual(
-			view["headline"][1], "Proposed: bank fee, posted to Bank charges against Giro account"
+			view["headline"][1], "Proposed: bank fee, Bank charges against Giro account"
 		)
 		view = shown(stored({"action": 3}))
 		self.assertEqual(view["headline"][1], "Proposed: …")

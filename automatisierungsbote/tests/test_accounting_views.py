@@ -9,10 +9,13 @@ from unittest import TestCase
 
 from automatisierungsbote.core.display import (
 	Formatter,
+	Found,
 	Link,
 	Money,
+	Reference,
 	Sentence,
 	Term,
+	VoucherView,
 	number_text,
 	render,
 	text,
@@ -27,6 +30,29 @@ from automatisierungsbote.tests.accounting_data import BANK_IBAN, CUSTOMER_IBAN,
 from automatisierungsbote.tests.test_accounting_plans import PARAMETERS, SALES, SETTINGS, context
 
 FORMATTER = Formatter(number=lambda value: number_text(value))
+NAMES = {"Customer": "Example Customer GmbH", "Supplier": "Example Supplier AG", "Employee": "Erika Example"}
+
+
+def find(reference: Reference) -> Found | None:
+	"""A site that knows a party of each type by the names `10004` and `HR-EMP-00011`, the sales invoice
+	`ANLP-10004-002` and the purchase invoice with the supplier's number `RE-77`."""
+	for doctype, field in reference.places:
+		if doctype in NAMES and reference.value in ("10004", "HR-EMP-00011", "Example Customer"):
+			return Found(doctype, reference.value, reference.value, NAMES[doctype])
+		if (doctype, field, reference.value.upper()) == ("Sales Invoice", "name", "ANLP-10004-002"):
+			return Found(doctype, "ANLP-10004-002", "ANLP-10004-002")
+		if (doctype, field, reference.value.upper()) == ("Purchase Invoice", "bill_no", "RE-77"):
+			return Found(doctype, "ACC-PINV-2026-00001", "RE-77")
+	return None
+
+
+SITE = Formatter(number=lambda value: number_text(value), find=find, currency="EUR")
+
+
+def on_site(value) -> str:
+	return text(value, SITE)
+
+
 FEE_PARAMETERS = PARAMETERS | {"codes": ("805",), "max_amount": Decimal(50)}
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
@@ -109,6 +135,47 @@ class PhrasesTest(TestCase):
 		self.assertEqual(views.sentence("amount_known", {"amount": "n/a"}).values, {"amount": "n/a"})
 		self.assertEqual(views.sentence("date_before_start", {"date": "soon"}).values, {"date": "soon"})
 		self.assertEqual(views.sentence("invoice_number_found", {"kind": "rent"}).values["kind"], "rent")
+
+	def test_a_party_in_a_reason_is_shown_with_its_name(self):
+		sentence = views.sentence("counterparty_iban_not_of_party", {"party": "10004"})
+		self.assertEqual(sentence.values["party"], Reference("10004", views.PARTY_PLACES, titled=True))
+		self.assertEqual(
+			on_site(sentence), "The counterparty's IBAN is not an IBAN of Example Customer GmbH (10004)."
+		)
+		self.assertEqual(said(sentence), "The counterparty's IBAN is not an IBAN of 10004.")
+		self.assertEqual(views.sentence("counterparty_iban_of_party", {"party": ""}).values["party"], "")
+
+	def test_an_invoice_in_a_reason_is_shown_as_erpnext_names_it(self):
+		found = views.sentence("invoice_number_found", {"numbers": "anlp-10004-002", "kind": "sales"})
+		self.assertEqual(
+			found.values["numbers"], (Reference("anlp-10004-002", (("Sales Invoice", "name"),)),)
+		)
+		self.assertEqual(on_site(found), "The text names the sales invoice ANLP-10004-002.")
+		purchase = views.sentence("invoice_number_found", {"numbers": "re-77", "kind": "purchase"})
+		self.assertEqual(
+			purchase.values["numbers"], (Reference("re-77", (("Purchase Invoice", "bill_no"),)),)
+		)
+		self.assertEqual(on_site(purchase), "The text names the purchase invoice RE-77.")
+		several = views.sentence("several_invoices_named", {"numbers": "anlp-10004-002,re-77,x-1"})
+		self.assertEqual(
+			on_site(several), "The text names several open invoices: ANLP-10004-002, RE-77, x-1."
+		)
+		self.assertEqual(several.values["numbers"][2].places, views.INVOICE_PLACES)
+		self.assertEqual(
+			on_site(views.sentence("named_invoice_not_open", {"number": "re-77"})),
+			"The invoice RE-77 that the text names is not open.",
+		)
+		self.assertEqual(views.sentence("named_invoice_not_open", {"number": ""}).values["number"], "")
+		self.assertEqual(views.sentence("currency_mismatch", {"invoice": "eur"}).values["invoice"], "eur")
+
+	def test_an_amount_in_a_reason_carries_the_currency_of_its_document(self):
+		sentence = views.sentence("amount_equals_outstanding", {"amount": "1190.00"})
+		self.assertEqual(sentence.values["amount"], Money(Decimal("1190.00")))
+		self.assertEqual(on_site(sentence), "The amount equals the outstanding amount, 1,190.00 EUR.")
+		self.assertEqual(
+			on_site(views.explain_check("amount_above_cap", "amount=6000.00; cap=5000")),
+			"The amount 6,000.00 EUR is above the limit for automatic posting, 5,000.00 EUR.",
+		)
 
 	def test_a_code_the_pack_does_not_have_has_no_sentence(self):
 		self.assertIsNone(views.sentence("no_such_code", {}))
@@ -231,9 +298,8 @@ class ProposalTest(TestCase):
 	def test_a_bank_fee(self):
 		fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
 		view = views.describe_proposal(build_fee(context(fee), FEE_PARAMETERS))
-		self.assertEqual(
-			said(view.headline), "Proposed: bank fee, posted to Bank charges against Giro account"
-		)
+		self.assertEqual(said(view.headline), "Proposed: bank fee, Bank charges against Giro account")
+		self.assertEqual(said(view.what), "bank fee, Bank charges against Giro account")
 		voucher = view.voucher
 		self.assertEqual(said(voucher.title), "Journal Entry, Bank Entry")
 		self.assertEqual(
@@ -262,10 +328,18 @@ class ProposalTest(TestCase):
 			said(view.headline),
 			"Proposed: payment received from Example Customer for RE-2027-0001, 1,190.00 EUR",
 		)
+		self.assertEqual(
+			on_site(view.headline),
+			"Proposed: payment received from Example Customer GmbH (Example Customer) for RE-2027-0001, "
+			"1,190.00 EUR",
+		)
 		rows = {item.label: item.value for item in view.voucher.rows}
 		self.assertEqual(said(view.voucher.title), "Payment Entry")
 		self.assertEqual(said(rows["Payment type"]), "Payment received")
-		self.assertEqual(said(rows["Party of the payment"]), "Customer: Example Customer")
+		self.assertEqual(
+			rows["Customer"], Reference("Example Customer", (("Customer", "name"),), titled=True)
+		)
+		self.assertEqual(on_site(rows["Customer"]), "Example Customer GmbH (Example Customer)")
 		self.assertEqual(rows["Invoice paid"], Link("Sales Invoice", "RE-2027-0001"))
 		self.assertEqual(said(rows["Allocated amount"]), "1,190.00 EUR")
 		self.assertEqual(view.voucher.lines, ())
@@ -290,6 +364,10 @@ class ProposalTest(TestCase):
 				"Party of the payment": "Example Supplier",
 				"Paid amount": "80.00 EUR",
 			},
+		)
+		self.assertEqual(
+			{item.label: item.value for item in view.voucher.rows}["Party of the payment"],
+			Reference("Example Supplier", views.PARTY_PLACES, titled=True),
 		)
 
 	def test_a_partial_payment_is_no_voucher_and_says_why(self):
@@ -345,14 +423,14 @@ class ProposalTest(TestCase):
 		for action, expected in (
 			(
 				"bank.transfer_leg",
-				"Proposed: transfer between own accounts, posted to Transit against Giro account",
+				"Proposed: transfer between own accounts, Transit against Giro account",
 			),
 			(
 				"bank.liability_payment",
-				"Proposed: payment of liabilities, posted to Transit against Giro account",
+				"Proposed: payment of liabilities, Transit against Giro account",
 			),
-			("bank.interest", "Proposed: interest, posted to Transit against Giro account"),
-			("other.action", "Proposed: Journal Entry, posted to Transit against Giro account"),
+			("bank.interest", "Proposed: interest, Transit against Giro account"),
+			("other.action", "Proposed: Journal Entry, Transit against Giro account"),
 		):
 			with self.subTest(action=action):
 				view = views.describe_proposal({"action": action, "voucher": journal})
@@ -363,6 +441,34 @@ class ProposalTest(TestCase):
 		)
 		odd = views.describe_proposal({"voucher": {"doctype": "Expense Claim"}})
 		self.assertEqual((said(odd.headline), odd.voucher), ("Proposed: Expense Claim", None))
+		self.assertEqual(said(odd.what), "Expense Claim")
+
+	def test_a_party_on_a_line_is_shown_with_its_name(self):
+		lines = [
+			{
+				"account": "Net wages",
+				"debit": Decimal(5),
+				"credit": Decimal(0),
+				"party_type": "Employee",
+				"party": "HR-EMP-00011",
+			},
+			{"account": "Giro account", "debit": Decimal(0), "credit": Decimal(5), "party": "10004"},
+		]
+		view = views.describe_proposal(
+			{"voucher": {"doctype": "Journal Entry", "lines": lines, "currency": "EUR"}}
+		)
+		parties = [line.party for line in view.voucher.lines]
+		self.assertEqual(
+			parties,
+			[
+				Reference("HR-EMP-00011", (("Employee", "name"),), titled=True),
+				Reference("10004", views.PARTY_PLACES, titled=True),
+			],
+		)
+		self.assertEqual(
+			[on_site(party) for party in parties],
+			["Erika Example (HR-EMP-00011)", "Example Customer GmbH (10004)"],
+		)
 
 	def test_a_label(self):
 		view = views.describe_label({"label": "fee"})
@@ -376,6 +482,26 @@ class ProposalTest(TestCase):
 			"Proposed: only a label, but the model gave no kind that can be used",
 		)
 		self.assertEqual(set(views.LABEL_KINDS), set(labels.KINDS))
+
+
+class PostedVoucherTest(TestCase):
+	def test_a_posted_voucher_is_shown_as_a_proposed_one(self):
+		journal = {
+			"doctype": "Journal Entry",
+			"voucher_type": "Bank Entry",
+			"posting_date": date(2027, 1, 11),
+			"currency": "EUR",
+			"lines": [
+				{"account": "Bank charges", "debit": Decimal("7.50"), "credit": Decimal(0)},
+				{"account": "Giro account", "debit": Decimal(0), "credit": Decimal("7.50")},
+			],
+		}
+		view = views.describe_voucher(journal)
+		self.assertIsInstance(view, VoucherView)
+		self.assertEqual(said(view.title), "Journal Entry, Bank Entry")
+		self.assertEqual([said(line.account) for line in view.lines], ["Bank charges", "Giro account"])
+		self.assertIsNone(views.describe_voucher({"doctype": "Expense Claim"}))
+		self.assertIsNone(views.describe_voucher("not a voucher"))
 
 
 class RegisteredTest(TestCase):
