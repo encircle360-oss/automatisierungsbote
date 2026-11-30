@@ -124,6 +124,8 @@ Eine stillgelegte Version kommt nie zurück. Die Engine darf nur aussetzen, nach
 
 Die Modi, vom geringsten zum stärksten, sind aus, Schatten, Vorschlag und automatisch. Der Verwalter darf den Modus einer Version im Entwurf, freigegeben oder ausgesetzt ändern, immer mit Grund, von jedem Modus in jeden anderen mit einer Ausnahme: Automatisch erreicht eine Version nur aus dem Schattenmodus, nur wenn die Trefferquoten-Schwelle für sie bestanden ist, und nie als Entwurf.
 
+Der Modus gehört nicht zum Inhalt, aber er entscheidet, was die Entscheidungen auf der Version sind. Ein Wechsel des Modus einer freigegebenen Version lässt darum ihre Entscheidungen, die noch warten, also nicht ausgeführt und von keiner Person bearbeitet sind, zu Dokumenten, die innerhalb der letzten 60 Tage zum ersten Mal ausgewertet wurden, im neuen Modus im Hintergrund erneut auswerten; ausgeführte Entscheidungen werden nie angerührt ([Engine](engine.md#nach-einem-wechsel-des-modus)).
+
 ## Ergebnisse
 
 Für einen Fall wertet die Engine jede Regel des Auslösers aus und gibt die Ergebnisse an `derive_outcome`, zusammen mit dem Hauptschalter des Unternehmens, der sagt, ob automatisches Ausführen überhaupt erlaubt ist. Nur freigegebene Regeln, die nicht aus sind, nehmen teil.
