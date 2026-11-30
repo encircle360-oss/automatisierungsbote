@@ -14,6 +14,9 @@
    `fallback_yields`. Only when no such rule takes part do the fallback rules take part, as any rules do; two that
    match are several rules that match, and one that matches is at best a proposal (`outcome.py`). A fallback rule
    that does not match, or could match only on facts that nothing known supports, yields nothing and is not named.
+   A fallback whose action declines its preview (`Action.declines`) has nothing to propose: the case is decided as
+   if the rule had not matched, without its preview and checks, and the decision names it with `fallback_declined`
+   followed by the reason of the action. A test that fails or answers with anything but a reason declines nothing.
 4. Model step: a rule with a model step yields to a rule without one that matches; it takes no part then, and the
    decision names it with `model_step_yields`. For exactly one matching rule with a model step, or for exactly one
    whose conditions are unknown only because they test the facts its answer adds, the model is asked once
@@ -261,6 +264,17 @@ def _preview_and_checks(
 	return preview, tuple(results)  # type: ignore[return-value]
 
 
+def _declined(
+	registry: Registry, name: str, preview: Mapping[str, object] | None, guard: Guard
+) -> Reason | None:
+	"""The reason a fallback action has nothing to propose for its preview, or None."""
+	test = registry.action(name).declines
+	if test is None or preview is None:
+		return None
+	ok, found = _attempt(guard, "decline", partial(test, preview))
+	return found if ok and isinstance(found, Reason) else None
+
+
 @dataclass(frozen=True)
 class _Asked:
 	"""What a model step gave: the facts a valid answer adds, the call as it happened, and why there is no answer."""
@@ -458,6 +472,14 @@ def evaluate_case(
 			evaluation = replace(
 				evaluation, checks=checks, confirmation_checks=registry.confirmation_checks()
 			)
+			declined = _declined(registry, rule.action, preview, guard) if evaluation.fallback else None
+			if declined is not None:
+				yielded.add(index)
+				reasons += [
+					Reason("fallback_declined", f"{released.ref.key} v{released.ref.version}"),
+					declined,
+				]
+				preview, checks = None, ()
 		evaluations[index] = evaluation
 	verdict = derive_outcome(
 		[item for index, item in enumerate(evaluations) if index not in yielded],

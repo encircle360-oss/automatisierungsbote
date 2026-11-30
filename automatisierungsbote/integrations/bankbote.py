@@ -18,7 +18,6 @@ from frappe.utils import strip_html
 
 from automatisierungsbote import __version__, access, decisions, messages, site_registry
 from automatisierungsbote.core.lifecycle import RuleState
-from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.integrations import contract
 from automatisierungsbote.records.decisions import (
 	confirm_problem,
@@ -29,14 +28,13 @@ from automatisierungsbote.records.decisions import (
 from automatisierungsbote.records.decisions import (
 	preview_digest as digest_of,
 )
-from automatisierungsbote.records.values import OUTCOMES, STATES
+from automatisierungsbote.records.values import STATES
 
 BANK_TRANSACTION = "Bank Transaction"
 PAYMENTS = "Bank Transaction Payments"
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
 RULE_DRAFT = "automatisierungsbote_rule_draft"
-DRAFT_OUTCOMES = (OUTCOMES[Outcome.NONE], OUTCOMES[Outcome.CANDIDATE])
 
 
 class Refused(frappe.ValidationError):
@@ -321,7 +319,7 @@ class Provider:
 		probe.company = doc.company
 		if not frappe.has_permission(RULE, "create", doc=probe):
 			return _refused("rule_not_permitted")
-		if doc.outcome not in DRAFT_OUTCOMES and not doc.compared_document:
+		if not decisions.rule_from_decision(doc):
 			return _refused("rule_draft_refused")
 		if not site_registry.registry().triggers_of(doc.subject_type):
 			return _refused("no_trigger")

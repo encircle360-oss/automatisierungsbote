@@ -26,6 +26,7 @@ from automatisierungsbote.packs.accounting.guards import (
 	check_start_date,
 	check_stop_list,
 )
+from automatisierungsbote.packs.accounting.history import HistoryContext
 from automatisierungsbote.packs.accounting.normalise import normalise_currency, same
 from automatisierungsbote.packs.accounting.records import (
 	BankRow,
@@ -111,6 +112,8 @@ class Context:
 	parties: tuple[KnownParty, ...] = ()
 	linked_accounts: Mapping[str, AccountInfo] = field(default_factory=dict)
 	"""The ledger accounts the link parameters of the rule name, as the site knows them."""
+	history: HistoryContext | None = None
+	"""For a proposal from history, the earlier bookings of the row's counterparty the site read."""
 
 
 def _reasons(result: Result) -> list[dict[str, object]]:

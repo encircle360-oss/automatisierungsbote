@@ -670,6 +670,12 @@ function show(frm) {
 		if (frm.doc.name !== name) {
 			return;
 		}
+		if (message && message.rule_from_decision && frm.automatisierungsbote_rule_button) {
+			// The form offers it at once where the decision's own fields tell; otherwise the server says so.
+			if (!["None", "Candidate"].includes(frm.doc.outcome) && !frm.doc.compared_document) {
+				frm.add_custom_button(__("Create Rule from This Decision"), () => new_rule(frm));
+			}
+		}
 		if (message) {
 			frm.automatisierungsbote_view = message;
 			add_style();
@@ -741,5 +747,6 @@ frappe.ui.form.on("Automation Decision", {
 		if (["None", "Candidate"].includes(frm.doc.outcome) || frm.doc.compared_document) {
 			frm.add_custom_button(__("Create Rule from This Decision"), () => new_rule(frm));
 		}
+		frm.automatisierungsbote_rule_button = true;
 	},
 });

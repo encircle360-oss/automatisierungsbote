@@ -154,7 +154,7 @@ def build_party_payment(context: Context, parameters: Mapping[str, object]) -> d
 		)
 		if not result.certain:
 			return result, None
-		return result, lambda rule: _payment_entry(context, parameters, rule, result.value)
+		return result, lambda rule: payment_entry(context, parameters, rule, result.value)
 
 	preview = build_preview(PARTY_PAYMENT, context, parameters, decide)
 	names = {party.name for party in context.parties}
@@ -184,7 +184,7 @@ def build_party_payment(context: Context, parameters: Mapping[str, object]) -> d
 	}
 
 
-def _payment_entry(
+def payment_entry(
 	context: Context, parameters: Mapping[str, object], rule: Mapping[str, object], allocation: Allocation
 ) -> dict[str, object] | None:
 	row = context.row

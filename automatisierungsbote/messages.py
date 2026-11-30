@@ -253,7 +253,8 @@ NO_TRANSIT_ACCOUNT = "The Bank Posting Settings of {0} name no transit account."
 
 # Making a rule from a decision.
 RULE_DRAFT_REFUSED = (
-	"A rule is made only from a decision on which no rule matched, or whose document a person posted."
+	"A rule is made only from a decision on which no rule matched, whose document a person posted, or that proposed "
+	"what earlier rows of the counterparty received."
 )
 RULE_DRAFT_NO_TRIGGER = "No trigger the packs declare reads documents of the type {0}."
 

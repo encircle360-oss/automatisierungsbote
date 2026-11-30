@@ -25,7 +25,7 @@ from automatisierungsbote.core.recheck import differs
 from automatisierungsbote.core.registry import Action, FactProvider, Registry, Trigger
 from automatisierungsbote.core.rules import RuleRef, rule_hash
 from automatisierungsbote.packs.accounting import reading
-from automatisierungsbote.packs.accounting.actions import ACTIONS, BUILDERS, PARAMETERS
+from automatisierungsbote.packs.accounting.actions import ACTIONS, BUILDERS, DECLARED, PARAMETERS
 from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 	PARTY_TYPES,
 	with_counterparty_parties,
@@ -62,6 +62,8 @@ from automatisierungsbote.tests.accounting_data import (
 )
 
 TRIGGER = "bank.transaction_submitted"
+FALLBACK = {action.name: action.fallback for action in DECLARED}
+DECLINES = {action.name: action.declines for action in DECLARED}
 TELECOM_IBAN = "DE81123456780000000013"
 LANDLORD_IBAN = "DE54123456780000000014"
 INSURER_IBAN = "DE27123456780000000015"
@@ -380,6 +382,8 @@ def registry(settings: BankPostingSettings) -> Registry:
 				lambda preview: None,
 				lambda reference, reason: None,
 				parameters=PARAMETERS[name],
+				fallback=FALLBACK[name],
+				declines=DECLINES[name],
 			),
 			pack="t",
 		)
@@ -484,14 +488,16 @@ class StarterRulesOnRealisticRowsTest(TestCase):
 					self.assertNotEqual(outcome, "candidate", cases)
 
 	def test_a_row_that_no_rule_decides_names_the_rules_that_could_not_be_evaluated(self):
-		"""Net wages are not among them: a text without the word of a salary tells that the row is none."""
+		"""Net wages are not among them: a text without the word of a salary tells that the row is none. The proposal
+		from history, which has no earlier rows here, declined and says so after them."""
 		decided = decide(WITH_SERVICE, ("card-payment", "closing", "rent"))
+		declined = ("fallback_declined", "history_no_counterparty")
 		self.assertEqual(
 			decided["card-payment"][2],
-			("no_rule_matches", *("rule_not_evaluated",) * 7),
+			("no_rule_matches", *("rule_not_evaluated",) * 7, *declined),
 		)
 		self.assertNotIn("rule_not_evaluated", decided["closing"][2])
-		self.assertEqual(decided["rent"][2], ("no_rule_matches",))
+		self.assertEqual(decided["rent"][2], ("no_rule_matches", *declined))
 
 	def test_a_shadow_decision_without_a_cap_says_that_a_person_would_confirm(self):
 		decided = decide(WITH_SERVICE, ("account-fee", "interest", "closing-with-interest"))

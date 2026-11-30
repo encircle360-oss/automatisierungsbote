@@ -929,7 +929,7 @@ def presentation(decision: str) -> dict:
 		_formatter(),
 		circumstances,
 	)
-	return {**view, "waiting": waiting}
+	return {**view, "waiting": waiting, "rule_from_decision": rule_from_decision(doc)}
 
 
 def _awaits_review(row) -> bool:
@@ -1006,6 +1006,25 @@ def _suggested_action(doc) -> Suggestion | None:
 	return suggested if isinstance(suggested, Suggestion) and isinstance(suggested.action, str) else None
 
 
+def _of_fallback(doc) -> bool:
+	"""Whether the decision is one of a rule whose action is a fallback, such as a proposal from history."""
+	action = frappe.db.get_value(RULE, doc.rule, "action") if doc.rule else None
+	try:
+		return bool(action) and site_registry.registry().action(action).fallback
+	except RegistryError:
+		return False
+
+
+def rule_from_decision(doc) -> bool:
+	"""Whether a rule may be made from the decision: one on which no rule matched, one whose document a person posted,
+	and one of a fallback rule, whose proposal says what such rows received before."""
+	return (
+		doc.outcome in (OUTCOMES[Outcome.NONE], OUTCOMES[Outcome.CANDIDATE])
+		or bool(doc.compared_document)
+		or _of_fallback(doc)
+	)
+
+
 @frappe.whitelist()
 def rule_draft(decision: str) -> dict:
 	"""The fields of a new draft of a rule of the decision's company made from a decision on which no rule matched, or
@@ -1019,7 +1038,7 @@ def rule_draft(decision: str) -> dict:
 	rule.company = doc.company
 	if not frappe.has_permission(RULE, "create", doc=rule):
 		raise frappe.PermissionError
-	if doc.outcome not in (OUTCOMES[Outcome.NONE], OUTCOMES[Outcome.CANDIDATE]) and not doc.compared_document:
+	if not rule_from_decision(doc):
 		frappe.throw(_(messages.RULE_DRAFT_REFUSED))
 	registry = site_registry.registry()
 	trigger = None

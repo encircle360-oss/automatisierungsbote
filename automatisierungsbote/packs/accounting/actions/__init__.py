@@ -12,6 +12,7 @@ from automatisierungsbote.packs.accounting.actions import (
 	account_posting,
 	direct_debit_return,
 	fee,
+	history_proposal,
 	interest,
 	invoice_payment,
 	liability_payment,
@@ -32,6 +33,7 @@ MODULES = (
 	account_posting,
 	direct_debit_return,
 	tax_payment,
+	history_proposal,
 )
 """The modules of the actions; their order is the order of the starter rules and of the suggestions."""
 

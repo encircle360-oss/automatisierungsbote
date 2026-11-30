@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.registry import Parameter
 from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.results import Reason as CoreReason
 from automatisierungsbote.packs.accounting.plans import Context
 from automatisierungsbote.packs.accounting.results import Code
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
@@ -91,7 +92,7 @@ class PackAction:
 	reads from its rule, its title and summary, what its Journal Entry is as a bookkeeper writes it (`what`, with the
 	accounts as `{debit}` and `{credit}`), the checks it brings besides those of every action, its starter rules, and
 	whether a voucher a person posted suggests it for a rule made from that decision, with the parameters it then
-	suggests."""
+	suggests, and whether it is a fallback."""
 
 	name: str
 	build: Callable[[Context, Mapping[str, object]], dict[str, object]]
@@ -103,6 +104,12 @@ class PackAction:
 	starter: tuple[StarterEntry, ...] = ()
 	suggests: Suggests | None = None
 	suggested_parameters: SuggestsParameters | None = None
+	fallback: bool = False
+	"""Whether the action is a fallback (`core.registry.Action.fallback`): only proposed, and only where no other rule
+	matches."""
+	declines: Callable[[Mapping[str, object]], CoreReason | None] | None = None
+	"""For a fallback, the reason its preview has nothing to propose (`core.registry.Action.declines`); the pack
+	explains it with the sentences of its reason codes."""
 
 
 def unique_lines(values: tuple[str, ...]) -> str:

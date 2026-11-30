@@ -116,6 +116,7 @@ AUTOMATION_ONLY = {
 	"bank.automatic_allowed",
 	"bank.counterparty_of_party",
 	"bank.amount_bound",
+	"bank.history_iban_known",
 }
 BOOKS = {
 	"bank.period_open",
@@ -132,6 +133,7 @@ BOOKS = {
 	"bank.party_of_master_data",
 	"bank.invoice_window",
 	"bank.account_allowed",
+	"bank.history_target_allowed",
 }
 
 

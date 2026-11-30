@@ -120,6 +120,7 @@ Placeholders: {0},Platzhalter: {0}
 "The action of this rule is a fallback, which is only ever proposed, so Automatic is not offered.","Die Aktion dieser Regel ist ein Rückfall, der nur vorgeschlagen wird, daher wird Automatisch nicht angeboten."
 "The action of this rule is a fallback, which is only ever proposed, so the rule never runs in the mode Automatic. Choose Proposal or Shadow.","Die Aktion dieser Regel ist ein Rückfall, der nur vorgeschlagen wird, daher läuft die Regel nie im Modus Automatisch. Wählen Sie Vorschlag oder Schatten."
 The rule {detail} is a fallback and yields to a rule that applies or could apply.,"Die Regel {detail} ist ein Rückfall und weicht einer Regel, die zutrifft oder zutreffen könnte."
+The rule {detail} is a fallback and found nothing to propose:,Die Regel {detail} ist ein Rückfall und fand nichts vorzuschlagen:
 Yes,Ja
 No,Nein
 not set,nicht angegeben
@@ -848,7 +849,7 @@ Differs: not in the proposal,Weicht ab: nicht im Vorschlag
 Not a condition: {fact} reads “{value}”. Add a condition on it only if words of it identify every such case.,"Keine Bedingung: {fact} lautet „{value}“. Legen Sie dazu nur dann eine Bedingung an, wenn Wörter daraus jeden solchen Fall erkennen."
 "No action is chosen: choose the action the rule takes, and its parameters.",Keine Aktion gewählt: Wählen Sie die Aktion der Regel und ihre Parameter.
 No fact identifies the case: add the conditions that do yourself.,"Kein Fakt erkennt den Fall: Legen Sie die Bedingungen, die ihn erkennen, selbst an."
-"A rule is made only from a decision on which no rule matched, or whose document a person posted.","Eine Regel wird nur aus einer Entscheidung angelegt, auf die keine Regel zutraf, oder zu deren Dokument ein Mensch einen Beleg gebucht hat."
+"A rule is made only from a decision on which no rule matched, whose document a person posted, or that proposed what earlier rows of the counterparty received.","Eine Regel wird nur aus einer Entscheidung angelegt, auf die keine Regel zutraf, zu deren Dokument ein Mensch einen Beleg gebucht hat oder die vorschlug, was frühere Zeilen der Gegenseite erhalten haben."
 No trigger the packs declare reads documents of the type {0}.,Kein Auslöser der Pakete liest Dokumente des Typs {0}.
 Compared with what a person posted,Verglichen mit dem Beleg eines Menschen
 The document has been evaluated again; the new decision supersedes this one.,Das Dokument wurde erneut ausgewertet; die neue Entscheidung ersetzt diese.
@@ -1180,6 +1181,27 @@ Own Bank Account,Eigenes Bankkonto
 Payment service,Zahlungsdienst
 Payee of liabilities,Empfänger von Verbindlichkeiten
 Another counterparty,Andere Gegenseite
+Proposal from earlier bookings of the counterparty,Vorschlag aus früheren Buchungen der Gegenseite
+"For a row no other rule takes, the booking the latest earlier rows of the same counterparty all received, with the amount and date of this row: a payment to or from their customer or supplier, allocated to the open invoices it finds or on account, or a Bank Entry to their account. Only ever proposed.","Für eine Zeile, die keine andere Regel übernimmt, die Buchung, die die letzten früheren Zeilen derselben Gegenseite alle erhalten haben, mit Betrag und Datum dieser Zeile: eine Zahlung an oder von deren Kunden oder Lieferanten, den offenen Rechnungen zugeordnet, die sie findet, oder auf Konto, oder eine Bankbuchung auf deren Konto. Immer nur vorgeschlagen."
+"booking as before, {debit} against {credit}","Buchung wie zuvor, {debit} an {credit}"
+Least Earlier Bookings,Mindestzahl früherer Buchungen
+"How many earlier rows of the counterparty must have been booked for a proposal; empty, 2.","Wie viele frühere Zeilen der Gegenseite gebucht sein müssen, damit etwas vorgeschlagen wird; leer, 2."
+Latest Bookings That Must Agree,"Letzte Buchungen, die übereinstimmen müssen"
+"How many of the latest earlier bookings of the counterparty must all have been booked the same way; empty, 5.","Wie viele der letzten früheren Buchungen der Gegenseite alle gleich gebucht sein müssen; leer, 5."
+Oldest Booking in Days,Älteste Buchung in Tagen
+"How many days before the row an earlier booking may lie to count; empty, 400.","Wie viele Tage vor der Zeile eine frühere Buchung liegen darf, um zu zählen; leer, 400."
+Party or account of the earlier bookings may be booked,Partei oder Konto der früheren Buchungen darf gebucht werden
+IBAN of the party in the master data,IBAN der Partei in den Stammdaten
+"As booked before, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Wie zuvor gebucht, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"The latest {count} earlier rows of this counterparty were all booked this way, the latest on {date}.","Die letzten {count} früheren Zeilen dieser Gegenseite wurden alle so gebucht, die letzte am {date}."
+Booked on {date} with {voucher} for {row}.,Gebucht am {date} mit {voucher} für {row}.
+Only {count} earlier rows of this counterparty were booked; a proposal needs {needed}.,Nur {count} frühere Zeilen dieser Gegenseite wurden gebucht; ein Vorschlag braucht {needed}.
+The latest {count} earlier rows of this counterparty were not all booked the same way.,Die letzten {count} früheren Zeilen dieser Gegenseite wurden nicht alle gleich gebucht.
+"The row names no IBAN, account number or name to look up earlier bookings by.","Die Zeile nennt keine IBAN, Kontonummer oder Namen, nach denen frühere Buchungen gesucht werden."
+"The counterparty is known as {kind}, whose rows a rule of its own takes.","Die Gegenseite ist bekannt als {kind}, deren Zeilen eine eigene Regel übernimmt."
+"{count} parties share the counterparty's account, so its earlier bookings do not tell which of them is paid.","{count} Parteien teilen sich das Konto der Gegenseite, daher sagen ihre früheren Buchungen nicht, welche bezahlt wird."
+"The master data name {party} for the counterparty's account, another party than its earlier bookings.","Die Stammdaten nennen {party} für das Konto der Gegenseite, eine andere Partei als ihre früheren Buchungen."
+The voucher pays no party.,Der Beleg bezahlt keine Partei.
 Checks the Rule Depends On,"Prüfungen, von denen die Regel abhängt"
 "It is a safeguard. The rule can only be released, and only keeps working, as long as the ticked check exists for its action. Should a later version of the app drop that check, the rule stops instead of going on without it.","Das ist eine Absicherung. Die Regel lässt sich nur freigeben und arbeitet nur weiter, solange es die angehakte Prüfung für ihre Aktion gibt. Fällt diese Prüfung in einer späteren Version der App weg, hält die Regel an, statt ohne sie weiterzulaufen."
 "The checks this rule depends on, one name per line; Choose Checks offers them by title. Naming a check adds none: the checks of the action run in any case. It keeps the rule from being released, or from working, should the check no longer exist for its action.","Die Prüfungen, von denen diese Regel abhängt, ein Name je Zeile; Prüfungen wählen bietet sie mit ihrem Titel an. Eine genannte Prüfung kommt nicht hinzu: Die Prüfungen der Aktion laufen in jedem Fall. Sie verhindert, dass die Regel freigegeben wird oder weiterarbeitet, wenn es die Prüfung für ihre Aktion nicht mehr gibt."
