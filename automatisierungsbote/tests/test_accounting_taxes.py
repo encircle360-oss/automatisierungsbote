@@ -109,6 +109,43 @@ class ReadTaxTextTest(TestCase):
 			with self.subTest(period=written):
 				self.assertEqual(parts_of(f"Umsatzsteuer {written} 50,00")[0].period, period)
 
+	def test_reads_a_month_written_out_as_tax_offices_do(self):
+		cases = {
+			"Januar 27": month(2027, 1),
+			"Februar 27": month(2027, 2),
+			"März 27": month(2027, 3),
+			"Maerz 27": month(2027, 3),
+			"April 26": month(2026, 4),
+			"Juni 26": month(2026, 6),
+			"Juli 2026": month(2026, 7),
+			"August 26": month(2026, 8),
+			"September 26": month(2026, 9),
+			"Oktober 26": month(2026, 10),
+			"November 26": month(2026, 11),
+			"Dezember 26": month(2026, 12),
+			"Sept.26": month(2026, 9),
+			"Dez. 26": month(2026, 12),
+			"Jun 26": month(2026, 6),
+		}
+		for written, period in cases.items():
+			with self.subTest(period=written):
+				self.assertEqual(parts_of(f"Lohnsteuer {written} 50,00")[0].period, period)
+
+	def test_reads_several_taxes_of_several_periods_after_the_tax_number(self):
+		text = (
+			f"{TAX_NUMBER} Umsatzsteuer Dez. 26 310,00 Umsatzsteuer SVZ 27 85,00 Koerperschaftst. 1.Vj.27 "
+			f"2.000,00 Solid.Zuschl.KSt 1.Vj.27 110,00 {REFERENCE}"
+		)
+		self.assertEqual(
+			parts_of(text),
+			(
+				TaxPart(TaxKind.VAT, month(2026, 12), Decimal("310.00")),
+				TaxPart(TaxKind.VAT, TaxPeriod(PeriodKind.SPECIAL_PREPAYMENT, 2027), Decimal("85.00")),
+				TaxPart(TaxKind.CORPORATE_TAX, quarter(2027, 1), Decimal("2000.00")),
+				TaxPart(TaxKind.CORPORATE_SOLIDARITY_SURCHARGE, quarter(2027, 1), Decimal("110.00")),
+			),
+		)
+
 	def test_reads_amounts_with_and_without_thousands(self):
 		self.assertEqual(
 			[part.amount for part in parts_of("Umsatzsteuer Okt.26 12.345,67 Lohnsteuer Okt.26 2345,67")],
@@ -207,6 +244,25 @@ class TradeTaxTest(TestCase):
 			),
 		)
 
+	def test_reads_trade_tax_glued_to_the_number_of_the_demand_before_it(self):
+		self.assertEqual(
+			parts_of("KAZ: 000000000Gewerbesteuer VZ 2026 EREF: 0000"),
+			(TaxPart(TaxKind.TRADE_TAX, None, None),),
+		)
+		self.assertEqual(
+			read_tax_text("KAZ 000000000Gewerbesteuer- mehrere Faelligkeiten - EREF: 0000").reasons,
+			(reason(Code.TRADE_TAX_SEVERAL_DUE_DATES),),
+		)
+		self.assertEqual(
+			parts_of(f"{TAX_NUMBER} 0Umsatzsteuer Okt.26 10,00"),
+			(TaxPart(TaxKind.VAT, month(2026, 10), Decimal("10.00")),),
+		)
+
+	def test_a_tax_glued_to_a_word_is_still_no_tax(self):
+		for text in ("XGewerbesteuer 15.08.2026", "Gesamtumsatzsteuer Okt.26 10,00"):
+			with self.subTest(text=text):
+				self.assertEqual(read_tax_text(text).reasons[0].code, Code.TAX_TYPE_UNKNOWN)
+
 	def test_reads_a_short_year_of_the_due_date_and_no_date_at_all(self):
 		self.assertEqual(parts_of("GEWERBESTEUER 15.11.26")[0].period.due, date(2026, 11, 15))
 		self.assertEqual(parts_of("Gewerbesteuer-Vorauszahlung")[0].period, None)
@@ -296,6 +352,19 @@ class TaxAccountRoleTest(TestCase):
 		for kind, period, role in cases:
 			with self.subTest(kind=kind, period=period):
 				self.assertEqual(self.role(kind, period), role)
+
+	def test_the_taxes_of_february_after_the_year_change(self):
+		february = date(2027, 2, 10)
+		cases = (
+			(TaxKind.VAT, month(2026, 12), TaxAccountRole.VAT_PRIOR_YEAR),
+			(TaxKind.VAT, TaxPeriod(PeriodKind.SPECIAL_PREPAYMENT, 2027), TaxAccountRole.VAT_SPECIAL_PREPAYMENT),
+			(TaxKind.CORPORATE_TAX, quarter(2027, 1), TaxAccountRole.CORPORATE_TAX),
+			(TaxKind.CORPORATE_SOLIDARITY_SURCHARGE, quarter(2027, 1), TaxAccountRole.SOLIDARITY_SURCHARGE),
+			(TaxKind.WAGE_TAX, month(2027, 1), TaxAccountRole.WAGE_TAX),
+		)
+		for kind, period, role in cases:
+			with self.subTest(kind=kind, period=period):
+				self.assertEqual(self.role(kind, period, february), role)
 
 	def test_late_payment_charges_and_trade_tax(self):
 		self.assertEqual(
