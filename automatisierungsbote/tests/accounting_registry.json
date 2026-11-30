@@ -615,7 +615,8 @@
 				],
 				"title": "Currency of the bank account",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": false,
+				"remedy": null
 			}
 		},
 		{
@@ -635,7 +636,8 @@
 				],
 				"title": "Within the limit for automatic posting",
 				"explain": "explain_check",
-				"confirmation_only": true
+				"confirmation_only": true,
+				"remedy": null
 			}
 		},
 		{
@@ -655,7 +657,8 @@
 				],
 				"title": "May be posted without a person",
 				"explain": "explain_check",
-				"confirmation_only": true
+				"confirmation_only": true,
+				"remedy": null
 			}
 		},
 		{
@@ -675,7 +678,25 @@
 				],
 				"title": "Company of the rule",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.counterparty_not_other_party",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.counterparty_not_other_party",
+				"evaluate": "counterparty_not_other_party",
+				"actions": [
+					"bank.invoice_payment"
+				],
+				"title": "Counterparty's IBAN belongs to no other party",
+				"explain": "explain_check",
+				"confirmation_only": false,
+				"remedy": null
 			}
 		},
 		{
@@ -691,7 +712,12 @@
 				],
 				"title": "Counterparty's IBAN belongs to the party",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": true,
+				"remedy": {
+					"type": "Remedy",
+					"offer": "offer_iban",
+					"apply": "remember_iban"
+				}
 			}
 		},
 		{
@@ -711,7 +737,8 @@
 				],
 				"title": "Posting certain",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": false,
+				"remedy": null
 			}
 		},
 		{
@@ -731,7 +758,8 @@
 				],
 				"title": "No tax line",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": false,
+				"remedy": null
 			}
 		},
 		{
@@ -751,7 +779,8 @@
 				],
 				"title": "Row not yet allocated",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": false,
+				"remedy": null
 			}
 		},
 		{
@@ -771,7 +800,8 @@
 				],
 				"title": "Not reconciled elsewhere",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": false,
+				"remedy": null
 			}
 		},
 		{
@@ -791,7 +821,8 @@
 				],
 				"title": "Posting period open",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": false,
+				"remedy": null
 			}
 		},
 		{
@@ -811,7 +842,8 @@
 				],
 				"title": "On or after the start date",
 				"explain": "explain_check",
-				"confirmation_only": true
+				"confirmation_only": true,
+				"remedy": null
 			}
 		},
 		{
@@ -831,7 +863,8 @@
 				],
 				"title": "Counterparty not on the stop list",
 				"explain": "explain_check",
-				"confirmation_only": true
+				"confirmation_only": true,
+				"remedy": null
 			}
 		},
 		{
@@ -851,7 +884,8 @@
 				],
 				"title": "Bank transaction submitted",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": false,
+				"remedy": null
 			}
 		},
 		{
@@ -871,7 +905,8 @@
 				],
 				"title": "Debit equals credit",
 				"explain": "explain_check",
-				"confirmation_only": false
+				"confirmation_only": false,
+				"remedy": null
 			}
 		},
 		{
@@ -936,6 +971,7 @@
 		"Another invoice was allocated.",
 		"Another kind of voucher was posted.",
 		"Another party was posted.",
+		"Bank",
 		"Bank Account",
 		"Bank Account of the Payment Service",
 		"Bank Transaction {name}",
@@ -945,13 +981,16 @@
 		"Bank transaction submitted",
 		"Booking date",
 		"Cannot be read: {field}.",
+		"Choose the Bank the IBAN belongs to.",
 		"Company of the rule",
 		"Counterparty",
 		"Counterparty IBAN",
 		"Counterparty account number",
 		"Counterparty name",
 		"Counterparty not on the stop list",
+		"Counterparty's IBAN belongs to no other party",
 		"Counterparty's IBAN belongs to the party",
+		"Creates a Bank Account of {party} with the IBAN {iban} together with the posting, so that the next payment from or to this IBAN is recognised. Choose the Bank the IBAN belongs to.",
 		"Creditor id",
 		"Currency",
 		"Currency of the bank account",
@@ -983,6 +1022,7 @@
 		"May be posted without a person",
 		"More than the outstanding amount: {amount} of {outstanding}.",
 		"Neither the bank transaction code nor the text names a bank fee or interest.",
+		"No Bank is set up yet, and a Bank Account needs one; someone who may create Banks, such as a System Manager, sets it up first.",
 		"No maximum amount for automatic execution is set, so a person confirms.",
 		"No open liability matches the amount {amount}.",
 		"No tax line",
@@ -1023,12 +1063,14 @@
 		"Reason code {code}.",
 		"Reasons",
 		"Reference",
+		"Remember this IBAN for {party}",
 		"Row not yet allocated",
 		"Rule",
 		"Shows the kind of the row on its proposal and posts nothing.",
 		"Start Date",
 		"Stop List",
 		"Template of the remark",
+		"The IBAN of the row cannot be remembered for {party}.",
 		"The amount equals the outstanding amount, {amount}.",
 		"The amount is {amount}.",
 		"The amount of the row is zero.",
@@ -1058,6 +1100,8 @@
 		"The counterparty is the same bank account, {account}.",
 		"The counterparty's IBAN belongs to {party}.",
 		"The counterparty's IBAN is not an IBAN of {party}.",
+		"The counterparty's IBAN is recorded for another party, {party}, so the payment is not posted for this one.",
+		"The counterparty's IBAN is recorded for no other party.",
 		"The currency of the row, {row}, does not fit.",
 		"The currency of the row, {row}, is not the currency of the bank account {account}.",
 		"The currency of the row, {row}, is not the currency of the invoice, {invoice}.",
@@ -1122,6 +1166,7 @@
 		"Withdrawal of {amount}",
 		"Withdrawal of {amount} on {date}",
 		"Within the limit for automatic posting",
+		"You may not create Bank Accounts, so the IBAN cannot be remembered; the role Accounts User gives that right.",
 		"a bank fee",
 		"a payment of tax or social security",
 		"a transfer between own accounts",

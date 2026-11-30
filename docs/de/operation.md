@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 8cfffd19daf0db26c9f5d9111a66a7fb0d8acc5f7dc432698870753a916d904d -->
+<!-- translated from docs/en/operation.md sha256 ee5ba5dbfb1817785866fb5a940129540aa4dfcd8f7948a69412832974524a10 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -47,7 +47,7 @@ Das Formular einer Entscheidung beginnt mit dem, was ein Mensch braucht, um sie 
 
 Ein Paket bestimmt, wie sein Dokument und sein Vorschlag sich lesen ([Architektur](architecture.md#das-register)); für ein Paket, das es nicht tut, zeigt das Formular die Fakten mit ihren Bezeichnungen und die Vorschau als Tabelle. Ein Manager bearbeitet eine Entscheidung mit einer Schaltfläche:
 
-- **Bestätigen** zeigt den vorgeschlagenen Beleg noch einmal und fragt nach, führt dann die Prüfungen auf den gespeicherten Fakten erneut aus und führt die vorgeschlagene Aktion als handelnder Benutzer aus. Die Entscheidung hält das erzeugte Dokument fest, wer bestätigt hat und wann.
+- **Bestätigen** zeigt den vorgeschlagenen Beleg noch einmal mit dem, was die Prüfungen jetzt sagen, und fragt nach; dann führt es die Prüfungen auf den gespeicherten Fakten erneut aus und führt die vorgeschlagene Aktion als handelnder Benutzer aus. Die Entscheidung hält das erzeugte Dokument fest, wer bestätigt hat und wann, und die Prüfungen, trotz derer der Mensch bestätigt hat (siehe unten).
 - **Ändern** zeigt für jeden Parameter, den die Aktion erklärt, ein Eingabefeld mit Beschriftung und Hilfe, gefüllt mit dem Wert der Regel, und ein JSON-Objekt für weitere Werte; nur die Werte, die die Person ändert, ersetzen die der Regel. Es baut die Aktion neu, führt die Prüfungen aus und führt sie als handelnder Benutzer aus. Die Entscheidung behält die vorgeschlagene Aktion und hält die Werte der Person daneben fest. Lassen sich die Parameter der Regel nicht als Eingabefelder lesen, fragt Ändern nach den eigenen Werten als JSON-Objekt.
 - **Ablehnen** fragt nach einer Begründung und führt nichts aus; das Dokument bleibt für eine Person zur Bearbeitung. Ein Kandidat, auf den keine Regel mit bekannten Fakten passt, kann nur abgelehnt werden.
 - **Erneut auswerten** lässt das Dokument in der nächsten Generation neu auswerten, mit den jetzt freigegebenen Regeln; abgelehnt wird es, solange eine ausgeführte Entscheidung zu dem Dokument nicht rückgängig gemacht ist. Das Formular fragt danach einige Male im Abstand von wenigen Sekunden, ob die neue Entscheidung da ist; sobald sie da ist, lädt das Formular neu, zeigt sich als ersetzt mit dem Verweis auf die neue Entscheidung unter Was geschah und bietet an, sie zu öffnen; sonst zeigt ein Neuladen sie dort. Einen Vorschlag, den eine spätere Auswertung ersetzt, kann niemand mehr bestätigen oder ändern, und die Meldung nennt die neuere Entscheidung.
@@ -58,7 +58,16 @@ Eine Entscheidung, die auf etwas wartet, etwa die Bankzeile einer Umbuchung, der
 
 Jeder, der eine Entscheidung lesen darf, kann sie mit der Schaltfläche **Überprüfen** gegen ihre kanonische Form und Prüfsumme prüfen; jedes abweichende Feld wird genannt.
 
-Ein Vorschlag wird nur ausgeführt, solange seine Regelversion mit demselben Hash freigegeben ist, der handelnde Benutzer gültig ist und jede Prüfung besteht; sonst wird nichts ausgeführt und der Grund angezeigt. Zwei Personen können dieselbe Entscheidung nicht gleichzeitig bearbeiten: Die erste sperrt sie.
+Ein Vorschlag wird nur ausgeführt, solange seine Regelversion mit demselben Hash freigegeben ist, der handelnde Benutzer gültig ist und jede Prüfung besteht, die die Bücher schützt; sonst wird nichts ausgeführt und der Grund angezeigt. Zwei Personen können dieselbe Entscheidung nicht gleichzeitig bearbeiten: Die erste sperrt sie.
+
+### Was ein Mensch immer bestätigen kann und was nie
+
+Die Prüfungen eines Pakets gehören zu zwei Klassen ([Buchhaltungspaket](accounting.md#zwei-klassen-von-prüfungen)):
+
+- **Prüfungen, die nur die Automatik sperren**, entscheiden, ob ein Beleg ohne einen Menschen gebucht werden darf: beim Buchhaltungspaket die Sperrliste, der Höchstbetrag (auch wenn keiner gesetzt ist), das Startdatum der automatischen Buchung, Zinsen, die immer nur vorgeschlagen werden, und ein Zahler, dessen IBAN die Bücher für die Partei der Rechnung nicht kennen. Ihr Nichtbestehen macht einen Vorschlag und sagt, warum. Sie lehnen nie einen Menschen ab: Bestätigen und Ändern buchen trotz ihrer. Der Dialog von Bestätigen nennt sie als Warnung mit ihren Sätzen, und die Entscheidung hält als das, was der Mensch getan hat, jede davon mit ihrem Namen und dem Satz fest, den der Mensch gelesen hat; das Formular zeigt sie unter Was geschah. Die kanonische Form der Entscheidung bleibt, wie die Engine sie gemacht hat, und Prüfen besteht weiter.
+- **Prüfungen, die die Bücher schützen**, entscheiden, ob der Beleg überhaupt gebucht werden darf: ein offener Zeitraum, eine Zeile, die gebucht, nicht zugeordnet, nicht anderswo abgeglichen und vom Unternehmen der Regel ist, die Währung des Bankkontos, eine sichere Entscheidung, ein ausgeglichener Beleg ohne Steuerzeile und ein Zahler, dessen IBAN die Bücher nicht für eine andere Partei führen. Ihr Nichtbestehen lehnt auch einen Menschen ab: Der Dialog von Bestätigen sagt, welche, und Bestätigen bleibt abgeschaltet. Eine solche Zeile wird von Hand gebucht, oder ihre Ursache wird behoben und die Zeile erneut bewertet.
+
+Ist der Zahler einer Rechnung für ihre Partei nicht bekannt, bietet der Dialog von Bestätigen **Diese IBAN für** die Partei **merken** an, standardmäßig aus, mit der Bank zur Auswahl. Angehakt legt die Bestätigung auch das Bankkonto der Partei mit der IBAN an, als der Mensch und mit dessen Rechten, in derselben Transaktion wie die Buchung; die Entscheidung hält es fest, und ab der nächsten Zeile wird die Zahlung von dieser IBAN erkannt. Wer keine Bankkonten anlegen darf, und eine Site ohne jede Bank, sehen die Möglichkeit abgeschaltet, mit dem Grund ([Buchhaltungspaket](accounting.md#die-iban-des-zahlers-merken)).
 
 ## Auswertungen
 
