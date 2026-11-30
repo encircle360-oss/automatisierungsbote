@@ -119,9 +119,9 @@ def _nearest(
 ) -> Result[LiabilityPayment]:
 	"""The payment against the one open liability nearest to the amount, only ever proposed: it pays the row's amount
 	and leaves the difference open on the liability account, or puts it there. Not certain when the text quotes a
-	period that has no open liability, when no single liability is nearest, or when the nearest is further from the
-	amount than its own amount, which is no explanation of the payment, such as what an earlier month left open
-	while the liability of this one is not posted yet."""
+	period that has no open liability; when the nearest is further from the amount than its own amount, which is no
+	explanation of the payment, such as what an earlier month left open while the liability of this one is not
+	posted yet; or when no single liability is the nearest."""
 	if quoted:
 		in_period = [item for item in explanations if normalise_period(item[0].period) in quoted]
 		if explanations and not in_period:
@@ -135,12 +135,12 @@ def _nearest(
 	distance = min(_distance(item, paid) for item in explanations)
 	nearest = [item for item in explanations if _distance(item, paid) == distance]
 	candidates = tuple(_payment(row, posting_date, currency, item) for item in nearest)
+	if all(distance >= _total(item) for item in nearest):
+		return not_certain(reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount=paid), candidates=candidates)
 	if len(nearest) > 1 or len(nearest[0]) > 1:
 		return not_certain(reason(Code.NEAREST_LIABILITY_UNCLEAR, amount=paid), candidates=candidates)
 	(liability,) = nearest[0]
 	outstanding = normalise_amount(liability.amount)
-	if distance >= outstanding:
-		return not_certain(reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount=paid), candidates=candidates)
 	lines = (
 		PostingLine(
 			Role.LIABILITY, Side.DEBIT, paid, qualifier=liability.account_role, party=liability.party
