@@ -220,7 +220,8 @@ def _conditions(
 	]
 
 
-def _trigger(name: str, registry: Registry, formatter: Formatter) -> str:
+def trigger_text(name: str, registry: Registry, formatter: Formatter) -> str:
+	"""What starts a trigger in words, such as When a Bank Transaction is submitted; an unknown trigger by its name."""
 	try:
 		trigger = registry.trigger(name)
 	except RegistryError:
@@ -420,7 +421,7 @@ def rule_sheet(
 		"state": formatter.translate(state) if state else "",
 		"mode": formatter.translate(mode) if mode else "",
 		"hash": fields.get("content_hash") or "",
-		"trigger": {"name": trigger, "text": _trigger(trigger, registry, formatter)},
+		"trigger": {"name": trigger, "text": trigger_text(trigger, registry, formatter)},
 		"conditions": _conditions(conditions, labels, answer_as, formatter, choices),
 		"no_conditions": "" if conditions else formatter.translate(NO_CONDITIONS),
 		"groups_note": formatter.translate(GROUPS),
