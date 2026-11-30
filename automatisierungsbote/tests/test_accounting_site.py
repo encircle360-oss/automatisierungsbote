@@ -7,6 +7,7 @@ among them a wage tax liability of account type Tax; a second company uses ERPNe
 for the settings. All names are invented; every IBAN has bank code 12345678 and valid check digits."""
 
 import json
+import re
 from contextlib import contextmanager
 from copy import deepcopy
 from decimal import Decimal
@@ -541,6 +542,24 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 		).insert()
 		document.submit()
 		return document.name
+
+	def test_derive_from_my_invoices_proposes_a_pattern_from_their_numbers(self):
+		"""The names of the sales invoices and the suppliers' numbers of the purchase invoices, with the share the
+		pattern matches; nothing is saved."""
+		for index in range(5):
+			self.purchase_invoice(10, f"EXQ-2026-{index:04d}")
+		self.sales_invoice(10)
+		purchase = bank_posting_settings.derive_invoice_pattern(COMPANY, "purchase")
+		sales = bank_posting_settings.derive_invoice_pattern(COMPANY, "sales")
+		self.assertTrue(re.fullmatch(f"(?:{purchase['pattern']})", "EXQ-2026-0017", re.IGNORECASE))
+		self.assertGreaterEqual(purchase["total"], 5)
+		self.assertLessEqual(purchase["matched"], purchase["total"])
+		self.assertTrue(sales["pattern"])
+		self.assertTrue(sales["examples"])
+		with self.assertRaises(frappe.ValidationError):
+			bank_posting_settings.derive_invoice_pattern(COMPANY, "other")
+		with acting_as(CLERK), self.assertRaises(frappe.PermissionError):
+			bank_posting_settings.derive_invoice_pattern(COMPANY, "sales")
 
 	def purchase_invoice(self, amount, number) -> str:
 		document = frappe.get_doc(
