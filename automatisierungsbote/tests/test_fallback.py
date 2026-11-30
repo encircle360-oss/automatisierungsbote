@@ -2,7 +2,7 @@
 match it, yields to such a rule and is named with `fallback_yields`, is at best a proposal whatever its mode, and
 never becomes automatic. Two fallback rules that match are not unique, as any two rules. A case without a fallback
 rule, or with one that does not match, is decided exactly as before. The actions here are registered only in these
-tests; no action of the app's packs is a fallback."""
+tests; of the app's packs only the proposal from history is a fallback."""
 
 from decimal import Decimal
 from unittest import TestCase
@@ -79,10 +79,12 @@ class FallbackActionTest(TestCase):
 			with self.subTest(value=value), self.assertRaises(InvalidEntry):
 				Action(FALLBACK, build_preview, execute, undo, fallback=value)
 
-	def test_no_action_of_the_packs_of_the_app_is_a_fallback(self):
+	def test_the_proposal_from_history_is_the_one_fallback_of_the_packs_of_the_app(self):
 		actions = build(PACKS).entries(Kind.ACTION)
 		self.assertTrue(actions)
-		self.assertEqual([entry.name for entry in actions if entry.declaration.fallback], [])
+		self.assertEqual(
+			[entry.name for entry in actions if entry.declaration.fallback], ["bank.history_proposal"]
+		)
 
 
 class FallbackModeTest(TestCase):

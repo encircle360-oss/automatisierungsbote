@@ -395,3 +395,61 @@ class IbanKnownTest(TestCase):
 class ModuleTest(TestCase):
 	def test_the_module_imports_no_frappe(self):
 		self.assertNotIn("frappe", history.__dict__)
+
+
+class MoreBuildTest(TestCase):
+	def test_several_invoices_of_the_amount_leave_the_payment_to_a_person(self):
+		found = history_context(booking(30), booking(60))
+		preview = build_history_proposal(
+			context(
+				found,
+				parties=(KnownParty("Supplier", "Example Supplies"),),
+				invoices=(invoice("INV-1", "119.00"), invoice("INV-2", "119.00")),
+			),
+			PARAMETERS,
+		)
+		self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
+		self.assertIn("several_invoices_fit", [item["code"] for item in preview["reasons"]])
+		self.assertTrue(preview["checks"][TARGET_ALLOWED]["passed"])
+
+	def test_a_row_of_a_bank_account_that_is_no_own_account(self):
+		found = history_context(booking(30, OFFICE), booking(60, OFFICE))
+		preview = build_history_proposal(
+			context(
+				found, bank_row=row(account="elsewhere"), linked_accounts={"Office supplies": OFFICE_INFO}
+			),
+			PARAMETERS,
+		)
+		self.assertIsNone(preview["voucher"])
+
+
+class SentenceTest(TestCase):
+	"""What a person reads: each earlier booking with its voucher and its row linked, and what the company knows a
+	counterparty as by its name."""
+
+	def test_an_earlier_booking_links_its_voucher_and_its_row(self):
+		from automatisierungsbote.core.display import Reference
+		from automatisierungsbote.packs.accounting.views import sentence
+
+		found = sentence(
+			"history_booking",
+			{
+				"date": "2027-01-01",
+				"voucher": "ACC-PAY-1",
+				"voucher_type": "Payment Entry",
+				"row": "ACC-BTN-1",
+			},
+		)
+		self.assertEqual(found.values["voucher"], Reference("ACC-PAY-1", (("Payment Entry", "name"),)))
+		self.assertEqual(found.values["row"], Reference("ACC-BTN-1", (("Bank Transaction", "name"),)))
+		self.assertEqual(found.values["date"], date(2027, 1, 1))
+		bare = sentence("history_booking", {"date": "2027-01-01"})
+		self.assertNotIn("voucher", bare.values)
+
+	def test_what_the_company_knows_the_counterparty_as(self):
+		from automatisierungsbote.core.display import Term
+		from automatisierungsbote.packs.accounting.views import sentence
+
+		found = sentence("history_counterparty_of_own_rule", {"kind": "liability_payee"})
+		self.assertEqual(found.values["kind"], Term("Payee of liabilities"))
+		self.assertEqual(sentence("history_counterparty_of_own_rule", {"kind": "x"}).values["kind"], "x")

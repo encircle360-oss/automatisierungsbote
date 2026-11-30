@@ -16,6 +16,7 @@ from automatisierungsbote.core.rules import rule_hash, validate_rule
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import plans, reading, starter
 from automatisierungsbote.packs.accounting.actions import (
+	DECLARED,
 	account_posting,
 	direct_debit_return,
 	fee,
@@ -103,10 +104,18 @@ def as_loaded(rule):
 	return rule_from_fields(fields, conditions)
 
 
+FALLBACKS = frozenset(action.name for action in DECLARED if action.fallback)
+"""The actions that only ever take a row no other rule takes; the engine decides that, so `matching` leaves their rules
+out and `HistoryStarterRuleTest` tests the one starter rule of such an action."""
+
+
 def matching(rules, facts) -> list[tuple[str, frozenset]]:
-	"""The cases whose rules match the facts, each with the facts it read that were unknown."""
+	"""The cases whose rules match the facts, each with the facts it read that were unknown; the rules of a fallback
+	are left out."""
 	found = []
 	for rule in rules:
+		if rule.action in FALLBACKS:
+			continue
 		result = compiled(rule).evaluate(facts)
 		if result.truth == Truth.TRUE:
 			found.append((rule.case, result.unknown))
@@ -170,6 +179,7 @@ class StarterRulesTest(TestCase):
 				"third_party_money",
 				"direct_debit_return",
 				"tax_office",
+				"history",
 			),
 		)
 		self.assertEqual(tuple(OPTIONAL), ("third_party_money",))
@@ -206,6 +216,7 @@ class StarterRulesTest(TestCase):
 			"third_party_money": account_posting.ACCOUNT_POSTING,
 			"direct_debit_return": direct_debit_return.DIRECT_DEBIT_RETURN,
 			"tax_office": tax_payment.TAX_PAYMENT,
+			"history": "bank.history_proposal",
 		}
 		rules, _missing = starter_rules(FULL, "ext", {"third_party_money": {"account": "Money of others"}})
 		self.assertEqual([rule.case for rule in rules], [case for case in CASES if case != "wage_tax"])
@@ -521,6 +532,45 @@ class StarterRulesTest(TestCase):
 		self.assertEqual(set(rule.parameters), {"remark"})
 		refund = deposit(description="umsatzsteuer 26 75,00", counterparty_iban=TAX_OFFICE_IBAN)
 		self.assertEqual(matching(self.rules, refund), [("tax_office", frozenset())])
+
+
+class HistoryStarterRuleTest(TestCase):
+	"""The starter rule of proposals from history needs no setting and takes any row that names its counterparty by
+	an IBAN, an account number or a name; the engine lets it take part only where no other rule matches."""
+
+	def setUp(self):
+		rules, _missing = starter_rules(BankPostingSettings(company=COMPANY), "ext")
+		(self.rule,) = [rule for rule in rules if rule.case == "history"]
+
+	def test_its_action_parameters_and_conditions(self):
+		self.assertEqual(self.rule.action, "bank.history_proposal")
+		self.assertEqual(
+			dict(self.rule.parameters),
+			{"min_history": 2, "window": 5, "max_age_days": 400, "remark": REMARKS["history"]},
+		)
+		self.assertEqual(
+			[(item.group, item.fact, item.operator) for item in self.rule.conditions],
+			[
+				(1, "direction", "is set"),
+				(1, "counterparty_iban", "is set"),
+				(2, "direction", "is set"),
+				(2, "counterparty_account_number", "is set"),
+				(3, "direction", "is set"),
+				(3, "counterparty_name", "is set"),
+			],
+		)
+
+	def test_a_row_that_names_its_counterparty(self):
+		rule = compiled(self.rule)
+		for facts in (
+			withdrawal(counterparty_iban=SUPPLIER_IBAN),
+			deposit(counterparty_account_number="MERCHANT@EXAMPLE.COM"),
+			withdrawal(counterparty_name="example supplies"),
+		):
+			with self.subTest(facts=facts):
+				self.assertEqual(rule.evaluate(facts).truth, Truth.TRUE)
+		self.assertEqual(rule.evaluate(withdrawal(description="cash")).truth, Truth.UNKNOWN)
+		self.assertFalse(rule.evaluate(withdrawal(description="cash")).supported)
 
 
 class PartiesOfOtherRulesTest(TestCase):
