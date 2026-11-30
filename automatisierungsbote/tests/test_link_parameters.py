@@ -141,6 +141,24 @@ class LinkFormTest(LinkTestCase):
 		self.assertEqual(form["other"], '{\n  "suppliers": []\n}')
 		json.dumps(form)
 
+	def test_a_link_the_reader_may_not_search_says_which_roles_may(self):
+		"""The manager of the tests reads no accounts, suppliers or employees, so the dialog could offer none; it says
+		so, with the roles that may read them, and grants nothing."""
+		with as_user(user("manager")):
+			form = rules.parameter_form(pack.LINK_ACTION, None, CHART_COMPANY)
+			german = in_german(lambda: rules.parameter_form(pack.LINK_ACTION, None, CHART_COMPANY))
+			self.assertFalse(frappe.has_permission("Account", "read"))
+		by_key = {item["key"]: item for item in form["parameters"]}
+		self.assertIn("You may not read Account", by_key["account"]["unreadable"])
+		self.assertIn("Accounts User", by_key["account"]["unreadable"])
+		self.assertIn("Supplier", by_key["suppliers"]["unreadable"])
+		self.assertIn("Employee", by_key["employee"]["unreadable"])
+		self.assertIn(
+			"nicht lesen", {item["key"]: item for item in german["parameters"]}["supplier"]["unreadable"]
+		)
+		administrator = rules.parameter_form(pack.LINK_ACTION, None, CHART_COMPANY)
+		self.assertEqual({item["unreadable"] for item in administrator["parameters"]}, {""})
+
 	def test_without_a_company_the_filters_on_it_find_nothing(self):
 		with as_user(user("manager")):
 			form = rules.parameter_form(pack.LINK_ACTION, None)
