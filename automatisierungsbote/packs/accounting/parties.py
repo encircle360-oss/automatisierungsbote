@@ -320,7 +320,12 @@ class _Stage:
 	def _by_period(self, exact: tuple[OpenInvoice, ...], paid: Decimal) -> Result[Allocation]:
 		"""Several open invoices of the amount: the one of the month the text names, or, proposed only, the one of
 		the month of the row's date; otherwise none."""
-		several = reason(Code.SEVERAL_INVOICES_FIT, count=len(exact), amount=paid)
+		several = reason(
+			Code.SEVERAL_INVOICES_FIT,
+			count=len(exact),
+			amount=paid,
+			numbers=tuple(item.number for item in exact),
+		)
 		named = bool(self.months)
 		month = (next(iter(self.months)) if len(self.months) == 1 else None) if named else _month(self.day)
 		dated = [

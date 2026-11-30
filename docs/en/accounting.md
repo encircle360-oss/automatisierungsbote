@@ -681,6 +681,12 @@ Interest is never posted automatically, whatever its mode. The VAT prepayment is
 | `not_reconciled_elsewhere` | No voucher is linked to the row and none is reserved for it. |
 | `reconciled_elsewhere` | A voucher is already linked to the row or reserved for it. |
 | `automatic_allowed` | The voucher may be posted automatically. |
+| `proposed_invoice_of_row_month` | Only proposed: several open invoices of the party have the amount (all named), and the rule took the one of the month of the row, because the text names no month. |
+| `proposed_shared_account` | Only proposed: several parties share the counterparty's account. |
+| `proposed_nearest_liability` | Only proposed: no open liability matches the amount, and the voucher pays the nearest one, with the difference. |
+| `proposed_return` | Only proposed: a returned direct debit. |
+| `proposed_interest` | Only proposed: interest. |
+| `proposed_from_history` | Only proposed: a booking taken from the earlier rows of the counterparty. |
 | `voucher_balances` | The voucher balances and has the row's amount. |
 | `voucher_unbalanced` | The voucher does not balance, or its amount is not the row's. |
 | `no_tax_line` | The voucher has no line on a tax account. |

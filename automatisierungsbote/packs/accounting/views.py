@@ -86,7 +86,8 @@ PHRASES: Mapping[Code, str] = {
 	Code.INVOICES_NAMED: "The text names the open invoices {numbers}, outstanding {amount}.",
 	Code.INVOICE_AMOUNT_UNIQUE: "No invoice is named; the invoice {number} is the one open invoice of the party "
 	"with the amount {amount}.",
-	Code.SEVERAL_INVOICES_FIT: "{count} open invoices of the party have the amount {amount}; a person chooses.",
+	Code.SEVERAL_INVOICES_FIT: "{count} open invoices of the party have the amount {amount}: {numbers}; a person "
+	"chooses.",
 	Code.INVOICE_OF_NAMED_PERIOD: "Of these, the text names the period {period} of the invoice {number}.",
 	Code.INVOICE_OF_BOOKING_MONTH: "Of these, only the invoice {number} is dated in {period}, the month of the row; "
 	"as the text names no period, a person confirms.",
@@ -191,6 +192,18 @@ PHRASES: Mapping[Code, str] = {
 	Code.NOT_RECONCILED_ELSEWHERE: "No voucher is linked to the row yet.",
 	Code.RECONCILED_ELSEWHERE: "{vouchers} vouchers are linked to the row already.",
 	Code.AUTOMATIC_ALLOWED: "The voucher may be posted without a person.",
+	Code.PROPOSED_INVOICE_OF_ROW_MONTH: "{count} open invoices of the party have the amount {amount}: {numbers}. The "
+	"rule took {number}, dated in {period}, the month of the row, because the text names no month: confirm it or "
+	"choose another.",
+	Code.PROPOSED_SHARED_ACCOUNT: "{count} parties share the counterparty's account, so only a person confirms which "
+	"one is paid.",
+	Code.PROPOSED_NEAREST_LIABILITY: "No open liability matches the amount {amount}; the nearest, {outstanding}, "
+	"differs by {difference}: confirm the payment against it or book it by hand.",
+	Code.PROPOSED_RETURN: "A returned direct debit is always confirmed by a person, because the row does not tell "
+	"whether the invoice is open again.",
+	Code.PROPOSED_INTEREST: "Interest is always confirmed by a person.",
+	Code.PROPOSED_FROM_HISTORY: "A booking taken from the earlier rows of the counterparty is always confirmed by a "
+	"person.",
 	Code.VOUCHER_BALANCES: "Debit and credit agree: {amount}.",
 	Code.VOUCHER_UNBALANCED: "The voucher does not balance.",
 	Code.NO_TAX_LINE: "The voucher has no tax line.",

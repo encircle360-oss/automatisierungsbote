@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 feb64203bfb5449b90aae32e80ff9ca451cbb98a97f188bc79d1462e78d04545 -->
+<!-- translated from docs/en/accounting.md sha256 c8a4bca23f3252cda324bbb68173b88380776ff530ef01fc897f47e7680ce0f4 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -682,6 +682,12 @@ Zinsen werden nie automatisch gebucht, in welchem Modus auch immer. Die Umsatzst
 | `not_reconciled_elsewhere` | Mit der Zeile ist kein Beleg verknüpft, und keiner ist für sie vorgemerkt. |
 | `reconciled_elsewhere` | Mit der Zeile ist schon ein Beleg verknüpft, oder einer ist für sie vorgemerkt. |
 | `automatic_allowed` | Der Beleg darf automatisch gebucht werden. |
+| `proposed_invoice_of_row_month` | Nur vorgeschlagen: Mehrere offene Rechnungen der Partei lauten über den Betrag (alle genannt), und die Regel hat die des Monats der Zeile genommen, weil der Text keinen Monat nennt. |
+| `proposed_shared_account` | Nur vorgeschlagen: Mehrere Parteien teilen sich das Konto der Gegenseite. |
+| `proposed_nearest_liability` | Nur vorgeschlagen: Keine offene Verbindlichkeit passt zum Betrag, und der Beleg zahlt die nächstliegende, mit der Differenz. |
+| `proposed_return` | Nur vorgeschlagen: eine Rücklastschrift. |
+| `proposed_interest` | Nur vorgeschlagen: Zinsen. |
+| `proposed_from_history` | Nur vorgeschlagen: eine Buchung, die aus den früheren Zeilen der Gegenseite übernommen ist. |
 | `voucher_balances` | Der Beleg ist ausgeglichen und hat den Betrag der Zeile. |
 | `voucher_unbalanced` | Der Beleg ist nicht ausgeglichen, oder sein Betrag ist nicht der der Zeile. |
 | `no_tax_line` | Der Beleg hat keine Zeile auf einem Steuerkonto. |
