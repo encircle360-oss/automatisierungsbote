@@ -333,3 +333,13 @@ def withdrawal_problem(fields: Mapping[str, object], *, previous_gone: bool) -> 
 	if fields.get("shadow_agreement") in (None, "", AGREEMENTS[None]):
 		return "unchanged"
 	return None if previous_gone else "already_compared"
+
+
+def latest_after(rows: Iterable[Mapping[str, object]], generation: int) -> str | None:
+	"""The name of the latest evaluation of a document after the given one, or None while there is none."""
+	later = [
+		row
+		for row in rows
+		if isinstance(row.get("generation"), int) and row["generation"] > generation  # type: ignore[operator]
+	]
+	return str(max(later, key=lambda row: row["generation"])["name"]) if later else None  # type: ignore[arg-type,return-value]
