@@ -69,20 +69,36 @@ REMARKS: Mapping[str, str] = {
 FEE_PHRASES = (
 	"Kontoführung",
 	"Kontoführungsentgelt",
+	"Kontoführungsentgelte",
+	"Kontoführungsgebühr",
+	"Kontoführungsgebühren",
 	"Entgelt",
 	"Entgelte",
+	"Postenentgelt",
+	"Postenentgelte",
 	"Gebühr",
 	"Gebühren",
+	"Abschluss",
+	"Rechnungsabschluss",
+	"Abschlussposten",
+	"Kontoabschluss",
 	"Account fee",
 )
+"""The words of a fee. German banks book their periodic fees as the closing of the account ("Abschluss",
+"Rechnungsabschluss"); such a closing can hold debit interest as well, which the manager checks before the release
+(see the documentation of the starter rules)."""
 INTEREST_PHRASES = ("Zinsen", "Habenzinsen", "Zinsgutschrift", "Interest")
+DEBIT_INTEREST_PHRASES = ("Sollzinsen", "Überziehungszinsen", "Zins")
+"""The words of interest that leave a row of the fee rule to a person: a closing that names its interest is no fee
+alone."""
 MAX_FEE = 100
 MAX_INTEREST = 1000
 """The bounds of a fee and of interest, in the currency of the row: parameters a manager reviews before release."""
 
-FEE_PATTERN = "kontoführung|entgelt|gebühr|account fee"
+FEE_PATTERN = "kontoführung|entgelt|gebühr|account fee|abschluss[^a-zäöüß]|abschluss$|abschlussposten"
 INTEREST_PATTERN = "zins|interest"
-"""What the description must contain for the rule to match; the action then reads the phrases as whole tokens."""
+"""What the description must contain for the rule to match; the action then reads the phrases as whole tokens. A
+closing ends its word, so that a final payment ("Abschlusszahlung") is no fee."""
 
 LIABILITY_ROLES = {"wage_tax": "wage_tax", "social_security": "social_security", "net_wages": "net_wages"}
 
@@ -173,11 +189,25 @@ def _invoice(direction: str, field: str):
 	return build
 
 
-def _charge(action: str, field: str, direction: str, pattern: str, phrases: tuple[str, ...], bound: int):
+def _charge(
+	action: str,
+	field: str,
+	direction: str,
+	pattern: str,
+	phrases: tuple[str, ...],
+	bound: int,
+	other: tuple[str, ...] = (),
+):
 	def build(settings: BankPostingSettings) -> Built:
 		if not getattr(settings, field):
 			return (field,)
-		parameters = {"phrases": list(phrases), "max_amount": bound, "accept_unknown_counterparty": True}
+		parameters: dict[str, object] = {
+			"phrases": list(phrases),
+			"max_amount": bound,
+			"accept_unknown_counterparty": True,
+		}
+		if other:
+			parameters["other_phrases"] = list(other)
 		return _Content(
 			action,
 			(
@@ -220,7 +250,15 @@ BUILDERS: Mapping[str, Callable[[BankPostingSettings], Built]] = {
 	),
 	"sales_invoice": _invoice("deposit", "sales_invoice_pattern"),
 	"purchase_invoice": _invoice("withdrawal", "purchase_invoice_pattern"),
-	"fee": _charge(FEE, "fee_expense_account", "withdrawal", FEE_PATTERN, FEE_PHRASES, MAX_FEE),
+	"fee": _charge(
+		FEE,
+		"fee_expense_account",
+		"withdrawal",
+		FEE_PATTERN,
+		FEE_PHRASES,
+		MAX_FEE,
+		INTEREST_PHRASES + DEBIT_INTEREST_PHRASES,
+	),
 	"interest": _charge(
 		INTEREST, "interest_income_account", "deposit", INTEREST_PATTERN, INTEREST_PHRASES, MAX_INTEREST
 	),

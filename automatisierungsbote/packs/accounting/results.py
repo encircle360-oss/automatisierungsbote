@@ -78,6 +78,7 @@ class Code(StrEnum):
 	COUNTERPARTY_NOT_STOPPED = "counterparty_not_stopped"
 	AMOUNT_WITHIN_CAP = "amount_within_cap"
 	AMOUNT_ABOVE_CAP = "amount_above_cap"
+	AMOUNT_CAP_NOT_SET = "amount_cap_not_set"
 	DATE_ON_OR_AFTER_START = "date_on_or_after_start"
 	DATE_BEFORE_START = "date_before_start"
 	PERIOD_OPEN = "period_open"

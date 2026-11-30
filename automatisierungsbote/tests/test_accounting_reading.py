@@ -271,6 +271,51 @@ class FactsTest(TestCase):
 		self.assertIs(found["service_fee_row"], False)
 
 
+class KnownEmptyTest(TestCase):
+	"""A fact is passed as empty only where the pack knows that the value does not exist; everywhere else an empty
+	field stays unknown, because the transport may not have filled it."""
+
+	SERVICE_FACTS = (
+		"service_event_code",
+		"service_fee_row",
+		"service_bank_reference",
+		"service_related_record",
+	)
+
+	def found(self, values, service_account):
+		return facts(values, service_account=service_account, own_ibans=set(), stopped_ibans=set())
+
+	def test_a_row_on_another_bank_account_than_the_service_has_no_service_facts(self):
+		found = self.found(
+			transaction(transaction_type="Lastschrift", description="Bank reference: BR-1")
+			| {STRUCTURED_FIELDS["related_source_record_id"]: "9AB"},
+			"Service",
+		)
+		for key in self.SERVICE_FACTS:
+			with self.subTest(key=key):
+				self.assertIn(key, found)
+				self.assertIsNone(found[key])
+
+	def test_without_a_service_account_in_the_settings_the_service_facts_stay_unknown(self):
+		found = self.found(transaction(), None)
+		self.assertEqual(set(self.SERVICE_FACTS) & set(found), set())
+
+	def test_a_row_whose_bank_account_is_not_known_has_unknown_service_facts(self):
+		found = self.found(transaction(bank_account=None), "Service")
+		self.assertEqual(set(self.SERVICE_FACTS) & set(found), set())
+
+	def test_an_empty_field_of_a_service_row_stays_unknown(self):
+		found = self.found(
+			transaction(bank_account="Service", transaction_type=None, description=None), "Service"
+		)
+		self.assertEqual(set(self.SERVICE_FACTS) & set(found), set())
+
+	def test_no_other_fact_is_passed_as_empty(self):
+		empty = {key: None for key in reading.STOCK_FIELDS if key not in ("name", "bank_account", "company")}
+		found = self.found(transaction(**empty) | dict.fromkeys(STRUCTURED_FIELDS.values(), ""), "Service")
+		self.assertEqual({key for key, value in found.items() if value is None}, set(self.SERVICE_FACTS))
+
+
 class OwnAccountTest(TestCase):
 	def test_a_bank_account(self):
 		account = own_account(

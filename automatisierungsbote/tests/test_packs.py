@@ -84,7 +84,7 @@ class AccountingDeclarationsTest(TestCase):
 				)
 
 	def test_each_action_declares_the_parameters_it_reads(self):
-		charge = ("codes", "phrases", "max_amount", "accept_unknown_counterparty", "remark")
+		charge = ("codes", "phrases", "other_phrases", "max_amount", "accept_unknown_counterparty", "remark")
 		expected = dict.fromkeys(ACTIONS, ("remark",)) | {FEE: charge, INTEREST: charge, labels.LABEL: ()}
 		for name, keys in expected.items():
 			with self.subTest(action=name):
@@ -94,6 +94,7 @@ class AccountingDeclarationsTest(TestCase):
 		types = {
 			"codes": ParameterType.LINES,
 			"phrases": ParameterType.LINES,
+			"other_phrases": ParameterType.LINES,
 			"max_amount": ParameterType.NUMBER,
 			"accept_unknown_counterparty": ParameterType.CHECK,
 			"remark": ParameterType.TEXT,

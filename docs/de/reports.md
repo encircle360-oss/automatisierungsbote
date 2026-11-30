@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 a727d6849c3ac0eaa0035b849a0e43d8110cbd22e7b5f7eeb3dca0e2ee6f03b1 -->
+<!-- translated from docs/en/reports.md sha256 eee93471fe7b1c34ddfb722112cb6107f0cf51ea0ab2c77431f991347e118be0 -->
 # Auswertungen
 
 [English](../en/reports.md)
@@ -88,7 +88,7 @@ Unter jeder Version folgt eine Zeile je Grundlage ihrer abweichenden Entscheidun
 
 Mit Abweichungen auflisten zeigt die Auswertung jede abweichende Schattenentscheidung nach der Zeit, zu der sie getroffen wurde: das Dokument, die Regelversion, was vorgeschlagen wurde, im Satz ihres Vorschlags, das verglichene Dokument (Stattdessen gebucht), die erste Abweichung in Worten und wann verglichen wurde.
 
-Die Schwelle zählt nur Entscheidungen, deren Prüfungen bestanden und die ein Mensch bearbeitet hat; die Spalten der Auswertung zählen jede Schattenentscheidung des Zeitraums und können daher von den Zahlen der Schwelle abweichen.
+Die Schwelle zählt nur Entscheidungen, deren Prüfungen bestanden sind, abgesehen von denen, die nur entscheiden, ob ein Mensch bestätigt, wie die Obergrenze, und die ein Mensch bearbeitet hat; die Spalten der Auswertung zählen jede Schattenentscheidung des Zeitraums und können daher von den Zahlen der Schwelle abweichen.
 
 ## Regelverzeichnis
 

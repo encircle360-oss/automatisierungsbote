@@ -5,6 +5,7 @@ with a proposal: confirm it, change it, reject it, and undo what was executed, w
 
 import json
 import threading
+from dataclasses import replace
 
 import frappe
 from frappe.core.doctype.data_import.importer import Importer
@@ -15,6 +16,8 @@ from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import Decision, Subject
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
+from automatisierungsbote.core.registry import Check
+from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import COMPANY, as_user, make_rule, user
@@ -152,6 +155,22 @@ class WriterTest(DecisionTestCase):
 			(record.subject.rule_hash, record.checks_passed, record.agreed), (shadow.content_hash, True, None)
 		)
 		self.assertIsNotNone(record.decided_at.utcoffset())
+
+	def test_the_gate_counts_a_shadow_decision_that_failed_only_a_check_of_confirmation(self):
+		# Rules of the same content share the hash, so the decisions of this test must not reach the others.
+		frappe.db.savepoint("confirmation_check")
+		self.addCleanup(frappe.db.rollback, save_point="confirmation_check")
+		registry = pack.registry()
+		registry.declare(Check("test.capped", pack.described, confirmation_only=True), pack=pack.NAME)
+		shadow = released_rule("Shadow")
+		capped = CheckResult("test.capped", False, Reason("cap_not_set"))
+		other = CheckResult("test.other", False, Reason("not_right"))
+		for failed in (capped, other):
+			decision = proposal(make_note(), shadow)
+			decisions.record(replace(decision, checks=(*decision.checks, failed)), company=COMPANY)
+		with site_registry.using(registry):
+			records = decisions.shadow_records(shadow.content_hash)
+		self.assertEqual([record.checks_passed for record in records], [True, False])
 
 
 def _write_in_own_connection(site: str, sites_path: str, note: str, barrier, results: list, index: int):

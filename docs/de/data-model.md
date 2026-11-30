@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 c96b6f7ed63e3a3d5a45e26ab093eb84e9f28656892e58fabf17d5a72daa07ff -->
+<!-- translated from docs/en/data-model.md sha256 4fc343c98f375eae17b615fb184ce7c3933efd8e1e34acf8cc386c54eb4148c2 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -103,7 +103,7 @@ Die Schaltfläche Überprüfen einer Entscheidung, die jeder nutzen kann, der si
 
 Eine Entscheidung im Modus Schatten sagt, was die Regel getan hätte, ohne es zu tun. Ob das mit dem übereinstimmt, was stattdessen getan wurde, wird einmal an der Entscheidung festgehalten: Unbekannt, bis verglichen wurde, dann Übereinstimmend oder Abweichend, mit der Zeit, einem Begründungscode als Grundlage des Vergleichs und dem Dokument, mit dem verglichen wurde. Den Vergleich hält nur der Code der App, der Engine und der Pakete fest; es gibt dafür keine Schaltfläche und keine Methode des Desks oder von REST. Nur eine Schattenentscheidung, die nicht ausgeführt wurde, wird verglichen. Derselbe Vergleich ein zweites Mal ändert nichts; ein anderes Ergebnis wird zurückgewiesen, es sei denn, das verglichene Dokument wurde inzwischen storniert oder gelöscht, was einen neuen Vergleich erlaubt. Das verglichene Dokument wird genannt, nicht verlinkt, so dass es wie gewohnt gelöscht werden kann.
 
-Die Trefferquoten-Schwelle zählt nur Schattenentscheidungen, die Übereinstimmend oder Abweichend sind und deren Prüfungen bestanden haben; eine Entscheidung, die noch Unbekannt ist, zählt nicht.
+Die Trefferquoten-Schwelle zählt nur Schattenentscheidungen, die Übereinstimmend oder Abweichend sind und deren Prüfungen bestanden haben, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt (`Check.confirmation_only`); eine Entscheidung, die noch Unbekannt ist, zählt nicht.
 
 ## Automation Company Settings
 

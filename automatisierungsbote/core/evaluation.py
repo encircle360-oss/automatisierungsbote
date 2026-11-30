@@ -5,7 +5,10 @@
    and the decision names it with the reason `fact_provider_failed`.
 2. Rules: each released rule that is not off is evaluated on the facts with its compiled conditions. A rule that
    cannot be read, does not fit the hash it was released with, or no longer fits the registry is invalid: it is
-   taken as one that could match (unknown), named with `rule_invalid`, and nothing is executed beside it.
+   taken as one that could match (unknown), named with `rule_invalid`, and nothing is executed beside it. Whether
+   unknown conditions are supported by what is known goes to the outcome with them; a rule with a model step that
+   waits only for its answer counts as supported, and so does a rule that lacks a fact because its provider failed,
+   so that the failure reaches a person.
 3. Model step: a rule with a model step yields to a rule without one that matches; it takes no part then, and the
    decision names it with `model_step_yields`. For exactly one matching rule with a model step, or for exactly one
    whose conditions are unknown only because they test the facts its answer adds, the model is asked once
@@ -19,8 +22,9 @@
    (`with_rule`), and the checks of the action and those the rule adds run on the facts and the preview. A check
    that raises or answers with something else than its own check result has failed (`check_error`); a preview that
    cannot be built fails the check `engine.preview` and leaves no preview.
-5. Verdict and decision: the core's `derive_outcome` decides, and `Decision.from_verdict` records it, with the
-   facts the answer added among the facts.
+5. Verdict and decision: the core's `derive_outcome` decides, with the names of the checks the registry declares as
+   only deciding whether a person confirms, and `Decision.from_verdict` records it, with the facts the answer added
+   among the facts.
 
 Every call into a pack runs through a guard. Without a site the guard is `isolated`; the engine of the site passes
 one that runs the call in a savepoint of its own. The guard raises `StepFailed`, which names the step and the
@@ -381,11 +385,12 @@ def evaluate_case(
 		rule: Rule = released.rule  # type: ignore[assignment]
 		if result.truth == Truth.TRUE:
 			matching.append((released, len(evaluations), compiled))
-		elif (
+		waits = (
 			result.truth == Truth.UNKNOWN
 			and rule.model_step is not None
 			and result.unknown <= answer_facts(rule.model_step, registry, rule.trigger).keys()
-		):
+		)
+		if waits:
 			pending.append((released, len(evaluations), compiled))
 		evaluations.append(
 			RuleEvaluation(
@@ -394,6 +399,7 @@ def evaluate_case(
 				released.mode,
 				result.truth,
 				result.unknown | collected.unknown,
+				supported=result.supported or waits or bool(result.unknown & collected.unknown),
 			)
 		)
 	yielded: set[int] = set()
@@ -426,7 +432,9 @@ def evaluate_case(
 			evaluation = replace(evaluation, model_step=True, model_answer=asked.call.answer)
 		if evaluation.match == Truth.TRUE:
 			preview, checks = _preview_and_checks(registry, released, facts, guard, case.company)
-			evaluation = replace(evaluation, checks=checks)
+			evaluation = replace(
+				evaluation, checks=checks, confirmation_checks=registry.confirmation_checks()
+			)
 		evaluations[index] = evaluation
 	verdict = derive_outcome(
 		[item for index, item in enumerate(evaluations) if index not in yielded],

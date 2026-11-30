@@ -551,6 +551,19 @@ class NearMissScenarioTest(ScenarioTestCase):
 		decision = self.assert_not_booked(name, checks={"bank.amount_cap"})
 		self.assertEqual(failed_checks(decision), {"bank.amount_cap"})
 
+	def test_in_shadow_an_amount_above_the_cap_is_measured_and_not_posted(self):
+		"""The cap decides whether a person confirms, not whether the voucher is right."""
+		self.use("Shadow")
+		name = self.row(
+			GIRO, DAY, withdrawal=7001, bank_party_iban=SAVINGS_IBAN, description="Umbuchung Festgeld"
+		)
+		decision = self.decided(name)
+		self.assertEqual(
+			(decision.outcome, decision.mode, decision.executed), ("Certain", "Shadow", 0), reasons(decision)
+		)
+		self.assertIn(("confirmation_needed", "bank.amount_cap"), reasons(decision))
+		self.assertEqual(transaction_state(name)[0], "Unreconciled")
+
 	def test_a_row_before_the_start_date(self):
 		name = self.row(GIRO, add_days(START, -10), withdrawal=6.88, description="Kontoführungsentgelt")
 		decision = self.assert_not_booked(name, checks={"bank.start_date"})

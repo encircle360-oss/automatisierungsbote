@@ -62,6 +62,8 @@ STOCK_FIELDS = (
 )
 """The fields of Bank Transaction that ERPNext 16 always has and the pack reads."""
 
+SERVICE_FACTS = ("service_event_code", "service_fee_row", "service_bank_reference", "service_related_record")
+"""The facts that only a record of the payment service has."""
 BANK_REFERENCE_LABEL = "Bank reference: "
 FEE_SUFFIX = "-fee"
 GRANULARITIES = ("month", "quarter")
@@ -180,7 +182,13 @@ def facts(
 	stopped_ibans: Iterable[str] | None,
 ) -> dict[str, object]:
 	"""The facts of a Bank Transaction. A fact whose field is empty or cannot be read is left out, so it is unknown;
-	without a stop list (`None`, for a company without settings) whether the counterparty is stopped is unknown."""
+	without a stop list (`None`, for a company without settings) whether the counterparty is stopped is unknown.
+
+	The facts of a payment service (`SERVICE_FACTS`) are passed as known to be empty (`None`) for a row on another
+	Bank Account than the one the settings name for the service: such a row is no record of the service, so it has
+	no event code, fee row, bank reference or related record of it. Without a service account in the settings, or
+	for a row whose Bank Account is not known, they stay unknown. No other fact is ever passed as empty, because an
+	empty field may be one the transport has not filled."""
 	row = bank_row(values, service_account=service_account)
 	found: dict[str, object] = {
 		"bank_transaction": row.key,
@@ -217,7 +225,10 @@ def facts(
 		found["counterparty_is_own_account"] = iban in {normalise_iban(item) for item in own_ibans}
 		if stopped_ibans is not None:
 			found["counterparty_stopped"] = iban in {normalise_iban(item) for item in stopped_ibans}
-	return {key: value for key, value in found.items() if value is not None and value != ""}
+	known = {key: value for key, value in found.items() if value is not None and value != ""}
+	if service_account is not None and row.account and row.account != service_account:
+		known |= dict.fromkeys(SERVICE_FACTS)
+	return known
 
 
 def own_account(values: Mapping[str, object]) -> OwnAccount:

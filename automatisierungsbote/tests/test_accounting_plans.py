@@ -25,6 +25,7 @@ from automatisierungsbote.packs.accounting.plans import (
 	guard_results,
 	remark,
 )
+from automatisierungsbote.packs.accounting.plans import PARAMETERS as PLAN_PARAMETERS
 from automatisierungsbote.packs.accounting.records import InvoiceKind, OpenInvoice, OpenLiability
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings, LiabilityAccount, OwnBank
 from automatisierungsbote.tests.accounting_data import (
@@ -334,6 +335,28 @@ class ChargeTest(TestCase):
 			[("Bank charges", Decimal("7.50"), Decimal(0)), ("Giro account", Decimal(0), Decimal("7.50"))],
 		)
 
+	def test_a_row_that_also_names_the_other_kind_is_not_certain(self):
+		closing = row(amount=Decimal("-21.75"), text="Rechnungsabschluss Entgelte Sollzinsen")
+		fee = FEE_PARAMETERS | {
+			"phrases": ["Entgelte"],
+			"other_phrases": ["Sollzinsen"],
+			"accept_unknown_counterparty": True,
+		}
+		preview = build_fee(context(closing), fee)
+		self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
+		self.assertEqual([item["code"] for item in preview["reasons"]], ["fee_and_interest"])
+		self.assertEqual(build_fee(context(closing), fee | {"other_phrases": []})["status"], "certain")
+		interest = row(amount=Decimal("0.42"), text="Habenzinsen abzüglich Entgelt")
+		parameters = fee | {"phrases": ["Habenzinsen"], "other_phrases": ["Entgelt"]}
+		self.assertEqual(
+			build_interest(context(interest), parameters)["reasons"][0]["code"], "fee_and_interest"
+		)
+
+	def test_the_charges_declare_the_phrases_of_the_other_kind(self):
+		for action in ("bank.fee", "bank.interest"):
+			with self.subTest(action=action):
+				self.assertIn("other_phrases", {item.key for item in PLAN_PARAMETERS[action]})
+
 	def test_a_fee_without_a_counterparty(self):
 		fee = row(amount=Decimal("-7.50"), text="Account fee January")
 		self.assertEqual(build_fee(context(fee), FEE_PARAMETERS)["status"], "not certain")
@@ -508,7 +531,7 @@ class GuardResultsTest(TestCase):
 		self.assertEqual(found["bank.not_reconciled_elsewhere"], (True, "not_reconciled_elsewhere"))
 		self.assertEqual(
 			self.codes(context(settings=replace(SETTINGS, max_automatic_amount=None)))["bank.amount_cap"],
-			(False, "setting_invalid"),
+			(False, "amount_cap_not_set"),
 		)
 		self.assertEqual(
 			self.codes(context(), rule={"company": OTHER_COMPANY})["bank.company_of_rule"],

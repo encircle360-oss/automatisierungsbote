@@ -170,6 +170,17 @@ class LookupTest(TestCase):
 		self.assertTrue(every.applies_to("anything"))
 		self.assertFalse(CHECK.applies_to("payment_entry"))
 
+	def test_the_checks_that_only_decide_whether_a_person_confirms(self):
+		registry = declared()
+		capped = Check("amount_capped", evaluate, confirmation_only=True)
+		registry.declare(capped, pack="accounting")
+		self.assertFalse(CHECK.confirmation_only)
+		self.assertEqual(registry.confirmation_checks(), frozenset({"amount_capped"}))
+		self.assertEqual(declared().confirmation_checks(), frozenset())
+		for value in ("yes", 1, None):
+			with self.subTest(value=value), self.assertRaises(InvalidEntry):
+				Check("amount_capped", evaluate, confirmation_only=value)
+
 
 class ProblemsTest(TestCase):
 	def test_declarations_that_fit_together_have_no_problems(self):

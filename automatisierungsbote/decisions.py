@@ -201,7 +201,9 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 	"""The shadow decisions with this rule hash as the hit-rate gate reads them, each with the key of its rule, so
 	that the gate counts only those of the rule it judges, and with its shadow comparison as `agreed` (None while it
 	is unknown). A model step without a valid answer counts as checks that did not pass: such a case is never
-	executed, so it is no evidence for what a valid answer leads to."""
+	executed, so it is no evidence for what a valid answer leads to. A check that only decides whether a person
+	confirms (`Check.confirmation_only`), such as a cap that is not set yet, does not keep a decision from counting:
+	the gate measures whether the rule proposes the right result, and the check applies again in the mode Automatic."""
 	rows = frappe.get_all(
 		DECISION,
 		filters={"rule_hash": rule_hash, "mode": MODES[Mode.SHADOW]},
@@ -225,6 +227,7 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 				"parenttype": DECISION,
 				"parent": ["in", [row.name for row in rows] or [""]],
 				"passed": 0,
+				"check_name": ["not in", sorted(site_registry.registry().confirmation_checks()) or [""]],
 			},
 			pluck="parent",
 		)

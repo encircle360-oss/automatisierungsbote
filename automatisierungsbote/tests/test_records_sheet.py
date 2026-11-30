@@ -189,6 +189,7 @@ class SheetTest(TestCase):
 			[
 				{"label": "Bank Transaction Codes", "value": "not set"},
 				{"label": "Phrases of the Text", "value": "Entgelt; Gebühr"},
+				{"label": "Phrases of the Other Kind", "value": "not set"},
 				{"label": "Largest Amount", "value": "100"},
 				{"label": "Accept a Row Without a Counterparty", "value": "No"},
 				{"label": "Remark of the Voucher", "value": "not set"},

@@ -98,6 +98,7 @@ PHRASES: Mapping[Code, str] = {
 	Code.COUNTERPARTY_NOT_STOPPED: "The counterparty is not on the stop list.",
 	Code.AMOUNT_WITHIN_CAP: "The amount {amount} is within the limit for automatic posting, {cap}.",
 	Code.AMOUNT_ABOVE_CAP: "The amount {amount} is above the limit for automatic posting, {cap}.",
+	Code.AMOUNT_CAP_NOT_SET: "No maximum amount for automatic execution is set, so a person confirms.",
 	Code.DATE_ON_OR_AFTER_START: "The row of {date} is on or after the start date, {start}.",
 	Code.DATE_BEFORE_START: "The row of {date} is before the start date, {start}.",
 	Code.PERIOD_OPEN: "The posting period is open.",

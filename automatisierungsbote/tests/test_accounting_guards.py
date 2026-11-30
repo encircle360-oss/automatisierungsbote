@@ -70,7 +70,9 @@ class GuardTest(TestCase):
 			check_amount_cap(row(amount=Decimal("500.01")), cap),
 			reason(Code.AMOUNT_ABOVE_CAP, amount="500.01", cap="500.00"),
 		)
-		for value in (None, 500.0, Decimal(0), "x"):
+		self.assertFails(check_amount_cap(row(), None), reason(Code.AMOUNT_CAP_NOT_SET))
+		self.assertFails(check_amount_cap(row(amount=None), None), reason(Code.AMOUNT_CAP_NOT_SET))
+		for value in (500.0, Decimal(0), Decimal(-1), "x"):
 			with self.subTest(cap=value):
 				self.assertFails(
 					check_amount_cap(row(), value), reason(Code.SETTING_INVALID, setting="amount_cap")

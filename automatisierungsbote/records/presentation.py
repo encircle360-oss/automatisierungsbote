@@ -40,8 +40,11 @@ from automatisierungsbote.records.values import StoredValueError, restore
 CORE_REASONS: Mapping[str, str] = {
 	"no_rule_matches": "No released rule matches the document.",
 	"facts_unknown": "Facts the rules read are not known: {detail}.",
+	"rule_not_evaluated": "A rule could not be evaluated for lack of facts ({detail}).",
 	"several_rules_match": "Several rules match: {detail}. A person decides which applies.",
 	"check_failed": "The check {detail} did not pass, so a person decides.",
+	"confirmation_needed": "In the mode Automatic a person would confirm this, because the check {detail} did "
+	"not pass.",
 	"model_no_answer": "The model step gave no answer that can be used, so a person decides.",
 	"shadow": "The rule runs in the mode Shadow: nothing is posted, and the decision is compared with what a "
 	"person posts.",
@@ -288,7 +291,7 @@ class _Decision:
 			return f"{code}: {detail}" if detail else code
 		if code == "facts_unknown":
 			value: object = self.fact_labels(detail)
-		elif code == "check_failed":
+		elif code in ("check_failed", "confirmation_needed"):
 			value = self.check_title(detail)
 		else:
 			value = detail
