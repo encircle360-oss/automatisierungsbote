@@ -30,6 +30,7 @@ from automatisierungsbote.packs.accounting.actions import (
 from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.results import Code
+from automatisierungsbote.packs.accounting.returns import reads_as_return
 from automatisierungsbote.packs.accounting.settings import (
 	BankPostingSettings,
 	LiabilityAccount,
@@ -146,7 +147,10 @@ liabilities; a row read on a site with settings has that fact whenever it has th
 
 
 def withdrawal(**facts) -> dict:
-	return {"direction": "withdrawal", "amount": Decimal("100.00"), "currency": "EUR", **facts}
+	"""A row's facts; whether it reads as a returned direct debit follows from its text as the pack reads it."""
+	read = reads_as_return(facts.get("transaction_type"), facts.get("description"))
+	known = {} if read is None else {"direct_debit_return": read}
+	return {"direction": "withdrawal", "amount": Decimal("100.00"), "currency": "EUR", **known, **facts}
 
 
 def deposit(**facts) -> dict:
@@ -355,19 +359,24 @@ class StarterRulesTest(TestCase):
 			(True, True, 100),
 		)
 
-	def test_a_returned_direct_debit_is_never_taken_for_a_fee_or_a_payment_alone(self):
-		"""A return whose text names its fee matches the fee rule too, and the decision goes to a person."""
+	def test_a_returned_direct_debit_is_never_taken_for_a_fee(self):
+		"""A return whose text names its fee is the return rule's alone: the fee rule takes no row the pack reads as a
+		return."""
 		for facts in (
 			withdrawal(
 				description="RUECKLASTSCHRIFT Entgelt 3,00 MREF+M-0042", counterparty_iban=CUSTOMER_IBAN
 			),
 			withdrawal(description="Rücklastschrift Gebühr", transaction_type="Retoure"),
+			withdrawal(description="Entgelt 3,00 EUR", transaction_type="Retoure Lastschrift"),
 		):
 			with self.subTest(facts=facts):
 				self.assertEqual(
-					sorted(case for case, _unknown in matching(self.rules, facts)),
-					["direct_debit_return", "fee"],
+					sorted(case for case, _unknown in matching(self.rules, facts)), ["direct_debit_return"]
 				)
+		self.assertEqual(
+			matching(self.rules, withdrawal(description="Kontoführungsentgelt 12/2026")),
+			[("fee", frozenset())],
+		)
 		self.assertEqual(
 			matching(self.rules, withdrawal(transaction_type="Retoure", description="SEPA EREF+X OAMT+1,00")),
 			[("direct_debit_return", frozenset())],
@@ -547,7 +556,10 @@ class StarterRulesTest(TestCase):
 	def test_the_fee_rule_reads_only_the_direction_and_the_text(self):
 		"""Banks fill the transaction type with words of their own, and rows delivered before the transport fills its
 		structured fields have no bank transaction code; the rule must not depend on either."""
-		self.assertEqual({item.fact for item in self.by_case["fee"].conditions}, {"direction", "description"})
+		self.assertEqual(
+			{item.fact for item in self.by_case["fee"].conditions},
+			{"direction", "description", "direct_debit_return"},
+		)
 		self.assertEqual(self.by_case["fee"].parameters.get("codes", []), [])
 
 	def test_the_conditions_come_from_the_settings(self):
@@ -935,6 +947,25 @@ class WagesAndSocialSecurityTest(TestCase):
 					standing(now, (KnownVersion(1, rule_hash(as_loaded(self.by_case[case]))),)),
 					Standing.UNCHANGED,
 				)
+
+
+class FeeNotOnReturnsTest(TestCase):
+	def test_a_fee_rule_loaded_before_it_left_returns_alone_has_a_newer_starter_version(self):
+		rules, _missing = starter_rules(FULL, "ext")
+		fee = next(rule for rule in rules if rule.case == "fee")
+		earlier = replace(
+			fee, conditions=tuple(item for item in fee.conditions if item.fact != "direct_debit_return")
+		)
+		now = starter_hashes(fee, REGISTRY.fact_types(TRIGGER), (REMARKS["fee"],))
+		self.assertEqual(standing(now, (KnownVersion(1, rule_hash(as_loaded(earlier))),)), Standing.NEWER)
+		self.assertEqual(
+			[
+				(item.fact, item.operator, item.value)
+				for item in fee.conditions
+				if item.fact == "direct_debit_return"
+			],
+			[("direct_debit_return", "equals", "no")],
+		)
 
 
 class MissingSettingsTest(TestCase):

@@ -758,3 +758,22 @@ class OpeningEntriesTest(TestCase):
 		result = match_liability_payment(paid, found, (payee,))
 		self.assertTrue(result.certain, result.reasons)
 		self.assertEqual(result.value.liabilities[0].period, "2026-12")
+
+
+class DirectDebitReturnFactTest(TestCase):
+	def found(self, **fields):
+		return facts(transaction(**fields), service_account=None, own_ibans=set(), stopped_ibans=set())
+
+	def test_a_row_reads_as_a_return_by_its_transaction_type_or_its_description(self):
+		self.assertIs(
+			self.found(transaction_type="Retoure", description="Muster")["direct_debit_return"], True
+		)
+		self.assertIs(
+			self.found(transaction_type=None, description="RUECKLASTSCHRIFT MREF+M-1")["direct_debit_return"],
+			True,
+		)
+		self.assertIs(
+			self.found(transaction_type="Lastschrift", description="Kontofuehrung")["direct_debit_return"],
+			False,
+		)
+		self.assertNotIn("direct_debit_return", self.found(transaction_type=None, description=None))
