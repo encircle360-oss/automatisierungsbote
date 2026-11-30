@@ -9,7 +9,13 @@ from automatisierungsbote.packs.accounting.actions.charge import (
 	charge_starter,
 )
 from automatisierungsbote.packs.accounting.actions.interest import INTEREST_PHRASES
-from automatisierungsbote.packs.accounting.actions.parts import SOURCE, PackAction, StarterEntry
+from automatisierungsbote.packs.accounting.actions.parts import (
+	EQUALS,
+	SOURCE,
+	PackAction,
+	StarterCondition,
+	StarterEntry,
+)
 from automatisierungsbote.packs.accounting.charges import ChargeKind
 from automatisierungsbote.packs.accounting.plans import Context
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
@@ -81,6 +87,7 @@ ACTION = PackAction(
 				FEE_PHRASES,
 				MAX_FEE,
 				INTEREST_PHRASES + DEBIT_INTEREST_PHRASES,
+				(StarterCondition("direct_debit_return", EQUALS, "no"),),
 			),
 		),
 	),

@@ -29,8 +29,8 @@ from automatisierungsbote.packs.accounting.actions import (
 )
 from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
+from automatisierungsbote.packs.accounting.reading import reads_as_return
 from automatisierungsbote.packs.accounting.results import Code
-from automatisierungsbote.packs.accounting.returns import reads_as_return
 from automatisierungsbote.packs.accounting.settings import (
 	BankPostingSettings,
 	LiabilityAccount,

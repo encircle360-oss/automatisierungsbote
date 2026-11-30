@@ -177,6 +177,7 @@ FACTS = (
 	Fact("purpose_code", FactType.CODE, "Purpose code", observed=True, plain=True),
 	Fact("service_event_code", FactType.CODE, "Event code of the payment service", observed=True, plain=True),
 	Fact("service_fee_row", FactType.BOOLEAN, "Fee row of the payment service"),
+	Fact("direct_debit_return", FactType.BOOLEAN, "Returned direct debit"),
 	Fact("service_bank_reference", FactType.CODE, "Bank reference of the payment service"),
 	Fact("service_related_record", FactType.CODE, "Related record of the payment service"),
 	Fact("counterparty_is_own_account", FactType.BOOLEAN, "Counterparty is an own account"),
@@ -442,6 +443,7 @@ def facts(
 		"service_bank_reference": row.source_bank_reference,
 		"service_related_record": row.related_source_record_id,
 	}
+	found["direct_debit_return"] = reads_as_return(found["transaction_type"], found["description"])
 	if row.source_event_code is not None:
 		found["service_fee_row"] = row.source_event_code.lower().endswith(FEE_SUFFIX)
 	deposit, withdrawal = row.deposit or Decimal(0), row.withdrawal or Decimal(0)
@@ -562,6 +564,19 @@ def ledger_until(entries: Iterable[Mapping[str, object]], until: date) -> list[d
 		if net:
 			found.append(_ledger_entry(first, max(net, Decimal(0)), max(-net, Decimal(0)), lines[0][3]))
 	return sorted(found, key=lambda item: item["posting_date"])  # type: ignore[arg-type,return-value]
+
+
+RETURN_PATTERN = "retoure|rücklast|ruecklast|rückbelast|rueckbelast|returned direct debit"
+"""What the transaction type or the description of a returned direct debit contains, ignoring case."""
+
+
+def reads_as_return(transaction_type: object, description: object) -> bool | None:
+	"""Whether a row reads as a returned direct debit by its transaction type or its description; None when it has
+	neither."""
+	texts = [value for value in (transaction_type, description) if isinstance(value, str) and value.strip()]
+	if not texts:
+		return None
+	return any(re.search(RETURN_PATTERN, value, re.IGNORECASE) for value in texts)
 
 
 OPENING = "Yes"

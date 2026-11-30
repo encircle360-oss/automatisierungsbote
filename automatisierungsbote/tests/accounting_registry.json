@@ -304,6 +304,15 @@
 						"plain": false
 					},
 					{
+						"type": "boolean",
+						"key": "direct_debit_return",
+						"label": "Returned direct debit",
+						"choices": [],
+						"document_type": null,
+						"observed": false,
+						"plain": false
+					},
+					{
 						"type": "code",
 						"key": "service_bank_reference",
 						"label": "Bank reference of the payment service",

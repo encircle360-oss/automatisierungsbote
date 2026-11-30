@@ -10,6 +10,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core.registry import FactType
 from automatisierungsbote.packs.accounting import reading
+from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee, match_liability_payment
 from automatisierungsbote.packs.accounting.reading import (
 	FACTS,
 	STRUCTURED_FIELDS,
@@ -24,7 +25,6 @@ from automatisierungsbote.packs.accounting.reading import (
 	site_date,
 	structured_fields,
 )
-from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee, match_liability_payment
 from automatisierungsbote.packs.accounting.records import InvoiceKind, OpenLiability
 from automatisierungsbote.packs.accounting.settings import LiabilityAccount
 from automatisierungsbote.packs.accounting.taxes import match_tax_payment
