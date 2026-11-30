@@ -318,6 +318,193 @@
 		},
 		{
 			"kind": "action",
+			"name": "bank.account_posting",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.account_posting",
+				"build": "Builder(bank.account_posting)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "link",
+						"key": "account",
+						"label": "Account",
+						"help": "The account the row is posted to, against the bank account.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash",
+									"Receivable",
+									"Payable",
+									"Tax",
+									"Stock",
+									"Stock Adjustment",
+									"Stock Received But Not Billed",
+									"Asset Received But Not Billed",
+									"Service Received But Not Billed",
+									"Fixed Asset",
+									"Capital Work in Progress",
+									"Accumulated Depreciation"
+								],
+								"requirement": "accounts that are no bank, cash, receivable, payable, tax, stock or asset account"
+							}
+						]
+					},
+					{
+						"type": "check",
+						"key": "deposits",
+						"label": "Post Deposits",
+						"help": "Rows that come in are posted to the account.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "check",
+						"key": "withdrawals",
+						"label": "Post Withdrawals",
+						"help": "Rows that go out are posted to the account.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "number",
+						"key": "max_amount",
+						"label": "Largest Amount Without a Person",
+						"help": "The most a row may be, in the currency of the row, to be posted without a person; a larger row, and every row while this is empty, waits for a person to confirm it.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						],
+						"document_type": null,
+						"filters": []
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.",
+				"title": "Posting to a fixed account"
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.direct_debit_return",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.direct_debit_return",
+				"build": "Builder(bank.direct_debit_return)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "link",
+						"key": "account",
+						"label": "Clearing Account",
+						"help": "The account the returned collection is proposed on, such as an account of items passed through; empty, the row is recognised as a return and left to a person without a voucher.",
+						"placeholders": [],
+						"document_type": "Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "accounts of the company of the rule"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "is_group",
+								"operator": "=",
+								"value": 0,
+								"requirement": "accounts that are no group"
+							},
+							{
+								"type": "LinkFilter",
+								"field": "account_type",
+								"operator": "not in",
+								"value": [
+									"Bank",
+									"Cash",
+									"Receivable",
+									"Payable",
+									"Tax",
+									"Stock",
+									"Stock Adjustment",
+									"Stock Received But Not Billed",
+									"Asset Received But Not Billed",
+									"Service Received But Not Billed",
+									"Fixed Asset",
+									"Capital Work in Progress",
+									"Accumulated Depreciation"
+								],
+								"requirement": "accounts that are no bank, cash, receivable, payable, tax, stock or asset account"
+							}
+						]
+					},
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						],
+						"document_type": null,
+						"filters": []
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "A returned direct debit: recognised and only ever proposed, as a Bank Entry on the date of the row that debits the returned collection to the clearing account and the return fee to the fee expense account and credits the bank account, when the text names both amounts.",
+				"title": "Returned direct debit, proposed only"
+			}
+		},
+		{
+			"kind": "action",
 			"name": "bank.fee",
 			"pack": "accounting",
 			"declaration": {
@@ -600,6 +787,22 @@
 		},
 		{
 			"kind": "check",
+			"name": "bank.account_allowed",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.account_allowed",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.account_posting"
+				],
+				"title": "Account the rule may post to",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
 			"name": "bank.account_currency",
 			"pack": "accounting",
 			"declaration": {
@@ -611,11 +814,29 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Currency of the bank account",
 				"explain": "explain_check",
 				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.amount_bound",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.amount_bound",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.account_posting"
+				],
+				"title": "Within the largest amount of the rule",
+				"explain": "explain_check",
+				"confirmation_only": true
 			}
 		},
 		{
@@ -631,7 +852,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Within the limit for automatic posting",
 				"explain": "explain_check",
@@ -651,7 +874,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "May be posted without a person",
 				"explain": "explain_check",
@@ -671,7 +896,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Company of the rule",
 				"explain": "explain_check",
@@ -707,7 +934,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Posting certain",
 				"explain": "explain_check",
@@ -727,7 +956,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "No tax line",
 				"explain": "explain_check",
@@ -747,7 +978,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Row not yet allocated",
 				"explain": "explain_check",
@@ -767,7 +1000,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Not reconciled elsewhere",
 				"explain": "explain_check",
@@ -787,7 +1022,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Posting period open",
 				"explain": "explain_check",
@@ -807,7 +1044,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "On or after the start date",
 				"explain": "explain_check",
@@ -827,7 +1066,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Counterparty not on the stop list",
 				"explain": "explain_check",
@@ -847,7 +1088,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Bank transaction submitted",
 				"explain": "explain_check",
@@ -867,7 +1110,9 @@
 					"bank.invoice_payment",
 					"bank.fee",
 					"bank.interest",
-					"bank.liability_payment"
+					"bank.liability_payment",
+					"bank.account_posting",
+					"bank.direct_debit_return"
 				],
 				"title": "Debit equals credit",
 				"explain": "explain_check",
@@ -927,8 +1172,13 @@
 		"A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
 		"A label posts nothing: a person handles the row and rejects the proposal.",
 		"A person posted the row, but the rule proposed no voucher.",
+		"A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.",
+		"A returned direct debit goes out, but this row comes in.",
+		"A returned direct debit: recognised and only ever proposed, as a Bank Entry on the date of the row that debits the returned collection to the clearing account and the return fee to the fee expense account and credits the bank account, when the text names both amounts.",
 		"A setting is missing or not valid: {setting}.",
 		"A voucher is reserved for the row already.",
+		"Account of the rule",
+		"Account the rule may post to",
 		"Allocated amount",
 		"Amount",
 		"Another amount was allocated to the invoice.",
@@ -971,6 +1221,7 @@
 		"Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.",
 		"Invoice paid",
 		"Kind of voucher",
+		"Largest amount of the rule",
 		"Largest fee",
 		"Largest interest",
 		"Ledger account of the bank",
@@ -1010,6 +1261,7 @@
 		"Payment made",
 		"Payment received",
 		"Payment type",
+		"Post Deposits or Post Withdrawals of the rule",
 		"Posting",
 		"Posting certain",
 		"Posting date",
@@ -1029,6 +1281,12 @@
 		"Start Date",
 		"Stop List",
 		"Template of the remark",
+		"The account {account} of the rule belongs to another company.",
+		"The account {account} of the rule does not exist.",
+		"The account {account} of the rule is a group account.",
+		"The account {account} of the rule is disabled.",
+		"The account {account} of the rule is of the type {account_type}, which the rule never posts to: bank, cash, receivable, payable, tax, stock and asset accounts are kept by their own vouchers.",
+		"The account {account} of the rule is the ledger account of the row's bank account.",
 		"The amount equals the outstanding amount, {amount}.",
 		"The amount is {amount}.",
 		"The amount of the row is zero.",
@@ -1037,6 +1295,7 @@
 		"The amount {amount} goes out of the bank account on {date}, into the transit account.",
 		"The amount {amount} is above the largest amount the rule allows, {bound}.",
 		"The amount {amount} is above the limit for automatic posting, {cap}.",
+		"The amount {amount} is within the largest amount of the rule, {bound}.",
 		"The amount {amount} is within the limit for automatic posting, {cap}.",
 		"The amount {amount} pays the open liabilities of {period} exactly.",
 		"The bank account {account} is not an own bank account of the company.",
@@ -1074,15 +1333,21 @@
 		"The payment service shows the transfer, but its record is not there yet.",
 		"The posting period is closed.",
 		"The posting period is open.",
+		"The returned amount {original} and the fee {fee} the text names do not add up to the amount of the row, {amount}: split the row by hand.",
+		"The row comes in and is posted to the credit of the account {account}.",
+		"The row goes out and is posted to the debit of the account {account}.",
 		"The row has no counterparty IBAN, so it could not be checked against the party.",
 		"The row has no counterparty IBAN, so the stop list does not apply.",
 		"The row is a bank fee.",
+		"The row is a returned direct debit.",
+		"The row is a returned direct debit: the collection of {original} came back, with a fee of {fee}.",
 		"The row is a transfer from the payment service {account}.",
 		"The row is a transfer of the payment service.",
 		"The row is in {currency}, the currency of its bank account.",
 		"The row is interest.",
 		"The row is no transfer of the payment service.",
 		"The row is not reconciled yet.",
+		"The row is posted to the account {account}.",
 		"The row is reconciled only in part.",
 		"The row names both a bank fee and interest.",
 		"The row names no counterparty, and the rule takes such a row as one of the account's own bank.",
@@ -1093,6 +1358,13 @@
 		"The row {mirror} could be the other leg of the transfer, but not with certainty.",
 		"The row, its bank account and the settings belong to the company of the rule.",
 		"The row, its bank account or the settings belong to another company than the rule.",
+		"The rule does not post rows in this direction.",
+		"The rule may not post to the account {account}.",
+		"The rule may post to the account {account}.",
+		"The rule names no clearing account, so it proposes no voucher: book the returned amount against the customer, whose invoice is then open again, or onto a clearing account, and the fee as a bank fee, by hand.",
+		"The rule posts no rows that come in.",
+		"The rule posts no rows that go out.",
+		"The text does not name the returned amount and the fee (OAMT and COAM): split the row by hand, the returned amount against the customer or a clearing account and the fee as a bank fee.",
 		"The text names a bank fee.",
 		"The text names an invoice number that no open invoice has.",
 		"The text names interest.",
@@ -1121,6 +1393,7 @@
 		"Window for Transfers in Days",
 		"Withdrawal of {amount}",
 		"Withdrawal of {amount} on {date}",
+		"Within the largest amount of the rule",
 		"Within the limit for automatic posting",
 		"a bank fee",
 		"a payment of tax or social security",
@@ -1133,6 +1406,8 @@
 		"payment of liabilities, {debit} against {credit}",
 		"payment received from {party} for {invoice}, {amount}",
 		"payment to {party} for {invoice}, {amount}",
+		"posting to a fixed account, {debit} against {credit}",
+		"returned direct debit, {debit} against {credit}",
 		"something else",
 		"the payment of an invoice",
 		"transfer between own accounts, {debit} against {credit}",
@@ -1161,7 +1436,10 @@
 			"interest",
 			"wage_tax",
 			"social_security",
-			"net_wages"
+			"net_wages",
+			"service_fees",
+			"third_party_money",
+			"direct_debit_return"
 		],
 		"titles": {
 			"transfer": "Transfer between own bank accounts",
@@ -1173,7 +1451,10 @@
 			"interest": "Interest, proposed only",
 			"wage_tax": "Wage tax",
 			"social_security": "Social security contributions",
-			"net_wages": "Net wages"
+			"net_wages": "Net wages",
+			"service_fees": "Fees of the payment service",
+			"third_party_money": "Money of others passed through the payment service",
+			"direct_debit_return": "Returned direct debits, proposed only"
 		},
 		"remarks": {
 			"transfer": "Transfer between own accounts, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
@@ -1185,12 +1466,18 @@
 			"interest": "Interest, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"wage_tax": "Wage tax, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"social_security": "Social security contributions, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
-			"net_wages": "Net wages, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+			"net_wages": "Net wages, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"service_fees": "Fee of the payment service, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"third_party_money": "Money of others passed through, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"direct_debit_return": "Returned direct debit, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
 		},
 		"liability_roles": {
 			"wage_tax": "wage_tax",
 			"social_security": "social_security",
 			"net_wages": "net_wages"
+		},
+		"optional": {
+			"third_party_money": "Every payment received with the event code T0006 and every refund with T1107 on the payment service's Bank Account is then posted to the account chosen, also the payment of a real customer, which so never reaches the customer's invoice. Load this rule only for a company that passes money of others through its payment service account and is not paid by its customers through the service."
 		}
 	}
 }

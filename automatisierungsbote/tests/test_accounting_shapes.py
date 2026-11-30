@@ -2,7 +2,7 @@
 
 The rows are invented in the shapes of a year of bank rows of a small company: direct debits with a counterparty
 IBAN, transfers, transfers between its own accounts, the periodic closing of the bank without any counterparty,
-records of a payment service on its own Bank Account and the bank rows of its transfers, card payments, deposits
+records of a payment service on its own Bank Account and the bank rows of its transfers, card payments, a returned direct debit, deposits
 that name an invoice, payroll and interest. None of them carries a bank transaction code, because rows delivered
 before the transport fills its structured fields have none.
 
@@ -26,11 +26,16 @@ from automatisierungsbote.core.registry import Action, FactProvider, Registry, T
 from automatisierungsbote.core.rules import RuleRef, rule_hash
 from automatisierungsbote.packs.accounting import reading
 from automatisierungsbote.packs.accounting.actions import ACTIONS, BUILDERS, PARAMETERS
-from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
+from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.plans import Context, SiteInvoice, SiteState
 from automatisierungsbote.packs.accounting.records import InvoiceKind, OpenInvoice, OpenLiability
-from automatisierungsbote.packs.accounting.settings import BankPostingSettings, LiabilityAccount, OwnBank
+from automatisierungsbote.packs.accounting.settings import (
+	AccountInfo,
+	BankPostingSettings,
+	LiabilityAccount,
+	OwnBank,
+)
 from automatisierungsbote.packs.accounting.starter import starter_rules
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 from automatisierungsbote.records.rules import rule_from_fields
@@ -55,7 +60,13 @@ LANDLORD_IBAN = "DE54123456780000000014"
 INSURER_IBAN = "DE27123456780000000015"
 PAY_SERVICE = replace(SERVICE, iban=None, account_number="S-1")
 ACCOUNTS = (GIRO, SAVINGS, PAY_SERVICE)
-ACCOUNT_TYPES = {"Giro account": "Bank", "Savings account": "Bank", "Payment service": "Bank"}
+ACCOUNT_TYPES = {
+	"Giro account": "Bank",
+	"Savings account": "Bank",
+	"Payment service": "Bank",
+	"Bank charges": "Expense Account",
+}
+LINKED_ACCOUNTS = {"Bank charges": AccountInfo(COMPANY, "Expense", "Expense Account", False, False)}
 DAY = date(2027, 1, 11)
 
 WITH_SERVICE = BankPostingSettings(
@@ -243,6 +254,14 @@ ROWS = (
 	),
 	transaction("cash", withdrawal="200.00", description="Auszahlung Geldautomat"),
 	transaction(
+		"direct-debit-return",
+		withdrawal="47.63",
+		bank_party_name="Example Customer",
+		bank_party_iban=CUSTOMER_IBAN,
+		transaction_type="Retoure",
+		description="RETOURE SEPA-LASTSCHRIFT EREF+C-2027-0042 MREF+M-0042 OAMT+44,63 COAM+3,00 SVWZ+Rueckgabe MD06",
+	),
+	transaction(
 		"wage-tax",
 		withdrawal="812.40",
 		bank_party_name="Example Tax Office",
@@ -290,6 +309,7 @@ def builder(settings: BankPostingSettings, name: str):
 			liabilities=LIABILITIES,
 			account_types=ACCOUNT_TYPES,
 			root_types={"Wage tax": "Liability"},
+			linked_accounts=LINKED_ACCOUNTS,
 		)
 		return BUILDERS[name](context, parameters)
 
@@ -315,7 +335,7 @@ def registry(settings: BankPostingSettings) -> Registry:
 			),
 			pack="t",
 		)
-	for check in (*CHECKS, *INVOICE_CHECKS):
+	for check in (*CHECKS, *ACTION_CHECKS):
 		found.declare(check, pack="t")
 	return found
 
@@ -375,11 +395,12 @@ EXPECTED_WITH_SERVICE = {
 	"service-transfer": (CERTAIN, ("service_transfer",)),
 	"service-transfer-bank": (CERTAIN, ("service_transfer_bank",)),
 	"service-payment": (NONE, ()),
-	"service-fee": (NONE, ()),
+	"service-fee": (CERTAIN, ("service_fees",)),
 	"invoice-deposit": (CERTAIN, ("sales_invoice",)),
 	"deposit-without-invoice": (NONE, ()),
 	"card-payment": (NONE, ()),
 	"cash": (NONE, ()),
+	"direct-debit-return": (PROPOSAL, ("direct_debit_return",)),
 	"wage-tax": (CERTAIN, ("wage_tax",)),
 	"interest": (CERTAIN, ("interest",)),
 }
@@ -388,6 +409,7 @@ EXPECTED_WITHOUT_SERVICE = EXPECTED_WITH_SERVICE | {
 	"direct-debit-invoice": (NONE, ()),
 	"service-transfer": (NONE, ()),
 	"service-transfer-bank": (NONE, ()),
+	"service-fee": (NONE, ()),
 	"wage-tax": (NONE, ()),
 }
 """The same rows in a company whose settings name no payment service, no purchase invoices and no payroll."""
@@ -415,7 +437,7 @@ class StarterRulesOnRealisticRowsTest(TestCase):
 		decided = decide(WITH_SERVICE, ("card-payment", "closing", "direct-debit"))
 		self.assertEqual(
 			decided["card-payment"][2],
-			("no_rule_matches", *("rule_not_evaluated",) * 5),
+			("no_rule_matches", *("rule_not_evaluated",) * 6),
 		)
 		self.assertNotIn("rule_not_evaluated", decided["closing"][2])
 		self.assertEqual(decided["direct-debit"][2], ("no_rule_matches",))

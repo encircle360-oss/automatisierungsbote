@@ -26,7 +26,7 @@ from automatisierungsbote.packs.accounting import labels, views
 from automatisierungsbote.packs.accounting.actions import ACTIONS
 from automatisierungsbote.packs.accounting.actions.fee import build_fee
 from automatisierungsbote.packs.accounting.actions.invoice_payment import build_invoice_payment
-from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
+from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
 from automatisierungsbote.packs.accounting.results import Code
 from automatisierungsbote.tests.accounting_data import BANK_IBAN, CUSTOMER_IBAN, row
 from automatisierungsbote.tests.test_accounting_plans import PARAMETERS, SALES, SETTINGS, context
@@ -521,7 +521,7 @@ class RegisteredTest(TestCase):
 		self.assertIs(registry.comparer(accounting.COMPARER).explain, views.explain_comparison)
 
 	def test_every_check_has_a_title_and_explains_its_reasons(self):
-		checks = (*CHECKS, *INVOICE_CHECKS)
+		checks = (*CHECKS, *ACTION_CHECKS)
 		self.assertEqual(sorted(check.name for check in checks), sorted(views.TITLES))
 		for check in checks:
 			with self.subTest(check=check.name):
