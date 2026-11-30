@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 186f966b578f7d86c3d917e0de619840b7dae50e89a34e527bfbb1a4f67e120c -->
+<!-- translated from CHANGELOG.md sha256 3cbaf925da5323cce7498b97803969c1adb956f6f00deca7d972c799e386d26d -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -24,6 +24,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Ändern an einem Vorschlag zeigt kein JSON-Feld mehr: Jeder erklärte Parameter ist ein Eingabefeld, ein Text erklärt seine Platzhalter und zeigt den Text, den der Beleg erhielte; JSON erscheint nur für Werte, die die Aktion nicht erklärt, benannt und erklärt.
 - Sätze, die ein Mensch zu einer Entscheidung liest, nennen eine Regel mit Titel und Version, nie mit ihrem Schlüssel; das Formular kennzeichnet jeden Grund eines Vorschlags als dafür oder dagegen, und eine Kennzeichnung sagt, dass ihr Bestätigen nichts bucht.
 - Die Muster der Rechnungsnummern stehen in einem eingeklappten Abschnitt Erweitert: Muster der Rechnungsnummern mit einer schlichten Erklärung, wann noch eines nötig ist.
+
+### Behoben
+
+- Kundeneingänge werden gelesen, wie Kunden und Lastschriften sie schreiben: eine Rechnungsnummer mit einem Leerzeichen, wo ihre Buchstaben auf ihre Ziffern treffen (`RNR-RE 2600123` nennt `RE2600123`; ein Leerzeichen in den Ziffern zählt nicht), und die Startregel der Kundenzahlungen führt die Formen des aktuellen Kalendermonats auf, die Lastschriften und Daueraufträge schreiben (`den aktuellen Kalendermonat`, `laufenden Monat` …). Startregeln laden nennt eine früher geladene Regel der Kundenzahlungen mit einer neueren Startversion; früher freigegebene Regeln behalten Inhalt und Hash, und eine Regel ohne Wendungen meint dieselben fünf wie bisher ([Paket Buchhaltung](docs/de/accounting.md#zahlung-an-die-partei-einer-iban)).
 
 ## [0.5.0] - 2026-11-30
 

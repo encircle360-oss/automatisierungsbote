@@ -24,6 +24,9 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - Sentences a person reads of a decision name a rule by its title and version, never by its key; the form marks each reason of a proposal as for or against it, and a label says that confirming it posts nothing.
 - The patterns of invoice numbers sit in a collapsed section Advanced: Patterns of Invoice Numbers with a plain explanation of when one is still needed.
 
+### Fixed
+
+- Customer receipts are read as customers and collections write them: an invoice number with a blank where its letters meet its digits (`RNR-RE 2600123` names `RE2600123`; a blank inside the digits does not count), and the starter rule of customer payments lists the forms of the current calendar month that collections and standing orders write (`den aktuellen Kalendermonat`, `laufenden Monat` …). Load Starter Rules names a customer payment rule loaded before with a newer starter version; rules released before keep their content and hash, and a rule without phrases means the same five as before ([Accounting pack](docs/en/accounting.md#payment-to-the-party-of-an-iban)).
 ## [0.5.0] - 2026-11-30
 
 ### Added
