@@ -2642,7 +2642,7 @@
 		"The rule posts no rows that go out.",
 		"The taxes the text names add up to {total}, not to the amount {amount}.",
 		"The text does not name taxes with their periods and amounts in a form the rule reads.",
-		"The text does not name the returned amount and the fee (OAMT and COAM): split the row by hand, the returned amount against the customer or a clearing account and the fee as a bank fee.",
+		"The text does not name the returned amount and the fee (OAMT and COAM, or ORG.BETR. and ENTG): split the row by hand, the returned amount against the customer or a clearing account and the fee as a bank fee.",
 		"The text names a bank fee.",
 		"The text names a tax or a charge the rule does not know: {word}.",
 		"The text names an amount that belongs to no tax: {amount}.",

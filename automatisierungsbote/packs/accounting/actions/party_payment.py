@@ -30,6 +30,7 @@ from automatisierungsbote.packs.accounting.normalise import (
 	normalise_date,
 )
 from automatisierungsbote.packs.accounting.parties import (
+	CUSTOMER_PERIOD_PHRASES,
 	DEFAULT_INVOICE_AFTER_PAYMENT,
 	DEFAULT_PERIOD_PHRASES,
 	Allocation,
@@ -383,7 +384,7 @@ ACTION = PackAction(
 			"customer_payment",
 			"Payment from a customer of the counterparty's account",
 			f"Customer payment, {SOURCE}",
-			_starter(("deposit",), "Customer", shared=False, period_phrases=list(DEFAULT_PERIOD_PHRASES)),
+			_starter(("deposit",), "Customer", shared=False, period_phrases=list(CUSTOMER_PERIOD_PHRASES)),
 		),
 		StarterEntry(
 			"shared_supplier_payment",

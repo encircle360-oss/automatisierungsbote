@@ -31,6 +31,9 @@ WHITESPACE = re.compile(r"\s+")
 # not end it, so that a number is never found inside an amount.
 NUMBER_BEFORE = r"(?<![^\W_])(?<!\d[.,])"
 NUMBER_AFTER = r"(?![^\W_])(?![.,]\d)"
+# Payers write a blank between the letters and the digits of an invoice number, such as `RE 2600123`; a blank inside a
+# run of digits could join two numbers and is no part of one.
+LETTERS_DIGITS = re.compile(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")
 # A period quoted in a text: a month as MM/YYYY, MM.YYYY, MM-YYYY or YYYY-MM, a quarter as Qn/YYYY or YYYY-Qn.
 # The look-behinds keep the month and year of a full date such as 01/11/2026 from counting as a period.
 NOT_IN_A_DATE = r"(?<!\d/)(?<!\d\.)(?<!\d-)"
@@ -39,6 +42,63 @@ YEAR_MONTH = re.compile(rf"{BEFORE}((?:19|20)[0-9]{{2}})[./-](0[1-9]|1[0-2]){AFT
 QUARTER_YEAR = re.compile(rf"{BEFORE}Q([1-4])[ ./-]?((?:19|20)[0-9]{{2}}){AFTER}", re.IGNORECASE)
 YEAR_QUARTER = re.compile(rf"{BEFORE}((?:19|20)[0-9]{{2}})[ ./-]?Q([1-4]){AFTER}", re.IGNORECASE)
 PERIOD = re.compile(r"(?:19|20)[0-9]{2}-(?:0[1-9]|1[0-2]|Q[1-4])")
+MONTHS = {
+	name: number
+	for number, names in enumerate(
+		(
+			("januar", "january", "jan"),
+			("februar", "february", "feb"),
+			("märz", "maerz", "march", "mär", "mar"),
+			("april", "apr"),
+			("mai", "may"),
+			("juni", "june", "jun"),
+			("juli", "july", "jul"),
+			("august", "aug"),
+			("september", "sept", "sep"),
+			("oktober", "october", "okt", "oct"),
+			("november", "nov"),
+			("dezember", "december", "dez", "dec"),
+		),
+		start=1,
+	)
+	for name in names
+}
+"""The names of the months in German and English, with their usual abbreviations."""
+MONTH_NAME_YEAR = re.compile(
+	BEFORE + r"(" + "|".join(sorted(MONTHS, key=len, reverse=True)) + r")\.? ((?:19|20)[0-9]{2})" + AFTER,
+	re.IGNORECASE,
+)
+# A fund names the months a contribution is for as MMYY - MMYY after the word Beitrag.
+CONTRIBUTION = re.compile(
+	rf"{BEFORE}beitrag (0[1-9]|1[0-2])([0-9]{{2}}) ?- ?(0[1-9]|1[0-2])([0-9]{{2}}){AFTER}", re.IGNORECASE
+)
+CURRENT_MONTH_PHRASES = (
+	"aktuellen Monat",
+	"aktuellen Kalendermonat",
+	"aktueller Monat",
+	"aktueller Kalendermonat",
+	"laufenden Monat",
+	"laufenden Kalendermonat",
+	"laufender Monat",
+	"laufender Kalendermonat",
+	"lfd. Monat",
+	"current month",
+	"this month",
+)
+LAST_MONTH_PHRASES = (
+	"letzten Monat",
+	"letzten Kalendermonat",
+	"letzter Monat",
+	"letzter Kalendermonat",
+	"vergangenen Monat",
+	"vergangenen Kalendermonat",
+	"vergangener Monat",
+	"vergangener Kalendermonat",
+	"Vormonat",
+	"last month",
+	"previous month",
+)
+"""The phrases that name a month by the date of the payment: the month of the date or the month before it."""
 
 
 def same(one: object, other: object) -> bool:
@@ -123,12 +183,14 @@ def reference_appears(reference: object, text: object) -> bool:
 def number_appears(number: object, text: object) -> bool:
 	"""Whether an invoice number appears in the text as a run of its own tokens, ignoring case and runs of blanks:
 	bounded by the start or end of the text or by a character that is no letter or digit (`NUMBER_BEFORE`,
-	`NUMBER_AFTER`). So `RE2600123` appears in `ABC-RE2600123` but not in `ABCRE2600123` or `RE26001234`, and
-	`4711` not in `4711.50`."""
+	`NUMBER_AFTER`), with or without a blank where its letters meet its digits. So `RE2600123` appears in
+	`ABC-RE2600123` and `RNR-RE 2600123` but not in `ABCRE2600123`, `RE26001234` or `RE26 00123`, and `4711` not in
+	`4711.50`."""
 	needle, haystack = normalise_text(number), normalise_text(text)
 	if needle is None or haystack is None:
 		return False
-	return re.search(NUMBER_BEFORE + re.escape(needle) + NUMBER_AFTER, haystack, re.IGNORECASE) is not None
+	written = " ?".join(re.escape(part) for part in LETTERS_DIGITS.split(needle))
+	return re.search(NUMBER_BEFORE + written + NUMBER_AFTER, haystack, re.IGNORECASE) is not None
 
 
 def invoice_numbers(pattern: object, *texts: object) -> Result[tuple[str, ...]]:
@@ -150,8 +212,9 @@ def invoice_numbers(pattern: object, *texts: object) -> Result[tuple[str, ...]]:
 	return certain(tuple(found), reason(Code.INVOICE_NUMBER_FOUND, numbers=tuple(found)))
 
 
-def periods(*texts: object) -> frozenset[str]:
-	"""The periods the texts quote, as `YYYY-MM` or `YYYY-Qn`."""
+def numbered_periods(*texts: object) -> frozenset[str]:
+	"""The periods the texts quote by numbers, as `YYYY-MM` or `YYYY-Qn`: a month by its number and year, a quarter by
+	its number and year."""
 	found: set[str] = set()
 	for value in texts:
 		haystack = normalise_text(value) or ""
@@ -159,6 +222,49 @@ def periods(*texts: object) -> frozenset[str]:
 		found |= {f"{year}-{month}" for year, month in YEAR_MONTH.findall(haystack)}
 		found |= {f"{year}-Q{quarter}" for quarter, year in QUARTER_YEAR.findall(haystack)}
 		found |= {f"{year}-Q{quarter}" for year, quarter in YEAR_QUARTER.findall(haystack)}
+	return frozenset(found)
+
+
+def months_by_name(*texts: object) -> frozenset[str]:
+	"""The months the texts quote by their name and year (`Oktober 2026`, `Okt. 2026`), as `YYYY-MM`."""
+	found: set[str] = set()
+	for value in texts:
+		haystack = normalise_text(value) or ""
+		found |= {f"{year}-{MONTHS[name.casefold()]:02d}" for name, year in MONTH_NAME_YEAR.findall(haystack)}
+	return frozenset(found)
+
+
+def contribution_months(*texts: object) -> frozenset[str]:
+	"""The months of a fund's contribution period of one month (`Beitrag 1026 - 1026`), as `YYYY-MM`; a period of
+	several months names none."""
+	found: set[str] = set()
+	for value in texts:
+		haystack = normalise_text(value) or ""
+		found |= {
+			f"20{year}-{month}"
+			for month, year, last, last_year in CONTRIBUTION.findall(haystack)
+			if (month, year) == (last, last_year)
+		}
+	return frozenset(found)
+
+
+def periods(*texts: object) -> frozenset[str]:
+	"""The periods the texts quote, as `YYYY-MM` or `YYYY-Qn`: those quoted by numbers (`numbered_periods`) and, only
+	where the texts quote none so, the months they name by name and year or as a fund's contribution period. A text
+	that quotes a period by numbers keeps the meaning it had before months were read by name."""
+	return numbered_periods(*texts) or months_by_name(*texts) | contribution_months(*texts)
+
+
+def months_of_phrases(day: date, *texts: object) -> frozenset[str]:
+	"""The months that phrases of the texts name by the date of the payment, as `YYYY-MM`: the month of `day` for a
+	phrase of the current month, the month before for one of the last month."""
+	haystacks = [normalise_text(value) or "" for value in texts]
+	found = set()
+	if any(reference_appears(phrase, text) for phrase in CURRENT_MONTH_PHRASES for text in haystacks):
+		found.add(f"{day.year}-{day.month:02d}")
+	if any(reference_appears(phrase, text) for phrase in LAST_MONTH_PHRASES for text in haystacks):
+		last = date(day.year - (day.month == 1), (day.month - 2) % 12 + 1, 1)
+		found.add(f"{last.year}-{last.month:02d}")
 	return frozenset(found)
 
 

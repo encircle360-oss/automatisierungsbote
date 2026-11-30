@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 3a3209a3e732c6f0ed79cb15e209f065316a40eb20f03e872a26fe1c5d011f3b -->
+<!-- translated from CHANGELOG.md sha256 57485b60a8bf515982b51a1359a075bab729746fcb9ddef2dc7fcbf152987597 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -25,6 +25,13 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Ändern an einem Vorschlag zeigt kein JSON-Feld mehr: Jeder erklärte Parameter ist ein Eingabefeld, ein Text erklärt seine Platzhalter und zeigt den Text, den der Beleg erhielte; JSON erscheint nur für Werte, die die Aktion nicht erklärt, benannt und erklärt.
 - Sätze, die ein Mensch zu einer Entscheidung liest, nennen eine Regel mit Titel und Version, nie mit ihrem Schlüssel; das Formular kennzeichnet jeden Grund eines Vorschlags als dafür oder dagegen, und eine Kennzeichnung sagt, dass ihr Bestätigen nichts bucht.
 - Die Muster der Rechnungsnummern stehen in einem eingeklappten Abschnitt Erweitert: Muster der Rechnungsnummern mit einer schlichten Erklärung, wann noch eines nötig ist.
+
+### Behoben
+
+- Finanzamt und Gemeinde werden gelesen, wie sie schreiben: ein ausgeschriebener Monat (`Juni 26`, `Oktober 2026`) und eine Steuer, die an der Nummer der Forderung davor klebt (`KAZ: 000000000Gewerbesteuer`). Texte, die der Leser schon verstand, liest er wie bisher ([Paket Buchhaltung](docs/de/accounting.md#finanzamt-und-gemeinde)).
+- Eine Rücklastschrift wird auch aufgeteilt, wenn der Text Originalbetrag und Entgelt so nennt, wie deutsche Kontoauszüge sie schreiben (`ORG.BETR.: 44,63 EUR`, `ENTG: 3,00 EUR`, auch mit einem Zeilenumbruch nach der Marke); stehen diese und die SEPA-Marken, müssen sie übereinstimmen. Sie wird weiter nur vorgeschlagen ([Paket Buchhaltung](docs/de/accounting.md#rücklastschriften)).
+- Der Zeitraum einer Zahlung auf gebuchte Verbindlichkeiten wird gelesen, wie Lohnabrechnung und Kassen ihn schreiben, wo der Text keinen mit Zahlen nennt: ein Monat mit seinem Namen und einem vierstelligen Jahr (`Gehalt Oktober 2026`, `Lohn Okt. 2026`) und der Beitragszeitraum einer Kasse von einem Monat (`BEITRAG 1026 - 1026`). Eine Wendung des Monats nach dem Datum der Zahlung (`den aktuellen Monat`, `den letzten Kalendermonat`) unterscheidet zwei offene Monate mit demselben Betrag, genau oder als nächstliegende, und lehnt nie eine Zahlung ab. Texte, die schon einen Zeitraum nannten, bedeuten dasselbe, und die Kundenzahlung liest Monate mit Namen wie bisher ([Paket Buchhaltung](docs/de/accounting.md#zahlungen-auf-gebuchte-verbindlichkeiten)).
+- Kundeneingänge werden gelesen, wie Kunden und Lastschriften sie schreiben: eine Rechnungsnummer mit einem Leerzeichen, wo ihre Buchstaben auf ihre Ziffern treffen (`RNR-RE 2600123` nennt `RE2600123`; ein Leerzeichen in den Ziffern zählt nicht), und die Startregel der Kundenzahlungen führt die Formen des aktuellen Kalendermonats auf, die Lastschriften und Daueraufträge schreiben (`den aktuellen Kalendermonat`, `laufenden Monat` …). Startregeln laden nennt eine früher geladene Regel der Kundenzahlungen mit einer neueren Startversion; früher freigegebene Regeln behalten Inhalt und Hash, und eine Regel ohne Wendungen meint dieselben fünf wie bisher ([Paket Buchhaltung](docs/de/accounting.md#zahlung-an-die-partei-einer-iban)).
 
 ## [0.5.0] - 2026-11-30
 

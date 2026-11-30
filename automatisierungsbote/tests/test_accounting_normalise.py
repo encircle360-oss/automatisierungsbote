@@ -225,6 +225,13 @@ class ReferenceTest(TestCase):
 			("RE-2026-0015", "RE-2026-0015.1", False),
 			("4711", "amount 4711.50", False),
 			("4711", "amount 1,4711", False),
+			("RE2600123", "RNR-RE 2600123 EREF: X", True),
+			("RE2600123", "Rechnung RE  2600123", True),
+			("2600123RE", "2600123 RE", True),
+			("RE-2026-0015", "RE -2026-0015", False),
+			("RE2600123", "RE26 00123", False),
+			("RE2600123", "RE 26001234", False),
+			("RE2600123", "ARE 2600123", False),
 			("RE2600123", None, False),
 			(None, "RE2600123", False),
 			("  ", "RE2600123", False),
@@ -269,6 +276,37 @@ class PeriodTest(TestCase):
 			("13/2026", set()),
 			("ref 11/20260", set()),
 			(None, set()),
+		]
+		for text, expected in cases:
+			with self.subTest(text=text):
+				self.assertEqual(periods(text), frozenset(expected))
+
+	def test_months_written_as_a_name_and_a_year(self):
+		cases = [
+			("Gehalt Oktober 2026", {"2026-10"}),
+			("Lohn/Gehalt Januar 2027 Muster", {"2027-01"}),
+			("Lohn Okt. 2026", {"2026-10"}),
+			("Lohn Okt 2026", {"2026-10"}),
+			("Salary October 2026", {"2026-10"}),
+			("Gehalt Juni 2026 und Juli 2026", {"2026-06", "2026-07"}),
+			("Gehalt 11/2026 Oktober 2026", {"2026-11"}),
+			("BEITRAG 1126 - 1126 11/2026", {"2026-11"}),
+			("BEITRAG 1026 - 1026 11/2026", {"2026-11"}),
+			("Lohnsteuer Okt. 26", set()),
+			("Oktober", set()),
+			("Oktobers 2026", set()),
+		]
+		for text, expected in cases:
+			with self.subTest(text=text):
+				self.assertEqual(periods(text), frozenset(expected))
+
+	def test_the_contribution_period_of_a_fund(self):
+		cases = [
+			("0000000000 FUND-00000000 EUR 980,40. BEITRAG 1126 - 1126 EREF: 0", {"2026-11"}),
+			("Beitrag 0127-0127", {"2027-01"}),
+			("BEITRAG 1026 - 1126", set()),
+			("BEITRAG 1326 - 1326", set()),
+			("1126 - 1126", set()),
 		]
 		for text, expected in cases:
 			with self.subTest(text=text):
