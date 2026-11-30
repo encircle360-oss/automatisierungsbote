@@ -72,7 +72,7 @@ class NumberTextTest(TestCase):
 class TextTest(TestCase):
 	def test_each_kind_of_value(self):
 		self.assertEqual(text(None, FORMATTER), "")
-		self.assertEqual(text("TRIAL Bank", FORMATTER), "TRIAL Bank")
+		self.assertEqual(text("Example Bank", FORMATTER), "Example Bank")
 		self.assertEqual(text(True, FORMATTER), "Ja")
 		self.assertEqual(text(False, FORMATTER), "No")
 		self.assertEqual(text(3, FORMATTER), "3")
@@ -148,7 +148,7 @@ class CellTest(TestCase):
 
 class ShortenTest(TestCase):
 	def test_a_long_text_is_cut_at_a_word_with_an_ellipsis(self):
-		self.assertEqual(shorten("Kontoführungsentgelt 11/2026", 80), "Kontoführungsentgelt 11/2026")
+		self.assertEqual(shorten("Account fee 11/2026", 80), "Account fee 11/2026")
 		self.assertEqual(shorten("one two three four", 10), "one two …")
 		self.assertEqual(shorten("onetwothreefour", 10), "onetwothr…")
 		self.assertEqual(shorten("  spaced   out  ", 80), "spaced out")

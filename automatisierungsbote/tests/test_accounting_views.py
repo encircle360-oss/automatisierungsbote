@@ -44,9 +44,9 @@ def row_facts(**changes) -> dict:
 		"direction": "withdrawal",
 		"amount": Decimal("12.9"),
 		"currency": "EUR",
-		"counterparty_name": "TRIAL Bank",
+		"counterparty_name": "Example Bank",
 		"counterparty_iban": BANK_IBAN,
-		"description": "Kontoführungsentgelt 11/2026",
+		"description": "Account fee 11/2026",
 		"counterparty_is_own_account": False,
 	}
 	return {key: value for key, value in (facts | changes).items() if value is not None}
@@ -144,15 +144,15 @@ class RowTest(TestCase):
 		view = views.describe_row(row_facts())
 		self.assertEqual(
 			said(view.headline),
-			"Withdrawal of 12.90 EUR on 2026-11-27, TRIAL Bank: Kontoführungsentgelt 11/2026",
+			"Withdrawal of 12.90 EUR on 2026-11-27, Example Bank: Account fee 11/2026",
 		)
 		self.assertEqual(
 			said(views.describe_row(row_facts(direction="deposit", counterparty_name=None)).headline),
-			"Deposit of 12.90 EUR on 2026-11-27: Kontoführungsentgelt 11/2026",
+			"Deposit of 12.90 EUR on 2026-11-27: Account fee 11/2026",
 		)
 		self.assertEqual(
 			said(views.describe_row(row_facts(description=None, booking_date=None)).headline),
-			"Withdrawal of 12.90 EUR, TRIAL Bank",
+			"Withdrawal of 12.90 EUR, Example Bank",
 		)
 		self.assertEqual(
 			said(
@@ -213,8 +213,8 @@ class RowTest(TestCase):
 			(
 				date(2026, 11, 27),
 				Money(Decimal("-12.9"), "EUR"),
-				"TRIAL Bank",
-				"Kontoführungsentgelt 11/2026",
+				"Example Bank",
+				"Account fee 11/2026",
 			),
 		)
 		deposit = views.describe_row(row_facts(direction="deposit", description=None)).summary
