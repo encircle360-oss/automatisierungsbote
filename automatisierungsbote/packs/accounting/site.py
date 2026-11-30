@@ -1338,11 +1338,19 @@ def _indexed() -> tuple[tuple[str, str], ...]:
 def make_indexes() -> None:
 	"""Indexes the fields of Bank Account the party of a counterparty is looked up by, and those of Bank Transaction
 	the earlier rows of a counterparty are, as `<field>_index`. Frappe drops an index its DocType does not declare
-	whenever it syncs the table, so migrating makes them again."""
+	whenever it syncs the table, so migrating makes them again. The index is made directly and not with
+	`frappe.db.add_index`, which outside an install or a migrate also records a Property Setter that declares the
+	field indexed, which the app would then leave behind as a change of ERPNext's DocType."""
 	import frappe
 
 	for doctype, field in _indexed():
-		frappe.db.add_index(doctype, [field])
+		table, index = f"tab{doctype}", f"{field}_index"
+		if frappe.db.has_index(table, index):
+			continue
+		if frappe.db.db_type == "postgres":
+			frappe.db.sql_ddl(f'create index if not exists "{index}" on "{table}" ("{field}")')
+		else:
+			frappe.db.sql_ddl(f"alter table `{table}` add index if not exists `{index}` (`{field}`)")
 
 
 def remove_indexes() -> None:
