@@ -196,6 +196,11 @@ LIABILITY_ACCOUNT_PLACE = "Liability account {0}: {1}"
 PAYEE_PLACE = "Payee {0}: {1}"
 SETTING_UNREADABLE = "{0} does not have the documented form; correct it as JSON."
 
+REPORT_CUT = (
+	"Only the first {0} records are shown: narrow the filters to see the rest, and do not add up these rows."
+)
+NO_TRANSIT_ACCOUNT = "The Bank Posting Settings of {0} name no transit account."
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())

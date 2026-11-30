@@ -16,10 +16,12 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 
 from automatisierungsbote.core.display import (
 	DocumentView,
 	Formatter,
+	Money,
 	ProposalView,
 	Row,
 	Sentence,
@@ -435,20 +437,26 @@ def _reasons_happened(decision: _Decision) -> list[dict[str, object]]:
 	return items
 
 
+def _basis(decision: _Decision) -> object:
+	"""The basis of a shadow comparison as the comparer of the trigger explains it, its code otherwise, or None."""
+	basis_code = str(decision.fields.get("comparison_basis") or "")
+	if not basis_code:
+		return None
+	basis: object = basis_code
+	for trigger in decision.triggers:
+		comparer = _attempt(lambda trigger=trigger: decision.registry.comparer_for(trigger.name), object)
+		if comparer is not None and comparer.explain is not None:
+			explained = _attempt(lambda comparer=comparer: comparer.explain(basis_code), Sentence)
+			if explained is not None:
+				basis = explained
+	return basis
+
+
 def _comparison(decision: _Decision) -> dict[str, object] | None:
 	fields = decision.fields
 	if fields.get("mode") != "Shadow":
 		return None
-	basis_code = str(fields.get("comparison_basis") or "")
-	basis = None
-	if basis_code:
-		basis = basis_code
-		for trigger in decision.triggers:
-			comparer = _attempt(lambda trigger=trigger: decision.registry.comparer_for(trigger.name), object)
-			if comparer is not None and comparer.explain is not None:
-				explained = _attempt(lambda comparer=comparer: comparer.explain(basis_code), Sentence)
-				if explained is not None:
-					basis = explained
+	basis = _basis(decision)
 	compared = _link(fields.get("compared_type"), fields.get("compared_document"))
 	agreement = fields.get("shadow_agreement")
 	formatter = decision.formatter
@@ -565,6 +573,33 @@ def summarise(
 		"rule": rule_title or str(fields.get("rule_key") or ""),
 		"line": SUMMARY_SEPARATOR.join(part for part in parts.values() if part),
 	}
+
+
+def document_amount(fields: Mapping[str, object], registry: Registry) -> Money | None:
+	"""The amount of the document a decision is about, with its currency, as the trigger describes it for the list of
+	decisions (a withdrawal below zero), or None when the description names no amount."""
+	amount = _Decision(fields, registry, Formatter(), Circumstances()).document.summary.amount
+	if isinstance(amount, Money) and isinstance(amount.amount, Decimal) and amount.amount.is_finite():
+		return amount
+	if isinstance(amount, Decimal) and amount.is_finite():
+		return Money(amount)
+	return None
+
+
+def proposal_headline(
+	fields: Mapping[str, object], registry: Registry, formatter: Formatter, action: str | None = None
+) -> str:
+	"""What the action of a decision proposed, in one sentence, with the action of its rule where the site knows it;
+	empty for a decision without a preview."""
+	proposal = _Decision(fields, registry, formatter, Circumstances(action=action)).proposal
+	return "" if proposal is None else render(proposal.headline, formatter)
+
+
+def comparison_basis(fields: Mapping[str, object], registry: Registry, formatter: Formatter) -> str:
+	"""The basis of the shadow comparison of a decision in the sentence the comparer gives, else its code; empty
+	when it was not compared."""
+	basis = _basis(_Decision(fields, registry, formatter, Circumstances()))
+	return "" if basis is None else text(basis, formatter)
 
 
 TEXTS = tuple(

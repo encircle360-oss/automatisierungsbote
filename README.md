@@ -15,6 +15,7 @@ Automatisierungsbote automates business transactions in ERPNext by rules. Every 
 - The rule model of the core as pure Python: conditions evaluated in three values, rule versions with a hash, states and modes, outcome classes, the decision record and the hit-rate gate from shadow to automatic.
 - The DocTypes of the core: rule versions that a manager writes, releases, suspends, retires and amends, and that keep their content once released; the decision log, which only the app writes and nobody can change, with confirm, change, reject and undo of a decision; and the settings of each company with its acting user. The engine evaluates submitted documents in the background, records one decision per evaluation and executes only what is certain and automatic.
 - The accounting pack: its decisions on bank data as pure functions, its settings per company, and the actions that post a transfer leg, an invoice payment, a fee, interest or a liability payment in ERPNext, reconcile it with its Bank Transaction and undo it; a voucher it posts links the decision it was posted for. Nothing calls them on its own yet.
+- Four reports and a print format for the review and the documentation of the procedure: the automatic postings by month with their monthly list, the money open in transit, the shadow comparison, the rule register, and the rule sheet of a rule version ([Reports](docs/en/reports.md)).
 
 What the app is meant to become is described in general words under [Architecture](docs/en/architecture.md).
 

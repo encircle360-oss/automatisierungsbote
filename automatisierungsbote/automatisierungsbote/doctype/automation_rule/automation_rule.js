@@ -277,6 +277,17 @@ function edit_parameters(frm, form) {
 	dialog.show();
 }
 
+// The print view of the format Rule Sheet in a tab of its own; the print button of the form offers it too.
+function open_rule_sheet(frm) {
+	const query = new URLSearchParams({
+		doctype: frm.doctype,
+		name: frm.doc.name,
+		format: "Rule Sheet",
+		no_letterhead: 1,
+	});
+	window.open(`/printview?${query.toString()}`, "_blank", "noopener");
+}
+
 frappe.ui.form.on("Automation Rule", {
 	onload(frm) {
 		load_options(frm);
@@ -311,6 +322,7 @@ frappe.ui.form.on("Automation Rule", {
 		}
 		const state = frm.doc.state;
 		frm.page.set_indicator(__(state), STATE_COLOURS[state] || "gray");
+		frm.add_custom_button(__("Rule Sheet"), () => open_rule_sheet(frm));
 		const actions = __("Actions");
 		if (frm.doc.docstatus === 0 && state === "Draft") {
 			frm.add_custom_button(__("Discard"), () => change_state(frm, "discard", __("Discard")), actions);
