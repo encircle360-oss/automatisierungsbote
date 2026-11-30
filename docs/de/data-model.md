@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 9d5bb3057122b8a8e598b3b6f3bc2f8b2bdb69c2a9898531420c652df4b7f54b -->
+<!-- translated from docs/en/data-model.md sha256 c96b6f7ed63e3a3d5a45e26ab093eb84e9f28656892e58fabf17d5a72daa07ff -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -32,7 +32,7 @@ Ein Regeldokument ist eine Version einer Regel, benannt nach Schlüssel und Vers
 | Begründung der letzten Änderung | die Begründung der letzten Änderung von Zustand oder Modus; nur von diesen Änderungen geschrieben |
 | Auslöser | der Auslöser, den ein Paket erklärt |
 | Bedingungen | die Zeilen von Automation Rule Condition |
-| Aktion, Parameter | die Aktion, die ein Paket erklärt, und ihre Parameter als JSON-Objekt; Zahlen werden exakt gelesen |
+| Aktion, Parameter | die Aktion, die ein Paket erklärt, und ihre Parameter als JSON-Objekt; Zahlen werden exakt gelesen; das Formular bearbeitet die Parameter, die die Aktion erklärt ([Regelmodell](rules.md#parameter)) |
 | Zusätzliche Prüfungen | Prüfungen, eine je Zeile, die zusätzlich zu denen bestehen müssen, die für die Aktion gelten |
 | Prompt-Vorlage, Version der Vorlage, Antwort als | der Modellschritt, wenn die Regel einen hat: die Vorlage, ihre Version und der Name, den ihre Antwort erhält |
 

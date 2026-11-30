@@ -11,10 +11,13 @@ from frappe.core.doctype.data_import.importer import Importer
 from frappe.tests import IntegrationTestCase
 
 from automatisierungsbote import rules, site_registry
+from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.gate import ShadowRecord
-from automatisierungsbote.core.registry import Registry
+from automatisierungsbote.core.registry import Registry, build
 from automatisierungsbote.core.rules import rule_hash
+from automatisierungsbote.packs import PACKS
 from automatisierungsbote.records.rules import rule_name
+from automatisierungsbote.records.values import parse_object
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import as_user, make_rule, user
 
@@ -473,6 +476,101 @@ class OptionsTest(RuleTestCase):
 	def test_a_person_without_access_to_rules_gets_no_options(self):
 		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
 			rules.rule_options()
+
+
+class ParameterFormTest(RuleTestCase):
+	"""The form of a rule edits the parameters its action declares with controls, keeps the others as JSON, and
+	writes what the controls give exactly; nothing is saved by the editor itself."""
+
+	STORED = '{"max_amount": 100.50, "phrases": ["Gebühr"], "accept_unknown_counterparty": true, "x": [1]}'
+
+	def setUp(self):
+		super().setUp()
+		accounting = site_registry.using(build(PACKS))
+		accounting.__enter__()
+		self.addCleanup(accounting.__exit__, None, None, None)
+
+	def test_the_form_shows_each_declared_parameter_with_its_label_type_and_help(self):
+		with as_user(user("manager")):
+			form = rules.parameter_form("bank.fee", self.STORED)
+		self.assertEqual(
+			[(item["key"], item["type"], item["label"]) for item in form["parameters"]],
+			[
+				("codes", "lines", "Bank Transaction Codes"),
+				("phrases", "lines", "Phrases of the Text"),
+				("max_amount", "number", "Largest Amount"),
+				("accept_unknown_counterparty", "check", "Accept a Row Without a Counterparty"),
+				("remark", "text", "Remark of the Voucher"),
+			],
+		)
+		self.assertIn("{rule_key}", form["parameters"][-1]["placeholders"])
+		self.assertTrue(all(item["help"] for item in form["parameters"]))
+		self.assertEqual(
+			form["values"],
+			{
+				"codes": "",
+				"phrases": "Gebühr",
+				"max_amount": "100.5",
+				"accept_unknown_counterparty": True,
+				"remark": "",
+			},
+		)
+		self.assertEqual(form["other"], '{\n  "x": [\n    1\n  ]\n}')
+		json.dumps(form)
+
+	def test_an_action_without_declared_parameters_shows_them_all_as_json(self):
+		with as_user(user("manager")):
+			form = rules.parameter_form("todo.unknown", '{"a": 1}')
+			empty = rules.parameter_form(None, None)
+		self.assertEqual((form["parameters"], form["values"], form["other"]), ([], {}, '{\n  "a": 1\n}'))
+		self.assertEqual((empty["values"], empty["other"]), ({}, ""))
+
+	def test_parameters_that_do_not_read_open_only_as_json(self):
+		with as_user(user("manager")):
+			form = rules.parameter_form("bank.fee", "{")
+		self.assertIsNone(form["values"])
+		self.assertTrue(form["problem"])
+
+	def test_applying_the_controls_gives_the_text_of_the_field_and_its_problems_in_the_language_of_the_user(
+		self,
+	):
+		values = {"max_amount": "100,50", "phrases": "Gebühr\nEntgelt", "accept_unknown_counterparty": 1}
+		with as_user(user("manager")):
+			applied = rules.parameters_from_form("bank.fee", json.dumps(values), '{"x": [1]}')
+			before = frappe.local.lang
+			frappe.local.lang = "de"
+			try:
+				refused = rules.parameters_from_form(
+					"bank.fee", json.dumps({"max_amount": "1.000,50", "remark": "{betrag}"}), "["
+				)
+			finally:
+				frappe.local.lang = before
+		self.assertEqual(applied["problems"], [])
+		self.assertEqual(
+			applied["parameters"],
+			'{\n  "accept_unknown_counterparty": true,\n  "max_amount": 100.5,\n  "phrases": [\n    "Gebühr",\n'
+			'    "Entgelt"\n  ],\n  "x": [\n    1\n  ]\n}',
+		)
+		self.assertEqual(len(refused["problems"]), 3)
+		self.assertIn("Höchstbetrag", refused["problems"][0])
+		self.assertIn("betrag", refused["problems"][1])
+		self.assertIn("Weitere Parameter", refused["problems"][2])
+		self.assertNotIn("parameters", refused)
+
+	def test_what_the_form_writes_has_the_content_of_what_was_written_by_hand(self):
+		with as_user(user("manager")):
+			form = rules.parameter_form("bank.fee", self.STORED)
+			applied = rules.parameters_from_form("bank.fee", json.dumps(form["values"]), form["other"])
+		self.assertEqual(
+			canonical_json(parse_object(applied["parameters"])), canonical_json(parse_object(self.STORED))
+		)
+
+	def test_a_person_without_access_to_rules_gets_nothing(self):
+		with as_user(user("plain")):
+			with self.assertRaises(frappe.PermissionError):
+				rules.parameter_form("bank.fee", "{}")
+			with self.assertRaises(frappe.PermissionError):
+				rules.parameters_from_form("bank.fee", "{}", "")
 
 
 class ReasonTest(RuleTestCase):

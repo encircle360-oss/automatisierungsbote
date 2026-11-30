@@ -21,6 +21,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, today
 from frappe.utils.nestedset import get_root_of
 
+from automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings import bank_posting_settings
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import site
@@ -1099,6 +1100,254 @@ class SettingsTest(AccountingSiteTestCase):
 		with acting_as(CLERK):
 			self.assertTrue(frappe.has_permission("Bank Posting Settings", "read", COMPANY))
 			self.assertFalse(frappe.has_permission("Bank Posting Settings", "write", COMPANY))
+
+
+class EditorsTest(AccountingSiteTestCase):
+	"""The editors of the own banks and the liabilities on the form of the settings: what they offer from the site,
+	what they write, and the problems of the validation named with their row; they never save the settings."""
+
+	BROKEN_IBAN = "DE18123456780000000001"
+
+	def german(self, call, *arguments):
+		before = frappe.local.lang
+		frappe.local.lang = "de"
+		try:
+			return call(*arguments)
+		finally:
+			frappe.local.lang = before
+
+	def test_every_bank_account_of_the_company_is_offered_with_its_own_bank(self):
+		stored = settings_values()["own_banks"]
+		rows = bank_posting_settings.own_banks_editor(COMPANY, stored)["rows"]
+		self.assertEqual([row["bank_account"] for row in rows], sorted((GIRO, SAVINGS, SERVICE)))
+		self.assertEqual(
+			next(row for row in rows if row["bank_account"] == GIRO),
+			{"bank_account": GIRO, "names": BANK, "ibans": BANK_IBAN, "of_company": True},
+		)
+		self.assertIsNone(bank_posting_settings.own_banks_editor(COMPANY, "[")["rows"])
+
+	def test_the_own_banks_are_written_and_each_problem_is_named_with_its_bank_account(self):
+		rows = [
+			{"bank_account": GIRO, "names": BANK, "ibans": f"{BANK_IBAN.lower()}\n{self.BROKEN_IBAN}"},
+			{"bank_account": f"{CUSTOMER} - {BANK}", "names": BANK, "ibans": ""},
+		]
+		applied = bank_posting_settings.apply_own_banks(COMPANY, json.dumps(rows))
+		self.assertEqual(
+			json.loads(applied["value"]),
+			{
+				f"{CUSTOMER} - {BANK}": {"names": [BANK]},
+				GIRO: {"names": [BANK], "ibans": [BANK_IBAN, self.BROKEN_IBAN]},
+			},
+		)
+		self.assertEqual(
+			applied["problems"],
+			[
+				f"{CUSTOMER} - {BANK}: Own Banks of the Bank Accounts names a Bank Account that is not a Bank Account "
+				"of the company.",
+				f"{GIRO}: Own Banks of the Bank Accounts holds an IBAN with wrong check digits: {self.BROKEN_IBAN}.",
+			],
+		)
+		german = self.german(bank_posting_settings.apply_own_banks, COMPANY, json.dumps(rows[1:]))
+		self.assertIn("Eigene Banken der Bankkonten", german["problems"][0])
+
+	def test_the_liabilities_are_offered_with_the_roles_the_pack_knows(self):
+		editor = bank_posting_settings.liabilities_editor(liabilities_setting(employee()))
+		self.assertEqual([row["role"] for row in editor["rows"]["accounts"]], ["wage_tax", "net_wages"])
+		self.assertEqual(editor["rows"]["payees"][1]["party"], employee())
+		self.assertEqual(
+			editor["roles"],
+			[
+				{"value": "wage_tax", "label": "Wage tax"},
+				{"value": "social_security", "label": "Social security contributions"},
+				{"value": "net_wages", "label": "Net wages"},
+			],
+		)
+		other = bank_posting_settings.liabilities_editor(
+			json.dumps({"accounts": [{"role": "vat", "account": "A"}]})
+		)
+		self.assertEqual(other["roles"][-1], {"value": "vat", "label": "vat"})
+		self.assertEqual(
+			self.german(bank_posting_settings.liabilities_editor, None)["roles"][0]["label"], "Lohnsteuer"
+		)
+		self.assertIsNone(bank_posting_settings.liabilities_editor("[")["rows"])
+
+	def test_the_liabilities_are_written_and_each_problem_is_named_with_its_row(self):
+		accounts = [
+			{"role": "wage_tax", "account": account("Wage tax payable"), "period": "month"},
+			{"role": "net_wages", "account": group("Current Liabilities"), "period": "quarter"},
+		]
+		payees = [
+			{"roles": ["wage_tax"], "ibans": TAX_OFFICE_IBAN, "creditor_ids": "", "party": ""},
+			{"roles": ["wage_tax"], "ibans": self.BROKEN_IBAN, "creditor_ids": "", "party": ""},
+		]
+		applied = bank_posting_settings.apply_liabilities(COMPANY, json.dumps(accounts), json.dumps(payees))
+		self.assertEqual(json.loads(applied["value"])["accounts"], accounts)
+		self.assertEqual(
+			applied["problems"],
+			[
+				"Liability account 2: Liability Accounts and Payees names a group account.",
+				"Payee 2: Liability Accounts and Payees holds an IBAN with wrong check digits: "
+				f"{self.BROKEN_IBAN}.",
+			],
+		)
+		valid = bank_posting_settings.apply_liabilities(
+			COMPANY, json.dumps(accounts[:1]), json.dumps(payees[:1])
+		)
+		self.assertEqual(valid["problems"], [])
+		save_settings(liabilities=valid["value"])
+		self.addCleanup(save_settings)
+		self.assertEqual(frappe.db.get_value("Bank Posting Settings", COMPANY, "liabilities"), valid["value"])
+
+	def test_the_liability_accounts_offered_are_those_the_settings_take(self):
+		offered = [
+			name
+			for name, _title in bank_posting_settings.liability_accounts(
+				"Account", "", "name", 0, 500, {"company": COMPANY}
+			)
+		]
+		self.assertIn(account("Wage tax payable"), offered)
+		self.assertIn(account("Net wages payable"), offered)
+		for refused in (account("Money in transit"), group("Current Liabilities"), account("Bank fees")):
+			with self.subTest(account=refused):
+				self.assertNotIn(refused, offered)
+		found = bank_posting_settings.liability_accounts(
+			"Account", "Net wages", "name", 0, 20, {"company": COMPANY}
+		)
+		self.assertEqual([name for name, _title in found], [account("Net wages payable")])
+
+	def test_the_summary_masks_the_ibans_and_names_the_roles(self):
+		summary = bank_posting_settings.editor_summary(
+			settings_values()["own_banks"], liabilities_setting(employee())
+		)
+		self.assertEqual(
+			summary["own_banks"], [{"bank_account": GIRO, "names": [BANK], "ibans": ["DE22…0008"]}]
+		)
+		self.assertEqual(summary["liabilities"]["accounts"][0]["role_label"], "Wage tax")
+		self.assertEqual(summary["liabilities"]["payees"][1]["role_labels"], ["Net wages"])
+		self.assertEqual(summary["liabilities"]["payees"][1]["party"], employee())
+
+	def test_a_reader_sees_the_summary_and_only_an_editor_of_the_settings_edits(self):
+		with acting_as(CLERK):
+			bank_posting_settings.editor_summary(None, None)
+			for call in (
+				lambda: bank_posting_settings.own_banks_editor(COMPANY, None),
+				lambda: bank_posting_settings.apply_own_banks(COMPANY, "[]"),
+				lambda: bank_posting_settings.liabilities_editor(None),
+				lambda: bank_posting_settings.apply_liabilities(COMPANY, "[]", "[]"),
+			):
+				with self.assertRaises(frappe.PermissionError):
+					call()
+		with acting_as(OUTSIDER), self.assertRaises(frappe.PermissionError):
+			bank_posting_settings.editor_summary(None, None)
+
+
+OTHER_COMPANY = "Example Holding GmbH"
+MANAGER_ROLE = "Automatisierungsbote Manager"
+MANAGER_OF_OTHER = "automatisierungsbote-manager-other@example.com"
+MANAGER_OF_COMPANY = "automatisierungsbote-manager-company@example.com"
+MANAGER_OF_ALL = "automatisierungsbote-manager-all@example.com"
+MANAGER_ONLY = "automatisierungsbote-manager-only@example.com"
+
+
+def other_company() -> str:
+	"""A second company without a chart of accounts and without Bank Posting Settings."""
+	if not frappe.db.exists("Company", OTHER_COMPANY):
+		company = frappe.new_doc("Company")
+		company.update(
+			{"company_name": OTHER_COMPANY, "abbr": "EXH", "default_currency": "EUR", "country": "Germany"}
+		)
+		frappe.local.flags.ignore_chart_of_accounts = True
+		try:
+			company.insert(ignore_permissions=True)
+		finally:
+			frappe.local.flags.ignore_chart_of_accounts = False
+	return OTHER_COMPANY
+
+
+def restrict(user: str, company: str) -> None:
+	"""A User Permission that limits the user to one company, as on a site with several companies."""
+	if not frappe.db.exists("User Permission", {"user": user, "allow": "Company", "for_value": company}):
+		frappe.get_doc(
+			{
+				"doctype": "User Permission",
+				"user": user,
+				"allow": "Company",
+				"for_value": company,
+				"apply_to_all_doctypes": 1,
+			}
+		).insert(ignore_permissions=True)
+
+
+class EditorCompanyTest(AccountingSiteTestCase):
+	"""The editors that read the site answer only for a company whose Bank Posting Settings the user may write,
+	with the User Permissions on Company applied as when the form is saved; a refusal says nothing of the company."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		other_company()
+		for user in (MANAGER_OF_OTHER, MANAGER_OF_COMPANY, MANAGER_OF_ALL):
+			make_user(user, [MANAGER_ROLE, "Accounts User"])
+		make_user(MANAGER_ONLY, [MANAGER_ROLE])
+		restrict(MANAGER_OF_OTHER, OTHER_COMPANY)
+		restrict(MANAGER_OF_COMPANY, COMPANY)
+
+	def calls(self, company):
+		accounts = [{"role": "wage_tax", "account": account("Wage tax payable"), "period": "month"}]
+		rows = [{"bank_account": GIRO, "names": BANK, "ibans": BANK_IBAN}]
+		return {
+			"own_banks_editor": lambda: bank_posting_settings.own_banks_editor(company, None),
+			"apply_own_banks": lambda: bank_posting_settings.apply_own_banks(company, json.dumps(rows)),
+			"apply_liabilities": lambda: bank_posting_settings.apply_liabilities(
+				company, json.dumps(accounts), "[]"
+			),
+			"liability_accounts": lambda: bank_posting_settings.liability_accounts(
+				"Account", "", "name", 0, 50, {"company": company}
+			),
+		}
+
+	def test_a_manager_of_another_company_is_refused_and_learns_nothing(self):
+		with acting_as(MANAGER_OF_OTHER):
+			for name, call in self.calls(COMPANY).items():
+				with self.subTest(method=name), self.assertRaises(frappe.PermissionError) as raised:
+					call()
+				for secret in (GIRO, SAVINGS, SERVICE, account("Wage tax payable"), "Bank Account"):
+					self.assertNotIn(secret, str(raised.exception))
+
+	def test_a_company_without_settings_is_judged_by_a_new_document_of_it(self):
+		with acting_as(MANAGER_OF_OTHER):
+			self.assertEqual(bank_posting_settings.own_banks_editor(OTHER_COMPANY, None)["rows"], [])
+		with acting_as(MANAGER_OF_COMPANY), self.assertRaises(frappe.PermissionError):
+			bank_posting_settings.own_banks_editor(OTHER_COMPANY, None)
+
+	def test_no_company_is_refused(self):
+		with acting_as(MANAGER_OF_ALL):
+			for filters in ({}, {"company": 5}, {"company": " "}):
+				with self.subTest(filters=filters), self.assertRaises(frappe.PermissionError):
+					bank_posting_settings.liability_accounts("Account", "", "name", 0, 50, filters)
+			with self.assertRaises(frappe.PermissionError):
+				bank_posting_settings.own_banks_editor("", None)
+
+	def test_the_manager_of_the_company_and_a_manager_of_every_company_edit_as_before(self):
+		for user in (MANAGER_OF_COMPANY, MANAGER_OF_ALL):
+			with self.subTest(user=user), acting_as(user):
+				calls = self.calls(COMPANY)
+				rows = calls["own_banks_editor"]()["rows"]
+				self.assertIn(GIRO, [row["bank_account"] for row in rows])
+				self.assertEqual(calls["apply_own_banks"]()["problems"], [])
+				self.assertEqual(calls["apply_liabilities"]()["problems"], [])
+				offered = [name for name, _title in calls["liability_accounts"]()]
+				self.assertIn(account("Wage tax payable"), offered)
+
+	def test_the_account_search_needs_a_role_that_reads_accounts(self):
+		"""The search lists accounts as the user may read them; the manager role alone reads no Account, so a
+		manager who should search needs a role of ERPNext that does, such as Accounts User."""
+		with acting_as(MANAGER_ONLY):
+			self.assertIn(
+				GIRO, [row["bank_account"] for row in self.calls(COMPANY)["own_banks_editor"]()["rows"]]
+			)
+			with self.assertRaises(frappe.PermissionError):
+				self.calls(COMPANY)["liability_accounts"]()
 
 
 class ComparisonTest(AccountingSiteTestCase):

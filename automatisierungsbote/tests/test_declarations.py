@@ -17,6 +17,8 @@ from automatisierungsbote.core.registry import (
 	FactType,
 	InvalidEntry,
 	Kind,
+	Parameter,
+	ParameterType,
 	PromptTemplate,
 	Registry,
 	Trigger,
@@ -244,6 +246,50 @@ class ValidationTest(TestCase):
 		self.assertTrue(ACTION.compared)
 		self.assertFalse(Action("label", build_preview, execute, undo, compared=False).compared)
 		self.assertRefused(Action, "label", build_preview, execute, undo, compared=0)
+
+	def test_an_action_declares_its_parameters_and_none_by_default(self):
+		self.assertEqual(ACTION.parameters, ())
+		parameters = [
+			Parameter("max_amount", "number", "Largest amount", "The most a row may be."),
+			Parameter("phrases", ParameterType.LINES, "Phrases"),
+			Parameter("accept_unknown", ParameterType.CHECK, "Accept an unknown counterparty"),
+			Parameter("remark", ParameterType.TEXT, "Remark", placeholders=["rule_key", "amount"]),
+		]
+		action = Action("fee", build_preview, execute, undo, parameters=parameters)
+		self.assertEqual(action.parameters, tuple(parameters))
+		self.assertEqual(
+			[(item.key, item.type, item.help, item.placeholders) for item in action.parameters],
+			[
+				("max_amount", ParameterType.NUMBER, "The most a row may be.", ()),
+				("phrases", ParameterType.LINES, "", ()),
+				("accept_unknown", ParameterType.CHECK, "", ()),
+				("remark", ParameterType.TEXT, "", ("rule_key", "amount")),
+			],
+		)
+		self.assertEqual(action.parameter("phrases"), parameters[1])
+		self.assertIsNone(action.parameter("codes"))
+		self.assertEqual([item.value for item in ParameterType], ["check", "number", "lines", "text"])
+
+	def test_a_parameter_has_a_plain_key_a_known_type_a_label_and_placeholders_only_for_a_text(self):
+		self.assertRefused(Parameter, "Max Amount", "number", "Largest amount")
+		self.assertRefused(Parameter, "max_amount", "money", "Largest amount")
+		self.assertRefused(Parameter, "max_amount", "number", " ")
+		self.assertRefused(Parameter, "max_amount", "number", None)
+		self.assertRefused(Parameter, "max_amount", "number", "Largest amount", None)
+		self.assertRefused(Parameter, "max_amount", "number", "Largest amount", placeholders=("amount",))
+		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders="amount")
+		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders=("Amount",))
+		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders=("amount", "amount"))
+
+	def test_the_engine_reserves_the_parameter_rule(self):
+		"""The engine passes the rule an action runs for under `rule`, so no action declares a parameter of that name."""
+		self.assertRefused(Parameter, "rule", "text", "Rule")
+
+	def test_the_parameters_of_an_action_are_parameters_with_distinct_keys(self):
+		phrases = Parameter("phrases", "lines", "Phrases")
+		for parameters in ("phrases", None, ("phrases",), (phrases, phrases)):
+			with self.subTest(parameters=parameters):
+				self.assertRefused(Action, "fee", build_preview, execute, undo, parameters=parameters)
 
 	def test_a_check_has_an_evaluate_function_and_action_names(self):
 		self.assertEqual(Check("check", evaluate, ["journal_entry"]).actions, ("journal_entry",))

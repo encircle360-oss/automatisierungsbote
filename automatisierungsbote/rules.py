@@ -6,6 +6,8 @@
   tables with the role the person acts in and a reason, and record the reason in the timeline of the rule.
 - A change of content is a new version: `amend` makes the next version of the key as a draft, and its release
   retires the version before it in the same transaction.
+- `parameter_form` and `parameters_from_form` give the form the parameters its action declares, as controls with
+  the others as JSON, and turn the controls back into the text of the field Parameters; they save nothing.
 - `gate` shows the verdict of the hit-rate gate for the switch from shadow to automatic; `change_mode` asks the same
   gate and refuses the switch when it does not pass."""
 
@@ -18,6 +20,7 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 	model_of,
 	model_steps_allowed,
 )
+from automatisierungsbote.core.canonical import written_json
 from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
 from automatisierungsbote.core.conditions import Operator
 from automatisierungsbote.core.gate import GateSubject, GateVerdict, hit_rate_gate
@@ -43,6 +46,14 @@ from automatisierungsbote.core.rules import (
 from automatisierungsbote.decisions import shadow_records
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.conditions import OPERATORS, ConditionRow, InvalidRows, to_conditions
+from automatisierungsbote.records.parameters import (
+	OTHER,
+	InvalidParameters,
+	ParameterProblem,
+	build_parameters,
+	editor_values,
+	parameters_text,
+)
 from automatisierungsbote.records.rules import (
 	InvalidFields,
 	acting_role,
@@ -397,3 +408,66 @@ def _template_version(name: str | None) -> int | None:
 
 def expected_name(doc) -> str:
 	return rule_name(doc.rule_key, doc.version)
+
+
+def _declared(action: str | None) -> tuple:
+	try:
+		return site_registry.registry().action(action).parameters  # type: ignore[arg-type]
+	except RegistryError:
+		return ()
+
+
+@frappe.whitelist()
+def parameter_form(action: str | None = None, parameters: str | None = None) -> dict:
+	"""The parameters the action declares, with their translated labels and help, the value of each for its
+	control, and the other parameters as JSON. Parameters that do not read have no values, and a problem. It reads
+	only the declarations of the action and what the caller sends, no rule and no company."""
+	frappe.has_permission(RULE, "read", throw=True)
+	declared = _declared(action)
+	form: dict = {
+		"parameters": [
+			{
+				"key": item.key,
+				"type": str(item.type),
+				"label": _(item.label),
+				"help": _(item.help) if item.help else "",
+				"placeholders": [f"{{{name}}}" for name in item.placeholders],
+			}
+			for item in declared
+		],
+		"values": None,
+		"other": None,
+		"problem": None,
+	}
+	try:
+		values, other = editor_values(declared, parameters)
+	except StoredValueError:
+		form["problem"] = _(messages.PARAMETERS_UNREADABLE)
+		return form
+	form["values"] = values
+	form["other"] = written_json(other) if other else ""
+	return form
+
+
+def _parameter_problem(declared: tuple, problem: ParameterProblem) -> str:
+	labels = {item.key: _(item.label) for item in declared}
+	label = _(messages.OTHER_PARAMETERS) if problem.key == OTHER else labels.get(problem.key, problem.key)
+	detail = labels.get(problem.detail, problem.detail) if problem.code == "other_repeats" else problem.detail
+	return _(messages.PARAMETER_PROBLEMS[problem.code]).format(label, detail)
+
+
+@frappe.whitelist(methods=["POST"])
+def parameters_from_form(action: str | None, values: str | dict, other: str | None = None) -> dict:
+	"""The text of the field Parameters from the controls of the form and the other parameters, or the problems in
+	the language of the user. The rule itself is not changed: the form sets the field, and saving validates it. Like
+	`parameter_form` it reads no rule and no company."""
+	frappe.has_permission(RULE, "write", throw=True)
+	declared = _declared(action)
+	parsed = frappe.parse_json(values) if isinstance(values, str) else values
+	if not isinstance(parsed, dict):
+		return {"problems": [_(messages.PARAMETERS_UNREADABLE)]}
+	try:
+		built = build_parameters(declared, parsed, other)
+	except InvalidParameters as error:
+		return {"problems": [_parameter_problem(declared, problem) for problem in error.problems]}
+	return {"parameters": parameters_text(built), "problems": []}

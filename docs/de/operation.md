@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 6ecb531728a3acc69eb173f5f5c75e82f8440645399e1b2a83adc53088de6a2d -->
+<!-- translated from docs/en/operation.md sha256 432776a2500c296ccf51b181eef108c7502dd8b2b326e882aeda6ff934ab40e2 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -25,7 +25,7 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 
 ## Regeln
 
-Ein Manager schreibt eine Regel als Entwurf: den Schlüssel, den Titel, das Unternehmen, den Auslöser, die Bedingungen, die Aktion mit ihren Parametern und den Modus, in dem sie beginnt (aus, Schatten oder Vorschlag). Beim Speichern werden die Bedingungen gegen die Fakten des Auslösers geprüft. Das Buchen gibt die Regel frei, nachdem sie gegen alles geprüft wurde, was die Pakete erklären.
+Ein Manager schreibt eine Regel als Entwurf: den Schlüssel, den Titel, das Unternehmen, den Auslöser, die Bedingungen, die Aktion mit ihren Parametern und den Modus, in dem sie beginnt (aus, Schatten oder Vorschlag). Die Parameter erscheinen als Tabelle; **Parameter bearbeiten** bearbeitet jeden Parameter, den die Aktion erklärt, in einem eigenen Feld und behält alles andere als JSON ([Regelmodell](rules.md#parameter)). Beim Speichern werden die Bedingungen gegen die Fakten des Auslösers geprüft. Das Buchen gibt die Regel frei, nachdem sie gegen alles geprüft wurde, was die Pakete erklären.
 
 Eine Freigabe, die die Regel nicht besteht, nennt jedes Problem in der Sprache des Benutzers. Die Schaltflächen unter Aktionen ändern eine freigegebene Regel: Aussetzen, Fortsetzen und Außer Kraft setzen mit einer Begründung, Modus ändern mit dem neuen Modus und einer Begründung, und Trefferquoten-Schwelle, die zeigt, ob ihre Schattenentscheidungen den Wechsel zu Automatisch erlauben. Neue Version legt einen Entwurf der nächsten Version an; seine Freigabe setzt die Version davor außer Kraft. Ein Entwurf kann verworfen werden. Die Begründung jeder Änderung steht an der Regel als Begründung der letzten Änderung, und ihre Historie listet jede Änderung mit ihrer Begründung.
 

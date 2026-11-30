@@ -31,7 +31,7 @@ A rule document is one version of one rule, named by its key and version, such a
 | Reason for the Last Change | the reason given with the last change of state or mode; written only by those changes |
 | Trigger | the trigger a pack declares |
 | Conditions | the rows of Automation Rule Condition |
-| Action, Parameters | the action a pack declares and its parameters as a JSON object; numbers are read exactly |
+| Action, Parameters | the action a pack declares and its parameters as a JSON object; numbers are read exactly; the form edits the parameters the action declares ([Rule model](rules.md#parameters)) |
 | Additional Checks | checks, one per line, that must pass in addition to those that apply to the action |
 | Prompt Template, Template Version, Answer As | the model step, if the rule has one: the template, its version and the name its answer takes |
 
