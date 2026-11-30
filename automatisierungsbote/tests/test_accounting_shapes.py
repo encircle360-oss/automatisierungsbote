@@ -437,7 +437,7 @@ CERTAIN, PROPOSAL, NONE = "certain", "proposal", "none"
 EXPECTED_WITH_SERVICE = {
 	"direct-debit": (PROPOSAL, ("supplier_payment",)),
 	"direct-debit-invoice": (CERTAIN, ("supplier_payment",)),
-	"rent": (PROPOSAL, ("history",)),
+	"rent": (NONE, ()),
 	"to-savings": (CERTAIN, ("transfer",)),
 	"from-giro": (CERTAIN, ("transfer",)),
 	"closing": (CERTAIN, ("fee",)),
@@ -446,24 +446,22 @@ EXPECTED_WITH_SERVICE = {
 	"account-fee": (CERTAIN, ("fee",)),
 	"service-transfer": (CERTAIN, ("service_transfer",)),
 	"service-transfer-bank": (CERTAIN, ("service_transfer_bank",)),
-	"service-payment": (PROPOSAL, ("history",)),
+	"service-payment": (NONE, ()),
 	"service-fee": (CERTAIN, ("service_fees",)),
 	"invoice-deposit": (CERTAIN, ("customer_payment",)),
 	"deposit-without-invoice": (PROPOSAL, ("customer_payment",)),
-	"card-payment": (PROPOSAL, ("history",)),
+	"card-payment": (NONE, ()),
 	"cash": (NONE, ()),
 	"direct-debit-return": (PROPOSAL, ("direct_debit_return",)),
 	"wage-tax": (CERTAIN, ("tax_office",)),
 	"interest": (CERTAIN, ("interest",)),
 }
-"""Per row of the company with a payment service: the outcome in the mode Shadow and the rule that decides it. A row
-that names its counterparty and that no other rule takes goes to the proposal from history, which has no earlier
-rows here and so proposes no voucher."""
+"""Per row of the company with a payment service: the outcome in the mode Shadow and the rule that decides it."""
 EXPECTED_WITHOUT_SERVICE = EXPECTED_WITH_SERVICE | {
 	"service-transfer": (NONE, ()),
-	"service-transfer-bank": (PROPOSAL, ("history",)),
+	"service-transfer-bank": (NONE, ()),
 	"service-fee": (NONE, ()),
-	"wage-tax": (PROPOSAL, ("history",)),
+	"wage-tax": (NONE, ()),
 }
 """The same rows in a company whose settings name no payment service, no pattern of purchase invoice numbers and no
 payroll: the supplier's direct debit still pays its invoice, named by its whole number."""
@@ -488,12 +486,16 @@ class StarterRulesOnRealisticRowsTest(TestCase):
 					self.assertNotEqual(outcome, "candidate", cases)
 
 	def test_a_row_that_no_rule_decides_names_the_rules_that_could_not_be_evaluated(self):
-		"""Net wages are not among them: a text without the word of a salary tells that the row is none. A row that
-		names no counterparty is no case of the proposal from history either."""
-		decided = decide(WITH_SERVICE, ("cash", "closing", "card-payment"))
-		self.assertEqual(decided["cash"][2], ("no_rule_matches", *("rule_not_evaluated",) * 8))
+		"""Net wages are not among them: a text without the word of a salary tells that the row is none. The proposal
+		from history, which has no earlier rows here, declined and says so after them."""
+		decided = decide(WITH_SERVICE, ("card-payment", "closing", "rent"))
+		declined = ("fallback_declined", "history_no_counterparty")
+		self.assertEqual(
+			decided["card-payment"][2],
+			("no_rule_matches", *("rule_not_evaluated",) * 7, *declined),
+		)
 		self.assertNotIn("rule_not_evaluated", decided["closing"][2])
-		self.assertEqual(decided["card-payment"][:2], (PROPOSAL, ("history",)))
+		self.assertEqual(decided["rent"][2], ("no_rule_matches", *declined))
 
 	def test_a_shadow_decision_without_a_cap_says_that_a_person_would_confirm(self):
 		decided = decide(WITH_SERVICE, ("account-fee", "interest", "closing-with-interest"))

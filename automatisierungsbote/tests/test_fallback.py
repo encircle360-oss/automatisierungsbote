@@ -24,7 +24,7 @@ from automatisierungsbote.core.registry import Action, InvalidEntry, Kind, build
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import Rule, RuleRef
 from automatisierungsbote.packs import PACKS
-from automatisierungsbote.records.presentation import CORE_REASONS
+from automatisierungsbote.records.presentation import CORE_REASONS, RULE_REASONS
 from automatisierungsbote.tests.test_evaluation import (
 	AMOUNT,
 	DESCRIPTION,
@@ -348,3 +348,89 @@ class FallbackRecheckTest(TestCase):
 			[released(rule(rows=(Row(DESCRIPTION, "starts_with", "Transfer"),))), history], document
 		)
 		self.assertIs(differs(stored.canonical_json(), fresh), True)
+
+
+DECLINING = "todo.fallback_declining"
+
+
+def declines(preview):
+	"""Nothing to propose for a preview without a description."""
+	return None if preview.get("fallback") else Reason("nothing_earlier", "count=0")
+
+
+def explain_decline(code, detail):
+	return f"Nothing earlier ({detail})." if code == "nothing_earlier" else None
+
+
+def declining_registry(declined=declines):
+	made = registry()
+	made.declare(
+		Action(
+			DECLINING,
+			fallback_build,
+			execute,
+			undo,
+			fallback=True,
+			declines=declined,
+			explain_decline=explain_decline,
+		),
+		pack="test",
+	)
+	return made
+
+
+class FallbackDeclineTest(TestCase):
+	"""A fallback action may decline: its preview has nothing to propose. The case is then decided as if its rule had
+	not matched, with the reason `fallback_declined` naming the rule and the action's own reason after it, so that a
+	person who asks why nothing was found reads it; no preview and no checks are kept, and nothing waits for a person."""
+
+	def test_only_a_fallback_may_decline_and_only_with_a_function(self):
+		self.assertIsNone(Action(FALLBACK, build_preview, execute, undo, fallback=True).declines)
+		with self.assertRaises(InvalidEntry):
+			Action("todo.create", build_preview, execute, undo, declines=declines)
+		for value in ("no", 1):
+			with self.subTest(value=value), self.assertRaises(InvalidEntry):
+				Action(DECLINING, build_preview, execute, undo, fallback=True, declines=value)
+			with self.subTest(value=value), self.assertRaises(InvalidEntry):
+				Action(DECLINING, build_preview, execute, undo, fallback=True, explain_decline=value)
+
+	def evaluate(self, document, declined=declines):
+		history = fallback_rule(action=DECLINING, rows=(Row(AMOUNT, "is_set"),))
+		return run([released(history)], registry=declining_registry(declined), document=document).decision
+
+	def test_a_fallback_that_declines_leaves_the_case_as_if_no_rule_matched(self):
+		document = Document(description="")
+		alone = run([], registry=registry(), document=document).decision
+		decision = self.evaluate(document)
+		self.assertEqual(
+			(decision.outcome, decision.execute, decision.rules, decision.preview, decision.checks),
+			(Outcome.NONE, False, (), None, ()),
+		)
+		self.assertEqual(alone.outcome, Outcome.NONE)
+		self.assertEqual(
+			decision.reasons,
+			(
+				*alone.reasons,
+				Reason("fallback_declined", "bank.history v1"),
+				Reason("nothing_earlier", "count=0"),
+			),
+		)
+
+	def test_a_fallback_that_proposes_something_is_proposed_as_before(self):
+		decision = self.evaluate(Document(description="Account fee November"))
+		self.assertEqual((decision.outcome, codes(decision)), (Outcome.PROPOSAL, ["fallback_proposal_only"]))
+		self.assertEqual(decision.preview["fallback"], "Account fee November")
+
+	def test_a_decline_that_fails_or_answers_with_no_reason_declines_nothing(self):
+		def failing_decline(preview):
+			raise RuntimeError("Example Supplies Ltd")
+
+		for declined in (failing_decline, lambda preview: "nothing", lambda preview: None):
+			with self.subTest(declined=declined):
+				decision = self.evaluate(Document(description=""), declined)
+				self.assertEqual(decision.outcome, Outcome.PROPOSAL)
+				self.assertNotIn("fallback_declined", codes(decision))
+
+	def test_the_reason_reads_with_the_rule_and_the_explanation_of_the_action(self):
+		self.assertIn("{detail}", CORE_REASONS["fallback_declined"])
+		self.assertIn("fallback_declined", RULE_REASONS)

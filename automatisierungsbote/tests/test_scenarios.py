@@ -639,9 +639,8 @@ class NearMissScenarioTest(ScenarioTestCase):
 			GIRO, DAY, withdrawal=87.3, bank_party_iban=EMPLOYEE_IBAN, description="Erstattung Auslagen"
 		)
 		decision = self.decided(name)
-		self.assertNotEqual(decision.rule_key, "bank.net_wages.ext")
-		self.assertEqual((decision.executed, decision.result_document), (0, None), reasons(decision))
-		self.assertIn(decision.rule_key, ("", None, "bank.history.ext"))
+		self.assertEqual((decision.outcome, decision.executed), ("None", 0), reasons(decision))
+		self.assertFalse(decision.rule_key)
 
 	def test_an_amount_above_the_cap(self):
 		post_liability(account("Wage tax payable"), 6177)

@@ -299,6 +299,22 @@ class OutcomeTest(TestCase):
 		self.assertEqual(view["parameters"], [])
 		self.assertEqual(view["happened"], [{"text": "No released rule matches the document.", "link": None}])
 
+	def test_a_fallback_that_declined_says_why_nothing_was_found(self):
+		reasons = (
+			Reason("no_rule_matches"),
+			Reason("fallback_declined", "bank.history.ext v1"),
+			Reason("history_too_short", "count=1; needed=2"),
+		)
+		view = shown(stored(None, outcome=Outcome.NONE, mode=Mode.OFF, reasons=reasons, rules=()))
+		self.assertEqual(view["status"], {"label": "No rule applies", "color": "gray"})
+		texts = [item["text"] for item in view["happened"]]
+		self.assertEqual(texts[0], "No released rule matches the document.")
+		self.assertIn("bank.history.ext", texts[1])
+		self.assertIn("found nothing to propose", texts[1])
+		self.assertEqual(
+			texts[2], "Only 1 earlier rows of this counterparty were booked; a proposal needs 2."
+		)
+
 	def test_a_candidate_names_the_facts_that_are_not_known(self):
 		view = shown(
 			stored(

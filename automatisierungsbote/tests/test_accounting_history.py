@@ -453,3 +453,73 @@ class SentenceTest(TestCase):
 		found = sentence("history_counterparty_of_own_rule", {"kind": "liability_payee"})
 		self.assertEqual(found.values["kind"], Term("Payee of liabilities"))
 		self.assertEqual(sentence("history_counterparty_of_own_rule", {"kind": "x"}).values["kind"], "x")
+
+
+class DeclineTest(TestCase):
+	"""Where the history gives nothing to propose, the action declines, so that the row is decided as if its rule had
+	not matched and waits for nobody; where the history agrees but no voucher can be made, or a parameter is not
+	valid, it does not decline, and a person reads the proposal and why."""
+
+	def test_it_declines_where_the_history_gives_nothing(self):
+		from automatisierungsbote.core.results import Reason as CoreReason
+		from automatisierungsbote.packs.accounting.actions.history_proposal import declines
+
+		party = (KnownParty("Supplier", "Example Supplies"),)
+		for found, code, detail in (
+			(None, "history_no_counterparty", ""),
+			(history_context(booking(30)), "history_too_short", "count=1; needed=2"),
+			(history_context(booking(30), booking(40, OFFICE)), "history_not_unanimous", "count=2"),
+			(
+				history_context(booking(30), booking(60), known_as="liability_payee"),
+				"history_counterparty_of_own_rule",
+				"kind=liability_payee",
+			),
+			(history_context(booking(30), booking(60), stopped=True), "counterparty_stopped", ""),
+			(
+				history_context(
+					booking(30), booking(60), master_parties=(("Supplier", "A"), ("Supplier", "B"))
+				),
+				"history_shared_identifier",
+				"count=2",
+			),
+			(
+				history_context(booking(30), booking(60), master_parties=(("Supplier", "Other"),)),
+				"history_other_party",
+				"party=Other; party_type=Supplier",
+			),
+		):
+			with self.subTest(code=code):
+				preview = build_history_proposal(context(found, parties=party), PARAMETERS)
+				self.assertEqual(declines(preview), CoreReason(code, detail))
+
+	def test_it_does_not_decline_a_proposal_or_what_a_person_must_see(self):
+		from automatisierungsbote.packs.accounting.actions.history_proposal import declines
+
+		party = (KnownParty("Supplier", "Example Supplies"),)
+		unanimous = history_context(booking(30), booking(60))
+		for preview in (
+			build_history_proposal(context(unanimous, parties=party), PARAMETERS),
+			build_history_proposal(
+				context(
+					unanimous,
+					parties=party,
+					invoices=(invoice("INV-1", "119.00"), invoice("INV-2", "119.00")),
+				),
+				PARAMETERS,
+			),
+			build_history_proposal(context(unanimous, parties=party), PARAMETERS | {"window": 0}),
+			{"status": "not certain", "voucher": None, "reasons": []},
+			{"status": "not certain", "voucher": None, "reasons": "x"},
+		):
+			with self.subTest(preview=preview.get("reasons")):
+				self.assertIsNone(declines(preview))
+
+	def test_the_action_declares_it_with_the_sentences_of_its_reasons(self):
+		from automatisierungsbote.core.registry import build
+		from automatisierungsbote.packs import PACKS
+
+		action = build(PACKS).action(HISTORY_PROPOSAL)
+		self.assertTrue(action.fallback)
+		self.assertIsNotNone(action.declines)
+		sentence = action.explain_decline("history_too_short", "count=1; needed=2")
+		self.assertEqual(sentence.values["count"], "1")
