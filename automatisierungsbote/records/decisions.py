@@ -9,6 +9,11 @@ The canonical JSON of the core and its digest are stored with the decision, and 
 form says. What a person or the app did with the decision afterwards (executed, reviewed, undone, compared) is not
 part of it.
 
+A person who confirms or changes a proposal confirms it despite the checks that failed and bar only automation
+(`Check.confirmation_only`), and may apply the remedy such a check offers. Both are recorded as what the person did,
+in the reason of the review (`confirmation_record`): each check with its name, its reason and the sentence the person
+read, and each document the remedy created.
+
 What a person may still do with a decision follows from its fields alone: only an open proposal is confirmed,
 changed or rejected, a candidate is only rejected, and only an executed decision that is not undone is undone.
 A shadow decision that was not executed gets one comparison with what was done; another result later is refused
@@ -208,6 +213,45 @@ def recorded_by_hand(rows: Iterable[Mapping[str, object]], result: tuple[str, st
 	"""The decision by hand among the decisions about a document that records this voucher and stands, or None."""
 	name, standing = by_hand_of(rows, result)
 	return name if standing else None
+
+
+DESPITE_KEYS = frozenset({"check", "code", "detail", "text"})
+REMEDIED_KEYS = frozenset({"check", "doctype", "name"})
+
+
+def confirmation_record(
+	despite: Sequence[Mapping[str, str]], remedied: Sequence[Mapping[str, str]]
+) -> str | None:
+	"""What a person confirmed a proposal despite and what the confirmation recorded beside the booking, as the reason
+	of the review stores it: canonical JSON of `{"despite": [{"check", "code", "detail", "text"}], "remedied":
+	[{"check", "doctype", "name"}]}`, the text being the sentence the person read. None when there is neither."""
+	if not despite and not remedied:
+		return None
+	return _dump({"despite": [dict(item) for item in despite], "remedied": [dict(item) for item in remedied]})
+
+
+def _entries(value: object, keys: frozenset[str]) -> list[dict[str, str]] | None:
+	if not isinstance(value, list) or not all(
+		isinstance(item, dict) and set(item) == keys and all(isinstance(part, str) for part in item.values())
+		for item in value
+	):
+		return None
+	return value
+
+
+def read_confirmation(value: object) -> dict[str, list[dict[str, str]]] | None:
+	"""The record `confirmation_record` wrote, read back; None for any other reason of a review, such as the text of a
+	rejection."""
+	try:
+		found = json.loads(value) if isinstance(value, str) else None
+	except ValueError:
+		return None
+	if not isinstance(found, dict) or set(found) != {"despite", "remedied"}:
+		return None
+	despite, remedied = _entries(found["despite"], DESPITE_KEYS), _entries(found["remedied"], REMEDIED_KEYS)
+	if despite is None or remedied is None:
+		return None
+	return {"despite": despite, "remedied": remedied}
 
 
 def preview_digest(fields: Mapping[str, object]) -> str | None:

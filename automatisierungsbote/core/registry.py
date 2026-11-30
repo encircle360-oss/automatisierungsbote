@@ -41,6 +41,7 @@ __all__ = [
 	"PromptTemplate",
 	"Registry",
 	"RegistryError",
+	"Remedy",
 	"Trigger",
 	"UnknownName",
 	"build",
@@ -472,6 +473,25 @@ class Action:
 
 
 @dataclass(frozen=True)
+class Remedy:
+	"""What a person may do while confirming despite a failed check that bars only automation, so that the check
+	passes for the next such case, such as recording the payer's IBAN for the party of an invoice. Both run on the
+	site as the person who confirms.
+
+	`offer(facts, preview)` returns what the confirmation offers, for the pack's dialog, or None when nothing can be
+	offered for the case. `apply(facts, preview, values)` does it with the values the person gave and returns
+	`{"doctype", "name"}` of what it created; it raises when it cannot."""
+
+	offer: Callable[[Facts, Preview], Any]
+	apply: Callable[[Facts, Preview, Mapping[str, Any]], Any]
+
+	def __post_init__(self) -> None:
+		for label in ("offer", "apply"):
+			if not callable(getattr(self, label)):
+				raise InvalidEntry(f"the {label} function of a remedy is not callable")
+
+
+@dataclass(frozen=True)
 class Check:
 	"""A named predicate that must pass before an action runs without a person.
 
@@ -485,7 +505,8 @@ class Check:
 	`confirmation_only` marks a check that decides only whether a person must confirm the result, such as a limit of
 	automatic execution, and not whether the result is right. It applies in every mode like any other check, but in
 	the mode Shadow its failure does not lower the class of the decision, and the hit-rate gate counts a shadow
-	decision that failed only such checks (`outcome.py`)."""
+	decision that failed only such checks (`outcome.py`). A person may confirm a proposal despite such a check, and
+	such a check may offer the person a `Remedy` with the confirmation."""
 
 	name: str
 	evaluate: Callable[[Facts, Preview], CheckResult]
@@ -493,6 +514,7 @@ class Check:
 	title: str | None = None
 	explain: Callable[[str, str], Any] | None = None
 	confirmation_only: bool = False
+	remedy: Remedy | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.CHECK, self.name)
@@ -503,6 +525,10 @@ class Check:
 		_check_optional_callable(Kind.CHECK, self.name, "explanation", self.explain)
 		if not isinstance(self.confirmation_only, bool):
 			raise InvalidEntry(f"the check {self.name!r} does not say whether it only decides a confirmation")
+		if self.remedy is not None and not isinstance(self.remedy, Remedy):
+			raise InvalidEntry(f"the remedy of the check {self.name!r} is not a remedy")
+		if self.remedy is not None and not self.confirmation_only:
+			raise InvalidEntry(f"the check {self.name!r} has a remedy but not only decides a confirmation")
 
 	def applies_to(self, action: str) -> bool:
 		return not self.actions or action in self.actions
