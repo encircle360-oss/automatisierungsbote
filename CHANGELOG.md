@@ -29,6 +29,8 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The tax office and the municipality are read as they write: a month written out (`Juni 26`, `Oktober 2026`) and a tax glued to the number of the demand before it (`KAZ: 000000000Gewerbesteuer`). Texts the reader understood before read as before ([Accounting pack](docs/en/accounting.md#tax-office-and-municipality)).
 - A returned direct debit is split also when the text names the original amount and the fee as German statements write them (`ORG.BETR.: 44,63 EUR`, `ENTG: 3,00 EUR`, also with a line break after the tag); where both these and the SEPA tags stand, they must agree. It is still only proposed ([Accounting pack](docs/en/accounting.md#returned-direct-debits)).
 
+- The period of a payment against posted liabilities is read as payroll and funds write it, where the text quotes none by numbers: a month by its name and a year of four digits (`Gehalt Oktober 2026`, `Lohn Okt. 2026`) and a fund's contribution period of one month (`BEITRAG 1026 - 1026`). A phrase of the month by the date of the payment (`den aktuellen Monat`, `den letzten Kalendermonat`) tells apart two open months of the same amount, exactly or as the nearest, and never refuses a payment. Texts that quoted a period before mean the same, and the customer payment reads months by name as before ([Accounting pack](docs/en/accounting.md#payments-against-posted-liabilities)).
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

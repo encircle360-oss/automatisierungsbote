@@ -274,6 +274,37 @@ class PeriodTest(TestCase):
 			with self.subTest(text=text):
 				self.assertEqual(periods(text), frozenset(expected))
 
+	def test_months_written_as_a_name_and_a_year(self):
+		cases = [
+			("Gehalt Oktober 2026", {"2026-10"}),
+			("Lohn/Gehalt Januar 2027 Muster", {"2027-01"}),
+			("Lohn Okt. 2026", {"2026-10"}),
+			("Lohn Okt 2026", {"2026-10"}),
+			("Salary October 2026", {"2026-10"}),
+			("Gehalt Juni 2026 und Juli 2026", {"2026-06", "2026-07"}),
+			("Gehalt 11/2026 Oktober 2026", {"2026-11"}),
+			("BEITRAG 1126 - 1126 11/2026", {"2026-11"}),
+			("BEITRAG 1026 - 1026 11/2026", {"2026-11"}),
+			("Lohnsteuer Okt. 26", set()),
+			("Oktober", set()),
+			("Oktobers 2026", set()),
+		]
+		for text, expected in cases:
+			with self.subTest(text=text):
+				self.assertEqual(periods(text), frozenset(expected))
+
+	def test_the_contribution_period_of_a_fund(self):
+		cases = [
+			("0000000000 FUND-00000000 EUR 980,40. BEITRAG 1126 - 1126 EREF: 0", {"2026-11"}),
+			("Beitrag 0127-0127", {"2027-01"}),
+			("BEITRAG 1026 - 1126", set()),
+			("BEITRAG 1326 - 1326", set()),
+			("1126 - 1126", set()),
+		]
+		for text, expected in cases:
+			with self.subTest(text=text):
+				self.assertEqual(periods(text), frozenset(expected))
+
 	def test_a_period_of_a_liability(self):
 		for value, expected in (
 			("2026-11", "2026-11"),
