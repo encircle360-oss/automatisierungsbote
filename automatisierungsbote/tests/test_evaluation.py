@@ -351,6 +351,12 @@ class OutcomeTest(TestCase):
 			(Reason("facts_unknown", PARTY), Reason("fact_provider_failed", "party")),
 		)
 
+	def test_a_rule_whose_facts_are_unknown_because_a_provider_failed_stays_a_candidate(self):
+		"""A failure is no lack of facts: the case goes to a person, whatever the rule reads."""
+		decision = run([released(rule(), Mode.PROPOSAL)], registry=make_registry(bank=failing)).decision
+		self.assertEqual((decision.outcome, decision.rules), (Outcome.CANDIDATE, (rule().ref,)))
+		self.assertEqual(codes(decision), ["facts_unknown", "fact_provider_failed"])
+
 	def test_a_rule_that_does_not_match_stays_out_when_a_provider_failed(self):
 		made = rule(rows=(Row(DESCRIPTION, "starts_with", "Interest"),))
 		decision = run([released(made)], registry=make_registry(party=failing)).decision

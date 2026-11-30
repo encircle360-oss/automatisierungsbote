@@ -371,8 +371,28 @@ class JobTest(EngineTestCase):
 		(row,) = decisions_about(name)
 		self.assertEqual((row.outcome, row.mode), ("None", "Off"))
 
-	def test_an_unknown_fact_makes_a_candidate(self):
+	def test_an_unknown_fact_that_what_is_known_supports_makes_a_candidate(self):
 		transaction_rule(
+			"Proposal",
+			conditions=[
+				{
+					"condition_group": 1,
+					"fact": pack.DESCRIPTION,
+					"operator": "starts with",
+					"value": fee_text(),
+				},
+				{"condition_group": 1, "fact": pack.AMOUNT, "operator": "equals", "value": "7.5"},
+				{"condition_group": 1, "fact": pack.REFERENCE, "operator": "equals", "value": "RE-1001"},
+			],
+		)
+		name = transaction()
+		self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.mode), ("Candidate", "Proposal"))
+		self.assertEqual(codes(row), ["facts_unknown"])
+
+	def test_a_rule_on_an_unknown_fact_alone_is_named_but_makes_no_candidate(self):
+		rule = transaction_rule(
 			"Proposal",
 			conditions=[
 				{"condition_group": 1, "fact": pack.REFERENCE, "operator": "equals", "value": "RE-1001"}
@@ -381,8 +401,9 @@ class JobTest(EngineTestCase):
 		name = transaction()
 		self.evaluate(name)
 		(row,) = decisions_about(name)
-		self.assertEqual((row.outcome, row.mode), ("Candidate", "Proposal"))
-		self.assertEqual(codes(row), ["facts_unknown"])
+		self.assertEqual((row.outcome, row.mode), ("None", "Off"))
+		self.assertEqual(codes(row), ["no_rule_matches", "rule_not_evaluated"])
+		self.assertIn(rule.rule_key, json.loads(row.reasons)[1]["detail"])
 
 	def test_a_provider_that_raises_makes_its_facts_unknown_and_the_case_a_proposal(self):
 		def refuse(document):

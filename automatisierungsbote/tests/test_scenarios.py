@@ -539,6 +539,7 @@ class NearMissScenarioTest(ScenarioTestCase):
 			],
 		)
 		self.addCleanup(scenario_settings, self.person)
+		self.use("Automatic", automatic=True)
 		purchase_invoice(666, "INV-2026-0666")
 		name = self.row(GIRO, DAY, withdrawal=666, bank_party_iban=SUPPLIER_IBAN, description="INV-2026-0666")
 		decision = self.assert_not_booked(name, checks={"bank.stop_list"})
@@ -546,11 +547,22 @@ class NearMissScenarioTest(ScenarioTestCase):
 
 	def test_an_amount_above_the_cap(self):
 		post_liability(account("Wage tax payable"), 6177)
+		self.use("Automatic", automatic=True)
 		name = self.row(GIRO, DAY, withdrawal=6177, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer")
 		decision = self.assert_not_booked(name, checks={"bank.amount_cap"})
 		self.assertEqual(failed_checks(decision), {"bank.amount_cap"})
 
+	def test_in_shadow_an_amount_above_the_cap_is_measured_and_not_posted(self):
+		"""The cap decides whether a person confirms, not whether the voucher is right."""
+		post_liability(account("Wage tax payable"), 6178)
+		name = self.row(GIRO, DAY, withdrawal=6178, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer")
+		decision = self.decided(name)
+		self.assertEqual((decision.outcome, decision.mode, decision.executed), ("Certain", "Shadow", 0))
+		self.assertIn(("confirmation_needed", "bank.amount_cap"), reasons(decision))
+		self.assertEqual(transaction_state(name)[0], "Unreconciled")
+
 	def test_a_row_before_the_start_date(self):
+		self.use("Automatic", automatic=True)
 		name = self.row(GIRO, add_days(START, -10), withdrawal=6.88, description="Kontoführungsentgelt")
 		decision = self.assert_not_booked(name, checks={"bank.start_date"})
 		self.assertEqual(failed_checks(decision), {"bank.start_date"})
