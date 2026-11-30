@@ -112,6 +112,26 @@ Outcome,Ergebnisklasse
 Own Values,Eigene Werte
 Parameters,Parameter
 Remark of the Voucher,Buchungstext des Belegs
+Edit Parameters,Parameter bearbeiten
+Parameters of the Action,Parameter der Aktion
+Other Parameters,Weitere Parameter
+"Parameters the action does not declare, as a JSON object; they are kept as they are.","Parameter, die die Aktion nicht vorsieht, als JSON-Objekt; sie bleiben, wie sie sind."
+"The action declares no parameters, and the rule gives none.","Die Aktion sieht keine Parameter vor, und die Regel gibt keine an."
+"An exact number such as 100.50, without thousands separators.","Eine genaue Zahl wie 100,50, ohne Tausendertrennzeichen."
+Placeholders: {0},Platzhalter: {0}
+Yes,Ja
+No,Nein
+not set,nicht angegeben
+The parameters are not a JSON object whose numbers are exact; correct them as JSON.,Die Parameter sind kein JSON-Objekt mit exakten Zahlen; korrigieren Sie sie als JSON.
+{0}: {1} is not a number; write digits with at most one decimal point or comma.,{0}: {1} ist keine Zahl; schreiben Sie Ziffern mit höchstens einem Dezimalpunkt oder Dezimalkomma.
+{0}: {1} is neither on nor off.,{0}: {1} ist weder an noch aus.
+{0} is not a list of lines.,{0}: Das ist keine Liste von Zeilen.
+{0} is not a text.,{0}: Das ist kein Text.
+{0}: {1} is not one of the placeholders.,{0}: {1} ist keiner der Platzhalter.
+{0} has a brace that is not part of a placeholder.,{0}: Eine geschweifte Klammer gehört zu keinem Platzhalter.
+The action declares no parameter {0}.,Die Aktion sieht keinen Parameter {0} vor.
+{0} is not a JSON object whose numbers are exact.,{0}: Das ist kein JSON-Objekt mit exakten Zahlen.
+"{0} repeat {1}, which has a field of its own.","{0}: {1} steht hier noch einmal, hat aber ein eigenes Feld."
 "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.","Eine Vorlage für den Buchungstext des Belegs mit den unten genannten Platzhaltern; bleibt sie leer, wird der Standardtext geschrieben."
 Bank Transaction Codes,Geschäftsvorfallcodes
 "The bank transaction codes that mark a row of this kind, one per line.","Die Geschäftsvorfallcodes, an denen eine Zeile dieser Art zu erkennen ist, einer je Zeile."
@@ -327,7 +347,48 @@ How many days the two legs of a transfer may be apart.,Wie viele Tage die beiden
 IBANs of the Payment Service,IBANs des Zahlungsdienstes
 Intercompany,Verbundenes Unternehmen
 Interest Income Account,Ertragskonto für Zinsen
-Liability Accounts and Payees,Verbindlichkeitskonten und Empfänger
+Liability Accounts and Payees,Verbindlichkeitskonten und Zahlungsempfänger
+Edit,Bearbeiten
+Apply,Übernehmen
+Show as JSON,Als JSON anzeigen
+Hide JSON,JSON ausblenden
+One per line.,Eine je Zeile.
+nothing,nichts
+{0} does not have the documented form; correct it as JSON.,{0} hat nicht die beschriebene Form; korrigieren Sie das als JSON.
+No own bank is set.,Es ist keine eigene Bank eingetragen.
+The company has no company Bank Account yet.,"Das Unternehmen hat noch kein Bankkonto, das als Firmenkonto gekennzeichnet ist."
+This is not a company Bank Account of the company; empty both fields to remove it.,"Dies ist kein Firmenkonto des Unternehmens; leeren Sie beide Felder, um es zu entfernen."
+Names of the Bank,Namen der Bank
+"How the bank appears as the counterparty of its fees and interest, one per line.","Wie die Bank als Gegenseite ihrer Gebühren und Zinsen erscheint, ein Name je Zeile."
+IBANs of the Bank,IBANs der Bank
+{0}: {1},{0}: {1}
+No liability account is set.,Es ist kein Verbindlichkeitskonto eingetragen.
+Liability Accounts,Verbindlichkeitskonten
+Liability Account,Verbindlichkeitskonto
+Liability account {0}: {1},Verbindlichkeitskonto {0}: {1}
+"One row per role: the liability account its liabilities are posted to, and whether they are counted per month or per quarter.","Eine Zeile je Rolle: das Verbindlichkeitskonto, auf das ihre Verbindlichkeiten gebucht werden, und ob sie nach Monat oder nach Quartal zusammengefasst werden."
+Role,Rolle
+Roles,Rollen
+Period,Zeitraum
+Month,Monat
+Quarter,Quartal
+Payees,Zahlungsempfänger
+Payee {0},Zahlungsempfänger {0}
+Payee {0}: {1},Zahlungsempfänger {0}: {1}
+New Payee,Neuer Zahlungsempfänger
+Add Payee,Zahlungsempfänger hinzufügen
+Remove,Entfernen
+No payee is set.,Es ist kein Zahlungsempfänger eingetragen.
+"Who is paid for the liabilities: an authority, a fund or an employee, recognised by an IBAN or a creditor ID.","Wer für die Verbindlichkeiten bezahlt wird: eine Behörde, eine Kasse oder ein Mitarbeiter, erkannt an einer IBAN oder einer Gläubiger-ID."
+"A payee needs at least one role with a liability account, and an IBAN or a creditor ID.",Ein Zahlungsempfänger braucht mindestens eine Rolle mit Verbindlichkeitskonto und eine IBAN oder eine Gläubiger-ID.
+Enter a liability account with its role first.,Tragen Sie zuerst ein Verbindlichkeitskonto mit seiner Rolle ein.
+IBANs,IBANs
+IBANs: {0},IBANs: {0}
+Creditor IDs,Gläubiger-IDs
+Creditor IDs: {0},Gläubiger-IDs: {0}
+Party,Partei
+Party: {0},Partei: {0}
+"Only for a payee who is a party on the ledger of the liability account, such as the employee for net wages: the party as it stands there. Empty for an authority or a fund.","Nur für einen Zahlungsempfänger, der auf dem Verbindlichkeitskonto als Partei gebucht wird, etwa den Mitarbeiter bei Nettolöhnen: die Partei, wie sie dort steht. Leer für eine Behörde oder eine Kasse."
 Mandate reference,Mandatsreferenz
 Maximum Amount for Automatic Execution,Höchstbetrag für die automatische Ausführung
 Own Banks of the Bank Accounts,Eigene Banken der Bankkonten
