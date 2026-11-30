@@ -493,3 +493,50 @@ class PresentationTest(DecisionTestCase):
 				with self.subTest(names=names[:30]), self.assertRaises(frappe.ValidationError):
 					decisions.summaries(names)
 			self.assertEqual(decisions.summaries(json.dumps([])), [])
+
+
+class FromDecisionTest(DecisionTestCase):
+	"""What the form of a decision asks after a new evaluation, and the draft of a rule made from a decision."""
+
+	def test_the_latest_evaluation_after_a_decision_for_a_reader(self):
+		rule = released_rule("Proposal")
+		earlier = decisions.record(proposal(make_note(), rule), company=COMPANY)
+		subject = frappe.db.get_value(DECISION, earlier, "subject")
+		with as_user(user("accounts_user")):
+			self.assertIsNone(decisions.later_decision(earlier))
+		later = decisions.record(proposal(subject, rule, generation=2), company=COMPANY)
+		with as_user(user("accounts_user")):
+			self.assertEqual(decisions.later_decision(earlier), later)
+			self.assertIsNone(decisions.later_decision(later))
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			decisions.later_decision(earlier)
+
+	def test_a_manager_gets_a_shadow_draft_of_the_company_and_nothing_is_saved(self):
+		name = decisions.record(nothing(make_note()), company=COMPANY)
+		before = frappe.db.count("Automation Rule")
+		with as_user(user("manager")):
+			draft = decisions.rule_draft(name)
+		self.assertEqual(frappe.db.count("Automation Rule"), before)
+		fields = draft["fields"]
+		self.assertEqual(
+			(fields["company"], fields["rule_trigger"], fields["mode"], fields["title"], fields["action"]),
+			(COMPANY, pack.TRIGGER, "Shadow", "", ""),
+		)
+		self.assertTrue(fields["rule_key"].startswith("note.rule"))
+		self.assertEqual(draft["conditions"], [])
+		self.assertTrue(all(isinstance(note, str) and note for note in draft["notes"]))
+
+	def test_only_a_manager_and_only_where_no_rule_matched_or_a_person_posted(self):
+		name = decisions.record(nothing(make_note()), company=COMPANY)
+		with as_user(user("accounts_user")), self.assertRaises(frappe.PermissionError):
+			decisions.rule_draft(name)
+		matched = decisions.record(proposal(make_note(), released_rule("Proposal")), company=COMPANY)
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			decisions.rule_draft(matched)
+
+	def test_the_summaries_carry_the_status_the_form_shows(self):
+		rule = released_rule("Proposal")
+		name = decisions.record(proposal(make_note(), rule), company=COMPANY)
+		with as_user(user("accounts_user")):
+			found = decisions.summaries(json.dumps([name]))
+		self.assertEqual(found[0]["status"], {"label": "Open Proposal", "color": "orange"})
