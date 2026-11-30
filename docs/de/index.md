@@ -1,9 +1,9 @@
-<!-- translated from docs/en/index.md sha256 c87f2b52d2c52612f3a3832071dd2d2e9277a1d99c3c3e42624b53cfa9ae8a98 -->
+<!-- translated from docs/en/index.md sha256 29bb3c4d5fe065fa956b4c6e209910bdb3a30097bc94397eef7f991ba3fa932d -->
 # Dokumentation von Automatisierungsbote
 
 [English](../en/index.md)
 
-Automatisierungsbote ist eine Frappe-App für ERPNext 16, die Geschäftsvorfälle nach Regeln automatisieren soll. Sie ist im Aufbau, und noch nichts davon ist einsatzfähig.
+Automatisierungsbote ist eine Frappe-App für ERPNext 16, die Geschäftsvorfälle nach Regeln automatisieren soll. Sie ist im Aufbau und noch nicht einsatzfähig: Bisher ist sie nur auf Testsites gelaufen.
 
 ## Seiten
 

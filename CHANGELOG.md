@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- The status in the README, the documentation and the security policy no longer says that the app automates nothing and has no release: it decides submitted bank transactions by rules, is not ready for production and has only run on test sites.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added
