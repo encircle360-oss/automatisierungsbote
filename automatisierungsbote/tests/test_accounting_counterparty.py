@@ -78,10 +78,7 @@ def employee(**fields: object) -> dict:
 	return account(
 		"HR-EMP-00001",
 		"Employee",
-		iban=EMPLOYEE_IBAN,
-		party_status="Active",
-		party_company=COMPANY,
-		**fields,
+		**{"iban": EMPLOYEE_IBAN, "party_status": "Active", "party_company": COMPANY, **fields},
 	)
 
 
