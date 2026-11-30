@@ -51,6 +51,7 @@ from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 from automatisierungsbote.packs.accounting.shared import amount_of
 from automatisierungsbote.packs.accounting.transfers import (
 	ServiceTransferSettings,
+	TransferPairing,
 	pair_own_transfer,
 	pair_service_transfer,
 	transfer_leg_posting,
@@ -374,24 +375,35 @@ def _journal(context: Context, parameters: Mapping[str, object], posting: Postin
 	return voucher_of
 
 
+def pair_leg(
+	row: BankRow,
+	own_accounts: tuple[OwnAccount, ...],
+	candidates: tuple[BankRow, ...],
+	settings: BankPostingSettings,
+) -> Result[TransferPairing]:
+	"""Whether a row is a leg of a transfer between own accounts, and which candidate is its other leg: a row of the
+	payment service as a transfer of the service, any other row as a transfer between two bank accounts and, where
+	that does not apply, as the bank side of a transfer of the service."""
+	service = ServiceTransferSettings(
+		settings.service_bank_account or "",
+		settings.service_event_codes,
+		settings.service_counterparty_ibans,
+		settings.window_days,
+	)
+	if settings.service_bank_account and same(row.account, settings.service_bank_account):
+		return pair_service_transfer(row, own_accounts, candidates, service)
+	result = pair_own_transfer(row, own_accounts, candidates, settings.window_days)
+	if result.status is Status.NOT_APPLICABLE and settings.service_bank_account:
+		return pair_service_transfer(row, own_accounts, candidates, service)
+	return result
+
+
 def build_transfer_leg(context: Context, parameters: Mapping[str, object]) -> dict[str, object]:
 	"""One leg of a transfer between own accounts, bank to bank or a payment service to a bank: a Bank Entry on the
 	leg's own date between the bank's ledger account and the transit account."""
 
 	def decide():
-		settings, row = context.settings, context.row
-		service = ServiceTransferSettings(
-			settings.service_bank_account or "",
-			settings.service_event_codes,
-			settings.service_counterparty_ibans,
-			settings.window_days,
-		)
-		if settings.service_bank_account and same(row.account, settings.service_bank_account):
-			result = pair_service_transfer(row, context.own_accounts, context.candidates, service)
-		else:
-			result = pair_own_transfer(row, context.own_accounts, context.candidates, settings.window_days)
-			if result.status is Status.NOT_APPLICABLE and settings.service_bank_account:
-				result = pair_service_transfer(row, context.own_accounts, context.candidates, service)
+		result = pair_leg(context.row, context.own_accounts, context.candidates, context.settings)
 		if not result.certain:
 			return result, None
 		posting = transfer_leg_posting(result.value)
