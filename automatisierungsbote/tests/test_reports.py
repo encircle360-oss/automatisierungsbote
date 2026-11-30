@@ -242,9 +242,7 @@ class RuleSheetTest(ReportTestCase):
 		with as_user(user("accounts_manager")):
 			html = frappe.get_print(RULE, rule.name, "Rule Sheet", no_letterhead=1)
 		self.assertIn(rule.rule_key, html)
-		self.assertIn(frappe.utils.escape_html(title), html)
-		if "<" in title:
-			self.assertNotIn(title, html)
+		self.assertIn(f"<h1>Rule Sheet: {frappe.utils.escape_html(title)}</h1>", html)
 		self.assertIn("Title of the Note starts with “Invoice”", html)
 		self.assertIn("Group 1", html)
 		self.assertIn(rule.content_hash, html)
