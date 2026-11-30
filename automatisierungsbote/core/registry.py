@@ -122,13 +122,44 @@ FIELD = re.compile(r"[a-z][a-z0-9_]*")
 """The name of a field of a document type, as the engine reads it and the sweep queries it."""
 
 
+CHOOSABLE = frozenset({FactType.TEXT, FactType.CODE})
+"""The types of a fact whose values a pack may list or name the document type of."""
+
+
+def _is_text(value: object) -> bool:
+	return isinstance(value, str) and bool(value.strip())
+
+
+def _choices(owner: str, values: object) -> tuple[tuple[str, str], ...]:
+	"""Distinct values, each written as it is compared, with its English label."""
+	if isinstance(values, str) or not isinstance(values, Iterable):
+		raise InvalidEntry(f"the choices of {owner} are not a list of values with labels")
+	choices = []
+	for item in values:
+		if not isinstance(item, tuple | list) or len(item) != 2:
+			raise InvalidEntry(f"a choice of {owner} is not a value with its label")
+		value, label = item
+		if not _is_text(value) or value != value.strip() or not _is_text(label):
+			raise InvalidEntry(f"a choice of {owner} has no plain value or no label")
+		choices.append((value, label))
+	if len({value for value, _label in choices}) != len(choices):
+		raise InvalidEntry(f"the choices of {owner} name one value twice")
+	return tuple(choices)
+
+
 @dataclass(frozen=True)
 class Fact:
-	"""One fact a rule may test: its key, its type and the English label the user interface translates."""
+	"""One fact a rule may test: its key, its type and the English label the user interface translates.
+
+	A text or code fact may say what its values are, so that a form offers them instead of a field to type into:
+	`choices`, the closed set of its values with an English label each, such as the direction of a payment; or
+	`document_type`, the document type whose names its values are, such as a Bank Account."""
 
 	key: str
 	type: FactType
 	label: str
+	choices: tuple[tuple[str, str], ...] = ()
+	document_type: str | None = None
 
 	def __post_init__(self) -> None:
 		if not is_name(self.key):
@@ -139,6 +170,18 @@ class Fact:
 			raise InvalidEntry(f"the fact {self.key!r} has the unknown type {self.type!r}") from None
 		if not isinstance(self.label, str) or not self.label.strip():
 			raise InvalidEntry(f"the fact {self.key!r} has no label")
+		owner = f"the fact {self.key!r}"
+		object.__setattr__(self, "choices", _choices(owner, self.choices))
+		if self.document_type is not None and (not _is_text(self.document_type) or ":" in self.document_type):
+			raise InvalidEntry(f"{owner} names no valid document type")
+		if (self.choices or self.document_type is not None) and self.type not in CHOOSABLE:
+			raise InvalidEntry(f"{owner} is no text or code and so has no choices and no document type")
+		if self.choices and self.document_type is not None:
+			raise InvalidEntry(f"{owner} has either choices or a document type")
+
+	def choice_label(self, value: object) -> str | None:
+		"""The English label of one of the choices, or None."""
+		return next((label for choice, label in self.choices if choice == value), None)
 
 
 @dataclass(frozen=True)
@@ -283,7 +326,8 @@ class Action:
 	proposal, its voucher and its reasons.
 
 	`summary`, when given, is a plain English sentence that the user interface translates: what the action produces
-	in general terms, such as the kind of voucher it posts and its lines, which the rule sheet shows."""
+	in general terms, such as the kind of voucher it posts and its lines, which the rule sheet shows; `title`, when
+	given, is the plain English name a person picks the action by, which the user interface translates."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
@@ -293,6 +337,7 @@ class Action:
 	parameters: tuple[Parameter, ...] = ()
 	describe: Callable[[Preview], Any] | None = None
 	summary: str | None = None
+	title: str | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -311,6 +356,8 @@ class Action:
 		_check_optional_callable(Kind.ACTION, self.name, "description", self.describe)
 		if self.summary is not None and (not isinstance(self.summary, str) or not self.summary.strip()):
 			raise InvalidEntry(f"the summary of {owner} is not a text")
+		if self.title is not None and not _is_text(self.title):
+			raise InvalidEntry(f"the title of {owner} is not a text")
 
 	def parameter(self, key: str) -> Parameter | None:
 		return next((item for item in self.parameters if item.key == key), None)
@@ -361,7 +408,8 @@ class PromptTemplate:
 	A template sends nothing but the facts it names. `required` names those without which the question is not asked
 	at all. `redact(facts)`, when given, receives the facts the template names and returns what is sent instead,
 	such as a derived fact in place of a raw one; `render(facts)` then receives only what is sent, and the decision
-	records exactly that. A template without an answer cannot be used by a rule."""
+	records exactly that. A template without an answer cannot be used by a rule. `title`, when given, is the plain
+	English name a person picks the template by."""
 
 	name: str
 	version: int
@@ -370,6 +418,7 @@ class PromptTemplate:
 	answer: Answer | None = None
 	required: tuple[str, ...] = ()
 	redact: Callable[[Facts], Facts] | None = None
+	title: str | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
@@ -391,6 +440,8 @@ class PromptTemplate:
 			raise InvalidEntry(f"{owner} takes its allowed values from a fact it does not send")
 		if self.redact is not None:
 			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "redaction", self.redact)
+		if self.title is not None and not _is_text(self.title):
+			raise InvalidEntry(f"the title of {owner} is not a text")
 
 
 @dataclass(frozen=True)

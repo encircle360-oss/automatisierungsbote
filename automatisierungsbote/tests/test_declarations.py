@@ -236,7 +236,10 @@ class ValidationTest(TestCase):
 		plain = Fact("amount", FactType.NUMBER, "Amount")
 		self.assertEqual((plain.choices, plain.document_type), ((), None))
 		direction = Fact(
-			"direction", FactType.CODE, "Direction", choices=[("deposit", "Deposit"), ("withdrawal", "Withdrawal")]
+			"direction",
+			FactType.CODE,
+			"Direction",
+			choices=[("deposit", "Deposit"), ("withdrawal", "Withdrawal")],
 		)
 		self.assertEqual(direction.choices, (("deposit", "Deposit"), ("withdrawal", "Withdrawal")))
 		self.assertEqual(direction.choice_label("withdrawal"), "Withdrawal")
@@ -261,7 +264,9 @@ class ValidationTest(TestCase):
 				self.assertRefused(Fact, "direction", FactType.CODE, "Direction", choices=choices)
 		for document_type in ("", " ", "Bank:Account", 1):
 			with self.subTest(document_type=document_type):
-				self.assertRefused(Fact, "bank_account", FactType.TEXT, "Bank Account", document_type=document_type)
+				self.assertRefused(
+					Fact, "bank_account", FactType.TEXT, "Bank Account", document_type=document_type
+				)
 		for fact_type in (FactType.NUMBER, FactType.DATE, FactType.BOOLEAN):
 			with self.subTest(fact_type=fact_type):
 				self.assertRefused(Fact, "fact", fact_type, "Fact", choices=(("a", "A"),))
