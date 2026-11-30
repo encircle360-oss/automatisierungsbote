@@ -161,7 +161,7 @@ class ContractTest(IntegrationTestCase):
 				self.assertIn(name, parameters)
 		self.assertIn("drop_params", inspect.getsource(litellm.completion))
 		self.assertIsInstance(litellm.supports_response_schema(model="custom/example-model-1"), bool)
-		self.assertIn("length", inspect.getsource(litellm.litellm_core_utils.core_helpers.map_finish_reason))
+		self.assertEqual(flow_adapter.CUT, "length")
 
 	def test_the_call_reads_the_text_of_an_answer_without_reaching_a_model(self):
 		# The library answers itself with the mock response and sends nothing.
