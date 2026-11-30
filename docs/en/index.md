@@ -14,6 +14,7 @@ Automatisierungsbote is a Frappe app for ERPNext 16 that is meant to automate bu
 - [Operation](operation.md): the roles, the settings of a company, the work with rules, and what a person does with a decision.
 - [First steps for bookkeeping](first-steps.md): from the settings and the starter rules through shadow and the comparison to automatic posting and its undo.
 - [Accounting pack](accounting.md): the decisions on bank data and their reason codes, what the pack reads on a site, its settings, the vouchers its actions post and undo, the shadow comparison and the starter rules.
+- [Reports](reports.md): the automatic postings by month and their list, the money open in transit, the shadow comparison, the rule register and the rule sheet, with what each figure means and what a company files for the documentation of its procedure.
 - [Development](development.md): how to run the tests and linters, how the translations are kept in step, and how a change reaches `main`.
 
 ## State

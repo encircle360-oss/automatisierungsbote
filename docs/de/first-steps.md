@@ -1,4 +1,4 @@
-<!-- translated from docs/en/first-steps.md sha256 a649819bf72f35c66ca1a44b5e48fc5f9f34810e6094387302108178ee0f89fa -->
+<!-- translated from docs/en/first-steps.md sha256 77fb7d67477e13eac8db098c0b505c788081154c641cc67abca520d72492573e -->
 # Erste Schritte für die Buchhaltung
 
 [English](../en/first-steps.md)
@@ -30,3 +30,7 @@ Gleichen Sie die Zeilen weiter von Hand ab wie bisher. Alle 15 Minuten vergleich
 ## 6. Rückgängig machen
 
 War der Beleg einer Entscheidung falsch, storniert **Rückgängig machen** an der Entscheidung ihn mit einer Begründung, und die Zeile ist wieder nicht abgeglichen. War die Regel selbst falsch, setzen Sie sie aus, machen Sie eine neue Version daraus und lassen Sie sie sich im Schatten erneut bewähren.
+
+## 7. Jeden Monat durchsehen
+
+Öffnen Sie am Ende jedes Monats Automatische Buchungen je Monat mit Buchungen auflisten für die Liste dessen, was automatisch gebucht wurde, und Geldtransit offen für die Teile von Umbuchungen, deren Gegenstück noch fehlt; der Schattenvergleich zeigt, wie die Regeln im Schatten mit dem übereinstimmen, was von Hand gebucht wurde. Legen Sie das Regelverzeichnis und ein Regelblatt jeder freigegebenen Regel zur Dokumentation des Verfahrens ab ([Auswertungen](reports.md)).

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 06ed5a2e42509ecec0c0c44d64015801d0511dcfd2af147fc03c6ec5e13ee49e -->
+<!-- translated from CHANGELOG.md sha256 7a53dfd0a4e7497f9673b3797cd814d5d1306948c11f85ed6484a09e5763dbf3 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,12 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Vier Auswertungen, um zu prüfen, was die App entschieden und gebucht hat, jeweils für ein Unternehmen und nur für den, der dessen Entscheidungen oder Regeln lesen darf: Automatische Buchungen je Monat, mit der Zählung je Monat, Regelversion und Währung und der Monatsliste jeder ausgeführten Entscheidung mit ihrem Beleg, ihrer Regelversion und wer sie ausgeführt oder rückgängig gemacht hat; Geldtransit offen, mit den Teilen von Umbuchungen, deren Gegenstück nicht gebucht ist, neben dem Saldo des Geldtransitkontos; Schattenvergleich, mit den Schattenentscheidungen jeder Regelversion nach Übereinstimmung und Grundlage und dem Urteil der Trefferquoten-Schwelle; und Regelverzeichnis, mit jeder Regelversion, ihrem Hash, ihrer Freigabe, ihrem Ende und ihren Entscheidungen. Sie stehen im Arbeitsbereich und in der Seitenleiste unter Auswertungen ([Auswertungen](docs/de/reports.md)).
+- Das Druckformat Regelblatt an Regel, geöffnet über die Schaltfläche Regelblatt: eine Regelversion für die Verfahrensdokumentation, mit ihren Bedingungen in Worten, ihrer Aktion und ihren Parametern, ihren Prüfungen, ihrem Modellschritt, ihrem Verlauf und den übrigen Versionen ihres Schlüssels.
+- Eine Aktion kann in einem Satz sagen, was sie erzeugt (`summary`); die Aktionen des Pakets Buchhaltung tun es.
 
 ### Geändert
 

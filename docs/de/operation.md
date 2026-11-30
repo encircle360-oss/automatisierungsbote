@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 6905b9d3109c6db9ea9d6e60664350f974aaa082b67b84b50e38bcbafbcb5c51 -->
+<!-- translated from docs/en/operation.md sha256 5ad8a887d6bbe8f49a5eae61272df2e293701ee777964e9f9b04102d82318970 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -54,3 +54,7 @@ Ein Paket bestimmt, wie sein Dokument und sein Vorschlag sich lesen ([Architektu
 Jeder, der eine Entscheidung lesen darf, kann sie mit der Schaltfläche **Überprüfen** gegen ihre kanonische Form und Prüfsumme prüfen; jedes abweichende Feld wird genannt.
 
 Ein Vorschlag wird nur ausgeführt, solange seine Regelversion mit demselben Hash freigegeben ist, der handelnde Benutzer gültig ist und jede Prüfung besteht; sonst wird nichts ausgeführt und der Grund angezeigt. Zwei Personen können dieselbe Entscheidung nicht gleichzeitig bearbeiten: Die erste sperrt sie.
+
+## Auswertungen
+
+Arbeitsbereich und Seitenleiste führen zu vier Auswertungen: Automatische Buchungen je Monat mit der Monatsliste der automatischen Buchungen, Geldtransit offen, Schattenvergleich und Regelverzeichnis. Die Schaltfläche Regelblatt im Formular einer Regel öffnet ihr Regelblatt zum Drucken oder Speichern als PDF. Was jede zeigt und was ein Unternehmen zur Dokumentation seines Verfahrens ablegt, beschreibt [Auswertungen](reports.md).

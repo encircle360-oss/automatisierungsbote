@@ -53,3 +53,7 @@ A pack decides how its document and its proposal read ([Architecture](architectu
 Every reader of a decision can check it with the button **Verify** against its canonical form and digest; each field that differs is named.
 
 A proposal is executed only while its rule version is released with the same hash, the acting user is valid, and every check passes; otherwise nothing is executed and the reason is shown. Two people cannot handle the same decision at once: the first one locks it.
+
+## Reports
+
+The workspace and the sidebar lead to four reports: Automatic Postings by Month with the monthly list of the automatic postings, Open Money in Transit, Shadow Comparison and Rule Register. The button Rule Sheet on the form of a rule opens its rule sheet to print or save as PDF. What each shows and what a company files for the documentation of its procedure is described in [Reports](reports.md).
