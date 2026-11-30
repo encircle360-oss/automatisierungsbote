@@ -6,17 +6,23 @@ The classes, from strongest to weakest:
   one, gave a valid answer. Only a certain case may be executed, and only in the mode `automatic`.
 - proposal: a rule matched, but something keeps it from being certain (a check failed, a fact it read is unknown,
   the model gave no valid answer, several rules match), or its mode or the master switch caps it.
-- candidate: no rule matches on known facts, but a rule could match: its conditions are unknown. Never executed.
-- none: no rule matches.
+- candidate: no rule matches on known facts, but a rule could match: its conditions are unknown and supported by
+  what is known (`conditions.Evaluation.supported`), or it waits for the answer of its model step. Never executed.
+- none: no rule matches, and none is a candidate.
+
+A rule whose conditions are unknown and not supported is no candidate: nothing it tests is known to hold more than
+it is missing, so the case is not worth a look for that rule. Whatever the class, the verdict names each such rule
+with the facts it lacked (`rule_not_evaluated`).
 
 Only rules that are released and not off take part. The effective mode is the mode of the matching rule, capped at
 `proposal` by the master switch of the company (when it does not allow automatic execution) and always capped at
 `proposal` for a case that is not certain. In `shadow` the class is the one the rule reaches on its own, without
-the cap of the master switch, so that shadow decisions measure what automatic execution would do; nothing in
-`shadow` is executed or shown as a proposal."""
+the caps of automatic execution: the master switch, and the checks that only decide whether a person confirms
+(`confirmation_checks`), which the verdict names instead (`confirmation_needed`). So shadow decisions measure
+whether the rule proposes the right result; nothing in `shadow` is executed or shown as a proposal."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from automatisierungsbote.core.conditions import Truth
@@ -42,7 +48,9 @@ class ModelAnswer(StrEnum):
 @dataclass(frozen=True)
 class RuleEvaluation:
 	"""What the engine learned about one rule for one case: its state and mode, whether its conditions matched,
-	which facts it read were unknown, the results of its checks, and the answer of its model step if it has one."""
+	which facts it read were unknown, whether unknown conditions are supported by what is known, the results of its
+	checks with the names of those that only decide whether a person confirms, and the answer of its model step if
+	it has one. Without being told otherwise, unknown conditions count as supported."""
 
 	rule: RuleRef
 	state: RuleState
@@ -52,6 +60,8 @@ class RuleEvaluation:
 	checks: tuple[CheckResult, ...] = ()
 	model_step: bool = False
 	model_answer: ModelAnswer | None = None
+	supported: bool = True
+	confirmation_checks: frozenset[str] = frozenset()
 
 	def __post_init__(self) -> None:
 		object.__setattr__(self, "state", RuleState(self.state))
@@ -59,6 +69,7 @@ class RuleEvaluation:
 		object.__setattr__(self, "match", Truth(self.match))
 		object.__setattr__(self, "unknown_facts", frozenset(self.unknown_facts))
 		object.__setattr__(self, "checks", tuple(self.checks))
+		object.__setattr__(self, "confirmation_checks", frozenset(self.confirmation_checks))
 		if self.model_answer is not None:
 			object.__setattr__(self, "model_answer", ModelAnswer(self.model_answer))
 
@@ -91,8 +102,21 @@ def _refs(evaluations: list[RuleEvaluation]) -> tuple[RuleRef, ...]:
 def derive_outcome(evaluations: Iterable[RuleEvaluation], *, automatic_allowed: bool) -> Verdict:
 	"""The verdict for one case from the evaluations of its rules and the master switch of the company."""
 	active = [item for item in evaluations if item.state == RuleState.RELEASED and item.mode != Mode.OFF]
+	unevaluated = tuple(
+		Reason(
+			"rule_not_evaluated",
+			f"{item.rule.key} v{item.rule.version}: {', '.join(sorted(item.unknown_facts))}",
+		)
+		for item in sorted(active, key=lambda item: (item.rule.key, item.rule.version))
+		if item.match == Truth.UNKNOWN and not item.supported
+	)
+	verdict = _verdict(active, automatic_allowed=automatic_allowed)
+	return replace(verdict, reasons=verdict.reasons + unevaluated)
+
+
+def _verdict(active: list[RuleEvaluation], *, automatic_allowed: bool) -> Verdict:
 	matching = [item for item in active if item.match == Truth.TRUE]
-	possible = [item for item in active if item.match == Truth.UNKNOWN]
+	possible = [item for item in active if item.match == Truth.UNKNOWN and item.supported]
 	if not matching and not possible:
 		return Verdict(Outcome.NONE, Mode.OFF, execute=False, reasons=(Reason("no_rule_matches"),))
 	if not matching:
@@ -120,17 +144,24 @@ def derive_outcome(evaluations: Iterable[RuleEvaluation], *, automatic_allowed: 
 
 
 def _single(evaluation: RuleEvaluation, *, automatic_allowed: bool) -> Verdict:
-	reasons = [Reason("check_failed", result.check) for result in evaluation.checks if not result.passed]
+	mode = evaluation.mode
+	failed = [result.check for result in evaluation.checks if not result.passed]
+	confirm = (
+		[name for name in failed if name in evaluation.confirmation_checks] if mode == Mode.SHADOW else []
+	)
+	reasons = [Reason("check_failed", name) for name in failed if name not in confirm]
 	if evaluation.unknown_facts:
 		reasons.append(Reason("facts_unknown", ", ".join(sorted(evaluation.unknown_facts))))
 	if evaluation.model_step and evaluation.model_answer != ModelAnswer.VALID:
 		reasons.append(Reason("model_no_answer"))
-	mode = evaluation.mode
 	rules = (evaluation.rule,)
 	if reasons:
+		named = [Reason("check_failed", name) for name in failed]
+		reasons = named + [reason for reason in reasons if reason.code != "check_failed"]
 		return Verdict(Outcome.PROPOSAL, _capped(mode), execute=False, rules=rules, reasons=tuple(reasons))
 	if mode == Mode.SHADOW:
-		return Verdict(Outcome.CERTAIN, mode, execute=False, rules=rules, reasons=(Reason("shadow"),))
+		needed = tuple(Reason("confirmation_needed", name) for name in confirm)
+		return Verdict(Outcome.CERTAIN, mode, execute=False, rules=rules, reasons=(Reason("shadow"), *needed))
 	if mode == Mode.PROPOSAL:
 		return Verdict(Outcome.PROPOSAL, mode, execute=False, rules=rules, reasons=(Reason("mode_proposal"),))
 	if automatic_allowed is not True:

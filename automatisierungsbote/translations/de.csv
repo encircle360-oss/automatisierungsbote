@@ -469,6 +469,7 @@ Did not pass,Nicht bestanden
 "Executed, and it created:","Ausgeführt, erzeugt wurde:"
 "Executing the action failed, so nothing was posted and a person decides ({detail}).","Das Ausführen der Aktion ist fehlgeschlagen, daher wurde nichts gebucht, und ein Mensch entscheidet ({detail})."
 Facts the rules read are not known: {detail}.,"Fakten, die die Regeln lesen, sind nicht bekannt: {detail}."
+A rule could not be evaluated for lack of facts ({detail}).,Eine Regel konnte mangels Fakten nicht ausgewertet werden ({detail}).
 IBANs of the party,IBANs der Partei
 "Interest comes in, but this row goes out.","Zinsen sind ein Zahlungseingang, diese Zeile ist aber ein Zahlungsausgang."
 Invoice paid,Bezahlte Rechnung
@@ -568,6 +569,7 @@ The bank transaction is submitted.,Die Banktransaktion ist gebucht.
 The check could not be evaluated.,Die Prüfung ließ sich nicht auswerten.
 "The check {detail} did not pass, so a person decides.","Die Prüfung {detail} ist nicht bestanden, daher entscheidet ein Mensch."
 "The checks {detail} did not pass, so a person decides.","Die Prüfungen {detail} sind nicht bestanden, daher entscheidet ein Mensch."
+"In the mode Automatic a person would confirm this, because the check {detail} did not pass.","Im Modus Automatisch würde ein Mensch dies bestätigen, weil die Prüfung {detail} nicht bestanden ist."
 "The company does not allow automatic execution, so a person confirms.","Das Unternehmen erlaubt kein automatisches Ausführen, daher bestätigt ein Mensch."
 The counterparty is no payee of a liability account.,Die Gegenseite ist kein Zahlungsempfänger eines Verbindlichkeitskontos.
 The counterparty is not an own bank account of the company.,Die Gegenseite ist kein eigenes Bankkonto des Unternehmens.
