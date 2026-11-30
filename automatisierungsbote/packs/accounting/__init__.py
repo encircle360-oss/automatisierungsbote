@@ -44,7 +44,9 @@ def register(registry: Registry) -> None:
 		),
 		pack=NAME,
 	)
-	registry.declare(FactProvider("bank.transaction", (TRIGGER,), FACTS, site.provide), pack=NAME)
+	registry.declare(
+		FactProvider("bank.transaction", (TRIGGER,), FACTS, site.provide, observe=site.observe), pack=NAME
+	)
 	for action in DECLARED:
 		registry.declare(
 			Action(

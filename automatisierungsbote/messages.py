@@ -53,6 +53,14 @@ ROW_PROBLEMS = {
 	"pattern_invalid": "Condition row {0}: the pattern cannot be used ({1}).",
 }
 
+# Choosing the value of a condition from the rows (rules.observed_values, rules.apply_observed).
+OBSERVED_NOT_OFFERED = "The values of {0} are not offered from the rows; type the value."
+OBSERVED_COMPARISON = (
+	"Values are chosen from the rows for a comparison that takes one value or one per line, not for {0}."
+)
+OBSERVED_NONE_CHOSEN = "Tick a value, or close the list and type the value."
+OBSERVED_ONE_ONLY = "{0} takes one value: tick only one."
+
 # The refusals of a change of state or mode (core.lifecycle.TransitionRefused.code).
 TRANSITION_REFUSALS = {
 	"state_change_not_allowed": "The rule cannot make this change from its present state.",
