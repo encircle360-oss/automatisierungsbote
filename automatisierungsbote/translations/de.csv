@@ -519,17 +519,9 @@ Posting period open,Buchungszeitraum offen
 Proposal of the action,Vorschlag der Aktion
 Proposed action,Vorgeschlagene Aktion
 Proposed voucher,Vorgeschlagener Beleg
-"Proposed: bank fee, posted to {debit} against {credit}","Vorschlag: Bankgebühr, {debit} an {credit}"
-"Proposed: interest, posted to {debit} against {credit}","Vorschlag: Zinsen, {debit} an {credit}"
 "Proposed: only a label, but the model gave no kind that can be used","Vorschlag: nur eine Kennzeichnung, aber das Modell nannte keine verwendbare Art"
 Proposed: only a label; the model reads the row as {kind},Vorschlag: nur eine Kennzeichnung; das Modell liest die Zeile als {kind}
-"Proposed: payment of liabilities, posted to {debit} against {credit}","Vorschlag: Zahlung von Verbindlichkeiten, {debit} an {credit}"
-"Proposed: payment received from {party} for {invoice}, {amount}","Vorschlag: Zahlungseingang von {party} für {invoice}, {amount}"
-"Proposed: payment to {party} for {invoice}, {amount}","Vorschlag: Zahlungsausgang an {party} für {invoice}, {amount}"
-"Proposed: transfer between own accounts, posted to {debit} against {credit}","Vorschlag: Umbuchung zwischen eigenen Konten, {debit} an {credit}"
 Proposed: {action},Vorschlag: {action}
-Proposed: {voucher},Vorschlag: {voucher}
-"Proposed: {voucher}, posted to {debit} against {credit}","Vorschlag: {voucher}, {debit} an {credit}"
 Reason code {code}.,Begründungscode {code}.
 Rejected by {person} on {moment}: {reason},Abgelehnt von {person} am {moment}: {reason}
 Remark,Bemerkung
@@ -685,7 +677,6 @@ wages or salary,Lohn oder Gehalt
 "{lead}, {counterparty}: {text}","{lead}, {counterparty}: {text}"
 {lead}: {text},{lead}: {text}
 "{title} ({key}, version {version})","{title} ({key}, Version {version})"
-{type}: {party},{type}: {party}
 {vouchers} vouchers are linked to the row already.,Mit der Zeile sind bereits {vouchers} Belege verknüpft.
 Evaluate the document again with the rules released now?,Das Dokument mit den jetzt freigegebenen Regeln erneut auswerten?
 The document will be evaluated again shortly.,Das Dokument wird in Kürze erneut ausgewertet.
@@ -722,3 +713,12 @@ The parameter {0} is not a list of the values the model may choose from.,"Der Pa
 Answer of the model step: {0},Antwort des Modellschritts: {0}
 The settings of the company do not allow model steps.,Die Einstellungen des Unternehmens erlauben keine Modellschritte.
 The pack declares version {0} of this template.,Das Paket legt Version {0} dieser Vorlage fest.
+Proposed: {what},Vorschlag: {what}
+"bank fee, {debit} against {credit}","Bankgebühr, {debit} an {credit}"
+"interest, {debit} against {credit}","Zinsen, {debit} an {credit}"
+"transfer between own accounts, {debit} against {credit}","Umbuchung zwischen eigenen Konten, {debit} an {credit}"
+"payment of liabilities, {debit} against {credit}","Zahlung von Verbindlichkeiten, {debit} an {credit}"
+"{voucher}, {debit} against {credit}","{voucher}, {debit} an {credit}"
+"payment received from {party} for {invoice}, {amount}","Zahlungseingang von {party} für {invoice}, {amount}"
+"payment to {party} for {invoice}, {amount}","Zahlungsausgang an {party} für {invoice}, {amount}"
+{voucher},{voucher}
