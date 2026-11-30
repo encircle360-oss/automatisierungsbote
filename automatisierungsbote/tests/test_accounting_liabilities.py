@@ -119,13 +119,42 @@ class LiabilityPaymentTest(TestCase):
 	def test_two_open_months(self):
 		october = replace(WAGE_TAX, period="2026-10")
 		liabilities = (*LIABILITIES, october)
-		several = self.match(payment("-412.50", text="Lohnsteuer"), liabilities=liabilities)
-		self.assertEqual(several.status, Status.NOT_CERTAIN)
-		self.assertEqual(several.reasons, (reason(Code.SEVERAL_LIABILITIES_MATCH, count=2),))
-		self.assertEqual(len(several.candidates), 2)
+		oldest = self.match(payment("-412.50", text="Lohnsteuer"), liabilities=liabilities)
+		self.assertEqual(oldest.status, Status.CERTAIN)
+		self.assertEqual(oldest.value.liabilities, (october,))
+		self.assertEqual(
+			oldest.reasons[1:],
+			(
+				reason(Code.OLDEST_OF_EQUAL_LIABILITIES, count=2, period="2026-10"),
+				reason(Code.PERIOD_NOT_IN_REFERENCE),
+			),
+		)
 		self.assertEqual(self.match(WAGE_TAX_PAYMENT, liabilities=liabilities).value.liabilities, (WAGE_TAX,))
 		both = self.match(payment("-825.00", text="Lohnsteuer"), liabilities=liabilities)
 		self.assertEqual(both.codes(), (Code.NO_LIABILITY_MATCHES_AMOUNT,))
+
+	def test_equal_months_are_paid_oldest_first_only_when_their_vouchers_are_the_same(self):
+		"""Paying identical liabilities of one payee in date order posts the same voucher whichever is named, and the
+		general ledger counts a payment against the oldest open period anyway; liabilities that differ in party or
+		make up a set of another composition are still left to a person."""
+		other_party = (replace(NET_WAGES, period="2026-10", party="Employee Three"), NET_WAGES)
+		payee = LiabilityPayee(("net_wages",), ibans=(EMPLOYEE_IBAN,))
+		several = match_liability_payment(
+			payment("-2500.00", counterparty_iban=EMPLOYEE_IBAN, text="Gehalt"), other_party, (payee,)
+		)
+		self.assertEqual(several.reasons, (reason(Code.SEVERAL_LIABILITIES_MATCH, count=2),))
+		alone = replace(WAGE_TAX, amount=Decimal("445.50"), period="2026-10")
+		composed = self.match(
+			payment("-445.50", text="Lohnsteuer"), liabilities=(WAGE_TAX, CHURCH_TAX, alone)
+		)
+		self.assertEqual(composed.reasons, (reason(Code.SEVERAL_LIABILITIES_MATCH, count=2),))
+		twice = self.match(payment("-412.50", text="Lohnsteuer"), liabilities=(WAGE_TAX, WAGE_TAX))
+		self.assertEqual(twice.codes(), (Code.SEVERAL_LIABILITIES_MATCH,))
+		quoted = self.match(
+			payment("-412.50", text="Lohnsteuer 11/2026"),
+			liabilities=(*LIABILITIES, replace(WAGE_TAX, period="2026-10")),
+		)
+		self.assertEqual(quoted.value.liabilities, (WAGE_TAX,))
 
 	def test_a_period_written_as_payers_write_it(self):
 		october = replace(SOCIAL, period="2026-10")
@@ -173,7 +202,8 @@ class LiabilityPaymentTest(TestCase):
 			payment("-2500.00", counterparty_iban=EMPLOYEE_IBAN, text="Gehalt den letzten Kalendermonat"),
 			liabilities=(replace(NET_WAGES, period="2026-10"), NET_WAGES),
 		)
-		self.assertEqual(neither.reasons, (reason(Code.SEVERAL_LIABILITIES_MATCH, count=2),))
+		self.assertEqual(neither.value.liabilities[0].period, "2026-10")
+		self.assertEqual(neither.reasons[1].code, Code.OLDEST_OF_EQUAL_LIABILITIES)
 
 	def test_near_misses_are_not_certain(self):
 		cases = {
@@ -313,18 +343,24 @@ class NearestLiabilityTest(TestCase):
 		self.assertEqual(result.value.liabilities, (NET_WAGES,))
 		self.assertTrue(result.value.posting.proposal_only)
 
-	def test_equal_months_are_not_guessed_unless_the_text_names_the_period(self):
+	def test_equal_months_are_proposed_oldest_first_and_a_named_period_wins(self):
 		october = replace(NET_WAGES, period="2026-10")
 		liabilities = (october, NET_WAGES)
-		unclear = self.match(payout("-2480.00", text="Gehalt"), liabilities=liabilities)
-		self.assertEqual(unclear.status, Status.NOT_CERTAIN)
-		self.assertEqual(unclear.reasons, (reason(Code.NEAREST_LIABILITY_UNCLEAR, amount="2480.00"),))
-		self.assertEqual([item.liabilities for item in unclear.candidates], [(october,), (NET_WAGES,)])
+		oldest = self.match(payout("-2480.00", text="Gehalt"), liabilities=liabilities)
+		self.assertEqual(oldest.value.liabilities, (october,))
+		self.assertTrue(oldest.value.posting.proposal_only)
+		self.assertIn(reason(Code.OLDEST_OF_EQUAL_LIABILITIES, count=2, period="2026-10"), oldest.reasons)
 		named = self.match(payout("-2480.00", text="Gehalt 10/2026"), liabilities=liabilities)
 		self.assertEqual(named.value.liabilities, (october,))
 		self.assertEqual(named.reasons[-1], reason(Code.PERIOD_MATCHES_REFERENCE, period="2026-10"))
 		exact = self.match(payout("-2500.00", text="Gehalt"), liabilities=liabilities)
-		self.assertEqual(exact.codes(), (Code.SEVERAL_LIABILITIES_MATCH,))
+		self.assertEqual(exact.codes()[:2], (Code.LIABILITY_MATCHED, Code.OLDEST_OF_EQUAL_LIABILITIES))
+		apart = (replace(NET_WAGES, period="2026-10", party="Employee Three"), NET_WAGES)
+		payee = LiabilityPayee(("net_wages",), ibans=(EMPLOYEE_IBAN,))
+		unclear = match_liability_payment(
+			payout("-2480.00", text="Gehalt"), apart, (payee,), propose_nearest=True
+		)
+		self.assertEqual(unclear.reasons, (reason(Code.NEAREST_LIABILITY_UNCLEAR, amount="2480.00"),))
 
 	def test_a_phrase_of_the_month_tells_the_nearest_of_equal_months_apart(self):
 		december = replace(NET_WAGES, period="2026-12")
@@ -339,7 +375,7 @@ class NearestLiabilityTest(TestCase):
 			payout("-2480.00", text="Gehalt den letzten Kalendermonat"),
 			liabilities=(replace(NET_WAGES, period="2026-10"), NET_WAGES),
 		)
-		self.assertEqual(unclear.codes(), (Code.NEAREST_LIABILITY_UNCLEAR,))
+		self.assertEqual(unclear.value.liabilities[0].period, "2026-10")
 
 	def test_a_period_named_in_the_text_that_has_no_open_liability(self):
 		result = self.match(payout("-2480.00", text="Gehalt 12/2026"))
