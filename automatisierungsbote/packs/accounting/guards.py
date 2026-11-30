@@ -44,7 +44,10 @@ def check_stop_list(row: BankRow, stopped_ibans: Iterable[str]) -> Result[bool]:
 
 
 def check_amount_cap(row: BankRow, cap: object) -> Result[bool]:
-	"""Passes when the amount, without its sign, is at most the cap."""
+	"""Passes when the amount, without its sign, is at most the cap. Without a cap nothing passes: a cap that is not
+	set fails with its own reason, a cap that is not a positive exact amount as an invalid setting."""
+	if cap is None:
+		return not_certain(reason(Code.AMOUNT_CAP_NOT_SET))
 	limit = normalise_amount(cap)
 	if limit is None or limit <= 0:
 		return not_certain(reason(Code.SETTING_INVALID, setting="amount_cap"))

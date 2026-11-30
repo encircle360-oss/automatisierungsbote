@@ -88,7 +88,7 @@ The explanations of a payment are each open liability of a payee alone and, per 
 `guards.py` holds predicates that must pass before a row may be posted automatically. Each is certain when it passes and not certain when it fails or cannot tell:
 
 - `check_stop_list(row, stopped_ibans)`: fails with `counterparty_stopped` for an IBAN on the stop list; a row without a counterparty IBAN passes with `counterparty_not_stopped`, because no IBAN can be on the list.
-- `check_amount_cap(row, cap)`: `amount_within_cap` or `amount_above_cap`.
+- `check_amount_cap(row, cap)`: `amount_within_cap` or `amount_above_cap`; without a cap `amount_cap_not_set`, and with a cap that is not a positive exact amount `setting_invalid`. Without a cap nothing passes, so nothing is posted without a person.
 - `check_start_date(row, start)`: `date_on_or_after_start` or `date_before_start`.
 - `check_period_open(period_open)`: `period_open` or `period_closed`, as the site reports it.
 - `check_not_allocated(allocated)`: `row_not_allocated` or `row_already_allocated`, as the site reports it.
@@ -373,6 +373,7 @@ Interest is never posted automatically, whatever its mode. Not among the starter
 | `counterparty_not_stopped` | The counterparty IBAN is not on the stop list, or unknown. |
 | `amount_within_cap` | The amount is at most the cap. |
 | `amount_above_cap` | The amount is above the cap. |
+| `amount_cap_not_set` | No maximum amount for automatic execution is set, so a person confirms. |
 | `date_on_or_after_start` | The booking date is on or after the start date. |
 | `date_before_start` | The booking date is before the start date. |
 | `period_open` | The period is open. |

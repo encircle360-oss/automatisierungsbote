@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 9ed7407b105923bebb485c6906d6dbfafb6dd734dced5d1c437ee91375b32501 -->
+<!-- translated from docs/en/accounting.md sha256 c1f7ea1ec70a90832e4c41d23ffbd52a04cca532eeac2795f049798529c22aa4 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -89,7 +89,7 @@ Die Erklärungen einer Zahlung sind jede offene Verbindlichkeit eines Empfänger
 `guards.py` enthält Prädikate, die bestehen müssen, bevor eine Zeile automatisch gebucht werden darf. Jedes ist sicher, wenn es besteht, und nicht sicher, wenn es fehlschlägt oder nicht entscheiden kann:
 
 - `check_stop_list(row, stopped_ibans)`: schlägt mit `counterparty_stopped` fehl bei einer IBAN auf der Sperrliste; eine Zeile ohne Gegen-IBAN besteht mit `counterparty_not_stopped`, weil keine IBAN auf der Liste stehen kann.
-- `check_amount_cap(row, cap)`: `amount_within_cap` oder `amount_above_cap`.
+- `check_amount_cap(row, cap)`: `amount_within_cap` oder `amount_above_cap`; ohne Obergrenze `amount_cap_not_set`, mit einer Obergrenze, die kein positiver exakter Betrag ist, `setting_invalid`. Ohne Obergrenze besteht nichts, also wird nichts ohne einen Menschen gebucht.
 - `check_start_date(row, start)`: `date_on_or_after_start` oder `date_before_start`.
 - `check_period_open(period_open)`: `period_open` oder `period_closed`, wie die Site es meldet.
 - `check_not_allocated(allocated)`: `row_not_allocated` oder `row_already_allocated`, wie die Site es meldet.
@@ -374,6 +374,7 @@ Zinsen werden nie automatisch gebucht, in welchem Modus auch immer. Nicht unter 
 | `counterparty_not_stopped` | Die Gegen-IBAN steht nicht auf der Sperrliste oder ist unbekannt. |
 | `amount_within_cap` | Der Betrag erreicht höchstens die Obergrenze. |
 | `amount_above_cap` | Der Betrag liegt über der Obergrenze. |
+| `amount_cap_not_set` | Es ist kein Höchstbetrag für die automatische Ausführung festgelegt, daher bestätigt ein Mensch. |
 | `date_on_or_after_start` | Der Buchungstag liegt am oder nach dem Startdatum. |
 | `date_before_start` | Der Buchungstag liegt vor dem Startdatum. |
 | `period_open` | Der Zeitraum ist offen. |

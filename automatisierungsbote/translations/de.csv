@@ -557,6 +557,7 @@ The amount {amount} does not fit the deposit and withdrawal of the row.,Der Betr
 "The amount {amount} goes out of the bank account on {date}, into the transit account.","Der Betrag {amount} geht am {date} vom Bankkonto aus, auf das Geldtransitkonto."
 "The amount {amount} is above the largest amount the rule allows, {bound}.","Der Betrag {amount} liegt über dem höchsten Betrag, den die Regel zulässt, {bound}."
 "The amount {amount} is above the limit for automatic posting, {cap}.","Der Betrag {amount} liegt über der Grenze für automatisches Buchen, {cap}."
+"No maximum amount for automatic execution is set, so a person confirms.","Es ist kein Höchstbetrag für die automatische Ausführung festgelegt, daher bestätigt ein Mensch."
 "The amount {amount} is within the limit for automatic posting, {cap}.","Der Betrag {amount} liegt innerhalb der Grenze für automatisches Buchen, {cap}."
 The amount {amount} pays the open liabilities of {period} exactly.,Der Betrag {amount} begleicht die offenen Verbindlichkeiten aus {period} genau.
 The bank account {account} is not an own bank account of the company.,Das Bankkonto {account} ist kein eigenes Bankkonto des Unternehmens.
