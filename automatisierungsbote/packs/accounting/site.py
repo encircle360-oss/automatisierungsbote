@@ -440,8 +440,6 @@ def _known_parties(values: Mapping[str, object], company: str) -> tuple[KnownPar
 def linked_accounts(action: str, parameters: Mapping[str, object]) -> dict[str, AccountInfo]:
 	"""The ledger accounts the link parameters of the action name in the parameters of a rule, one or several each,
 	as the site knows them; an account that does not exist is left out."""
-	import frappe
-
 	names = set()
 	for parameter in PARAMETERS.get(action, ()):
 		if parameter.document_type != "Account":
@@ -449,6 +447,13 @@ def linked_accounts(action: str, parameters: Mapping[str, object]) -> dict[str, 
 		value = parameters.get(parameter.key)
 		values = value if isinstance(value, list | tuple) else (value,)
 		names |= {item for item in values if isinstance(item, str) and item}
+	return account_infos(names)
+
+
+def account_infos(names) -> dict[str, AccountInfo]:
+	"""The ledger accounts of these names as the site knows them; an account that does not exist is left out."""
+	import frappe
+
 	found = {}
 	for account in sorted(names):
 		values = frappe.db.get_value(
@@ -1143,7 +1148,15 @@ def suggest(document):
 		if identifier
 		else ()
 	)
-	voucher = vouchers[0] | {"counterparty_party": parties[0][1] if len(parties) == 1 else None}
+	accounts = {
+		line["account"]
+		for line in vouchers[0].get("lines") or ()
+		if isinstance(line.get("account"), str) and line["account"] != bank_ledger
+	}
+	voucher = vouchers[0] | {
+		"counterparty_party": parties[0][1] if len(parties) == 1 else None,
+		"account_infos": account_infos(accounts),
+	}
 	found = suggestions.suggestion(voucher, load_settings(document.company), bank_ledger)
 	if found and found.parameters:
 		from automatisierungsbote.parameter_links import problems

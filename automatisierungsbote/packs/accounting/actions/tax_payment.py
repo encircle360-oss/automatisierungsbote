@@ -15,7 +15,7 @@ from automatisierungsbote.packs.accounting.actions.parts import (
 	unique_lines,
 )
 from automatisierungsbote.packs.accounting.plans import REMARK, Context, build_preview, journal_voucher
-from automatisierungsbote.packs.accounting.settings import BankPostingSettings
+from automatisierungsbote.packs.accounting.settings import AccountInfo, BankPostingSettings
 from automatisierungsbote.packs.accounting.taxes import (
 	PeriodKind,
 	TaxAccountRole,
@@ -115,6 +115,29 @@ PARAMETERS = (
 )
 
 ACCOUNT_KEYS = frozenset(role.value for role in TaxAccountRole)
+
+
+def _holds(item: LinkFilter, account: AccountInfo, company: str) -> bool:
+	found = getattr(account, item.field)
+	value = company if item.value is RULE_COMPANY else item.value
+	matches = found == value if item.operator in ("=", "!=") else found in value
+	return matches if item.operator in ("=", "in") else not matches
+
+
+def account_fits(account: AccountInfo | None, company: str) -> bool:
+	"""Whether an account meets the filters of one of the action's account parameters and is not disabled, so that a
+	rule could name it."""
+	return (
+		account is not None
+		and not account.disabled
+		and any(
+			all(_holds(item, account, company) for item in parameter.filters)
+			for parameter in PARAMETERS
+			if parameter.key in ACCOUNT_KEYS
+		)
+	)
+
+
 TAX_NAMES = {
 	TaxKind.WAGE_TAX: "Wage tax",
 	TaxKind.CHURCH_TAX: "Church tax",
@@ -206,7 +229,15 @@ def _suggests(
 		settings.interest_income_account,
 		*(item.account for item in settings.liability_accounts),
 	}
-	return others is not None and len(others) > 1 and not parties and not others & roles
+	infos = voucher.get("account_infos")
+	return (
+		others is not None
+		and len(others) > 1
+		and not parties
+		and not others & roles
+		and isinstance(infos, Mapping)
+		and all(account_fits(infos.get(account), settings.company) for account in others)
+	)
 
 
 ACTION = PackAction(
