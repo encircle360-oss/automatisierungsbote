@@ -14,9 +14,10 @@ declared facts and the preview. Nothing here writes anything or changes what a c
 that could judge nothing because nothing was proposed is only shown apart."""
 
 import json
+import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -161,7 +162,14 @@ SHOWN_NONE_CHOSEN = "The person chose none of the candidates."
 SHOWN_NO_CANDIDATES = "No candidate was shown."
 SHOWN_DIGEST = "Digest of the preview the person saw: {digest}"
 PERSON_ORIGIN = "Person"
-RULE_LABEL, RULE_LINK = "Rule:", "{title} ({key}, version {version})"
+RULE_LABEL, RULE_LINK = "Rule:", "{title}, version {version}"
+RULE_NAMED = "{title}, version {version}"
+RULE_REF = re.compile(r"(?<![\w.])([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*) v([0-9]+)\b")
+"""A rule as a reason of the core names it in its detail: its key and `v` with its version."""
+RULE_REASONS = frozenset(
+	{"several_rules_match", "rule_not_evaluated", "rule_invalid", "model_step_yields", "fallback_yields"}
+)
+"""The reasons of the core whose detail names rules by key and version."""
 SUMMARY_SEPARATOR = " · "
 
 DECISION, RULE = "Automation Decision", "Automation Rule"
@@ -181,6 +189,8 @@ class Circumstances:
 	superseded_by: str | None = None
 	compared: VoucherView | None = None
 	superseded_by_hand: bool = False
+	rule_titles: Mapping[tuple[str, int], str] = field(default_factory=dict)
+	settled: bool = False
 
 
 def _stored(value: object) -> object:
@@ -320,9 +330,23 @@ class _Decision:
 			value: object = self.fact_labels(detail)
 		elif code in ("check_failed", "confirmation_needed"):
 			value = self.check_title(detail)
+		elif code in RULE_REASONS:
+			value = self.rule_names(detail)
 		else:
 			value = detail
 		return render(Sentence(CORE_REASONS[code], {"detail": value}), self.formatter)
+
+	def rule_names(self, detail: str) -> str:
+		"""A detail with each rule the site knows by its title and version in place of its key."""
+		titles = self.circumstances.rule_titles
+
+		def named(match: re.Match) -> str:
+			title = titles.get((match[1], int(match[2])))
+			if not title:
+				return match[0]
+			return render(Sentence(RULE_NAMED, {"title": title, "version": int(match[2])}), self.formatter)
+
+		return RULE_REF.sub(named, detail)
 
 	def fact_labels(self, detail: str) -> tuple[object, ...]:
 		keys = [key.strip() for key in detail.split(",") if key.strip()]
@@ -526,17 +550,26 @@ def _proposal(decision: _Decision) -> dict[str, object]:
 			"no_voucher": "",
 			"why": [decision.say(line) for line in lines],
 			"why_parts": [parts(line, decision.formatter) for line in lines],
+			"why_states": ["info"] * len(lines),
 		}
 	view = decision.proposal
 	title = decision.translated(STATES[_state(decision)][1])
 	if view is None:
-		return {"title": title, "voucher": None, "no_voucher": "", "why": [], "why_parts": []}
+		return {
+			"title": title,
+			"voucher": None,
+			"no_voucher": "",
+			"why": [],
+			"why_parts": [],
+			"why_states": [],
+		}
 	return {
 		"title": title,
 		"voucher": None if view.voucher is None else _voucher(decision, view.voucher, _posted(decision)),
 		"no_voucher": "" if view.voucher is not None else render(view.headline, decision.formatter),
 		"why": [render(item, decision.formatter) for item in view.why],
 		"why_parts": [parts(item, decision.formatter) for item in view.why],
+		"why_states": list(view.why_states) or ["info"] * len(view.why),
 	}
 
 
@@ -761,7 +794,6 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 				RULE_LINK,
 				{
 					"title": circumstances.rule_title or str(fields.get("rule_key") or rule),
-					"key": str(fields.get("rule_key") or ""),
 					"version": fields.get("rule_version"),
 				},
 			),
@@ -843,6 +875,16 @@ def checks_read(
 		}
 		for result in results
 	]
+
+
+def named_rules(fields: Mapping[str, object]) -> set[tuple[str, int]]:
+	"""The rules, by key and version, that the reasons of a decision name, so that the site can read their titles."""
+	return {
+		(key, int(version))
+		for code, detail in _reasons(_stored(fields.get("reasons")))
+		if code in RULE_REASONS
+		for key, version in RULE_REF.findall(detail)
+	}
 
 
 def summarise(

@@ -1122,7 +1122,6 @@
 	"views_texts": [
 		"A bank fee goes out, but this row comes in.",
 		"A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
-		"A label posts nothing: a person handles the row and rejects the proposal.",
 		"A person posted the row, but the rule proposed no voucher.",
 		"A setting is missing or not valid: {setting}.",
 		"A voucher is reserved for the row already.",
@@ -1145,6 +1144,7 @@
 		"Cannot be read: {field}.",
 		"Choose the Bank the IBAN belongs to.",
 		"Company of the rule",
+		"Confirming posts nothing: a label only names the kind of the row. Post the row by hand, then reject this proposal.",
 		"Counterparty",
 		"Counterparty IBAN",
 		"Counterparty account number",

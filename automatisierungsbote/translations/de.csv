@@ -437,7 +437,6 @@ No trigger of a pack applies to the document {0} {1}.,Kein Auslöser eines Paket
 Evaluate Again,Erneut auswerten
 1 check passed,1 Prüfung bestanden
 "A bank fee goes out, but this row comes in.","Eine Bankgebühr ist ein Zahlungsausgang, diese Zeile ist aber ein Zahlungseingang."
-A label posts nothing: a person handles the row and rejects the proposal.,Eine Kennzeichnung bucht nichts: Ein Mensch bearbeitet die Zeile und lehnt den Vorschlag ab.
 A later evaluation of the document supersedes this decision:,Eine spätere Auswertung des Dokuments ersetzt diese Entscheidung:
 "A person posted the row, but the rule proposed no voucher.","Ein Mensch hat die Zeile gebucht, die Regel hat aber keinen Beleg vorgeschlagen."
 "A rule could apply, but facts it reads are not known: {detail}.","Eine Regel könnte greifen, aber Fakten, die sie liest, sind nicht bekannt: {detail}."
@@ -687,7 +686,6 @@ wages or salary,Lohn oder Gehalt
 "{lead}, {counterparty}","{lead}, {counterparty}"
 "{lead}, {counterparty}: {text}","{lead}, {counterparty}: {text}"
 {lead}: {text},{lead}: {text}
-"{title} ({key}, version {version})","{title} ({key}, Version {version})"
 {vouchers} vouchers are linked to the row already.,Mit der Zeile sind bereits {vouchers} Belege verknüpft.
 Evaluate the document again with the rules released now?,Das Dokument mit den jetzt freigegebenen Regeln erneut auswerten?
 The document will be evaluated again shortly.,Das Dokument wird in Kürze erneut ausgewertet.
@@ -1063,3 +1061,5 @@ This rule depends on no particular check.,Diese Regel hängt von keiner bestimmt
 This rule depends on:,Diese Regel hängt ab von:
 "Tick a check when the rule is only right because of it, for example the stop list for a rule that is to post on its own. Otherwise leave all boxes empty.","Haken Sie eine Prüfung an, wenn die Regel nur ihretwegen richtig ist, etwa die Sperrliste für eine Regel, die selbst buchen soll. Sonst lassen Sie alle Kästchen leer."
 Ticking a check adds no check: every check listed here runs for this action anyway.,Das Anhaken fügt keine Prüfung hinzu: Jede hier aufgeführte Prüfung läuft für diese Aktion ohnehin.
+"Confirming posts nothing: a label only names the kind of the row. Post the row by hand, then reject this proposal.",Bestätigen bucht nichts: Eine Kennzeichnung nennt nur die Art der Zeile. Buchen Sie die Zeile von Hand und lehnen Sie dann diesen Vorschlag ab.
+"{title}, version {version}","{title}, Version {version}"

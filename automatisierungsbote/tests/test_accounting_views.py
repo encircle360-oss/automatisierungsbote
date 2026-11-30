@@ -533,7 +533,10 @@ class ProposalTest(TestCase):
 		self.assertEqual(said(view.headline), "Proposed: only a label; the model reads the row as a bank fee")
 		self.assertEqual(
 			[said(item) for item in view.why],
-			["A label posts nothing: a person handles the row and rejects the proposal."],
+			[
+				"Confirming posts nothing: a label only names the kind of the row. Post the row by hand, then "
+				"reject this proposal."
+			],
 		)
 		self.assertEqual(
 			said(views.describe_label({"label": None}).headline),

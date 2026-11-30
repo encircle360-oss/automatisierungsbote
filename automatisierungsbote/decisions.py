@@ -82,7 +82,13 @@ from automatisierungsbote.records.decisions import (
 	withdrawal_problem,
 )
 from automatisierungsbote.records.drafts import draft_rule
-from automatisierungsbote.records.presentation import Circumstances, checks_read, present, summarise
+from automatisierungsbote.records.presentation import (
+	Circumstances,
+	checks_read,
+	named_rules,
+	present,
+	summarise,
+)
 from automatisierungsbote.records.rules import parse_checks, rule_name
 from automatisierungsbote.records.values import (
 	AGREEMENTS,
@@ -779,6 +785,19 @@ def _find(reference: Reference) -> Found | None:
 	return None
 
 
+def _rule_titles(refs: set[tuple[str, int]]) -> dict[tuple[str, int], str]:
+	"""The titles of the rules, by key and version, that the reader may read."""
+	if not refs:
+		return {}
+	rows = frappe.get_list(
+		RULE,
+		filters={"rule_key": ["in", sorted({key for key, _version in refs})]},
+		fields=["rule_key", "version", "title"],
+		limit=0,
+	)
+	return {(row.rule_key, int(row.version)): row.title for row in rows if row.title}
+
+
 def _person(email: object) -> str | None:
 	return get_fullname(email) if isinstance(email, str) and email else None
 
@@ -800,6 +819,7 @@ def presentation(decision: str) -> dict:
 		superseded_by=by_hand[0] if by_hand else later[-1].name if later else None,
 		compared=_compared_view(doc),
 		superseded_by_hand=bool(by_hand),
+		rule_titles=_rule_titles(named_rules(doc.as_dict())),
 	)
 	return present(
 		doc.as_dict(),
