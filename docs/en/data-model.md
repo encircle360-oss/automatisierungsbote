@@ -77,7 +77,7 @@ A decision is the log of one evaluation of one document, as the core decides it 
 | Facts Used, Check Results, Preview, Reasons | the facts, the result of each check with its reason code and detail, what the action would do, and the reasons of the outcome |
 | Prompt Template, Template Version, Model, Model Answer, Duration in Milliseconds, Facts Sent, Raw Answer | the model call, for a rule with a model step: the template and its version, the model by title and model id, whether the answer was valid, the duration, the facts sent and the raw answer as it came ([Model steps](model-steps.md#what-is-recorded)) |
 | Handling, Reviewed By, Reviewed At, Own Values, Reason for the Review | whether a person confirmed, changed or rejected the decision, who and when, the values the person chose, and the reason of a rejection |
-| Undone By, Undone At, Reason for the Undo | who took an executed decision back, when and why |
+| Undone By, Undone At, Reason for the Undo | who took an executed decision back, when and why; for a decision by hand, who undid its voucher where it was posted |
 | Shadow Agreement, Compared At, Basis of the Comparison, Compared Document Type, Compared Document | for a decision in shadow, whether what the rule would have done agreed with what was done, when that was found, on what basis and against which document |
 | Canonical Form, Digest | the decision as the core made it, as canonical JSON with every rule it rests on, and its SHA-256 |
 
@@ -115,7 +115,8 @@ A decision by hand records that a person posted or assigned a voucher for a docu
 - Its canonical form holds its origin, the voucher and what was shown, so that Verify checks them like the fields of any other decision. A decision of a rule has no origin in its canonical form, which therefore reads as it always has; a decision without a stored origin is one of a rule.
 - Because it is the latest generation and executed, it supersedes an open proposal of the document in the same step: that proposal can no longer be confirmed or changed, and its form shows Done by Hand with a link to the decision by hand. The engine and its sweep do not evaluate the document again while the decision by hand stands, and nothing more is executed for it.
 - The same voucher for the same document is recorded once: asking again returns the decision that records it. Another voucher for the same document, such as the second of a row reconciled in two steps, is a new decision.
-- It is not undone through the app: Undo refuses it, and its voucher is cancelled or unreconciled where it was posted. It is not counted as a posting of the app in the report Automatic Postings by Month ([Reports](reports.md)).
+- It is not undone through the app: Undo refuses it, and its voucher is cancelled or unreconciled where it was posted. The workbench then tells the app ([`record_manual_undone`](bankbote-interface.md#record_manual_undonebank_transaction-result-reason)), which checks that the voucher is cancelled or off the row and records on the decision by hand who undid it, when and why, in Undone By, Undone At and Reason for the Undo, as Undo does for a decision of a rule. Its canonical form and digest stay as they were made. It then reads Done by Hand, Undone, no longer counts as executed for the document, and the document is open for the engine again: the sweep schedules its next evaluation, and Evaluate Again is allowed ([Engine](engine.md#the-sweep)). A proposal it superseded stays superseded.
+- It is not counted as a posting of the app in the report Automatic Postings by Month ([Reports](reports.md)), undone or not.
 
 ## Automation Company Settings
 

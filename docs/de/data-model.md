@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 fe71ebb6ab30f0b1ce8bac1f340b21200b5c2200efb64e4b96cf8e8a71bd4eb5 -->
+<!-- translated from docs/en/data-model.md sha256 6156c65845c0625b316d2a189976eb2ccafdb47da6b1b4b1068ce4b79b0d8463 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -78,7 +78,7 @@ Eine Entscheidung ist das Protokoll einer Auswertung eines Dokuments, so wie der
 | Verwendete Fakten, Prüfergebnisse, Vorschau, Begründungen | die Fakten, das Ergebnis jeder Prüfung mit Begründungscode und Detail, was die Aktion tun würde, und die Gründe des Ergebnisses |
 | Prompt-Vorlage, Version der Vorlage, Modell, Antwort des Modells, Dauer in Millisekunden, Gesendete Fakten, Rohantwort | der Modellaufruf, bei einer Regel mit Modellschritt: die Vorlage und ihre Version, das Modell nach Titel und Modellkennung, ob die Antwort gültig war, die Dauer, die gesendeten Fakten und die Rohantwort, wie sie kam ([Modellschritte](model-steps.md#was-festgehalten-wird)) |
 | Bearbeitung, Bearbeitet von, Bearbeitet am, Eigene Werte, Begründung der Prüfung | ob eine Person die Entscheidung bestätigt, geändert oder abgelehnt hat, wer und wann, die Werte, die die Person gewählt hat, und die Begründung einer Ablehnung |
-| Rückgängig gemacht von, Rückgängig gemacht am, Begründung der Rücknahme | wer eine ausgeführte Entscheidung zurückgenommen hat, wann und warum |
+| Rückgängig gemacht von, Rückgängig gemacht am, Begründung der Rücknahme | wer eine ausgeführte Entscheidung zurückgenommen hat, wann und warum; bei einer Entscheidung von Hand, wer ihren Beleg dort rückgängig gemacht hat, wo er gebucht wurde |
 | Übereinstimmung im Schattenbetrieb, Verglichen am, Grundlage des Vergleichs, Typ des verglichenen Dokuments, Verglichenes Dokument | für eine Entscheidung im Schattenbetrieb, ob das, was die Regel getan hätte, mit dem übereinstimmt, was getan wurde, wann das festgestellt wurde, auf welcher Grundlage und mit welchem Dokument verglichen |
 | Kanonische Form, Prüfsumme | die Entscheidung, wie der Kern sie getroffen hat, als kanonisches JSON mit jeder Regel, auf der sie beruht, und ihr SHA-256 |
 
@@ -116,7 +116,8 @@ Eine Entscheidung von Hand hält fest, dass eine Person für ein Dokument einen 
 - Ihre kanonische Form hält ihre Herkunft, den Beleg und das Gezeigte, so dass Überprüfen sie wie die Felder jeder anderen Entscheidung prüft. Eine Entscheidung einer Regel hat keine Herkunft in ihrer kanonischen Form, die deshalb so lautet wie immer; eine Entscheidung ohne gespeicherte Herkunft ist eine einer Regel.
 - Weil sie die neueste Generation und ausgeführt ist, ersetzt sie im selben Schritt einen offenen Vorschlag des Dokuments: Dieser kann nicht mehr bestätigt oder geändert werden, und sein Formular zeigt Von Hand erledigt mit einem Link auf die Entscheidung von Hand. Die Engine und ihr Durchlauf werten das Dokument nicht erneut aus, solange die Entscheidung von Hand steht, und für es wird nichts mehr ausgeführt.
 - Derselbe Beleg zum selben Dokument wird einmal festgehalten: Eine erneute Anfrage gibt die Entscheidung zurück, die ihn festhält. Ein anderer Beleg zum selben Dokument, etwa der zweite einer in zwei Schritten abgeglichenen Zeile, ist eine neue Entscheidung.
-- Sie wird nicht über die App rückgängig gemacht: Rückgängig lehnt sie ab, und ihr Beleg wird dort storniert oder vom Abgleich gelöst, wo er gebucht wurde. In der Auswertung Automatische Buchungen je Monat zählt sie nicht als Buchung der App ([Auswertungen](reports.md)).
+- Sie wird nicht über die App rückgängig gemacht: Rückgängig lehnt sie ab, und ihr Beleg wird dort storniert oder vom Abgleich gelöst, wo er gebucht wurde. Das Werkzeug sagt es dann der App ([`record_manual_undone`](bankbote-interface.md#record_manual_undonebank_transaction-result-reason)), die prüft, dass der Beleg storniert oder von der Zeile gelöst ist, und an der Entscheidung von Hand festhält, wer ihn wann und warum rückgängig gemacht hat, in Rückgängig gemacht von, Rückgängig gemacht am und Begründung der Rücknahme, wie Rückgängig es bei einer Entscheidung einer Regel tut. Ihre kanonische Form und Prüfsumme bleiben, wie sie getroffen wurden. Sie zeigt dann Von Hand erledigt, rückgängig gemacht, zählt für das Dokument nicht mehr als ausgeführt, und das Dokument ist wieder offen für die Engine: Der Durchlauf plant seine nächste Auswertung ein, und Erneut auswerten ist erlaubt ([Engine](engine.md#der-durchlauf)). Ein Vorschlag, den sie ersetzt hat, bleibt ersetzt.
+- In der Auswertung Automatische Buchungen je Monat zählt sie nicht als Buchung der App ([Auswertungen](reports.md)), rückgängig gemacht oder nicht.
 
 ## Automation Company Settings
 

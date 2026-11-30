@@ -1,4 +1,4 @@
-<!-- translated from docs/en/bankbote-interface.md sha256 b618e15b0da6817409a03fdf0e251013705d71d78298ecc34b13da23a701de88 -->
+<!-- translated from docs/en/bankbote-interface.md sha256 dc503de21a2ac53aee54f82d92c0d03e38917ef98da79a0cb7e6a462ebe5c5df -->
 # Schnittstelle für das Abgleichwerkzeug von Bankbote
 
 [English](../en/bankbote-interface.md)
@@ -10,18 +10,18 @@ Automatisierungsbote besitzt seine Regeln, die Engine, das Entscheidungslog, die
 ## Den Anbieter finden
 
 - Automatisierungsbote nennt seinen Anbieter in seiner `hooks.py`: `bankbote_reconciliation_providers = ["automatisierungsbote.integrations.bankbote.PROVIDER"]`. Das Werkzeug liest `frappe.get_hooks("bankbote_reconciliation_providers")` und löst einen Eintrag mit `frappe.get_attr` auf. Ohne Automatisierungsbote gibt es keinen Eintrag.
-- `PROVIDER` ist ein Objekt mit sechs Methoden: `describe`, `proposals`, `confirm`, `reject`, `record_manual` und `rule_draft`. Es sind Python-Aufrufe im selben Prozess, keine Methoden des Desks oder von REST; das Werkzeug bietet eigene Methoden an und ruft aus ihnen den Anbieter auf.
+- `PROVIDER` ist ein Objekt mit sieben Methoden: `describe`, `proposals`, `confirm`, `reject`, `record_manual`, `record_manual_undone` und `rule_draft`. Es sind Python-Aufrufe im selben Prozess, keine Methoden des Desks oder von REST; das Werkzeug bietet eigene Methoden an und ruft aus ihnen den Anbieter auf.
 - Das Werkzeug ruft zuerst `describe()` auf und nutzt den Anbieter nur, wenn `interface` eine Version ist, die es unterstützt. Sonst arbeitet es für diese Anfrage ohne den Anbieter.
 - Ohne Bankbote liest niemand den Hook; der Eintrag ist eine Zeichenkette und lädt nichts. Kein Modul dieser App außerhalb von `automatisierungsbote/integrations/` importiert den Anbieter, und ein Test hält das fest.
 
 ## Aufrufe, Transaktionen und Ergebnisse
 
-- **Als die Person.** Jede Methode läuft im Request des angemeldeten Person (`frappe.session.user`) und prüft deren Rechte. Bestätigen bucht den Beleg als handelnder Benutzer des Unternehmens, wie das Bestätigen im Desk ([Betrieb](operation.md)).
+- **Als die Person.** Jede Methode läuft im Request der angemeldeten Person (`frappe.session.user`) und prüft deren Rechte. Bestätigen bucht den Beleg als handelnder Benutzer des Unternehmens, wie das Bestätigen im Desk ([Betrieb](operation.md)).
 - **In der Transaktion des Aufrufers.** Keine Methode schreibt die Transaktion fest oder rollt sie zurück. Wo eine Methode schreibt, nutzt sie eigene Sicherungspunkte und rollt nur bis zu ihnen zurück: Was das Werkzeug gebucht und was der Anbieter festgehalten hat, wird mit dem Request des Werkzeugs gemeinsam festgeschrieben oder zurückgerollt.
-- **Sperren.** `confirm` und `reject` sperren die Entscheidung und die Entscheidungen zu ihrer Zeile bis zum Ende des Requests (`SELECT … FOR UPDATE`); `record_manual` sperrt die Banktransaktion und die Entscheidungen zu ihr.
+- **Sperren.** `confirm` und `reject` sperren die Entscheidung und die Entscheidungen zu ihrer Zeile bis zum Ende des Requests (`SELECT … FOR UPDATE`); `record_manual` und `record_manual_undone` sperren die Banktransaktion und die Entscheidungen zu ihr.
 - **Argumente** sind Python-Werte, wie bei jeder Methode beschrieben, kein JSON-Text.
 - **Ergebnisse** sind Dicts, die `json.dumps` so schreibt, wie sie sind: Zeichenketten, ganze Zahlen, Wahrheitswerte, `None`, Listen und Dicts. Jedes hat den Schlüssel `ok`, außer dem Ergebnis von `describe`. Ein Erfolg hat `"ok": True` und die Schlüssel seiner Methode.
-- **Ablehnungen.** Eine Methode, die ablehnt, gibt `{"ok": False, "reason": <Code>, "message": <Satz>}` zurück und hat nichts geändert. `reason` ist ein fester Code aus der [Tabelle unten](#grundcodes); `message` ist ein Satz in der Sprache der Person, der sagt, was falsch ist und was zu tun ist, auf Englisch oder Deutsch. Nur `record_manual` löst eine Ausnahme aus, statt eine Ablehnung zurückzugeben (siehe dort).
+- **Ablehnungen.** Eine Methode, die ablehnt, gibt `{"ok": False, "reason": <Code>, "message": <Satz>}` zurück und hat nichts geändert. `reason` ist ein fester Code aus der [Tabelle unten](#grundcodes); `message` ist ein Satz in der Sprache der Person, der sagt, was falsch ist und was zu tun ist, auf Englisch oder Deutsch. Nur `record_manual` und `record_manual_undone` lösen eine Ausnahme aus, statt eine Ablehnung zurückzugeben (siehe dort).
 - **Texte** eines Ergebnisses (Kopfzeile, Beleg, Gründe, Prüfungen, Hinweise) sind in der Sprache der Person, mit den Datums- und Zahlenformaten der Site. Sie sind zum Anzeigen da, nicht zum Rechnen.
 
 ## describe()
@@ -157,6 +157,41 @@ Ein hier nicht genannter Schlüssel wird abgelehnt.
 
 **Rechte.** Lesen und Schreiben auf der Banktransaktion und Lesen auf dem Beleg. Keine Rolle von Automatisierungsbote: Wer die Zeile von Hand abgleichen darf, bekommt es festgehalten.
 
+## record_manual_undone(bank_transaction, result, reason)
+
+Hält im Entscheidungslog fest, dass die Person einen Beleg, den eine Entscheidung von Hand für eine Zeile festhält, dort rückgängig gemacht hat, wo er gebucht wurde: Der Beleg wurde storniert, oder er wurde von der Zeile gelöst. Das Werkzeug ruft es auf, nachdem es den Beleg storniert oder seinen Abgleich aufgehoben hat, in derselben Transaktion. Danach ist die Zeile wieder offen für die Engine ([Datenmodell](data-model.md#entscheidungen-von-hand)).
+
+**Argumente.**
+
+- `bank_transaction`: der Name der Zeile.
+- `result`: der Beleg, der rückgängig gemacht wurde, als `{"doctype": <str>, "name": <str>}` (ein Paar `(doctype, name)` wird auch genommen): der Beleg, den ein Aufruf von `record_manual` für die Zeile genannt hat.
+- `reason`: eine nicht leere Zeichenkette, warum der Beleg rückgängig gemacht wurde; gespeichert als Begründung des Rückgängigmachens, ohne die Leerzeichen um sie herum.
+
+**Ergebnis.**
+
+| Schlüssel | Typ | Bedeutung |
+|---|---|---|
+| `ok` | bool | `True` |
+| `decision` | str | der Name der Entscheidung von Hand, die den Beleg festhält |
+| `recorded` | bool | `True`, wenn das Rückgängigmachen jetzt festgehalten wurde; `False`, wenn die Entscheidung von Hand dieses Belegs schon als rückgängig gemacht festgehalten ist, die dann zurückgegeben und gelassen wird, wie sie ist, mit Person, Zeit und Begründung des ersten Aufrufs |
+
+**Was es prüft.** Unter der Sperre der Zeile prüft es, was ihm gesagt wird: Die Person darf die Zeile lesen und schreiben; der Beleg ist storniert, existiert nicht mehr oder ist nicht mehr mit der Zeile abgeglichen (keine Zeile seiner Tabelle Bank Transaction Payments nennt ihn); die Person darf den Beleg lesen, wo es ihn noch gibt; und eine Entscheidung von Hand zur Zeile hält genau diesen Beleg fest. Halten zwei Entscheidungen von Hand den Beleg fest, etwa eine nach einem Rückgängigmachen erneut festgehaltene, wird die stehende rückgängig gemacht.
+
+**Was es tut.** Es kennzeichnet die Entscheidung von Hand als rückgängig gemacht, mit der Person, der Zeit und der Begründung, in den Feldern Rückgängig gemacht von, Rückgängig gemacht am und Begründung der Rücknahme, wie das eigene Rückgängig der App eine Entscheidung einer Regel kennzeichnet. Sonst ändert sich an der Entscheidung nichts: Ihre kanonische Form und ihre Prüfsumme bleiben, wie sie getroffen wurden, und Überprüfen findet sie weiter gültig. Die Entscheidung bleibt ausgeführt und behält ihren Beleg, damit das Protokoll zeigt, was gebucht und dass es zurückgenommen wurde. Von da an zählt sie für die Zeile nicht mehr als ausgeführt:
+
+- Die Zeile ist wieder offen für die Engine. Der Durchlauf plant ihre nächste Auswertung innerhalb seines Takts von 15 Minuten ein, in der Generation nach der höchsten der Zeile ([Engine](engine.md#der-durchlauf)), und Erneut auswerten ist wieder erlaubt; diese Auswertung folgt den Regeln jeder Auswertung, im Modus Automatisch kann sie buchen. Ein Vorschlag, den sie festhält, ist offen: `proposals` gibt ihn, `confirm` bucht ihn, und der Durchlauf sieht ihn wieder an wie jede offene Entscheidung.
+- Ein Vorschlag der Zeile, den die Entscheidung von Hand ersetzt hat, bleibt ersetzt: Er wird nie bestätigt, und `proposals` gibt für die Zeile `None` bis zur nächsten Auswertung.
+- Eine Zeile, auf der je eine Entscheidung einer Regel ausgeführt wurde, auch eine inzwischen rückgängig gemachte, nimmt der Durchlauf nicht von sich aus auf, wie bei jeder Zeile: Eine Person fordert es mit Erneut auswerten an.
+- Die Entscheidung zeigt Von Hand erledigt, rückgängig gemacht, mit der Kopfzeile „Von Hand erledigt und rückgängig gemacht“ und unter Was geschah, wer sie wann und warum rückgängig gemacht hat. Sie ist weder eine automatische Buchung noch ein offener Vorschlag: Die Auswertungen lassen Entscheidungen von Hand aus, und die Prüfliste enthält nie eine.
+
+`record_manual` mit demselben Beleg hält danach eine neue Entscheidung von Hand fest, da der Beleg wieder mit der Zeile abgeglichen wurde.
+
+**Im Zweifel nichts.** Wie `record_manual` löst `record_manual_undone` für alles, was es nicht festhalten kann, `Refused` aus, und das Werkzeug rollt sein eigenes Rückgängigmachen zurück, damit kein Beleg ohne den Eintrag im Log zurückgenommen wird.
+
+**Ablehnungen,** in dieser Reihenfolge: `invalid_input` (`bank_transaction` ist keine nicht leere Zeichenkette), `row_not_found`, `row_not_writable`, `result_invalid`, `reason_missing`, `voucher_not_found` (den Dokumenttyp gibt es nicht, oder die Person darf den Beleg nicht lesen), `voucher_still_on_row`, `not_recorded_by_hand`.
+
+**Rechte.** Lesen und Schreiben auf der Banktransaktion und Lesen auf dem Beleg, wo es ihn gibt. Keine Rolle von Automatisierungsbote, wie bei `record_manual`.
+
 ## rule_draft(decision)
 
 Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwerfen der App (Regel daraus anlegen): eine Regel des Unternehmens der Entscheidung im Modus Schatten, auf dem Auslöser der Zeile, mit Bedingungen auf den Fakten, die die Zeile erkennen lassen (ihre Richtung und das erste bekannte von IBAN, Gläubiger-ID, Mandatsreferenz und Name der Gegenseite), der Aktion, die der Beleg nahelegt, und einem Schlüssel. Ihre Parameter bleiben leer, und ihr Titel ist „Aus Entscheidung … angelegt“ mit dem Namen der Entscheidung. Nichts wird freigegeben.
@@ -193,14 +228,16 @@ Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwe
 | `preview_changed` | `confirm` | `preview_digest` ist nicht die Prüfsumme der gespeicherten Vorschau |
 | `rule_not_released` | `confirm`; `actions` eines Vorschlags | die Regel ist nicht mehr mit dem Hash freigegeben, den die Entscheidung nennt |
 | `confirmation_failed` | `confirm` | das Bestätigen der App hat abgelehnt oder ist gescheitert; nichts wurde gebucht |
-| `reason_missing` | `reject` | die Begründung ist leer |
-| `row_not_found` | `record_manual` | die Banktransaktion gibt es nicht, oder die Person darf sie nicht lesen |
-| `row_not_writable` | `record_manual` | die Person darf die Banktransaktion nicht schreiben |
-| `result_invalid` | `record_manual` | `result` nennt keinen Dokumenttyp und Namen |
-| `voucher_not_found` | `record_manual` | den Beleg gibt es nicht, er ist nicht gebucht, oder die Person darf ihn nicht lesen |
+| `reason_missing` | `reject`, `record_manual_undone` | die Begründung ist leer |
+| `row_not_found` | `record_manual`, `record_manual_undone` | die Banktransaktion gibt es nicht, oder die Person darf sie nicht lesen |
+| `row_not_writable` | `record_manual`, `record_manual_undone` | die Person darf die Banktransaktion nicht schreiben |
+| `result_invalid` | `record_manual`, `record_manual_undone` | `result` nennt keinen Dokumenttyp und Namen |
+| `voucher_not_found` | `record_manual`, `record_manual_undone` | den Beleg gibt es nicht, er ist nicht gebucht, oder die Person darf ihn nicht lesen; bei `record_manual_undone`: seinen Dokumenttyp gibt es nicht, oder die Person darf ihn nicht lesen |
 | `voucher_not_on_row` | `record_manual` | der Beleg ist nicht mit der Zeile abgeglichen |
 | `shown_invalid` | `record_manual` | `shown` hat nicht die hier beschriebene Form |
 | `recorded_meanwhile` | `record_manual` | im selben Moment wurde eine andere Entscheidung zur Zeile festgehalten |
+| `voucher_still_on_row` | `record_manual_undone` | der Beleg ist gebucht und noch mit der Zeile abgeglichen |
+| `not_recorded_by_hand` | `record_manual_undone` | keine Entscheidung von Hand zur Zeile hält den Beleg fest |
 | `rule_draft_refused` | `rule_draft` | eine Regel traf auf die Entscheidung zu, und keine Person hat ihre Zeile gebucht |
 | `no_trigger` | `rule_draft` | kein Auslöser eines Pakets liest Dokumente vom Typ der Entscheidung |
 | `no_action` | `rule_draft` | der Beleg legt keine Aktion nahe |
@@ -211,7 +248,7 @@ Die Sätze sind die englischen Quelltexte in `automatisierungsbote/messages.py` 
 
 ## Was Bestätigen braucht
 
-Bestätigen und Ablehnen brauchen die Rolle Automatisierungsbote Manager, wie im Desk. Diese Rolle schreibt, gibt frei, setzt aus und legt still auch Regeln, ändert ihre Modi und macht ausgeführte Entscheidungen rückgängig ([Datenmodell](data-model.md#wer-was-tun-darf)). Ein Buchhalter, der im Werkzeug nur Vorschläge bestätigen oder ablehnen soll, bekommt all das also mit, oder er überlässt die Vorschläge jemandem, der die Rolle hat; ohne sie zeigt das Werkzeug den Vorschlag mit gesperrten Tasten und dem Satz von `role_missing`. Buchen von Hand und `record_manual` brauchen keine Rolle von Automatisierungsbote. Ob eine eigene Rolle gewünscht ist, die nur bestätigt und ablehnt, ist offen.
+Bestätigen und Ablehnen brauchen die Rolle Automatisierungsbote Manager, wie im Desk. Diese Rolle schreibt, gibt frei, setzt aus und legt still auch Regeln, ändert ihre Modi und macht ausgeführte Entscheidungen rückgängig ([Datenmodell](data-model.md#wer-was-tun-darf)). Ein Buchhalter, der im Werkzeug nur Vorschläge bestätigen oder ablehnen soll, bekommt all das also mit, oder er überlässt die Vorschläge jemandem, der die Rolle hat; ohne sie zeigt das Werkzeug den Vorschlag mit gesperrten Tasten und dem Satz von `role_missing`. Buchen von Hand, `record_manual` und `record_manual_undone` brauchen keine Rolle von Automatisierungsbote. Ob eine eigene Rolle gewünscht ist, die nur bestätigt und ablehnt, ist offen.
 
 ## Versionen
 
@@ -242,8 +279,11 @@ class FakeProvider:
 	def record_manual(self, bank_transaction, result, shown):
 		return {"ok": True, "decision": "decision-1", "created": True}
 
+	def record_manual_undone(self, bank_transaction, result, reason):
+		return {"ok": True, "decision": "decision-1", "recorded": True}
+
 	def rule_draft(self, decision):
 		return {"ok": True, "rule": "bank.example-1", "notes": []}
 ```
 
-Ein Vorschlag in `rows` eines solchen Testanbieters hat die Schlüssel der Tabelle unter [proposals](#proposalsbank_transactions); ein Testanbieter von `record_manual`, der ablehnt, löst eine Ausnahme mit dem Attribut `reason` aus.
+Ein Vorschlag in `rows` eines solchen Testanbieters hat die Schlüssel der Tabelle unter [proposals](#proposalsbank_transactions); ein Testanbieter von `record_manual` oder `record_manual_undone`, der ablehnt, löst eine Ausnahme mit dem Attribut `reason` aus.
