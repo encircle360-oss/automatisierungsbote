@@ -541,6 +541,24 @@
 				"compared": true,
 				"parameters": [
 					{
+						"type": "check",
+						"key": "propose_nearest",
+						"label": "Propose the Nearest Liability",
+						"help": "A payment that matches no open liability exactly is proposed against the nearest open liability of its payee, with the difference, for a person to confirm; it is never posted automatically.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "check",
+						"key": "creditor_id_from_description",
+						"label": "Creditor ID From the Description",
+						"help": "A row without a creditor ID of its own is matched to the payees by the creditor ID after CRED in its description.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
 						"type": "text",
 						"key": "remark",
 						"label": "Remark of the Voucher",

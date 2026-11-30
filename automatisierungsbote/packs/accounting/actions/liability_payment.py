@@ -2,7 +2,9 @@
 contributions and net wages, as a Bank Entry that debits each liability account it pays."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 
+from automatisierungsbote.core.registry import Parameter, ParameterType
 from automatisierungsbote.packs.accounting.actions.parts import (
 	EQUALS,
 	ONE_OF,
@@ -15,24 +17,60 @@ from automatisierungsbote.packs.accounting.actions.parts import (
 	unique_lines,
 )
 from automatisierungsbote.packs.accounting.liabilities import match_liability_payment
+from automatisierungsbote.packs.accounting.normalise import is_unknown
 from automatisierungsbote.packs.accounting.plans import REMARK, Context, build_preview, journal_voucher
+from automatisierungsbote.packs.accounting.reading import sepa_identifier
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 
 LIABILITY_PAYMENT = "bank.liability_payment"
+PARAMETERS = (
+	Parameter(
+		"propose_nearest",
+		ParameterType.CHECK,
+		"Propose the Nearest Liability",
+		"A payment that matches no open liability exactly is proposed against the nearest open liability of its "
+		"payee, with the difference, for a person to confirm; it is never posted automatically.",
+	),
+	Parameter(
+		"creditor_id_from_description",
+		ParameterType.CHECK,
+		"Creditor ID From the Description",
+		"A row without a creditor ID of its own is matched to the payees by the creditor ID after CRED in its "
+		"description.",
+	),
+	REMARK,
+)
 
 
 def build_liability_payment(context: Context, parameters: Mapping[str, object]) -> dict[str, object]:
 	"""The payment of posted liabilities: a Bank Entry that debits each liability account, with its party where it
 	has one, and credits the bank's ledger account. The preview names the liability accounts of the settings with
-	root type Liability (`liability_accounts`), the only accounts of type Tax its voucher may debit."""
+	root type Liability (`liability_accounts`), the only accounts of type Tax its voucher may debit.
+
+	`propose_nearest` has a payment that matches no liability exactly proposed against the nearest one, as a voucher
+	that is only ever proposed; `creditor_id_from_description` reads the creditor id of a row without one from the tag
+	`CRED` of its description, as the fact `creditor_id` does."""
+
+	row = context.row
+	if parameters.get("creditor_id_from_description") is True and is_unknown(row.creditor_id):
+		row = replace(row, creditor_id=sepa_identifier("CRED", row.text))
+	proposal_only = False
 
 	def decide():
-		result = match_liability_payment(context.row, context.liabilities, context.settings.payees)
+		nonlocal proposal_only
+		result = match_liability_payment(
+			row,
+			context.liabilities,
+			context.settings.payees,
+			propose_nearest=parameters.get("propose_nearest") is True,
+		)
 		if not result.certain:
 			return result, None
+		proposal_only = result.value.posting.proposal_only
 		return result, journal_voucher(context, parameters, result.value.posting)
 
 	preview = build_preview(LIABILITY_PAYMENT, context, parameters, decide)
+	preview["proposal_only"] = proposal_only
 	preview["liability_accounts"] = sorted(
 		{
 			item.account
@@ -75,7 +113,7 @@ def _suggests(
 ACTION = PackAction(
 	LIABILITY_PAYMENT,
 	build_liability_payment,
-	(REMARK,),
+	PARAMETERS,
 	title="Payment of liabilities",
 	summary="The payment of posted liabilities: a Bank Entry on the date of the row that debits each liability "
 	"account it pays, with its party where it has one, and credits the bank account, reconciled with the row.",
