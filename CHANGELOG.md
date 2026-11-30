@@ -11,10 +11,18 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - Four reports for the review of what the app decided and posted, each for one company and only for whoever may read its decisions or rules: Automatic Postings by Month, with the counts per month, rule version and currency and the monthly list of every executed decision with its voucher, rule version and who executed or undid it; Open Money in Transit, with the transfer legs whose other leg is not posted beside the balance of the transit account; Shadow Comparison, with the shadow decisions of each rule version by agreement and basis and the verdict of the hit-rate gate; and Rule Register, with every rule version, its hash, release, end and decisions. They are linked in the workspace and the sidebar under Reports ([Reports](docs/en/reports.md)).
 - The print format Rule Sheet on Automation Rule, opened with the button Rule Sheet: a rule version for the documentation of the procedure, with its conditions in words, its action and parameters, its checks, its model step, its history and the other versions of its key.
 - An action may say in a sentence what it produces (`summary`); the actions of the accounting pack do.
+- Create Rule from This Decision: on a decision on which no rule matched, or whose document a person posted, the manager opens a new draft rule in the mode Shadow, prefilled with the trigger, conditions on the facts that identify the case, the action the posted voucher suggests and a key; nothing is saved until the manager saves it. A trigger declares the facts that identify a case (`identity`), and a comparer may describe the voucher a person posted (`describe`) and suggest its action (`suggest`).
 
 ### Changed
 
 - The status in the README, the documentation and the security policy no longer says that the app automates nothing and has no release: it decides submitted bank transactions by rules, is not ready for production and has only run on test sites.
+- A decision says whether its voucher was proposed, posted, posted and taken back, posted with a person's own values, or would be posted in the mode Shadow, in its headline and in the title of its voucher; a posted voucher is linked in the first line of the block.
+- A party reads with its name and number, such as Example Customer GmbH (10004), and an invoice as ERPNext names it, both linked, wherever a decision names them; the names are read when the decision is shown, only where the user may read them, and are never stored. Every amount in a sentence carries its currency.
+- The status of a shadow decision says agrees, disagrees or not compared yet, and the list shows the status in the words of the form.
+- A shadow decision that disagrees links the voucher a person posted and shows it next to the voucher that would have been posted, with each line that differs marked in words, for a user who may read it.
+- After Evaluate Again the form offers to open the new decision once it exists.
+- The list of decisions gives the summary of the document the room: the outcome and the ID are no longer columns, and the mode with the rule's title has a fixed width.
+- The editor of the own banks offers only enabled company Bank Accounts and keeps its text areas compact; the table of liability accounts shows the label of a role.
 
 ## [0.2.0] - 2026-11-30
 

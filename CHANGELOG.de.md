@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 7a53dfd0a4e7497f9673b3797cd814d5d1306948c11f85ed6484a09e5763dbf3 -->
+<!-- translated from CHANGELOG.md sha256 01d296eca4fb16dca9226896807b993ba89cd5cf33fee43c60a76103b6617b1e -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -12,10 +12,18 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Vier Auswertungen, um zu prüfen, was die App entschieden und gebucht hat, jeweils für ein Unternehmen und nur für den, der dessen Entscheidungen oder Regeln lesen darf: Automatische Buchungen je Monat, mit der Zählung je Monat, Regelversion und Währung und der Monatsliste jeder ausgeführten Entscheidung mit ihrem Beleg, ihrer Regelversion und wer sie ausgeführt oder rückgängig gemacht hat; Geldtransit offen, mit den Teilen von Umbuchungen, deren Gegenstück nicht gebucht ist, neben dem Saldo des Geldtransitkontos; Schattenvergleich, mit den Schattenentscheidungen jeder Regelversion nach Übereinstimmung und Grundlage und dem Urteil der Trefferquoten-Schwelle; und Regelverzeichnis, mit jeder Regelversion, ihrem Hash, ihrer Freigabe, ihrem Ende und ihren Entscheidungen. Sie stehen im Arbeitsbereich und in der Seitenleiste unter Auswertungen ([Auswertungen](docs/de/reports.md)).
 - Das Druckformat Regelblatt an Regel, geöffnet über die Schaltfläche Regelblatt: eine Regelversion für die Verfahrensdokumentation, mit ihren Bedingungen in Worten, ihrer Aktion und ihren Parametern, ihren Prüfungen, ihrem Modellschritt, ihrem Verlauf und den übrigen Versionen ihres Schlüssels.
 - Eine Aktion kann in einem Satz sagen, was sie erzeugt (`summary`); die Aktionen des Pakets Buchhaltung tun es.
+- Regel daraus anlegen: Auf einer Entscheidung, auf die keine Regel zutraf, oder zu deren Dokument ein Mensch einen Beleg gebucht hat, öffnet der Manager einen neuen Regelentwurf im Modus Schatten, vorbelegt mit dem Auslöser, Bedingungen auf den Fakten, die den Fall erkennen, der Aktion, die der gebuchte Beleg nahelegt, und einem Schlüssel; nichts wird gespeichert, bis der Manager speichert. Ein Auslöser erklärt die Fakten, die einen Fall erkennen (`identity`), und ein Vergleicher kann den Beleg eines Menschen beschreiben (`describe`) und seine Aktion nahelegen (`suggest`).
 
 ### Geändert
 
 - Der Stand in README, Dokumentation und Sicherheitsrichtlinie sagt nicht mehr, dass die App nichts automatisiert und kein Release hat: Sie entscheidet gebuchte Banktransaktionen nach Regeln, ist noch nicht einsatzfähig und bisher nur auf Testsites gelaufen.
+- Eine Entscheidung sagt in ihrer Überschrift und im Titel ihres Belegs, ob der Beleg vorgeschlagen, gebucht, gebucht und zurückgenommen, mit eigenen Werten gebucht ist oder im Modus Schatten gebucht würde; ein gebuchter Beleg ist in der ersten Zeile des Blocks verlinkt.
+- Eine Partei steht mit Namen und Nummer da, etwa Example Customer GmbH (10004), und eine Rechnung so, wie ERPNext sie benennt, beide verlinkt, wo immer eine Entscheidung sie nennt; die Namen werden gelesen, wenn die Entscheidung erscheint, nur soweit der Benutzer sie lesen darf, und nie gespeichert. Jeder Betrag in einem Satz trägt seine Währung.
+- Der Status einer Schattenentscheidung sagt stimmt überein, weicht ab oder noch nicht verglichen, und die Liste zeigt den Status in den Worten des Formulars.
+- Eine abweichende Schattenentscheidung verlinkt den Beleg, den ein Mensch gebucht hat, und zeigt ihn neben dem Beleg, der gebucht worden wäre, mit jeder abweichenden Zeile in Worten gekennzeichnet, für einen Benutzer, der ihn lesen darf.
+- Nach Erneut auswerten bietet das Formular an, die neue Entscheidung zu öffnen, sobald sie da ist.
+- Die Liste der Entscheidungen gibt der Zusammenfassung des Dokuments den Platz: Ergebnis und ID sind keine Spalten mehr, und der Modus mit dem Titel der Regel hat eine feste Breite.
+- Der Editor der eigenen Banken bietet nur aktive Firmenkonten an und hält seine Textfelder knapp; die Tabelle der Verbindlichkeitskonten zeigt die Bezeichnung einer Rolle.
 
 ## [0.2.0] - 2026-11-30
 

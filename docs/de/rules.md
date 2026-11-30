@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 81e99ad1a1b8a3f960d69e799e87d59290f9e27efdd5238ff6cfc092bf3c1da4 -->
+<!-- translated from docs/en/rules.md sha256 5614afe09df16686269d4d7f8c18079807a0ebc78056a7bca1d01a0820b24732 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -84,6 +84,17 @@ Die Parameter einer Regel sind ein JSON-Objekt, das ihre Aktion liest; Zahlen we
 Das Formular zeigt die Parameter als Tabelle ihrer Beschriftungen und Werte. Bei einem Entwurf öffnet **Parameter bearbeiten** einen Dialog mit einem Feld für jeden Parameter, den die Aktion erklärt, und unter Weitere Parameter einem JSON-Objekt mit allem anderen, was die Parameter enthalten, auch einem Wert, den ein Feld verändern würde, etwa einer Zahl, die als Zeichenkette geschrieben ist; so geht nichts verloren, was von Hand geschrieben wurde. Übernehmen fragt den Server nach dem Text des Feldes und setzt das Feld, oder es zeigt die Probleme in der Sprache des Benutzers und ändert nichts; die Regel wird wie gewohnt gespeichert und wie immer geprüft. Eine freigegebene Regel zeigt nur die Tabelle. **Als JSON anzeigen** zeigt das Feld selbst.
 
 Der Text, den das Formular schreibt, ist das JSON, das ein Mensch schreiben würde: Schlüssel sortiert, zwei Leerzeichen Einrückung, ein Eintrag je Zeile, Zeichen, wie sie sind, ein leeres Feld weggelassen. Er liest sich als dieselben Parameter zurück, sodass eine Regel, die unverändert durch das Formular geht, ihren Hash behält; nur ein Ankreuzfeld, das als nicht angekreuzt gespeichert ist, fällt weg. Die Methoden sind `automatisierungsbote.rules.parameter_form(action, parameters)` und `parameters_from_form(action, values, other)` (POST); keine von ihnen speichert etwas.
+
+## Eine Regel aus einer Entscheidung
+
+Eine Entscheidung, auf die keine Regel zutraf, ist der Ort, an dem eine Regel beginnt. Auf einer solchen Entscheidung und auf einer, zu deren Dokument ein Mensch von Hand einen Beleg gebucht hat, öffnet der Manager mit **Regel daraus anlegen** einen neuen Entwurf einer Regel des Unternehmens der Entscheidung. Nichts wird gespeichert, bis der Manager den Entwurf speichert, und nichts wird freigegeben. Der Entwurf ist aus den Fakten vorbelegt, die die Entscheidung gespeichert hat:
+
+- der Auslöser der Entscheidung und der Modus Schatten;
+- Bedingungen mit Gleichheit auf den Fakten, die den Fall erkennen und für ihn bekannt sind, wie das Paket sie für seinen Auslöser erklärt (`Identity`): bei einer Bankzeile die Richtung und die IBAN der Gegenseite, sonst ihre Gläubiger-ID, sonst die Mandatsreferenz, sonst ihr Name. Betrag, Datum und eine Referenz, die sich je Dokument ändert, sind nie eine Bedingung. Der Text der Zeile wird nur in einem Hinweis über dem Formular genannt, damit der Manager entscheidet, ob Wörter daraus jeden solchen Fall erkennen;
+- die Aktion, deren Form der Beleg hat, den ein Mensch zu dem Dokument gebucht hat, wie der Vergleicher des Pakets es sagt; beim Buchhaltungspaket legt eine Zahlung gegen eine Rechnung `bank.invoice_payment` nahe, und eine Bankbuchung zwischen dem Bankkonto und nur den Geldtransit-, Gebühren-, Zins- oder Verbindlichkeitskonten der Einstellungen die Aktion, die sie bucht. Sonst bleibt die Aktion leer, und der Hinweis sagt es. Die Parameter bleiben leer;
+- ein Schlüssel aus dem ersten Teil des Namens des Auslösers, einem lesbaren Teil des Namens der Gegenseite, sonst der Aktion, und dem Kürzel des Unternehmens, etwa `bank.example_customer_gmbh.ext`, mit einer Nummer, wenn der Schlüssel vergeben ist; der Manager kann ihn ändern. Der Titel bleibt leer.
+
+Die Vorbelegung berechnet eine reine Funktion über den gespeicherten Fakten (`records.drafts.draft_rule`). Die freigegebene Methode `automatisierungsbote.decisions.rule_draft(decision)` liest sie für den Manager, der die Entscheidung lesen und Regeln ihres Unternehmens schreiben darf, und ändert nichts.
 
 ## Zustände und Modi
 
