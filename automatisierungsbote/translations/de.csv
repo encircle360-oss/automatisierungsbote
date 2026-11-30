@@ -468,6 +468,7 @@ Did not pass,Nicht bestanden
 "Executed without a person, and it created:","Ohne Menschen ausgeführt, erzeugt wurde:"
 "Executed, and it created:","Ausgeführt, erzeugt wurde:"
 "Executing the action failed, so nothing was posted and a person decides ({detail}).","Das Ausführen der Aktion ist fehlgeschlagen, daher wurde nichts gebucht, und ein Mensch entscheidet ({detail})."
+Evaluated again by the sweep because the result changed.,"Vom Durchlauf erneut ausgewertet, weil sich das Ergebnis geändert hat."
 Facts the rules read are not known: {detail}.,"Fakten, die die Regeln lesen, sind nicht bekannt: {detail}."
 IBANs of the party,IBANs der Partei
 "Interest comes in, but this row goes out.","Zinsen sind ein Zahlungseingang, diese Zeile ist aber ein Zahlungsausgang."
