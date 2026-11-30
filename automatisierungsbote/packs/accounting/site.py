@@ -39,7 +39,12 @@ from automatisierungsbote.packs.accounting.plans import (
 	SiteState,
 )
 from automatisierungsbote.packs.accounting.records import InvoiceKind, KnownParty
-from automatisierungsbote.packs.accounting.settings import AccountInfo, BankPostingSettings, read_settings
+from automatisierungsbote.packs.accounting.settings import (
+	AccountInfo,
+	BankPostingSettings,
+	named_counterparties,
+	read_settings,
+)
 from automatisierungsbote.packs.accounting.transit import Balance, LedgerEntry, PostedLeg
 
 ENGINE_ROLE = "Automatisierungsbote"
@@ -225,6 +230,7 @@ def provide(document) -> dict[str, object]:
 		own_ibans=[account.iban for account in accounts if account.iban],
 		stopped_ibans=settings.stopped_ibans if settings else None,
 		party_accounts=party_accounts(identifier) if identifier else [],
+		named=named_counterparties(settings) if settings else None,
 	)
 
 

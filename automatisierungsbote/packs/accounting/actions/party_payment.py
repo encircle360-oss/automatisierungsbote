@@ -13,6 +13,7 @@ from automatisierungsbote.packs.accounting.actions.parts import (
 	EQUALS,
 	GREATER_THAN,
 	IS_SET,
+	NOT_ONE_OF,
 	SOURCE,
 	ActionCheck,
 	PackAction,
@@ -45,6 +46,7 @@ from automatisierungsbote.packs.accounting.plans import (
 	remark_template,
 	remark_values,
 )
+from automatisierungsbote.packs.accounting.reading import LIABILITY_PAYEE, OWN_ACCOUNT, PAYMENT_SERVICE
 from automatisierungsbote.packs.accounting.records import InvoiceKind
 from automatisierungsbote.packs.accounting.results import Code, Reason, Role, not_certain, reason
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
@@ -312,9 +314,15 @@ def invoice_window(facts: Mapping[str, object], preview: Mapping[str, object]) -
 	return check_result(name, True, Code.INVOICES_WITHIN_WINDOW.value, {"count": len(references)})
 
 
+RULES_OF_THEIR_OWN = "\n".join((OWN_ACCOUNT, PAYMENT_SERVICE, LIABILITY_PAYEE))
+"""What the company knows the counterparties as whose rows the rules of the transfers, the payment service, the
+liabilities and the tax office take, also where the master data record them as a party."""
+
+
 def _starter(directions: tuple[str, ...], party_type: str, shared: bool, **extra: object):
-	"""A starter rule with one group of conditions per direction: the party type of the counterparty and either
-	exactly one party or several that share the account."""
+	"""A starter rule with one group of conditions per direction: the party type of the counterparty, either
+	exactly one party or several that share the account, and a counterparty that no rule of its own takes, as the
+	company knows it at the time of the row (`counterparty_known_as`)."""
 
 	def build(settings: BankPostingSettings) -> StarterContent:
 		conditions = []
@@ -325,6 +333,7 @@ def _starter(directions: tuple[str, ...], party_type: str, shared: bool, **extra
 				StarterCondition("counterparty_party_count", GREATER_THAN, "1", group)
 				if shared
 				else StarterCondition("counterparty_party", IS_SET, "", group),
+				StarterCondition("counterparty_known_as", NOT_ONE_OF, RULES_OF_THEIR_OWN, group),
 			]
 		parameters = (
 			{"max_days_payment_after_invoice": SHARED_PAYMENT_AFTER_INVOICE}
