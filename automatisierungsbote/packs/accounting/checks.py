@@ -215,12 +215,15 @@ REQUIRED_TO_EXECUTE = frozenset(
 	}
 )
 """The checks `execute` itself requires, whoever confirmed the preview: they say whether the voucher is right and
-may be posted at all. The others (stop list, amount cap, start date, automatic execution) decide whether a person
-must confirm it, which is the engine's part."""
+may be posted at all. The others of `CHECKS` (stop list, amount cap, start date, automatic execution) decide whether
+a person must confirm it, which is the engine's part, and are declared `confirmation_only`. Whether the payer is the
+party of the invoice is not required by `execute`, because a person may confirm a payer the books do not know, but it
+says whether the voucher is right, so it is no such check."""
 
 
 def _check(name: str, evaluate, actions: tuple[str, ...]) -> Check:
-	return Check(name, evaluate, actions, TITLES[name], explain_check)
+	confirmation_only = name not in REQUIRED_TO_EXECUTE and name != "bank.counterparty_of_party"
+	return Check(name, evaluate, actions, TITLES[name], explain_check, confirmation_only)
 
 
 CHECKS = (
