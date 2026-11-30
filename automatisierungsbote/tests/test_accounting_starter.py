@@ -400,6 +400,34 @@ class WagesAndSocialSecurityTest(TestCase):
 		(social,) = [rule for rule in rules if rule.case == "social_security"]
 		self.assertEqual({item.group for item in social.conditions}, {1})
 
+	def test_a_rule_loaded_in_the_earlier_form_is_named_with_a_newer_starter_version(self):
+		types = REGISTRY.fact_types(TRIGGER)
+		earlier = {
+			"net_wages": replace(
+				self.by_case["net_wages"],
+				conditions=tuple(
+					item for item in self.by_case["net_wages"].conditions if item.fact != "description"
+				),
+				parameters={"remark": REMARKS["net_wages"]},
+			),
+			"social_security": replace(
+				self.by_case["social_security"],
+				conditions=tuple(
+					item for item in self.by_case["social_security"].conditions if item.group == 1
+				),
+				parameters={"remark": REMARKS["social_security"]},
+			),
+		}
+		for case, loaded_before in earlier.items():
+			with self.subTest(case=case):
+				now = starter_hashes(self.by_case[case], types, (REMARKS[case],))
+				before = (KnownVersion(1, rule_hash(as_loaded(loaded_before))),)
+				self.assertEqual(standing(now, before), Standing.NEWER)
+				self.assertEqual(
+					standing(now, (KnownVersion(1, rule_hash(as_loaded(self.by_case[case]))),)),
+					Standing.UNCHANGED,
+				)
+
 
 class MissingSettingsTest(TestCase):
 	def missing(self, settings) -> dict[str, tuple]:
