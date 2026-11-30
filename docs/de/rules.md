@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 601d088aefa80d53a77eed953de050501b7539377ce274f2a420531df0b941c8 -->
+<!-- translated from docs/en/rules.md sha256 baf033081f65f55e4dc9b63d5b6a4abf56ada0645ae35e58ce39e7d286308d98 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -109,7 +109,7 @@ Für einen Fall wertet die Engine jede Regel des Auslösers aus und gibt die Erg
 
 - **sicher** (`certain`): Genau eine Regel trifft auf bekannten Fakten zu, jede Prüfung ist bestanden, und ihr Modellschritt, wenn sie einen hat, hat eine gültige Antwort gegeben.
 - **Vorschlag** (`proposal`): Eine Regel trifft zu, aber eine Prüfung ist nicht bestanden, ein Fakt, den sie liest, ist unbekannt, ihr Modellschritt hat keine gültige Antwort gegeben, oder mehrere Regeln treffen zu; oder ihr Modus oder der Hauptschalter begrenzt sie.
-- **Kandidat** (`candidate`): Keine Regel trifft auf bekannten Fakten zu, aber mindestens eine könnte: Ihre Bedingungen sind unbekannt und durch das Bekannte gestützt, oder sie sind nur in den Fakten unbekannt, die ihr Modellschritt beantwortet.
+- **Kandidat** (`candidate`): Keine Regel trifft auf bekannten Fakten zu, aber mindestens eine könnte: Ihre Bedingungen sind unbekannt und durch das Bekannte gestützt, sie sind nur in den Fakten unbekannt, die ihr Modellschritt beantwortet, oder ein Fakt, den sie lesen, ist unbekannt, weil seine Faktenquelle fehlgeschlagen ist.
 - **keine** (`none`): Keine Regel trifft zu, und keine ist Kandidat.
 
 Eine Regel, deren Bedingungen unbekannt und nicht gestützt sind, ist kein Kandidat: Zu wenig von dem, was sie prüft, ist als zutreffend bekannt, so dass der Fall für diese Regel keinen Blick lohnt, sondern nur ein Fakt fehlt, den ein anderer Fall braucht. Trifft keine Regel zu, nennt die Entscheidung jede solche Regel mit den Fakten, die ihr fehlten (`rule_not_evaluated`); neben einer zutreffenden Regel wird sie nicht genannt, wie eine Regel, die zutreffen könnte, nie genannt wurde. Für eine Regel mit Modellschritt ändert sich nichts: Sie wird gefragt wie bisher, und wenn ihre Bedingungen nur prüfen, was die Antwort hinzufügt, bleibt sie ohne Antwort ein Kandidat.

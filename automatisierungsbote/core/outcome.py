@@ -7,7 +7,8 @@ The classes, from strongest to weakest:
 - proposal: a rule matched, but something keeps it from being certain (a check failed, a fact it read is unknown,
   the model gave no valid answer, several rules match), or its mode or the master switch caps it.
 - candidate: no rule matches on known facts, but a rule could match: its conditions are unknown and supported by
-  what is known (`conditions.Evaluation.supported`), or it waits for the answer of its model step. Never executed.
+  what is known (`conditions.Evaluation.supported`), it waits for the answer of its model step, or it lacks a fact
+  of a provider that failed (`evaluation.py`). Never executed.
 - none: no rule matches, and none is a candidate.
 
 A rule whose conditions are unknown and not supported is no candidate: nothing it tests is known to hold more than

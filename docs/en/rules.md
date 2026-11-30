@@ -108,7 +108,7 @@ For one case, the engine evaluates each rule of the trigger and hands the result
 
 - **certain**: exactly one rule matches on known facts, every check passed, and its model step, if it has one, gave a valid answer.
 - **proposal**: a rule matches, but a check failed, a fact it read is unknown, its model step gave no valid answer, or several rules match; or its mode or the master switch caps it.
-- **candidate**: no rule matches on known facts, but at least one could: its conditions are unknown and supported by what is known, or they are unknown only in the facts its model step answers.
+- **candidate**: no rule matches on known facts, but at least one could: its conditions are unknown and supported by what is known, they are unknown only in the facts its model step answers, or a fact they read is unknown because its provider failed.
 - **none**: no rule matches, and none is a candidate.
 
 A rule whose conditions are unknown and not supported is no candidate: too little of what it tests is known to hold, so the case is not worth a look for that rule, only short of a fact that another case needs. When no rule matches, the decision names each such rule with the facts it lacked (`rule_not_evaluated`); beside a rule that matches it is not named, as no rule that could match ever was. Nothing changes for a rule with a model step: it is asked as before, and when its conditions test only what the answer adds, it stays a candidate without an answer.
