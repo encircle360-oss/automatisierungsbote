@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 55812f36cc1ccd0c3a89d8d89c465af882967ca9059fd47b4a809cad2c1d5e71 -->
+<!-- translated from docs/en/reports.md sha256 363da50a54ed76121aa63e27d55730469dbd69c8d384c076b6fce709473646f7 -->
 # Auswertungen
 
 [English](../en/reports.md)
@@ -58,7 +58,7 @@ Die Liste zeigt keine Entscheidungen, die nicht ausgeführt wurden, und nicht di
 
 Die Filter sind das Unternehmen, der Stichtag (standardmäßig heute) sowie Monatsenden ab und Monatsenden bis (standardmäßig der Vormonat und der laufende Monat). Die Auswertung braucht Einstellungen für Bankbuchungen mit einem Geldtransitkonto; ohne eines sagt sie das und zeigt nichts.
 
-**Ein Teil** ist ein Buchungssatz, den eine ausgeführte Entscheidung der Aktion `bank.transfer_leg` für eine Banktransaktion erzeugt hat. An einem Tag ist ein Teil **gebucht**, wenn die Zeilen seines Belegs auf dem Geldtransitkonto bis zu diesem Tag nicht null ergeben: Ein stornierter Beleg hat keine Zeilen mehr oder, mit dem unveränderlichen Hauptbuch von ERPNext, Zeilen, die ihn am Tag der Stornierung zurücknehmen. Ein gebuchter Teil ist **offen**, wenn die eigene Paarbildung des Pakets, dieselbe wie beim Bauen eines Teils (`plans.pair_leg`), sein Gegenstück nicht unter den anderen an diesem Tag gebuchten Teilen findet. Ein Teil allein, ein Teil, dessen Gegenstück von Hand gebucht wurde, und ein Teil, dessen Paarbildung nicht sicher ist, bleiben offen.
+**Ein Teil** ist ein Buchungssatz, den eine ausgeführte Entscheidung der Aktion `bank.transfer_leg` für eine Banktransaktion erzeugt hat. An einem Tag ist ein Teil **gebucht**, wenn die Zeilen seines Belegs auf dem Geldtransitkonto bis zu diesem Tag nicht null ergeben: Ein stornierter Beleg hat keine Zeilen mehr oder, mit dem unveränderlichen Hauptbuch von ERPNext, Zeilen, die ihn am Tag der Stornierung zurücknehmen. Ein gebuchter Teil ist **offen**, wenn die eigene Paarbildung des Pakets, dieselbe wie beim Bauen eines Teils (`actions.transfer_leg.pair_leg`), sein Gegenstück nicht unter den anderen an diesem Tag gebuchten Teilen findet. Ein Teil allein, ein Teil, dessen Gegenstück von Hand gebucht wurde, und ein Teil, dessen Paarbildung nicht sicher ist, bleiben offen.
 
 Die Auswertung zeigt zuerst eine Zeile Offener Teil für jeden am Stichtag offenen Teil: seine Banktransaktion und sein Bankkonto, den Tag, an dem seine erste Zeile gebucht wurde, seine Richtung, seinen Betrag auf dem Geldtransitkonto (Soll positiv, ein Ausgang liegt also über null), seine Währung, die Tage, die er offen ist, seinen Beleg und seine Entscheidung. Danach folgen für den Stichtag und für jedes Monatsende des Zeitraums vier Zeilen je Währung:
 

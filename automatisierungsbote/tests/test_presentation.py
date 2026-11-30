@@ -41,7 +41,8 @@ from automatisierungsbote.core.registry import (
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.packs import accounting
-from automatisierungsbote.packs.accounting.plans import build_fee, build_invoice_payment
+from automatisierungsbote.packs.accounting.actions.fee import build_fee
+from automatisierungsbote.packs.accounting.actions.invoice_payment import build_invoice_payment
 from automatisierungsbote.records.decisions import by_hand_preview, check_rows, decision_fields
 from automatisierungsbote.records.presentation import (
 	CORE_CHECKS,

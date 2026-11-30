@@ -1,0 +1,1166 @@
+{
+	"entries": [
+		{
+			"kind": "trigger",
+			"name": "bank.transaction_submitted",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Trigger",
+				"name": "bank.transaction_submitted",
+				"document_type": "Bank Transaction",
+				"event": "on_submit",
+				"applies": "is_submitted_transaction",
+				"company_field": "company",
+				"date_field": "date",
+				"describe": "describe_row",
+				"identity": {
+					"type": "Identity",
+					"always": [
+						"direction",
+						"counterparty_party_type"
+					],
+					"first_of": [
+						"counterparty_party",
+						"counterparty_iban",
+						"creditor_id",
+						"mandate_reference",
+						"counterparty_name"
+					],
+					"suggested": [
+						"description"
+					],
+					"name_from": [
+						"counterparty_name"
+					]
+				}
+			}
+		},
+		{
+			"kind": "fact provider",
+			"name": "bank.transaction",
+			"pack": "accounting",
+			"declaration": {
+				"type": "FactProvider",
+				"name": "bank.transaction",
+				"triggers": [
+					"bank.transaction_submitted"
+				],
+				"facts": [
+					{
+						"type": "code",
+						"key": "bank_transaction",
+						"label": "Bank Transaction",
+						"choices": [],
+						"document_type": "Bank Transaction"
+					},
+					{
+						"type": "text",
+						"key": "bank_account",
+						"label": "Bank Account",
+						"choices": [],
+						"document_type": "Bank Account"
+					},
+					{
+						"type": "text",
+						"key": "company",
+						"label": "Company",
+						"choices": [],
+						"document_type": "Company"
+					},
+					{
+						"type": "code",
+						"key": "direction",
+						"label": "Direction (deposit or withdrawal)",
+						"choices": [
+							[
+								"deposit",
+								"Deposit"
+							],
+							[
+								"withdrawal",
+								"Withdrawal"
+							]
+						],
+						"document_type": null
+					},
+					{
+						"type": "number",
+						"key": "amount",
+						"label": "Amount",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "currency",
+						"label": "Currency",
+						"choices": [],
+						"document_type": "Currency"
+					},
+					{
+						"type": "date",
+						"key": "booking_date",
+						"label": "Booking date",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "text",
+						"key": "counterparty_name",
+						"label": "Counterparty name",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "counterparty_iban",
+						"label": "Counterparty IBAN",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "counterparty_account_number",
+						"label": "Counterparty account number",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "text",
+						"key": "reference",
+						"label": "Reference",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "text",
+						"key": "description",
+						"label": "Description",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "transaction_type",
+						"label": "Transaction type",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "end_to_end_reference",
+						"label": "End-to-end reference",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "mandate_reference",
+						"label": "Mandate reference",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "creditor_id",
+						"label": "Creditor id",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "end_to_end_reference_source",
+						"label": "Source of the end-to-end reference",
+						"choices": [
+							[
+								"field",
+								"Structured field"
+							],
+							[
+								"description",
+								"Description"
+							]
+						],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "mandate_reference_source",
+						"label": "Source of the mandate reference",
+						"choices": [
+							[
+								"field",
+								"Structured field"
+							],
+							[
+								"description",
+								"Description"
+							]
+						],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "creditor_id_source",
+						"label": "Source of the creditor id",
+						"choices": [
+							[
+								"field",
+								"Structured field"
+							],
+							[
+								"description",
+								"Description"
+							]
+						],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "bank_transaction_code",
+						"label": "Bank transaction code",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "bank_transaction_code_addition",
+						"label": "Addition to the bank transaction code",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "purpose_code",
+						"label": "Purpose code",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "service_event_code",
+						"label": "Event code of the payment service",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "boolean",
+						"key": "service_fee_row",
+						"label": "Fee row of the payment service",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "service_bank_reference",
+						"label": "Bank reference of the payment service",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "service_related_record",
+						"label": "Related record of the payment service",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "boolean",
+						"key": "counterparty_is_own_account",
+						"label": "Counterparty is an own account",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "boolean",
+						"key": "counterparty_stopped",
+						"label": "Counterparty is on the stop list",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "counterparty_party",
+						"label": "Party of the counterparty",
+						"choices": [],
+						"document_type": null
+					},
+					{
+						"type": "code",
+						"key": "counterparty_party_type",
+						"label": "Party type of the counterparty",
+						"choices": [
+							[
+								"Customer",
+								"Customer"
+							],
+							[
+								"Supplier",
+								"Supplier"
+							],
+							[
+								"Employee",
+								"Employee"
+							]
+						],
+						"document_type": null
+					},
+					{
+						"type": "number",
+						"key": "counterparty_party_count",
+						"label": "Parties with the counterparty's account",
+						"choices": [],
+						"document_type": null
+					}
+				],
+				"provide": "provide"
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.fee",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.fee",
+				"build": "Builder(bank.fee)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "lines",
+						"key": "codes",
+						"label": "Bank Transaction Codes",
+						"help": "The bank transaction codes that mark a row of this kind, one per line.",
+						"placeholders": []
+					},
+					{
+						"type": "lines",
+						"key": "phrases",
+						"label": "Phrases of the Text",
+						"help": "The words that mark a row of this kind in its text, one per line; each matches as whole words, whatever the case.",
+						"placeholders": []
+					},
+					{
+						"type": "lines",
+						"key": "other_phrases",
+						"label": "Phrases of the Other Kind",
+						"help": "The words that mark a row of the other kind in its text, interest for a fee and a fee for interest, one per line; a row that names both kinds is left to a person.",
+						"placeholders": []
+					},
+					{
+						"type": "number",
+						"key": "max_amount",
+						"label": "Largest Amount",
+						"help": "The most a row of this kind may be, in the currency of the row; without it no row is certain.",
+						"placeholders": []
+					},
+					{
+						"type": "check",
+						"key": "accept_unknown_counterparty",
+						"label": "Accept a Row Without a Counterparty",
+						"help": "A row that names no counterparty is taken as a row of the account's own bank.",
+						"placeholders": []
+					},
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						]
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
+				"title": "Bank fee"
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.interest",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.interest",
+				"build": "Builder(bank.interest)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "lines",
+						"key": "codes",
+						"label": "Bank Transaction Codes",
+						"help": "The bank transaction codes that mark a row of this kind, one per line.",
+						"placeholders": []
+					},
+					{
+						"type": "lines",
+						"key": "phrases",
+						"label": "Phrases of the Text",
+						"help": "The words that mark a row of this kind in its text, one per line; each matches as whole words, whatever the case.",
+						"placeholders": []
+					},
+					{
+						"type": "lines",
+						"key": "other_phrases",
+						"label": "Phrases of the Other Kind",
+						"help": "The words that mark a row of the other kind in its text, interest for a fee and a fee for interest, one per line; a row that names both kinds is left to a person.",
+						"placeholders": []
+					},
+					{
+						"type": "number",
+						"key": "max_amount",
+						"label": "Largest Amount",
+						"help": "The most a row of this kind may be, in the currency of the row; without it no row is certain.",
+						"placeholders": []
+					},
+					{
+						"type": "check",
+						"key": "accept_unknown_counterparty",
+						"label": "Accept a Row Without a Counterparty",
+						"help": "A row that names no counterparty is taken as a row of the account's own bank.",
+						"placeholders": []
+					},
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						]
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.",
+				"title": "Interest"
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.invoice_payment",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.invoice_payment",
+				"build": "Builder(bank.invoice_payment)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						]
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "The payment of one open invoice: a Payment Entry on the date of the row, received for a sales invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and reconciled with the row.",
+				"title": "Payment of an invoice"
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.label",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.label",
+				"build": "build",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": false,
+				"parameters": [],
+				"describe": "describe_label",
+				"summary": "Shows the kind of the row on its proposal and posts nothing.",
+				"title": "Label of the row kind"
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.liability_payment",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.liability_payment",
+				"build": "Builder(bank.liability_payment)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						]
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "The payment of posted liabilities: a Bank Entry on the date of the row that debits each liability account it pays, with its party where it has one, and credits the bank account, reconciled with the row.",
+				"title": "Payment of liabilities"
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.transfer_leg",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.transfer_leg",
+				"build": "Builder(bank.transfer_leg)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						]
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and credits the transit account.",
+				"title": "Transfer between own accounts"
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.account_currency",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.account_currency",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Currency of the bank account",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.amount_cap",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.amount_cap",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Within the limit for automatic posting",
+				"explain": "explain_check",
+				"confirmation_only": true
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.automatic_allowed",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.automatic_allowed",
+				"evaluate": "automatic_allowed",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "May be posted without a person",
+				"explain": "explain_check",
+				"confirmation_only": true
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.company_of_rule",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.company_of_rule",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Company of the rule",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.counterparty_of_party",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.counterparty_of_party",
+				"evaluate": "counterparty_of_party",
+				"actions": [
+					"bank.invoice_payment"
+				],
+				"title": "Counterparty's IBAN belongs to the party",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.decision_certain",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.decision_certain",
+				"evaluate": "decision_certain",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Posting certain",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.no_tax_line",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.no_tax_line",
+				"evaluate": "no_tax_line",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "No tax line",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.not_allocated",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.not_allocated",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Row not yet allocated",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.not_reconciled_elsewhere",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.not_reconciled_elsewhere",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Not reconciled elsewhere",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.period_open",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.period_open",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Posting period open",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.start_date",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.start_date",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "On or after the start date",
+				"explain": "explain_check",
+				"confirmation_only": true
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.stop_list",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.stop_list",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Counterparty not on the stop list",
+				"explain": "explain_check",
+				"confirmation_only": true
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.transaction_submitted",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.transaction_submitted",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Bank transaction submitted",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.voucher_balances",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.voucher_balances",
+				"evaluate": "voucher_balances",
+				"actions": [
+					"bank.transfer_leg",
+					"bank.invoice_payment",
+					"bank.fee",
+					"bank.interest",
+					"bank.liability_payment"
+				],
+				"title": "Debit equals credit",
+				"explain": "explain_check",
+				"confirmation_only": false
+			}
+		},
+		{
+			"kind": "prompt template",
+			"name": "bank.row_kind",
+			"pack": "accounting",
+			"declaration": {
+				"type": "PromptTemplate",
+				"name": "bank.row_kind",
+				"version": 1,
+				"facts": [
+					"description",
+					"counterparty_name",
+					"bank_transaction_code"
+				],
+				"render": "render",
+				"answer": {
+					"type": "Classification",
+					"labels": [
+						"transfer",
+						"invoice_payment",
+						"fee",
+						"interest",
+						"tax_or_social_security",
+						"wages",
+						"other"
+					]
+				},
+				"required": [
+					"description"
+				],
+				"redact": null,
+				"title": "Kind of a bank row"
+			}
+		},
+		{
+			"kind": "comparer",
+			"name": "bank.reconciliation",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Comparer",
+				"name": "bank.reconciliation",
+				"trigger": "bank.transaction_submitted",
+				"compare": "compare",
+				"explain": "explain_comparison",
+				"describe": "describe_compared",
+				"suggest": "suggest"
+			}
+		}
+	],
+	"views_texts": [
+		"A bank fee goes out, but this row comes in.",
+		"A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
+		"A label posts nothing: a person handles the row and rejects the proposal.",
+		"A person posted the row, but the rule proposed no voucher.",
+		"A setting is missing or not valid: {setting}.",
+		"A voucher is reserved for the row already.",
+		"Allocated amount",
+		"Amount",
+		"Another amount was allocated to the invoice.",
+		"Another cost centre was posted.",
+		"Another invoice was allocated.",
+		"Another kind of voucher was posted.",
+		"Another party was posted.",
+		"Bank Account",
+		"Bank Account of the Payment Service",
+		"Bank Transaction {name}",
+		"Bank Transaction {name} of {date}",
+		"Bank reference of the payment service",
+		"Bank transaction code",
+		"Bank transaction submitted",
+		"Booking date",
+		"Cannot be read: {field}.",
+		"Company of the rule",
+		"Counterparty",
+		"Counterparty IBAN",
+		"Counterparty account number",
+		"Counterparty name",
+		"Counterparty not on the stop list",
+		"Counterparty's IBAN belongs to the party",
+		"Creditor id",
+		"Currency",
+		"Currency of the bank account",
+		"Date of the balance",
+		"Debit and credit agree: {amount}.",
+		"Debit equals credit",
+		"Deposit and withdrawal",
+		"Deposit of {amount}",
+		"Deposit of {amount} on {date}",
+		"Description",
+		"End-to-end reference",
+		"Event code of the payment service",
+		"Fee Expense Account",
+		"IBANs of the party",
+		"Interest Income Account",
+		"Interest comes in, but this row goes out.",
+		"Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.",
+		"Invoice paid",
+		"Kind of voucher",
+		"Largest fee",
+		"Largest interest",
+		"Ledger account of the bank",
+		"Ledger account of the bank account",
+		"Less than the outstanding amount: {amount} of {outstanding}.",
+		"Liability Accounts and Payees",
+		"Lines of the voucher",
+		"Mandate reference",
+		"Maximum Amount for Automatic Execution",
+		"May be posted without a person",
+		"More than the outstanding amount: {amount} of {outstanding}.",
+		"Neither the bank transaction code nor the text names a bank fee or interest.",
+		"No maximum amount for automatic execution is set, so a person confirms.",
+		"No open liability matches the amount {amount}.",
+		"No tax line",
+		"No voucher is linked to the row yet.",
+		"No voucher is proposed, because the posting is not certain: {reason}",
+		"No voucher is proposed, because the row is no case of this action: {reason}",
+		"No voucher is proposed.",
+		"No voucher is proposed: {reason}",
+		"Not known: {field}.",
+		"Not reconciled elsewhere",
+		"Nothing of the row is allocated yet.",
+		"On or after the start date",
+		"One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and credits the transit account.",
+		"Other accounts were posted.",
+		"Other amounts were posted.",
+		"Outstanding amount",
+		"Own bank accounts",
+		"Paid amount",
+		"Part of the row is allocated already.",
+		"Party of the payment",
+		"Party type of a line",
+		"Pattern of Purchase Invoice Numbers",
+		"Pattern of Sales Invoice Numbers",
+		"Pattern of invoice numbers",
+		"Payment made",
+		"Payment received",
+		"Payment type",
+		"Posting",
+		"Posting certain",
+		"Posting date",
+		"Posting period",
+		"Posting period open",
+		"Proposed: only a label, but the model gave no kind that can be used",
+		"Proposed: only a label; the model reads the row as {kind}",
+		"Proposed: {what}",
+		"Purpose code",
+		"Reason Code",
+		"Reason code {code}.",
+		"Reasons",
+		"Reference",
+		"Row not yet allocated",
+		"Rule",
+		"Shows the kind of the row on its proposal and posts nothing.",
+		"Start Date",
+		"Stop List",
+		"Template of the remark",
+		"The amount equals the outstanding amount, {amount}.",
+		"The amount is {amount}.",
+		"The amount of the row is zero.",
+		"The amount {amount} comes in to the bank account on {date}, out of the transit account.",
+		"The amount {amount} does not fit the deposit and withdrawal of the row.",
+		"The amount {amount} goes out of the bank account on {date}, into the transit account.",
+		"The amount {amount} is above the largest amount the rule allows, {bound}.",
+		"The amount {amount} is above the limit for automatic posting, {cap}.",
+		"The amount {amount} is within the limit for automatic posting, {cap}.",
+		"The amount {amount} pays the open liabilities of {period} exactly.",
+		"The bank account {account} is not an own bank account of the company.",
+		"The bank transaction code and the text name a bank fee.",
+		"The bank transaction code and the text name interest.",
+		"The bank transaction code names a bank fee.",
+		"The bank transaction code names interest.",
+		"The bank transaction is not submitted.",
+		"The bank transaction is submitted.",
+		"The counterparty is no payee of a liability account.",
+		"The counterparty is not an own bank account of the company.",
+		"The counterparty is not on the stop list.",
+		"The counterparty is not the account's own bank.",
+		"The counterparty is on the stop list.",
+		"The counterparty is the account's own bank (by IBAN).",
+		"The counterparty is the account's own bank (by name).",
+		"The counterparty is the account's own bank.",
+		"The counterparty is the own bank account {account}.",
+		"The counterparty is the same bank account, {account}.",
+		"The counterparty's IBAN belongs to {party}.",
+		"The counterparty's IBAN is not an IBAN of {party}.",
+		"The currency of the row, {row}, does not fit.",
+		"The currency of the row, {row}, is not the currency of the bank account {account}.",
+		"The currency of the row, {row}, is not the currency of the invoice, {invoice}.",
+		"The direction of the row does not fit what is posted.",
+		"The event code {event} marks a transfer of the payment service.",
+		"The invoice {number} that the text names is not open.",
+		"The other leg of the transfer is not there yet; this leg is posted on its own through the transit account.",
+		"The other leg of the transfer is the row {mirror}.",
+		"The party has no IBAN, so the counterparty could not be checked against it.",
+		"The payment of a purchase invoice goes out, but this row comes in.",
+		"The payment of a sales invoice comes in, but this row goes out.",
+		"The payment of one open invoice: a Payment Entry on the date of the row, received for a sales invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and reconciled with the row.",
+		"The payment of posted liabilities: a Bank Entry on the date of the row that debits each liability account it pays, with its party where it has one, and credits the bank account, reconciled with the row.",
+		"The payment service shows the transfer, but its record is not there yet.",
+		"The posting period is closed.",
+		"The posting period is open.",
+		"The row has no counterparty IBAN, so it could not be checked against the party.",
+		"The row has no counterparty IBAN, so the stop list does not apply.",
+		"The row is a bank fee.",
+		"The row is a transfer from the payment service {account}.",
+		"The row is a transfer of the payment service.",
+		"The row is in {currency}, the currency of its bank account.",
+		"The row is interest.",
+		"The row is no transfer of the payment service.",
+		"The row is not reconciled yet.",
+		"The row is reconciled only in part.",
+		"The row names both a bank fee and interest.",
+		"The row names no counterparty, and the rule takes such a row as one of the account's own bank.",
+		"The row of {date} is before the start date, {start}.",
+		"The row of {date} is on or after the start date, {start}.",
+		"The row was cancelled.",
+		"The row was reconciled with several vouchers.",
+		"The row {mirror} could be the other leg of the transfer, but not with certainty.",
+		"The row, its bank account and the settings belong to the company of the rule.",
+		"The row, its bank account or the settings belong to another company than the rule.",
+		"The text names a bank fee.",
+		"The text names an invoice number that no open invoice has.",
+		"The text names interest.",
+		"The text names no invoice number.",
+		"The text names no period.",
+		"The text names several open invoices: {numbers}.",
+		"The text names the invoice {numbers}.",
+		"The text names the period {period}.",
+		"The text names the period {quoted}, which no open liability has.",
+		"The text names the purchase invoice {numbers}.",
+		"The text names the sales invoice {numbers}.",
+		"The transit account stands at {balances}.",
+		"The voucher does not balance.",
+		"The voucher does not balance: debit {debit}, credit {credit}.",
+		"The voucher has no tax line.",
+		"The voucher may be posted without a person.",
+		"The voucher posted agrees with the proposal.",
+		"The voucher posts to a tax account only to pay a posted liability: {accounts} in debit.",
+		"The voucher posts to a tax account.",
+		"The voucher was posted on another date.",
+		"This leg is posted on {date} with {amount} through the transit account.",
+		"This posting is only ever proposed, never posted without a person.",
+		"Transit Account",
+		"Voucher",
+		"Whether the counterparty's IBAN belongs to the party could not be checked.",
+		"Window for Transfers in Days",
+		"Withdrawal of {amount}",
+		"Withdrawal of {amount} on {date}",
+		"Within the limit for automatic posting",
+		"a bank fee",
+		"a payment of tax or social security",
+		"a transfer between own accounts",
+		"bank fee, {debit} against {credit}",
+		"incoming",
+		"interest",
+		"interest, {debit} against {credit}",
+		"outgoing",
+		"payment of liabilities, {debit} against {credit}",
+		"payment received from {party} for {invoice}, {amount}",
+		"payment to {party} for {invoice}, {amount}",
+		"something else",
+		"the payment of an invoice",
+		"transfer between own accounts, {debit} against {credit}",
+		"wages or salary",
+		"{amount} ({direction})",
+		"{count} own bank accounts have the counterparty's IBAN.",
+		"{count} rows could be the other leg of the transfer.",
+		"{count} rows that could be the other leg of the transfer have no date.",
+		"{count} sets of open liabilities match the amount.",
+		"{doctype}, {kind}",
+		"{lead}, {counterparty}",
+		"{lead}, {counterparty}: {text}",
+		"{lead}: {text}",
+		"{vouchers} vouchers are linked to the row already.",
+		"{voucher}",
+		"{voucher}, {debit} against {credit}"
+	],
+	"starter": {
+		"cases": [
+			"transfer",
+			"service_transfer",
+			"service_transfer_bank",
+			"sales_invoice",
+			"purchase_invoice",
+			"fee",
+			"interest",
+			"wage_tax",
+			"social_security",
+			"net_wages"
+		],
+		"titles": {
+			"transfer": "Transfer between own bank accounts",
+			"service_transfer": "Payment service transfer: the record of the service",
+			"service_transfer_bank": "Payment service transfer: the row of the bank",
+			"sales_invoice": "Payment of one sales invoice",
+			"purchase_invoice": "Payment of one purchase invoice",
+			"fee": "Bank fees",
+			"interest": "Interest, proposed only",
+			"wage_tax": "Wage tax",
+			"social_security": "Social security contributions",
+			"net_wages": "Net wages"
+		},
+		"remarks": {
+			"transfer": "Transfer between own accounts, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"service_transfer": "Payment service transfer, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"service_transfer_bank": "Payment service transfer, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"sales_invoice": "Payment of {invoice}, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"purchase_invoice": "Payment of {invoice}, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"fee": "Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"interest": "Interest, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"wage_tax": "Wage tax, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"social_security": "Social security contributions, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"net_wages": "Net wages, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+		},
+		"liability_roles": {
+			"wage_tax": "wage_tax",
+			"social_security": "social_security",
+			"net_wages": "net_wages"
+		}
+	}
+}

@@ -478,7 +478,7 @@ class OptionsTest(RuleTestCase):
 		value of a fact from its choices or as a document of its type; the form learns which values each comparison
 		takes."""
 		from automatisierungsbote.packs.accounting import labels, views
-		from automatisierungsbote.packs.accounting.plans import FEE
+		from automatisierungsbote.packs.accounting.actions.fee import FEE
 
 		with site_registry.using(build(PACKS)), as_user(user("manager")):
 			options = rules.rule_options("bank.transaction_submitted", FEE)

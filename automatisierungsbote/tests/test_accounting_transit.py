@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.packs.accounting.plans import pair_leg
+from automatisierungsbote.packs.accounting.actions.transfer_leg import pair_leg
 from automatisierungsbote.packs.accounting.results import Status
 from automatisierungsbote.packs.accounting.transit import (
 	BY_HAND,
