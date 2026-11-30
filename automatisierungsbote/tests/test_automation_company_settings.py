@@ -56,6 +56,23 @@ class SettingsTest(IntegrationTestCase):
 					ignore_permissions=True
 				)
 
+	def test_the_field_acting_user_offers_only_the_users_who_may_act(self):
+		disabled = make_user("automatisierungsbote-disabled@example.com", ["Automatisierungsbote"])
+		frappe.db.set_value("User", disabled, "enabled", 0)
+		with as_user(user("manager")):
+			offered = [
+				name
+				for name, *_rest in automation_company_settings.acting_users("User", "", "name", 0, 500, {})
+			]
+			found = automation_company_settings.acting_users("User", "acting", "name", 0, 20, {})
+		self.assertIn(user("acting"), offered)
+		for refused in ("Administrator", "Guest", disabled, user("manager")):
+			with self.subTest(user=refused):
+				self.assertNotIn(refused, offered)
+		self.assertEqual([name for name, *_rest in found], [user("acting")])
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			automation_company_settings.acting_users("User", "", "name", 0, 20, {})
+
 	def test_evaluation_needs_an_acting_user_and_a_first_day(self):
 		for values in ({"evaluate_from": "2026-01-01"}, {"acting_user": user("acting")}):
 			with self.subTest(values=values), self.assertRaises(frappe.ValidationError):
