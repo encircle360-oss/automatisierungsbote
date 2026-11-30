@@ -1,4 +1,4 @@
-<!-- translated from docs/en/bankbote-interface.md sha256 db6a66137e45320888ab4170f11e6f8c79cb50da03c3a9e3cce262bf5149c577 -->
+<!-- translated from docs/en/bankbote-interface.md sha256 d9a32ade1d84fb9e5a8b6c29b73436d56e47ddd8060c0702281b0c08e6e0e383 -->
 # Schnittstelle für das Abgleichwerkzeug von Bankbote
 
 [English](../en/bankbote-interface.md)
@@ -63,7 +63,7 @@ Eine Zeile, die es nicht gibt oder die die Person nicht lesen darf, steht nicht 
 | `voucher` | dict or None | der Beleg, der gebucht würde (unten), oder `None`, wenn der Vorschlag keinen hat |
 | `no_voucher` | str | warum es keinen Beleg gibt, wenn `voucher` `None` ist; sonst `""` |
 | `reasons` | list of str | warum die Regel diesen Beleg vorschlägt, je ein Satz |
-| `reason_items` | list of dict | dieselben Gründe, jeder ein dict mit `text` (str, der Satz aus `reasons` an derselben Stelle) und `state` (str): `passed` für einen Grund, der für den Vorschlag spricht, `failed` für einen, der dagegen spricht und den ein Verbraucher nie abgehakt zeigt, und `info` für einen Hinweis. Hinzugekommen in 0.4.1; ein Verbraucher, der es nicht kennt, liest `reasons` wie bisher |
+| `reason_items` | list of dict | dieselben Gründe, jeder ein dict mit `text` (str, der Satz aus `reasons` an derselben Stelle) und `state` (str): `passed` für einen Grund, der für den Vorschlag spricht, `failed` für einen, der dagegen spricht und den ein Verbraucher nie abgehakt zeigt, und `info` für einen Hinweis. Hinzugekommen in 0.5.1; ein Verbraucher, der es nicht kennt, liest `reasons` wie bisher |
 | `notes` | list of str | warum eine Person entscheidet, etwa „Die Regel läuft im Modus Vorschlag, daher bestätigt ein Mensch.“; je ein Satz |
 | `checks` | dict | die Prüfungen der Entscheidung in drei Gruppen, jede eine Liste: `failed`, `not_evaluated` (konnte nichts beurteilen, weil nichts vorgeschlagen wurde), `passed`; jede Prüfung ist ein Dict mit `name` (str, der einfache Name der Prüfung), `title` (str) und `text` (str, der Satz ihres Ergebnisses) |
 | `actions` | dict | was die Person tun darf: `confirm` und `reject`, jedes ein Dict mit `allowed` (bool), `reason` (str oder None, der Grundcode, wenn nicht erlaubt) und `message` (str oder None, sein Satz) |
