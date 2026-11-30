@@ -133,7 +133,7 @@ class StarterRulesTest(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists(RULE, {"rule_key": key("wage_tax")}))
 
 	def test_a_released_wage_tax_rule_keeps_working_and_the_loader_says_what_to_do(self):
-		rule = helpers.make_rule(
+		name = helpers.make_rule(
 			key("wage_tax"),
 			release=True,
 			company=COMPANY,
@@ -144,20 +144,19 @@ class StarterRulesTest(IntegrationTestCase):
 			conditions=[
 				{"condition_group": 1, "fact": "direction", "operator": "equals", "value": "withdrawal"}
 			],
-		)
+		).name
 		try:
-			before = frappe.db.get_value(RULE, rule.name, ["docstatus", "state", "mode", "content_hash"])
+			fields = ["docstatus", "state", "mode", "content_hash"]
+			before = frappe.db.get_value(RULE, name, fields)
 			(item,) = self.load()["superseded"]
 			self.assertTrue(item["kept"])
 			self.assertIn(f"retire {key('wage_tax')} before you release {key('tax_office')}", item["message"])
-			self.assertEqual(
-				frappe.db.get_value(RULE, rule.name, ["docstatus", "state", "mode", "content_hash"]), before
-			)
+			self.assertEqual(frappe.db.get_value(RULE, name, fields), before)
 			self.assertEqual(before[0], 1)
 			self.assertTrue(frappe.db.exists(RULE, {"rule_key": key("tax_office"), "docstatus": 0}))
 		finally:
-			frappe.db.delete("Automation Rule Condition", {"parent": rule.name})
-			frappe.db.delete(RULE, {"name": rule.name})
+			frappe.db.delete("Automation Rule Condition", {"parent": name})
+			frappe.db.delete(RULE, {"name": name})
 
 	def test_nothing_is_released(self):
 		self.load()

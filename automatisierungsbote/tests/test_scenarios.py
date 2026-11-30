@@ -26,7 +26,7 @@ from automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.ban
 	load_starter_rules,
 )
 from automatisierungsbote.guard import writing
-from automatisierungsbote.packs.accounting import starter
+from automatisierungsbote.packs.accounting import site, starter
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import as_user, user
 from automatisierungsbote.tests.test_accounting_site import (
@@ -183,8 +183,38 @@ def preview_codes(decision) -> list[str]:
 	return [item["code"] for item in preview.get("reasons") or ()]
 
 
+def insert_wage_tax_rule() -> None:
+	"""The starter rule of the wage tax as the loader made it before the rule of the tax office took it over."""
+	if frappe.db.exists(RULE, {"rule_key": "bank.wage_tax.ext"}):
+		return
+	built = starter.BUILDERS["wage_tax"](site.load_settings(COMPANY))
+	frappe.get_doc(
+		{
+			"doctype": RULE,
+			"rule_key": "bank.wage_tax.ext",
+			"title": starter.TITLES["wage_tax"],
+			"company": COMPANY,
+			"rule_trigger": starter.TRIGGER,
+			"action": built.action,
+			"parameters": json.dumps({"remark": starter.REMARKS["wage_tax"]}, sort_keys=True),
+			"checks": "",
+			"conditions": [
+				{
+					"condition_group": item.group,
+					"fact": item.fact,
+					"operator": item.operator,
+					"value": item.value,
+				}
+				for item in built.conditions
+			],
+		}
+	).insert()
+
+
 class ScenarioTestCase(IntegrationTestCase):
-	"""The company, its settings and the starter rules, released, once for all scenarios of a class."""
+	"""The company, its settings and the starter rules, released, once for all scenarios of a class. The company
+	released the rule of the wage tax before the rule of the tax office took it over, so it keeps the wage tax rule,
+	and the rule of the tax office stays a draft beside it."""
 
 	@classmethod
 	def setUpClass(cls):
@@ -207,9 +237,12 @@ class ScenarioTestCase(IntegrationTestCase):
 				ignore_permissions=True
 			)
 		with as_user(user("manager")):
+			insert_wage_tax_rule()
 			result = load_starter_rules(COMPANY)
 			cls.rules = {}
 			for case in starter.CASES:
+				if case == "tax_office":
+					continue
 				name = frappe.db.get_value(
 					RULE, {"rule_key": f"bank.{case}.ext"}, "name", order_by="version desc"
 				)
