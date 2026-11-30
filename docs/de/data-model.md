@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 c57e6583122683a64271154633f0000a593547bcdd2c1cc397d2fb05dd9c01fb -->
+<!-- translated from docs/en/data-model.md sha256 fe71ebb6ab30f0b1ce8bac1f340b21200b5c2200efb64e4b96cf8e8a71bd4eb5 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -71,6 +71,7 @@ Eine Entscheidung ist das Protokoll einer Auswertung eines Dokuments, so wie der
 | Felder | Was sie festhalten |
 |---|---|
 | Dokumententyp, Dokument, Unternehmen, Auswertung | das Dokument, um das es geht, sein Unternehmen und die laufende Nummer der Auswertung |
+| Herkunft | Regel, wenn die Regeln über die Engine entschieden haben; Mensch, wenn ein Mensch es von Hand erledigt und die App es festgehalten hat ([Entscheidungen von Hand](#entscheidungen-von-hand)) |
 | Ergebnisklasse, Wirksamer Modus, Ausgeführt | die Klasse des Falls, der Modus, in dem er entschieden wurde, und ob seine Aktion ausgeführt wurde |
 | Regel, Regelschlüssel, Version, Inhalts-Hash | die Regelversion, auf der die Entscheidung beruht, wenn sie auf genau einer beruht |
 | Typ des erzeugten Dokuments, Erzeugtes Dokument | das Dokument, das die ausgeführte Aktion erzeugt hat |
@@ -97,13 +98,25 @@ Wird die App entfernt, werden ihre Tabellen gelöscht, die Entscheidungen einges
 
 ### Eine Entscheidung überprüfen
 
-Die Schaltfläche Überprüfen einer Entscheidung, die jeder nutzen kann, der sie lesen darf, prüft die Entscheidung gegen ihre kanonische Form: Die Prüfsumme muss der SHA-256 der kanonischen Form sein, und jedes Feld, mit dem die Entscheidung entstanden ist (ihr Dokument, ihre Auswertung, Ergebnisklasse, Modus, Regel, Fakten, Prüfungen, Vorschau, Begründungen und Modellaufruf), muss sagen, was die kanonische Form sagt. Jedes abweichende Feld wird genannt. Was später mit der Entscheidung geschah, etwa eine Ausführung, eine Bearbeitung, ein Rückgängigmachen oder ein Schattenvergleich, gehört nicht zur kanonischen Form und wird nicht dagegen geprüft.
+Die Schaltfläche Überprüfen einer Entscheidung, die jeder nutzen kann, der sie lesen darf, prüft die Entscheidung gegen ihre kanonische Form: Die Prüfsumme muss der SHA-256 der kanonischen Form sein, und jedes Feld, mit dem die Entscheidung entstanden ist (ihre Herkunft, ihr Dokument, ihre Auswertung, Ergebnisklasse, Modus, Regel, Fakten, Prüfungen, Vorschau, Begründungen und Modellaufruf), muss sagen, was die kanonische Form sagt. Jedes abweichende Feld wird genannt. Was später mit der Entscheidung geschah, etwa eine Ausführung, eine Bearbeitung, ein Rückgängigmachen oder ein Schattenvergleich, gehört nicht zur kanonischen Form und wird nicht dagegen geprüft.
 
 ### Schattenvergleich
 
 Eine Entscheidung im Modus Schatten sagt, was die Regel getan hätte, ohne es zu tun. Ob das mit dem übereinstimmt, was stattdessen getan wurde, wird einmal an der Entscheidung festgehalten: Unbekannt, bis verglichen wurde, dann Übereinstimmend oder Abweichend, mit der Zeit, einem Begründungscode als Grundlage des Vergleichs und dem Dokument, mit dem verglichen wurde. Den Vergleich hält nur der Code der App, der Engine und der Pakete fest; es gibt dafür keine Schaltfläche und keine Methode des Desks oder von REST. Nur eine Schattenentscheidung, die nicht ausgeführt wurde, wird verglichen. Derselbe Vergleich ein zweites Mal ändert nichts; ein anderes Ergebnis wird zurückgewiesen, es sei denn, das verglichene Dokument wurde inzwischen storniert oder gelöscht, was einen neuen Vergleich erlaubt. Das verglichene Dokument wird genannt, nicht verlinkt, so dass es wie gewohnt gelöscht werden kann.
 
 Die Trefferquoten-Schwelle zählt nur Schattenentscheidungen, die Übereinstimmend oder Abweichend sind und deren Prüfungen bestanden haben, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt (`Check.confirmation_only`); eine Entscheidung, die noch Unbekannt ist, zählt nicht.
+
+### Entscheidungen von Hand
+
+Eine Entscheidung von Hand hält fest, dass ein Mensch für ein Dokument einen Beleg von Hand gebucht oder zugeordnet hat, außerhalb der Regeln. Die App hält sie fest, wenn das Abgleichwerkzeug von Bankbote sie darum bittet ([Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md#record_manualbank_transaction-result-shown)); im Desk gibt es dafür keine Schaltfläche. Sie ist ein weiterer Eintrag desselben Protokolls, unter derselben Sperre:
+
+- Ihre Herkunft ist Mensch. Sie beruht auf keiner Regel, hat keine Prüfung ausgeführt und kein Modell gefragt: Ihre Ergebnisklasse ist Keine, ihr wirksamer Modus Aus, ihre Regelfelder und Prüfergebnisse sind leer, und ihre erste Begründung ist `recorded_by_hand`, gefolgt von `fact_provider_failed` für einen Faktenlieferanten, der nicht gelesen werden konnte.
+- Sie ist die nächste Generation ihres Dokuments. Ihre Fakten sind die des Dokuments, wie die Auslöser seines Typs sie erklären, gelesen, wenn sie festgehalten wird. Ihre Vorschau hält den Beleg (`result`, mit Dokumenttyp und Namen) und das, was der Mensch gezeigt bekam (`shown`: die Kandidaten mit Rang, Art, Dokument und Gründen, den Index des gewählten und die Prüfsumme der Vorschau, die der Mensch sah).
+- Sie wird als ausgeführt gespeichert, mit dem Beleg als Typ des erzeugten Dokuments und Erzeugtes Dokument und mit dem Menschen und der Zeit als Bearbeitet von und Bearbeitet am; Bearbeitung bleibt leer. Der Beleg verlinkt sie, wenn er ein Buchungssatz oder eine Zahlung ist, in seinem Feld Automation Decision wie einen Beleg, den die App gebucht hat.
+- Ihre kanonische Form hält ihre Herkunft, den Beleg und das Gezeigte, so dass Überprüfen sie wie die Felder jeder anderen Entscheidung prüft. Eine Entscheidung einer Regel hat keine Herkunft in ihrer kanonischen Form, die deshalb so lautet wie immer; eine Entscheidung ohne gespeicherte Herkunft ist eine einer Regel.
+- Weil sie die neueste Generation und ausgeführt ist, ersetzt sie im selben Schritt einen offenen Vorschlag des Dokuments: Dieser kann nicht mehr bestätigt oder geändert werden, und sein Formular zeigt Von Hand erledigt mit einem Link auf die Entscheidung von Hand. Die Engine und ihr Durchlauf werten das Dokument nicht erneut aus, solange die Entscheidung von Hand steht, und für es wird nichts mehr ausgeführt.
+- Derselbe Beleg zum selben Dokument wird einmal festgehalten: Eine erneute Anfrage gibt die Entscheidung zurück, die ihn festhält. Ein anderer Beleg zum selben Dokument, etwa der zweite einer in zwei Schritten abgeglichenen Zeile, ist eine neue Entscheidung.
+- Sie wird nicht über die App rückgängig gemacht: Rückgängig lehnt sie ab, und ihr Beleg wird dort storniert oder vom Abgleich gelöst, wo er gebucht wurde. In der Auswertung Automatische Buchungen je Monat zählt sie nicht als Buchung der App ([Auswertungen](reports.md)).
 
 ## Automation Company Settings
 
@@ -132,4 +145,4 @@ Das Modell ist ein Flow Model des Flow-Moduls von Frappe, das aktiv ist und nich
 | Auditor | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | – |
 | System Manager | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | lesen |
 
-Niemand storniert oder berichtigt eine Regel über die eigenen Schaltflächen von Frappe, importiert Regeln oder Entscheidungen oder legt eine Entscheidung an, schreibt oder löscht sie.
+Niemand storniert oder berichtigt eine Regel über die eigenen Schaltflächen von Frappe, importiert Regeln oder Entscheidungen oder legt eine Entscheidung an, schreibt oder löscht sie. Eine Entscheidung von Hand wird für jeden festgehalten, der die Banktransaktion lesen und schreiben und den Beleg lesen darf, ohne Rolle von Automatisierungsbote; der Anbieter für Bankbote prüft diese Rechte und hält sie über den eigenen Code der App fest ([Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md)).

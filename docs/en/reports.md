@@ -17,7 +17,7 @@ The figures are computed by pure functions over plain records (`records/reports.
 
 The filters are the company, From Month and To Month, and List the Postings. The range is widened to whole months, from the first day of the month of From Month to the last day of the month of To Month; without them it is the previous and the current month.
 
-**The month of a decision** is the month of the date of the document it is about, by the date field its trigger names: for a Bank Transaction its date, which is also the posting date of every voucher of the accounting pack. A decision about a document type without such a field belongs to the day it was made.
+**The month of a decision** is the month of the date of the document it is about, by the date field its trigger names: for a Bank Transaction its date, which is also the posting date of every voucher of the accounting pack. A decision about a document type without such a field belongs to the day it was made. A decision by hand, which records a voucher a person posted ([Data model](data-model.md#decisions-by-hand)), is no posting of the app and is neither counted nor listed.
 
 ### The counts
 
