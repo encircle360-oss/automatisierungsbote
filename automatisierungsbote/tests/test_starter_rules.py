@@ -1,16 +1,20 @@
 """Loading the starter rules of the accounting pack into a company on a site: only the manager may, every rule
 arrives as a draft in the mode Shadow and is never released, a key that exists is left as it is, a second load
-changes nothing, and a rule whose settings are missing is not loaded but named with the setting it needs.
+changes nothing, and a rule whose settings are missing is not loaded but named with the setting it needs. A key whose
+versions all differ from the starter rule the app ships now is named as having a newer starter version, and the
+manager may take it as the next version of the key, a draft in the mode Shadow; the versions there stay as they are.
 
 It uses the invented company of the accounting pack's own site tests, whose settings have no pattern of purchase
 invoice numbers and no payees for social security or net wages."""
 
 import json
+from unittest import mock
 
 import frappe
 from frappe.tests import IntegrationTestCase
 
 from automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings import (
+	create_starter_version,
 	load_starter_rules,
 )
 from automatisierungsbote.packs.accounting import starter
@@ -43,10 +47,11 @@ class StarterRulesTest(IntegrationTestCase):
 		save_settings()
 
 	def setUp(self):
-		for name in frappe.get_all(
-			RULE, filters={"rule_key": ["like", "bank.%.ext"], "docstatus": 0}, pluck="name"
-		):
-			frappe.delete_doc(RULE, name, force=True, ignore_permissions=True)
+		# A released version cannot be deleted through the document; the class rolls back what its tests wrote.
+		names = frappe.get_all(RULE, filters={"rule_key": ["like", "bank.%.ext"]}, pluck="name")
+		if names:
+			frappe.db.delete("Automation Rule Condition", {"parenttype": RULE, "parent": ["in", names]})
+			frappe.db.delete(RULE, {"name": ["in", names]})
 
 	def load(self) -> dict:
 		with as_user(user("manager")):
@@ -55,7 +60,7 @@ class StarterRulesTest(IntegrationTestCase):
 	def test_the_rules_the_settings_allow_arrive_as_drafts_in_shadow(self):
 		result = self.load()
 		self.assertEqual(result["loaded"], [key(case) for case in LOADED])
-		self.assertEqual(result["existing"], [])
+		self.assertEqual((result["unchanged"], result["newer"]), ([], []))
 		for case in LOADED:
 			with self.subTest(case=case):
 				rule = frappe.get_doc(RULE, f"{key(case)}-v1")
@@ -105,16 +110,107 @@ class StarterRulesTest(IntegrationTestCase):
 				)
 			).insert()
 		first = self.load()
-		self.assertEqual(first["existing"], [key("fee")])
+		self.assertNotIn(key("fee"), first["loaded"])
+		self.assertEqual([item["key"] for item in first["newer"]], [key("fee")])
 		self.assertEqual(
 			frappe.db.get_value(RULE, f"{key('fee')}-v1", "title"), "Fees as the bookkeeper set them up"
 		)
 		count = frappe.db.count(RULE)
 		second = self.load()
 		self.assertEqual(
-			(second["loaded"], sorted(second["existing"])), ([], sorted(key(case) for case in LOADED))
+			(second["loaded"], second["unchanged"], [item["key"] for item in second["newer"]]),
+			([], [key(case) for case in LOADED if case != "fee"], [key("fee")]),
 		)
 		self.assertEqual(frappe.db.count(RULE), count)
+
+	def test_a_second_load_names_every_rule_unchanged(self):
+		self.load()
+		second = self.load()
+		self.assertEqual(
+			(second["loaded"], second["unchanged"], second["newer"]),
+			([], [key(case) for case in LOADED], []),
+		)
+		self.assertEqual(
+			[(item["key"], item["standing"]) for item in second["rules"] if item["key"] == key("fee")],
+			[(key("fee"), "unchanged")],
+		)
+
+	def changed(self):
+		"""The starter rule of fees as a newer version of the app would ship it: another remark."""
+		return mock.patch.dict(starter.REMARKS, {"fee": "Bank fee of a newer version, {bank_transaction}"})
+
+	def release(self, name: str) -> None:
+		with as_user(user("manager")):
+			frappe.get_doc(RULE, name).submit()
+
+	def test_a_changed_starter_rule_is_named_newer_and_the_rule_there_stays_as_it_is(self):
+		self.load()
+		self.release(f"{key('fee')}-v1")
+		before = frappe.get_doc(RULE, f"{key('fee')}-v1").as_dict()
+		with self.changed():
+			result = self.load()
+		self.assertEqual(
+			result["newer"],
+			[{"key": key("fee"), "title": starter.TITLES["fee"], "version": 1, "draft": None}],
+		)
+		self.assertNotIn(key("fee"), result["unchanged"])
+		after = frappe.get_doc(RULE, f"{key('fee')}-v1").as_dict()
+		for field in ("state", "mode", "content_hash", "parameters", "docstatus", "modified"):
+			self.assertEqual(after[field], before[field], field)
+		self.assertEqual(frappe.db.count(RULE, {"rule_key": key("fee")}), 1)
+
+	def test_the_manager_takes_the_newer_starter_version_as_a_draft_of_the_next_version(self):
+		self.load()
+		self.release(f"{key('fee')}-v1")
+		old_hash = frappe.db.get_value(RULE, f"{key('fee')}-v1", "content_hash")
+		with self.changed(), as_user(user("manager")):
+			name = create_starter_version(COMPANY, key("fee"))
+			again = load_starter_rules(COMPANY)
+		self.assertEqual(name, f"{key('fee')}-v2")
+		draft = frappe.get_doc(RULE, name)
+		self.assertEqual(
+			(draft.docstatus, draft.state, draft.mode, draft.version, draft.company, draft.owner),
+			(0, "Draft", "Shadow", 2, COMPANY, user("manager")),
+		)
+		self.assertEqual(
+			json.loads(draft.parameters)["remark"], "Bank fee of a newer version, {bank_transaction}"
+		)
+		self.assertNotEqual(draft.content_hash, old_hash)
+		self.assertIn(key("fee"), again["unchanged"])
+		self.assertEqual(
+			frappe.db.get_value(RULE, f"{key('fee')}-v1", ["state", "content_hash"]), ("Released", old_hash)
+		)
+		self.release(name)
+		self.assertEqual(frappe.db.get_value(RULE, f"{key('fee')}-v1", "state"), "Retired")
+		self.assertEqual(frappe.db.get_value(RULE, name, "state"), "Released")
+
+	def test_no_new_version_beside_an_open_draft(self):
+		self.load()
+		with self.changed():
+			result = self.load()
+			self.assertEqual(
+				result["newer"],
+				[{"key": key("fee"), "title": starter.TITLES["fee"], "version": 1, "draft": 1}],
+			)
+			with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+				create_starter_version(COMPANY, key("fee"))
+		self.assertEqual(frappe.db.count(RULE, {"rule_key": key("fee")}), 1)
+
+	def test_no_new_version_of_a_rule_that_is_unchanged_or_no_starter_rule(self):
+		self.load()
+		for name in (key("fee"), key("purchase_invoice"), "bank.unknown.ext", "test.fee.ext"):
+			with self.subTest(key=name), as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+				create_starter_version(COMPANY, name)
+		self.assertEqual(frappe.db.count(RULE, {"rule_key": key("fee")}), 1)
+
+	def test_only_the_manager_takes_a_newer_starter_version(self):
+		self.load()
+		self.release(f"{key('fee')}-v1")
+		with self.changed():
+			for role in ("reviewer", "accounts_manager", "system_manager", "acting"):
+				with self.subTest(role=role), as_user(user(role)), self.assertRaises(frappe.PermissionError):
+					create_starter_version(COMPANY, key("fee"))
+		self.assertEqual(frappe.db.count(RULE, {"rule_key": key("fee")}), 1)
 
 	def test_nothing_is_released(self):
 		self.load()

@@ -10,8 +10,9 @@ from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.conditions import Truth
+from automatisierungsbote.core.lifecycle import RuleState
 from automatisierungsbote.core.registry import build
-from automatisierungsbote.core.rules import validate_rule
+from automatisierungsbote.core.rules import rule_hash, validate_rule
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import plans
 from automatisierungsbote.packs.accounting.actions import (
@@ -29,8 +30,13 @@ from automatisierungsbote.packs.accounting.starter import (
 	CASES,
 	REMARKS,
 	TITLES,
+	KnownVersion,
 	MissingSettings,
+	Standing,
 	key_suffix,
+	open_draft,
+	standing,
+	starter_hashes,
 	starter_rules,
 )
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
@@ -62,6 +68,11 @@ TRIGGER = "bank.transaction_submitted"
 
 
 def compiled(rule):
+	return validate_rule(as_loaded(rule), REGISTRY)
+
+
+def as_loaded(rule):
+	"""The core's rule of a starter rule as the site reads it once loaded."""
 	rows = [ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions]
 	conditions = to_conditions(rows, REGISTRY.fact_types(TRIGGER))
 	fields = {
@@ -72,7 +83,7 @@ def compiled(rule):
 		"parameters": json.dumps(rule.parameters),
 		"checks": "\n".join(rule.checks),
 	}
-	return validate_rule(rule_from_fields(fields, conditions), REGISTRY)
+	return rule_from_fields(fields, conditions)
 
 
 def matching(rules, facts) -> list[tuple[str, frozenset]]:
@@ -369,3 +380,64 @@ class KeySuffixTest(TestCase):
 		for abbreviation, expected in cases.items():
 			with self.subTest(abbreviation=abbreviation):
 				self.assertEqual(key_suffix(abbreviation), expected)
+
+
+class StandingTest(TestCase):
+	"""Whether a company has a starter rule as the pack ships it now, by content and not by name."""
+
+	def setUp(self):
+		rules, _missing = starter_rules(FULL, "ext")
+		self.fee = next(rule for rule in rules if rule.case == "fee")
+		self.types = REGISTRY.fact_types(TRIGGER)
+
+	def hashes(self, *remarks: str) -> frozenset[str]:
+		return starter_hashes(self.fee, self.types, remarks or (REMARKS["fee"],))
+
+	def test_the_hash_is_that_of_the_rule_as_it_is_loaded_whatever_the_order_of_its_parameters(self):
+		loaded = rule_hash(as_loaded(self.fee))
+		self.assertEqual(self.hashes(), {loaded})
+		turned = replace(self.fee, parameters=dict(reversed(list(self.fee.parameters.items()))))
+		self.assertEqual(starter_hashes(turned, self.types, (REMARKS["fee"],)), {loaded})
+
+	def test_one_hash_for_each_wording_of_the_remark(self):
+		german = "Bankgebühr, Banktransaktion {bank_transaction}"
+		found = self.hashes(REMARKS["fee"], german, german)
+		self.assertEqual(len(found), 2)
+		worded = replace(self.fee, parameters={**self.fee.parameters, "remark": german})
+		self.assertIn(rule_hash(as_loaded(worded)), found)
+
+	def test_a_rule_whose_conditions_do_not_compile_has_no_hash(self):
+		broken = replace(self.fee, conditions=(replace(self.fee.conditions[0], fact="no_such_fact"),))
+		self.assertEqual(starter_hashes(broken, self.types, (REMARKS["fee"],)), frozenset())
+		unnamed = replace(self.fee, key="not a key")
+		self.assertEqual(starter_hashes(unnamed, self.types, (REMARKS["fee"],)), frozenset())
+
+	def test_a_key_without_a_version_is_new(self):
+		self.assertEqual(standing(self.hashes(), ()), Standing.NEW)
+
+	def test_a_key_with_a_version_of_the_same_content_is_unchanged(self):
+		(current,) = self.hashes()
+		versions = (KnownVersion(1, "other"), KnownVersion(2, current, state=RuleState.RETIRED))
+		self.assertEqual(standing(self.hashes(), versions), Standing.UNCHANGED)
+
+	def test_a_key_whose_versions_all_differ_has_a_newer_starter_version(self):
+		versions = (KnownVersion(1, "other"), KnownVersion(2, None))
+		self.assertEqual(standing(self.hashes(), versions), Standing.NEWER)
+		self.assertEqual(standing(frozenset(), (KnownVersion(1, None),)), Standing.NEWER)
+
+	def test_the_open_draft_of_a_key(self):
+		self.assertIsNone(open_draft(()))
+		self.assertIsNone(
+			open_draft(
+				(
+					KnownVersion(1, "a", state=RuleState.RELEASED),
+					KnownVersion(2, "b", state=RuleState.RETIRED),
+				)
+			)
+		)
+		self.assertEqual(
+			open_draft(
+				(KnownVersion(1, "a", state=RuleState.RELEASED), KnownVersion(2, "b", state=RuleState.DRAFT))
+			),
+			2,
+		)

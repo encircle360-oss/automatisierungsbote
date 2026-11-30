@@ -11,7 +11,7 @@ This page leads a bookkeeper from an empty company to the first rows that Automa
 
 ## 2. Load the starter rules
 
-In the Bank Posting Settings, **Load Starter Rules** loads one rule for each case the pack posts as a draft in the mode Shadow: transfers between own accounts and with the payment service, the payment of one sales or purchase invoice, bank fees, interest, wage tax, social security and net wages. The answer names the rules that were loaded, those that were there already, and those not loaded with the setting each needs. Fill in the setting and load again; nothing that is there is changed.
+In the Bank Posting Settings, **Load Starter Rules** loads one rule for each case the pack posts as a draft in the mode Shadow: transfers between own accounts and with the payment service, the payment of one sales or purchase invoice, bank fees, interest, wage tax, social security and net wages. The answer names the rules that were loaded, those that are unchanged, those of which the app now ships a newer starter version, with an offer to make it the next version as a draft, and those not loaded with the setting each needs. Fill in the setting and load again; nothing that is there is changed.
 
 ## 3. Review and release in shadow
 

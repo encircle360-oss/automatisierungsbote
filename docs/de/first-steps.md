@@ -1,4 +1,4 @@
-<!-- translated from docs/en/first-steps.md sha256 4e3781bf8a6fc557e272f2cbd709e5142a0732fc274c69f7978a3e1fc2f5fa40 -->
+<!-- translated from docs/en/first-steps.md sha256 75359c3b53718303e879626521fc47c7f9d19119287b6db694b4651a71568e1b -->
 # Erste Schritte für die Buchhaltung
 
 [English](../en/first-steps.md)
@@ -12,7 +12,7 @@ Diese Seite führt die Buchhaltung von einem leeren Unternehmen bis zu den erste
 
 ## 2. Startregeln laden
 
-In den Einstellungen für Bankbuchungen lädt **Startregeln laden** je eine Regel für jeden Fall, den das Paket bucht als Entwurf im Modus Schatten: Umbuchungen zwischen eigenen Konten und mit dem Zahlungsdienst, die Zahlung einer Ausgangs- oder Eingangsrechnung, Bankgebühren, Zinsen, Lohnsteuer, Sozialversicherung und Nettolöhne. Die Antwort nennt die geladenen Regeln, die schon vorhandenen und die nicht geladenen mit der Einstellung, die jede braucht. Füllen Sie die Einstellung aus und laden Sie erneut; was vorhanden ist, wird nicht geändert.
+In den Einstellungen für Bankbuchungen lädt **Startregeln laden** je eine Regel für jeden Fall, den das Paket bucht als Entwurf im Modus Schatten: Umbuchungen zwischen eigenen Konten und mit dem Zahlungsdienst, die Zahlung einer Ausgangs- oder Eingangsrechnung, Bankgebühren, Zinsen, Lohnsteuer, Sozialversicherung und Nettolöhne. Die Antwort nennt die geladenen Regeln, die unveränderten, die, von denen die App jetzt eine neuere Startversion mitliefert, mit dem Angebot, sie als nächste Version im Entwurf anzulegen, und die nicht geladenen mit der Einstellung, die jede braucht. Füllen Sie die Einstellung aus und laden Sie erneut; was vorhanden ist, wird nicht geändert.
 
 ## 3. Prüfen und im Schatten freigeben
 

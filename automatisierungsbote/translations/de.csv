@@ -691,8 +691,6 @@ The abbreviation of the company {0} gives no plain name for the keys of its rule
 {0} ({1}),{0} ({1})
 Load Starter Rules,Startregeln laden
 Starter Rules,Startregeln
-Loaded as drafts in the mode Shadow: {0},Als Entwürfe im Modus Schatten geladen: {0}
-Already there and left as they are: {0},Schon vorhanden und unverändert gelassen: {0}
 "Not loaded, because a setting is missing:","Nicht geladen, weil eine Einstellung fehlt:"
 {0} needs {1},{0} braucht {1}
 Transfer between own bank accounts,Umbuchung zwischen eigenen Bankkonten
@@ -992,3 +990,15 @@ The choices of the confirmation are not a JSON object.,Die Auswahl der Bestätig
 These checks keep the voucher from being posted without a person. Confirming posts it despite them:,"Diese Prüfungen verhindern, dass der Beleg ohne einen Menschen gebucht wird. Mit der Bestätigung wird er trotz ihrer gebucht:"
 1 document is being evaluated again in the new mode.,1 Dokument wird im neuen Modus erneut ausgewertet.
 {0} documents are being evaluated again in the new mode.,{0} Dokumente werden im neuen Modus erneut ausgewertet.
+"{0} is no starter rule that the Bank Posting Settings of the company allow; load the starter rules again to see what each needs.","{0} ist keine Startregel, die die Einstellungen für Bankbuchungen des Unternehmens erlauben; laden Sie die Startregeln erneut, um zu sehen, was jede braucht."
+"The key {0} belongs to a rule of another company, so no version of it is made here.","Der Schlüssel {0} gehört zu einer Regel eines anderen Unternehmens, daher wird hier keine Version davon angelegt."
+"A version of {0} already has the content of the starter rule, so no new version is made; load the starter rules again to see what is offered.","Eine Version von {0} hat bereits den Inhalt der Startregel, daher wird keine neue Version angelegt; laden Sie die Startregeln erneut, um zu sehen, was angeboten wird."
+Made from the starter rule as this version of the app ships it. The versions before stay as they are until this draft is released.,"Aus der Startregel angelegt, wie diese Version der App sie mitliefert. Die Versionen davor bleiben, wie sie sind, bis dieser Entwurf freigegeben wird."
+Loaded as a draft in the mode Shadow.,Als Entwurf im Modus Schatten geladen.
+Unchanged: a version of the rule has the content the app ships.,"Unverändert: eine Version der Regel hat den Inhalt, den die App mitliefert."
+Left as it is: its key belongs to a rule of another company.,Unverändert gelassen: ihr Schlüssel gehört zu einer Regel eines anderen Unternehmens.
+"A newer starter version is available; the rule has version {0}, which stays as it is.","Eine neuere Startversion ist verfügbar; die Regel hat Version {0}, die bleibt, wie sie ist."
+"Version {0} is an open draft: change it, or discard it and load the starter rules again.","Version {0} ist ein offener Entwurf: ändern Sie ihn, oder verwerfen Sie ihn und laden Sie die Startregeln erneut."
+Create the New Version as a Draft,Neue Version als Entwurf anlegen
+"A new version is only an offer: own changes of a rule differ from the starter rule as well. Nothing is changed, released or retired by itself; releasing the new version retires the one before.","Eine neue Version ist nur ein Angebot: eigene Änderungen einer Regel weichen ebenfalls von der Startregel ab. Nichts wird von selbst geändert, freigegeben oder außer Kraft gesetzt; die Freigabe der neuen Version setzt die vorherige außer Kraft."
+Draft {0} made; open it to review and release it.,"Entwurf {0} angelegt; öffnen Sie ihn, um ihn zu prüfen und freizugeben."
