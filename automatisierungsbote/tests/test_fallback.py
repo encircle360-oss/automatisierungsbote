@@ -19,6 +19,7 @@ from automatisierungsbote.core.lifecycle import (
 	mode_transition,
 )
 from automatisierungsbote.core.outcome import Outcome, RuleEvaluation, derive_outcome
+from automatisierungsbote.core.recheck import differs
 from automatisierungsbote.core.registry import Action, InvalidEntry, Kind, build
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import Rule, RuleRef
@@ -324,3 +325,24 @@ class FallbackPresentationTest(TestCase):
 	def test_the_reasons_of_a_fallback_have_sentences(self):
 		self.assertIn("{detail}", CORE_REASONS["fallback_yields"])
 		self.assertIn("fallback", CORE_REASONS["fallback_proposal_only"])
+
+
+class FallbackRecheckTest(TestCase):
+	def test_that_a_fallback_rule_now_yields_is_no_change_the_sweep_records(self):
+		for document in DOCUMENTS[:4]:
+			with self.subTest(description=document.description):
+				stored = evaluate(existing_rules(), document)
+				fresh = evaluate(
+					[*existing_rules(), released(fallback_rule(rows=(Row(AMOUNT, "is_set"),)))], document
+				)
+				self.assertIn("fallback_yields", codes(fresh))
+				self.assertIs(differs(stored.canonical_json(), fresh), False)
+
+	def test_a_proposal_of_a_fallback_rule_that_now_yields_is_a_change(self):
+		document = Document(description="Transfer to savings", amount=Decimal("-500.00"))
+		history = released(fallback_rule())
+		stored = evaluate([history], document)
+		fresh = evaluate(
+			[released(rule(rows=(Row(DESCRIPTION, "starts_with", "Transfer"),))), history], document
+		)
+		self.assertIs(differs(stored.canonical_json(), fresh), True)
