@@ -787,6 +787,11 @@ class ReportHelpersTest(TestCase):
 			"Proposed: bank fee, posted to Bank charges against Giro account",
 		)
 		self.assertEqual(proposal_headline(stored(None)[0], REGISTRY, FORMATTER), "")
+		generic = stored({"description": "x"}, facts={}, subject=("Note", "note-1"))[0]
+		self.assertEqual(
+			proposal_headline(generic, note_pack(), FORMATTER, "todo.create"), "Proposed: todo.create"
+		)
+		self.assertEqual(proposal_headline(generic, note_pack(), FORMATTER), "Proposed: …")
 
 	def test_the_basis_of_the_comparison_in_the_sentence_of_the_comparer_or_by_its_code(self):
 		fields, _checks = stored(

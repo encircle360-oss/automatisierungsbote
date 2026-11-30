@@ -562,3 +562,11 @@ class RegisterTest(TestCase):
 		self.assertEqual((row["state"], row["ended"], row["ended_at"]), ("<Suspended>", None, None))
 		(row,) = register([{"name": None}], {}, {}, translate)
 		self.assertEqual((row["rule"], row["state"]), ("", None))
+
+
+class DisagreementActionTest(TestCase):
+	def test_the_action_of_the_rule_names_what_a_pack_without_a_description_proposed(self):
+		values, _checks = stored({"description": "x"}, facts={}, subject=("Note", "note-1"), mode=Mode.SHADOW)
+		fields = values | {"shadow_agreement": "Disagreed", "action": "todo.create"}
+		(row,) = disagreements([fields], note_pack(), FORMATTER)
+		self.assertEqual(row["proposed"], "Proposed: todo.create")

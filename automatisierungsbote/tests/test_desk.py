@@ -73,6 +73,11 @@ class WorkspaceTest(IntegrationTestCase):
 				("DocType", "Automation Rule"),
 				("DocType", "Automation Company Settings"),
 				("DocType", "Bank Posting Settings"),
+				("DocType", None),
+				("Report", "Automatic Postings by Month"),
+				("Report", "Open Money in Transit"),
+				("Report", "Shadow Comparison"),
+				("Report", "Rule Register"),
 			],
 		)
 

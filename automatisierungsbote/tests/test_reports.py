@@ -52,6 +52,17 @@ def restricted_user() -> str:
 	return RESTRICTED
 
 
+def released(key: str, **changes):
+	"""A rule of the test pack that the manager makes and releases. Frappe keeps no Version log in its tests unless
+	asked, and the release is part of that log, so the submit asks for it as the desk does."""
+	rule = make_rule(key, **changes)
+	with as_user(user("manager")):
+		rule = frappe.get_doc(RULE, rule.name)
+		rule.docstatus = 1
+		rule.save(ignore_version=False)
+	return frappe.get_doc(RULE, rule.name)
+
+
 def report(name: str, **filters) -> dict:
 	return run(name, filters=json.dumps(filters, default=str))
 
@@ -75,7 +86,7 @@ class ReportTestCase(IntegrationTestCase):
 	def confirmed_and_undone(self):
 		"""A released rule of the test pack in the mode Proposal, and a decision about a note that a manager confirmed
 		and then undid."""
-		rule = make_rule(f"test.rep{frappe.generate_hash(length=8).lower()}", release=True)
+		rule = released(f"test.rep{frappe.generate_hash(length=8).lower()}")
 		with as_user(user("manager")):
 			rules.change_mode(rule.name, "Proposal", "For the report")
 		rule = frappe.get_doc(RULE, rule.name)
@@ -174,8 +185,7 @@ class AutomaticPostingsTest(ReportTestCase):
 
 class ShadowComparisonTest(ReportTestCase):
 	def test_a_disagreeing_shadow_decision_by_its_basis_and_in_the_list(self):
-		rule = make_rule(f"test.sha{frappe.generate_hash(length=8).lower()}", release=True)
-		rule = frappe.get_doc(RULE, rule.name)
+		rule = released(f"test.sha{frappe.generate_hash(length=8).lower()}")
 		note = make_note()
 		name = decisions.record(proposal(note, rule), company=COMPANY)
 		decisions.record_shadow_comparison(
@@ -195,6 +205,7 @@ class ShadowComparisonTest(ReportTestCase):
 			(row["compared_type"], row["compared_document"], row["difference"]), ("Note", note, "other_title")
 		)
 		self.assertEqual(row["proposed"], f"Proposed: {pack.ACTION}")
+		self.assertEqual(row["rule_version"], 1)
 
 
 class RuleRegisterTest(ReportTestCase):
@@ -233,10 +244,8 @@ class RuleSheetTest(ReportTestCase):
 			reports.rule_sheet(rule.name)
 
 	def test_the_print_format_lays_out_the_sheet_escaped(self):
-		rule = make_rule(
-			f"test.pri{frappe.generate_hash(length=8).lower()}",
-			release=True,
-			title="Notes <b>about</b> invoices",
+		rule = released(
+			f"test.pri{frappe.generate_hash(length=8).lower()}", title="Notes <b>about</b> invoices"
 		)
 		title = frappe.db.get_value(RULE, rule.name, "title")
 		with as_user(user("accounts_manager")):
