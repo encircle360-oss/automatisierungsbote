@@ -318,7 +318,10 @@ def add_payee_ibans(stored: object, role: str, ibans: Iterable[str]) -> str | No
 	]
 	payees = rows["payees"]
 	first = next(index for index, row in enumerate(payees) if role in row["roles"])  # type: ignore[operator]
-	payees[first] = {**payees[first], "ibans": "\n".join(filter(None, [payees[first]["ibans"], *added]))}
+	payees[first] = {
+		**payees[first],
+		"ibans": "\n".join(value for value in (payees[first]["ibans"], *added) if value),
+	}
 	return liabilities_value(rows["accounts"], payees)
 
 
