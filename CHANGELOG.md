@@ -15,6 +15,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The field Acting User offers only enabled system users with the role Automatisierungsbote.
 - Interface 1 for the reconciliation workbench of Bankbote: the hook `bankbote_reconciliation_providers` names the provider `automatisierungsbote.integrations.bankbote.PROVIDER`, which Bankbote calls in the request of the person and in its own transaction. It describes itself, gives the open proposals of up to 200 bank rows in their readable form with what the person may do with them, confirms a proposal only when the digest of its preview is the one shown, rejects one, records a voucher a person posted by hand, and saves a draft of a rule from such a decision; every refusal has a reason code and a sentence in English and German. Without Bankbote nothing changes ([Interface for the Bankbote reconciliation workbench](docs/en/bankbote-interface.md)).
 - Decisions by hand: the field Origin on Automation Decision (Rule or Person) and a decision of the origin Person that records the voucher a person posted or assigned for a document outside the rules, with the facts of the document and what the person was shown. It is the next generation of the document, part of the canonical form and checked by Verify, supersedes an open proposal of the document in the same step, which then shows Done by Hand, is not undone through the app and is no posting in Automatic Postings by Month ([Data model](docs/en/data-model.md#decisions-by-hand)).
+- The Bank Posting Settings pick the event codes and the IBANs of the payment service from the Bank Transactions: Choose Event Codes lists the codes on the rows of the service's Bank Account with their rows, directions and latest date, and the meaning of the transfer codes the documentation names; Suggest IBANs proposes, masked, the IBANs of the bank rows that carry the bank reference of a row of the service, and the server writes the chosen ones in full. Both fields show what they hold, and Show as Text shows their text ([Accounting pack](docs/en/accounting.md#picking-the-event-codes-and-the-ibans-of-the-payment-service)).
 
 ### Changed
 
@@ -23,6 +24,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - A link to a rule, such as the column Rule of a report, shows the title of the rule and still opens it.
 - The workspace lays out the open proposals, the decisions and the rules in one row, and below them the new card Setup with the settings of the companies and of the bank postings beside the card Reports.
 - A test of presence typed into the condition table clears the value of its row.
+- The editor of the own banks heads each Bank Account with its IBAN, masked.
 - The fields typed by hand describe what they take with an example: the patterns of invoice numbers, the event codes and IBANs of the payment service, the IBAN of the stop list, the name of a model step's answer and the value of a condition.
 
 ## [0.3.0] - 2026-11-30

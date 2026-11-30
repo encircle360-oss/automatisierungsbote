@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 e11d315e340e1be7fd7afffdab4e142180eb3203afc4f04369324f02f276a05a -->
+<!-- translated from CHANGELOG.md sha256 03c0ea9d53a3782015cf709f57a45e276091bf0d4324dfc50024f94f867da12e -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -16,6 +16,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Das Feld Handelnder Benutzer bietet nur aktive Systembenutzer mit der Rolle Automatisierungsbote an.
 - Schnittstelle 1 für das Abgleichwerkzeug von Bankbote: Der Hook `bankbote_reconciliation_providers` nennt den Anbieter `automatisierungsbote.integrations.bankbote.PROVIDER`, den Bankbote im Request des Menschen und in seiner eigenen Transaktion aufruft. Er beschreibt sich, gibt die offenen Vorschläge von bis zu 200 Bankzeilen in ihrer Lesefassung mit dem, was der Mensch damit tun darf, bestätigt einen Vorschlag nur, wenn die Prüfsumme seiner Vorschau die gezeigte ist, lehnt einen ab, hält einen von Hand gebuchten Beleg fest und speichert aus einer solchen Entscheidung den Entwurf einer Regel; jede Ablehnung hat einen Grundcode und einen Satz auf Englisch und Deutsch. Ohne Bankbote ändert sich nichts ([Schnittstelle für das Abgleichwerkzeug von Bankbote](docs/de/bankbote-interface.md)).
 - Entscheidungen von Hand: das Feld Herkunft an Entscheidung (Regel oder Mensch) und eine Entscheidung der Herkunft Mensch, die den Beleg festhält, den ein Mensch für ein Dokument außerhalb der Regeln gebucht oder zugeordnet hat, mit den Fakten des Dokuments und dem, was der Mensch gezeigt bekam. Sie ist die nächste Generation des Dokuments, Teil der kanonischen Form und wird von Überprüfen geprüft, ersetzt im selben Schritt einen offenen Vorschlag des Dokuments, der dann Von Hand erledigt zeigt, wird nicht über die App rückgängig gemacht und ist keine Buchung in Automatische Buchungen je Monat ([Datenmodell](docs/de/data-model.md#entscheidungen-von-hand)).
+- Die Einstellungen für Bankbuchungen wählen die Ereigniscodes und die IBANs des Zahlungsdienstes aus den Banktransaktionen: Ereigniscodes wählen listet die Codes der Zeilen des Bankkontos des Dienstes mit ihren Zeilen, Richtungen und dem letzten Datum und mit der Bedeutung der Umbuchungscodes, die die Dokumentation nennt; IBANs vorschlagen schlägt gekürzt die IBANs der Bankzeilen vor, die die Bankreferenz einer Zeile des Dienstes tragen, und der Server schreibt die gewählten vollständig. Beide Felder zeigen, was sie enthalten, und Als Text anzeigen zeigt ihren Text ([Paket Buchhaltung](docs/de/accounting.md#die-ereigniscodes-und-ibans-des-zahlungsdienstes-auswählen)).
 
 ### Geändert
 
@@ -24,6 +25,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Eine Verknüpfung zu einer Regel, etwa die Spalte Regel einer Auswertung, zeigt den Titel der Regel und öffnet sie weiterhin.
 - Der Arbeitsbereich zeigt die offenen Vorschläge, die Entscheidungen und die Regeln in einer Reihe und darunter die neue Karte Einrichtung mit den Einstellungen der Unternehmen und der Bankbuchungen neben der Karte Auswertungen.
 - Ein Test auf Vorhandensein, in die Tabelle der Bedingungen getippt, leert den Wert seiner Zeile.
+- Der Editor der eigenen Banken überschreibt jedes Bankkonto mit seiner gekürzten IBAN.
 - Die Felder, die von Hand ausgefüllt werden, beschreiben mit einem Beispiel, was sie nehmen: die Muster der Rechnungsnummern, die Ereigniscodes und IBANs des Zahlungsdienstes, die IBAN der Sperrliste, den Namen der Antwort eines Modellschritts und den Wert einer Bedingung.
 
 ## [0.3.0] - 2026-11-30
