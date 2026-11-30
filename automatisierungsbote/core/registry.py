@@ -188,10 +188,10 @@ class Fact:
 			raise InvalidEntry(f"{owner} has either choices or a document type")
 		if not isinstance(self.observed, bool) or not isinstance(self.plain, bool):
 			raise InvalidEntry(f"{owner} says with True or False whether it is observed and plain")
-		if self.observed and (
-			self.type not in CHOOSABLE or self.choices or self.document_type is not None
-		):
-			raise InvalidEntry(f"{owner} is observed, so it is a text or code without choices or document type")
+		if self.observed and (self.type not in CHOOSABLE or self.choices or self.document_type is not None):
+			raise InvalidEntry(
+				f"{owner} is observed, so it is a text or code without choices or document type"
+			)
 		if self.plain and not self.observed:
 			raise InvalidEntry(f"{owner} is plain but not observed")
 

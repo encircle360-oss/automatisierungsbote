@@ -8,7 +8,6 @@ from unittest import TestCase
 
 from automatisierungsbote.core.observed import Seen, value_key
 from automatisierungsbote.packs.accounting import pickers
-from automatisierungsbote.packs.accounting.reading import FACTS
 from automatisierungsbote.packs.accounting.pickers import (
 	EVENT_CODE_MEANINGS,
 	SeenCode,
@@ -23,6 +22,7 @@ from automatisierungsbote.packs.accounting.pickers import (
 	observed_values,
 	paired_ibans,
 )
+from automatisierungsbote.packs.accounting.reading import FACTS
 from automatisierungsbote.tests.accounting_data import (
 	BROKEN_IBAN,
 	CUSTOMER_IBAN,

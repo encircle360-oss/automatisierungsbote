@@ -1,7 +1,9 @@
 // The form of a rule. The fields Trigger, Action and Prompt Template offer what the packs declare, by title, and a
 // condition shows the label of its fact and of a value the fact offers. A condition is best added and changed in a
 // dialog whose value control follows the fact: a choice for a fact with a closed set of values, a link for a fact
-// that names a document, a date or a number for those types, and no value for a test of presence. The state and
+// that names a document, a date or a number for those types, and no value for a test of presence; for a fact whose
+// values the rows show, "Choose from the Rows" lists those of the company's latest rows, an account identifier masked
+// and under a key, and the server writes the chosen values in full into the value. The state and
 // mode change only by the buttons, each asking for a reason. The model step can be chosen only while the settings of
 // the company allow model steps; choosing a template sets its version. The parameters show as a table of what the
 // action declares and the added checks by title, each edited in a dialog; the code and text editors stay reachable.
@@ -276,9 +278,119 @@ function edit_condition(frm, row) {
 		if (shape === "range") {
 			make("second_value", __("Highest Value"), same ? row.second_value : "");
 		}
+		if (fact.observed && (shape === "one" || shape === "lines")) {
+			$(`<button type="button" class="btn btn-xs btn-default">${html(__("Choose from the Rows"))}</button>`)
+				.on("click", () => choose_from_rows(frm, fact, operator, shape, controls.value))
+				.appendTo($('<div class="form-group"></div>').appendTo(area));
+		}
 	};
 	dialog.show();
 	show_operators();
+}
+
+// What a line of the list says besides the value: the number of rows, the kinds of row and the date of the latest,
+// or that only the condition holds the value.
+function observed_details(item) {
+	if (!item.seen) {
+		return __("in the condition, not seen in the rows");
+	}
+	return [
+		item.rows === 1 ? __("1 row") : __("{0} rows", [item.rows]),
+		item.kinds.join(", "),
+		item.latest ? __("latest {0}", [frappe.datetime.str_to_user(item.latest)]) : "",
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
+
+function observed_intro(frm, fact, answer) {
+	const parts = [];
+	if (answer.values.some((item) => item.seen)) {
+		parts.push(
+			__("The values of {0} on the latest {1} rows of {2}, the most frequent first.", [
+				fact.label,
+				answer.rows,
+				frm.doc.company,
+			])
+		);
+	} else {
+		parts.push(__("No row of {0} shows a value of {1} yet; type the value instead.", [frm.doc.company, fact.label]));
+	}
+	if (answer.limited) {
+		parts.push(__("Only the most frequent values are listed; type a rarer one by hand."));
+	}
+	if (answer.masked) {
+		parts.push(__("Each is shown with its first and last four characters; the one you choose is written in full."));
+	}
+	return parts.join(" ");
+}
+
+// The values the rows show, with a search over what the list shows: boxes to tick for is one of, one choice
+// otherwise. The browser sends back the keys of what is ticked, and the server answers with the value to write.
+function choose_from_rows(frm, fact, operator, shape, control) {
+	if (!frm.doc.company) {
+		frappe.msgprint(__("Choose the company first; the values come from its rows."));
+		return;
+	}
+	const args = { trigger: frm.doc.rule_trigger, fact: fact.value, company: frm.doc.company, operator };
+	const current = control_value(control);
+	frappe.call(`${RULES}.observed_values`, { ...args, value: current || null }).then(({ message }) => {
+		const items = message.values;
+		const dialog = new frappe.ui.Dialog({
+			title: __("Choose from the Rows"),
+			size: "large",
+			fields: [{ fieldtype: "HTML", fieldname: "list" }],
+			primary_action_label: __("Apply"),
+			primary_action() {
+				const keys = area
+					.find("input[data-index]:checked")
+					.map((index, input) => items[Number($(input).attr("data-index"))].key)
+					.get();
+				if (!keys.length) {
+					frappe.msgprint(__("Tick a value, or close the list and type the value."));
+					return;
+				}
+				frappe
+					.call({
+						method: `${RULES}.apply_observed`,
+						args: { ...args, value: current || null, keys: JSON.stringify(keys) },
+						freeze: true,
+					})
+					.then(({ message: applied }) => {
+						control.set_value(applied.value || "");
+						dialog.hide();
+					});
+			},
+		});
+		const area = dialog.get_field("list").$wrapper.empty();
+		$('<p class="text-muted"></p>').text(observed_intro(frm, fact, message)).appendTo(area);
+		const search = $('<input type="search" class="form-control input-sm">')
+			.attr("placeholder", __("Search"))
+			.appendTo($('<div class="form-group"></div>').appendTo(area));
+		const list = $('<div style="max-height: 55vh; overflow-y: auto"></div>').appendTo(area);
+		const group = `observed-${frappe.utils.get_random(8)}`;
+		items.forEach((item, index) => {
+			const input = $(`<input type="${shape === "lines" ? "checkbox" : "radio"}">`)
+				.attr({ name: group, "data-index": String(index) })
+				.prop("checked", item.chosen);
+			const text = $("<span></span>").append($("<strong></strong>").text(item.shown));
+			if (item.name) {
+				text.append(document.createTextNode(` · ${item.name}`));
+			}
+			text.append($('<div class="text-muted small"></div>').text(observed_details(item)));
+			$('<div class="checkbox"></div>')
+				.attr("data-search", [item.shown, item.name].join(" ").toLowerCase())
+				.append($("<label></label>").append(input, " ", text))
+				.appendTo(list);
+		});
+		search.on("input", () => {
+			const wanted = String(search.val() || "").trim().toLowerCase();
+			list.children().each((index, entry) => {
+				$(entry).toggle(!wanted || String($(entry).attr("data-search")).includes(wanted));
+			});
+		});
+		dialog.show();
+	});
 }
 
 function selected_condition(frm) {

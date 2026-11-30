@@ -10,8 +10,8 @@ from automatisierungsbote.core import observed
 from automatisierungsbote.core.observed import (
 	MAX_CHOICES,
 	Seen,
-	chosen,
 	choices,
+	chosen,
 	masked,
 	value_key,
 )
@@ -148,7 +148,9 @@ class ChoicesTest(TestCase):
 
 	def test_a_plain_fact_shows_its_values_in_full(self):
 		found, _limited = choices([Seen("T0006", 4), Seen("T1107", 1)], ["t1107"], key, plain=True)
-		self.assertEqual([(item["shown"], item["chosen"]) for item in found], [("T0006", False), ("T1107", True)])
+		self.assertEqual(
+			[(item["shown"], item["chosen"]) for item in found], [("T0006", False), ("T1107", True)]
+		)
 
 	def test_at_most_the_limit_of_values_is_listed_and_the_condition_s_values_stay(self):
 		seen = [Seen(f"C{number:04d}", 1000 - number) for number in range(MAX_CHOICES + 5)]

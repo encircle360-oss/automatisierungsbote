@@ -49,9 +49,17 @@ class ObservedRowsTest(AccountingSiteTestCase):
 		restrict(MANAGER_OF_OTHER, OTHER_COMPANY)
 		restrict(MANAGER_OF_COMPANY, COMPANY)
 		day = add_days(LATEST, -20)
-		transaction(GIRO, day, withdrawal=40, bank_party_iban=SEEN_IBAN, bank_party_name="Example Office Supplies")
+		transaction(
+			GIRO, day, withdrawal=40, bank_party_iban=SEEN_IBAN, bank_party_name="Example Office Supplies"
+		)
 		transaction(SAVINGS, LATEST, deposit=5, bank_party_iban=SEEN_IBAN, bank_party_name="EXAMPLE OFFICE")
-		transaction(GIRO, add_days(day, 1), withdrawal=9, bank_party_iban=SEEN_IBAN, bank_party_name="Example Office Supplies")
+		transaction(
+			GIRO,
+			add_days(day, 1),
+			withdrawal=9,
+			bank_party_iban=SEEN_IBAN,
+			bank_party_name="Example Office Supplies",
+		)
 		transaction(GIRO, LATEST, withdrawal=9, bank_party_iban=DRAFT_IBAN, submit=False)
 		transaction(SERVICE, day, deposit=12, transaction_type="X9931")
 		transaction(SERVICE, LATEST, withdrawal=3, transaction_type="X9931")
@@ -68,7 +76,10 @@ class ObservedRowsTest(AccountingSiteTestCase):
 	def test_the_form_learns_which_facts_are_observed_and_which_are_masked(self):
 		facts = {item["value"]: item for item in rules.rule_options(TRIGGER)["facts"]}
 		self.assertEqual(
-			{key: facts[key].get("observed") for key in ("counterparty_iban", "service_event_code", "amount")},
+			{
+				key: facts[key].get("observed")
+				for key in ("counterparty_iban", "service_event_code", "amount")
+			},
 			{"counterparty_iban": "masked", "service_event_code": "plain", "amount": None},
 		)
 
@@ -76,7 +87,10 @@ class ObservedRowsTest(AccountingSiteTestCase):
 		answer = self.offered("counterparty_iban", value=TYPED_IBAN)
 		offered = {item["shown"]: item for item in answer["values"]}
 		self.assertEqual(
-			{name: offered["DE02…0014"][name] for name in ("rows", "latest", "name", "kinds", "seen", "chosen")},
+			{
+				name: offered["DE02…0014"][name]
+				for name in ("rows", "latest", "name", "kinds", "seen", "chosen")
+			},
 			{
 				"rows": 3,
 				"latest": str(LATEST),
@@ -91,7 +105,9 @@ class ObservedRowsTest(AccountingSiteTestCase):
 			{"rows": 0, "seen": False, "chosen": True},
 		)
 		self.assertNotIn("DE45…0016", offered)
-		self.assertEqual((answer["masked"], answer["limited"], answer["rows"]), (True, False, rules.OBSERVED_ROWS))
+		self.assertEqual(
+			(answer["masked"], answer["limited"], answer["rows"]), (True, False, rules.OBSERVED_ROWS)
+		)
 		for iban in (SEEN_IBAN, TYPED_IBAN, SEEN_IBAN[4:], DRAFT_IBAN):
 			self.assertNotIn(iban, json.dumps(answer))
 
@@ -126,7 +142,11 @@ class ObservedRowsTest(AccountingSiteTestCase):
 		)
 
 	def test_a_fact_that_is_not_observed_or_a_comparison_without_such_values_is_refused(self):
-		for fact, operator in (("amount", "equals"), ("no_such_fact", "equals"), ("counterparty_iban", "between")):
+		for fact, operator in (
+			("amount", "equals"),
+			("no_such_fact", "equals"),
+			("counterparty_iban", "between"),
+		):
 			with self.subTest(fact=fact, operator=operator), self.assertRaises(frappe.ValidationError):
 				self.offered(fact, operator)
 		with self.assertRaises(frappe.ValidationError):

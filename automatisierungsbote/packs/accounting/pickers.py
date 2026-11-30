@@ -233,7 +233,9 @@ class _Observed:
 	names: Counter[str] | None = None
 
 
-def observed_values(rows: Iterable[tuple[Mapping[str, object], Mapping[str, object]]], fact: str) -> list[Seen]:
+def observed_values(
+	rows: Iterable[tuple[Mapping[str, object], Mapping[str, object]]], fact: str
+) -> list[Seen]:
 	"""Each value of a fact on the rows, given as the fields of each row with its facts and the latest row first: the
 	number of its rows, the directions seen, the date of its latest row and the counterparty's name the rows spell
 	most often, the latest spelling among equals; the most rows first (`observed.ordered`)."""
