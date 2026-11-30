@@ -995,7 +995,7 @@ The choices of the confirmation are not a JSON object.,Die Auswahl der Bestätig
 These checks keep the voucher from being posted without a person. Confirming posts it despite them:,"Diese Prüfungen verhindern, dass der Beleg ohne einen Menschen gebucht wird. Mit der Bestätigung wird er trotz ihrer gebucht:"
 1 document is being evaluated again in the new mode.,1 Dokument wird im neuen Modus erneut ausgewertet.
 {0} documents are being evaluated again in the new mode.,{0} Dokumente werden im neuen Modus erneut ausgewertet.
-"{0} is no starter rule that the Bank Posting Settings of the company allow; load the starter rules again to see what each needs.","{0} ist keine Startregel, die die Einstellungen für Bankbuchungen des Unternehmens erlauben; laden Sie die Startregeln erneut, um zu sehen, was jede braucht."
+{0} is no starter rule that the Bank Posting Settings of the company allow; load the starter rules again to see what each needs.,"{0} ist keine Startregel, die die Einstellungen für Bankbuchungen des Unternehmens erlauben; laden Sie die Startregeln erneut, um zu sehen, was jede braucht."
 "The key {0} belongs to a rule of another company, so no version of it is made here.","Der Schlüssel {0} gehört zu einer Regel eines anderen Unternehmens, daher wird hier keine Version davon angelegt."
 "A version of {0} already has the content of the starter rule, so no new version is made; load the starter rules again to see what is offered.","Eine Version von {0} hat bereits den Inhalt der Startregel, daher wird keine neue Version angelegt; laden Sie die Startregeln erneut, um zu sehen, was angeboten wird."
 Made from the starter rule as this version of the app ships it. The versions before stay as they are until this draft is released.,"Aus der Startregel angelegt, wie diese Version der App sie mitliefert. Die Versionen davor bleiben, wie sie sind, bis dieser Entwurf freigegeben wird."
@@ -1059,3 +1059,5 @@ The payments to {party} are on hold.,Zahlungen an {party} sind gesperrt.
 {party} is disabled.,{party} ist deaktiviert.
 {party} is enabled and not on hold.,{party} ist aktiv und nicht gesperrt.
 {party} is frozen.,{party} ist eingefroren.
+is not,ist nicht
+{fact} is not {value},{fact} ist nicht {value}

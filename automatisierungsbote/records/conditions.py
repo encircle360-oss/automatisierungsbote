@@ -26,6 +26,7 @@ from automatisierungsbote.core.registry import FactType
 
 OPERATORS: Mapping[Operator, str] = {
 	Operator.EQUALS: "equals",
+	Operator.NOT_EQUALS: "is not",
 	Operator.IN: "is one of",
 	Operator.STARTS_WITH: "starts with",
 	Operator.ENDS_WITH: "ends with",

@@ -42,6 +42,7 @@ from automatisierungsbote.records.values import StoredValueError
 
 PHRASES: Mapping[Operator, str] = {
 	Operator.EQUALS: "{fact} is {value}",
+	Operator.NOT_EQUALS: "{fact} is not {value}",
 	Operator.IN: "{fact} is one of {value}",
 	Operator.STARTS_WITH: "{fact} starts with {value}",
 	Operator.ENDS_WITH: "{fact} ends with {value}",

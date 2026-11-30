@@ -42,6 +42,7 @@ class Truth(StrEnum):
 
 class Operator(StrEnum):
 	EQUALS = "equals"
+	NOT_EQUALS = "not_equals"
 	IN = "in"
 	STARTS_WITH = "starts_with"
 	ENDS_WITH = "ends_with"
@@ -58,6 +59,7 @@ _PRESENCE = frozenset({Operator.IS_SET, Operator.IS_NOT_SET})
 _STRINGS = frozenset(
 	{
 		Operator.EQUALS,
+		Operator.NOT_EQUALS,
 		Operator.IN,
 		Operator.STARTS_WITH,
 		Operator.ENDS_WITH,
@@ -66,7 +68,14 @@ _STRINGS = frozenset(
 	}
 )
 _ORDERED = frozenset(
-	{Operator.EQUALS, Operator.IN, Operator.BETWEEN, Operator.GREATER_THAN, Operator.LESS_THAN}
+	{
+		Operator.EQUALS,
+		Operator.NOT_EQUALS,
+		Operator.IN,
+		Operator.BETWEEN,
+		Operator.GREATER_THAN,
+		Operator.LESS_THAN,
+	}
 )
 
 OPERATORS: Mapping[FactType, frozenset[Operator]] = {
@@ -205,6 +214,8 @@ def _compare(operator: Operator, value: Any, operand: Any) -> bool:
 	match operator:
 		case Operator.EQUALS:
 			return value == operand
+		case Operator.NOT_EQUALS:
+			return value != operand
 		case Operator.IN:
 			return value in operand
 		case Operator.STARTS_WITH:

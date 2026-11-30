@@ -82,6 +82,7 @@ class PhrasesTest(TestCase):
 	def test_each_row_in_words(self):
 		expected = {
 			"equals": "Direction (deposit or withdrawal) is “withdrawal”",
+			"is not": "Direction (deposit or withdrawal) is not “a”",
 			"is one of": "Direction (deposit or withdrawal) is one of “a”, “b”",
 			"starts with": "Direction (deposit or withdrawal) starts with “a”",
 			"ends with": "Direction (deposit or withdrawal) ends with “a”",

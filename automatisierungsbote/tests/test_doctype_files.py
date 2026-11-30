@@ -54,7 +54,7 @@ FIELDS = {
 		"fact": ("Autocomplete", None),
 		"operator": (
 			"Select",
-			"equals\nis one of\nstarts with\nends with\ncontains\nmatches pattern\nbetween\ngreater than\n"
+			"equals\nis not\nis one of\nstarts with\nends with\ncontains\nmatches pattern\nbetween\ngreater than\n"
 			"less than\nis set\nis not set",
 		),
 		"value": ("Small Text", None),

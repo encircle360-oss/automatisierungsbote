@@ -16,6 +16,7 @@ class AutomationRuleCondition(Document):
 		fact: DF.Autocomplete
 		operator: DF.Literal[
 			"equals",
+			"is not",
 			"is one of",
 			"starts with",
 			"ends with",
