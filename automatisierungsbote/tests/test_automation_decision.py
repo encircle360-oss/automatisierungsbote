@@ -505,7 +505,7 @@ class PresentationTest(DecisionTestCase):
 			{
 				"doctype": "Automation Rule",
 				"name": self.rule.name,
-				"label": f"Notes about invoices ({self.rule.rule_key}, version 1)",
+				"label": "Notes about invoices, version 1",
 			},
 		)
 

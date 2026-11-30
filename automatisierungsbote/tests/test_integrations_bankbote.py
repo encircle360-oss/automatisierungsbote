@@ -194,6 +194,7 @@ class ProposalsTest(ProviderTestCase):
 					"voucher",
 					"no_voucher",
 					"reasons",
+					"reason_items",
 					"notes",
 					"checks",
 					"actions",
