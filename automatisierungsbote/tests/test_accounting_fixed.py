@@ -21,6 +21,7 @@ from automatisierungsbote.packs.accounting.actions.direct_debit_return import (
 	DIRECT_DEBIT_RETURN,
 	build_direct_debit_return,
 )
+from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.checks import CHECKS, REQUIRED_TO_EXECUTE
 from automatisierungsbote.packs.accounting.comparison import (
 	Settlement,
@@ -486,7 +487,10 @@ class SuggestionTest(TestCase):
 		self.assertIsNone(
 			suggestion(journal(("Debtors", 5, 0), (BANK, 0, 5), party="Example Customer"), SETTINGS, BANK)
 		)
-		self.assertIsNone(
-			suggestion(journal(("Office costs", 3, 0), ("Travel", 2, 0), (BANK, 0, 5)), SETTINGS, BANK)
+		self.assertEqual(
+			suggestion(
+				journal(("Office costs", 3, 0), ("Travel", 2, 0), (BANK, 0, 5)), SETTINGS, BANK
+			).action,
+			TAX_PAYMENT,
 		)
 		self.assertIsNone(suggestion("not a voucher", SETTINGS, BANK))
