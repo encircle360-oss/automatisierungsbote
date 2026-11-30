@@ -383,8 +383,8 @@ def linked_accounts(action: str, parameters: Mapping[str, object]) -> tuple[str,
 	return tuple(dict.fromkeys(found))
 
 
-def load_context(name: str, action: str, accounts: Iterable[str] = ()) -> Context:
-	"""Everything the build of an action needs about one Bank Transaction; `accounts` are the accounts its rule
+def load_context(name: str, action: str, named_accounts: Iterable[str] = ()) -> Context:
+	"""Everything the build of an action needs about one Bank Transaction; `named_accounts` are the accounts its rule
 	names, whose account and root types the build reads."""
 	import frappe
 
@@ -416,7 +416,7 @@ def load_context(name: str, action: str, accounts: Iterable[str] = ()) -> Contex
 	ledgers = {account.ledger_account for account in accounts if account.ledger_account}
 	ledgers |= {settings.transit_account, settings.fee_expense_account, settings.interest_income_account}
 	ledgers |= {item.account for item in settings.liability_accounts}
-	ledgers |= set(accounts)
+	ledgers |= set(named_accounts)
 	kinds = {
 		account: frappe.get_cached_value("Account", account, ["account_type", "root_type"])
 		for account in ledgers
