@@ -612,6 +612,8 @@ function show(frm) {
 			frm.automatisierungsbote_view = message;
 			add_style();
 			frm.dashboard.add_section(presentation_html(frm, message));
+			frm.page.set_indicator(message.status.label, message.status.color);
+			add_review_buttons(frm, message);
 		}
 		const asked_html = model_step_html(frm);
 		if (asked_html) {
@@ -622,6 +624,19 @@ function show(frm) {
 	frappe
 		.call({ method: DECISIONS + ".presentation", args: { decision: name } })
 		.then(({ message }) => shown(message), () => shown(null));
+}
+
+// Confirm, Change and Reject only while the server says the decision waits for a person: not executed, not handled,
+// not superseded, and its document still waiting, as the review queue and the workbench count it.
+function add_review_buttons(frm, view) {
+	if (!view.waiting || !frappe.user.has_role(["Automatisierungsbote Reviewer", "Automatisierungsbote Manager"])) {
+		return;
+	}
+	if (frm.doc.outcome === "Proposal" && frm.doc.preview && frm.doc.rule) {
+		frm.add_custom_button(__("Confirm"), () => confirm_dialog(frm));
+		frm.add_custom_button(__("Change"), () => change(frm));
+	}
+	frm.add_custom_button(__("Reject"), () => ask(frm, "reject", __("Reject")));
 }
 
 frappe.ui.form.on("Automation Decision", {
@@ -642,14 +657,6 @@ frappe.ui.form.on("Automation Decision", {
 		);
 		if (!frappe.user.has_role(["Automatisierungsbote Reviewer", "Automatisierungsbote Manager"])) {
 			return;
-		}
-		const open = frm.doc.mode === "Proposal" && !frm.doc.review && !frm.doc.executed;
-		if (open && frm.doc.outcome === "Proposal" && frm.doc.preview && frm.doc.rule) {
-			frm.add_custom_button(__("Confirm"), () => confirm_dialog(frm));
-			frm.add_custom_button(__("Change"), () => change(frm));
-		}
-		if (open && ["Proposal", "Candidate"].includes(frm.doc.outcome)) {
-			frm.add_custom_button(__("Reject"), () => ask(frm, "reject", __("Reject")));
 		}
 		if (frm.doc.executed && frm.doc.result_document && !frm.doc.undone_at) {
 			frm.add_custom_button(__("Undo"), () => ask(frm, "undo", __("Undo")));

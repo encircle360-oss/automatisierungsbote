@@ -32,7 +32,12 @@
 					"name_from": [
 						"counterparty_name"
 					]
-				}
+				},
+				"pending": "row_waits",
+				"pending_fields": [
+					"docstatus",
+					"unallocated_amount"
+				]
 			}
 		},
 		{

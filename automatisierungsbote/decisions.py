@@ -215,11 +215,19 @@ def record_execution(decision: str, reference: object) -> None:
 	_write(frappe.get_doc(DECISION, decision), result_type=result_type, result_document=result_document)
 
 
-def _open_proposals(company: str | None = None):
-	"""The query of the proposals that wait for a person, without its select: in the mode Proposal, not executed,
-	not handled, and not superseded by a later evaluation of their document, which no person can execute."""
+WAITING_OUTCOMES = (OUTCOMES[Outcome.PROPOSAL], OUTCOMES[Outcome.CANDIDATE])
+"""The outcomes of a decision that waits for a person in the mode Proposal: a proposal to confirm, change or reject,
+and a candidate to reject."""
+
+
+def _open_proposals(company: str | None = None, outcomes: tuple[str, ...] = (OUTCOMES[Outcome.PROPOSAL],)):
+	"""The query of the decisions that may wait for a person, without its select: in the mode Proposal, not executed,
+	not handled, the latest evaluation of their document, and of a document nothing was executed for, apart from a
+	decision by hand that was undone. Whether the document itself still waits is asked of its trigger afterwards
+	(`_still_waiting`), as the engine and the workbench ask it."""
 	decision = frappe.qb.DocType(DECISION)
 	older, later = frappe.qb.DocType(DECISION).as_("older"), frappe.qb.DocType(DECISION).as_("later")
+	own, done = frappe.qb.DocType(DECISION).as_("own"), frappe.qb.DocType(DECISION).as_("done")
 	superseded = (
 		frappe.qb.from_(older)
 		.join(later)
@@ -230,28 +238,79 @@ def _open_proposals(company: str | None = None):
 		)
 		.select(older.name)
 	)
+	handled = (
+		frappe.qb.from_(own)
+		.join(done)
+		.on(
+			(done.subject_type == own.subject_type)
+			& (done.subject == own.subject)
+			& (done.name != own.name)
+			& (done.executed == 1)
+			& (done.origin.isnull() | (done.origin != PERSON) | done.undone_at.isnull())
+		)
+		.select(own.name)
+	)
 	query = (
 		frappe.qb.from_(decision)
-		.where(decision.outcome == OUTCOMES[Outcome.PROPOSAL])
+		.where(decision.outcome.isin(list(outcomes)))
 		.where(decision.mode == MODES[Mode.PROPOSAL])
 		.where(decision.executed == 0)
 		.where(decision.review.isnull() | (decision.review == ""))
 		.where(decision.name.notin(superseded))
+		.where(decision.name.notin(handled))
 	)
 	return query.where(decision.company == company) if company else query
 
 
+def _still_waiting(rows: list) -> list:
+	"""The rows whose document still waits for a person, as the triggers on its document type say from its fields
+	(`Trigger.pending`); a document type whose triggers say nothing waits as long as its decision does, and a document
+	that is gone waits for nobody."""
+	registry = site_registry.registry()
+	kept = []
+	for subject_type in sorted({row.subject_type for row in rows}):
+		of_type = [row for row in rows if row.subject_type == subject_type]
+		tests = [trigger for trigger in registry.triggers_of(subject_type) if trigger.pending is not None]
+		if not tests:
+			kept += of_type
+			continue
+		fields = sorted({"name", *(field for trigger in tests for field in trigger.pending_fields)})
+		values = {
+			row.name: row
+			for row in frappe.get_all(
+				subject_type,
+				filters={"name": ["in", sorted({row.subject for row in of_type})]},
+				fields=fields,
+				limit=0,
+			)
+		}
+		kept += [
+			row
+			for row in of_type
+			if row.subject in values and any(_waits(trigger, values[row.subject]) for trigger in tests)
+		]
+	return kept
+
+
+def _waits(trigger, values) -> bool:
+	try:
+		return trigger.pending(values) is True
+	except Exception:
+		return False
+
+
+def _waiting(query) -> list:
+	decision = frappe.qb.DocType(DECISION)
+	rows = query.select(
+		decision.name, decision.subject_type, decision.subject, decision.rule, decision.creation
+	).run(as_dict=True)
+	return _still_waiting(rows)
+
+
 def open_proposals(company: str, limit: int = 100) -> list[dict]:
 	"""The proposals of a company that wait for a person, the oldest first."""
-	decision = frappe.qb.DocType(DECISION)
-	return (
-		_open_proposals(company)
-		.select(decision.name, decision.subject_type, decision.subject, decision.rule, decision.creation)
-		.orderby(decision.creation)
-		.orderby(decision.name)
-		.limit(limit)
-		.run(as_dict=True)
-	)
+	rows = _waiting(_open_proposals(company))
+	return sorted(rows, key=lambda row: (row.creation, row.name))[:limit]
 
 
 def open_proposals_of(subject_type: str, subjects: list[str]) -> dict[str, str]:
@@ -259,23 +318,29 @@ def open_proposals_of(subject_type: str, subjects: list[str]) -> dict[str, str]:
 	if not subjects:
 		return {}
 	decision = frappe.qb.DocType(DECISION)
-	rows = (
-		_open_proposals()
-		.where(decision.subject_type == subject_type)
-		.where(decision.subject.isin(subjects))
-		.select(decision.subject, decision.name)
-		.run(as_dict=True)
+	query = (
+		_open_proposals().where(decision.subject_type == subject_type).where(decision.subject.isin(subjects))
 	)
-	return {row.subject: row.name for row in rows}
+	return {row.subject: row.name for row in _waiting(query)}
+
+
+def waiting_names(names: list[str]) -> set[str]:
+	"""Which of the named decisions wait for a person: a proposal or a candidate in the mode Proposal that is open and
+	whose document still waits."""
+	if not names:
+		return set()
+	decision = frappe.qb.DocType(DECISION)
+	query = _open_proposals(outcomes=WAITING_OUTCOMES).where(decision.name.isin(names))
+	return {row.name for row in _waiting(query)}
 
 
 @frappe.whitelist()
 def open_proposal_count(filters: object = None) -> dict:
 	"""The number card of the workspace: how many proposals wait for a person among the decisions the user may
-	read, and the list of them to open."""
+	read, and the list of them to open. It counts what the review queue, the workbench and the form of a decision
+	count as open."""
 	frappe.has_permission(DECISION, "read", throw=True)
-	decision = frappe.qb.DocType(DECISION)
-	names = _open_proposals().select(decision.name).run(pluck=True)
+	names = [row.name for row in _waiting(_open_proposals())]
 	visible = (
 		frappe.get_list(DECISION, filters={"name": ["in", names]}, pluck="name", limit=0) if names else []
 	)
@@ -811,6 +876,7 @@ def presentation(decision: str) -> dict:
 	rule = frappe.db.get_value(RULE, doc.rule, ["title", "action"], as_dict=True) if doc.rule else None
 	later = [row for row in decisions_of(doc.subject_type, doc.subject) if row.generation > doc.generation]
 	by_hand = [row.name for row in later if row.origin == PERSON]
+	waiting = doc.name in waiting_names([doc.name])
 	circumstances = Circumstances(
 		action=rule.action if rule else None,
 		rule_title=rule.title if rule else None,
@@ -820,13 +886,26 @@ def presentation(decision: str) -> dict:
 		compared=_compared_view(doc),
 		superseded_by_hand=bool(by_hand),
 		rule_titles=_rule_titles(named_rules(doc.as_dict())),
+		settled=not waiting and _awaits_review(doc),
 	)
-	return present(
+	view = present(
 		doc.as_dict(),
 		[row.as_dict() for row in doc.checks],
 		site_registry.registry(),
 		_formatter(),
 		circumstances,
+	)
+	return {**view, "waiting": waiting}
+
+
+def _awaits_review(row) -> bool:
+	"""Whether a decision by its own fields would wait for a person: a proposal or candidate in the mode Proposal,
+	neither executed nor handled. Whether it does depends on its document too (`waiting_names`)."""
+	return (
+		row.mode == MODES[Mode.PROPOSAL]
+		and row.outcome in WAITING_OUTCOMES
+		and not row.executed
+		and not row.review
 	)
 
 
@@ -967,6 +1046,7 @@ def summaries(names: str) -> list[dict]:
 			"name",
 			"subject_type",
 			"subject",
+			"generation",
 			"facts",
 			"rule",
 			"rule_key",
@@ -986,4 +1066,22 @@ def summaries(names: str) -> list[dict]:
 		else []
 	)
 	registry, formatter = site_registry.registry(), _formatter()
-	return [summarise(row, registry, formatter, titles.get(row.rule)) for row in rows]
+	waiting = waiting_names([row.name for row in rows if _awaits_review(row)])
+	return [
+		summarise(row, registry, formatter, titles.get(row.rule), _list_circumstances(row, waiting))
+		for row in rows
+	]
+
+
+def _list_circumstances(row, waiting: set[str]) -> Circumstances:
+	"""What the list needs beyond the fields of a decision that would wait: the later decision that supersedes it, and
+	whether its document no longer waits."""
+	if not _awaits_review(row) or row.name in waiting:
+		return Circumstances()
+	later = [item for item in decisions_of(row.subject_type, row.subject) if item.generation > row.generation]
+	by_hand = [item.name for item in later if item.origin == PERSON]
+	if later:
+		return Circumstances(
+			superseded_by=by_hand[0] if by_hand else later[-1].name, superseded_by_hand=bool(by_hand)
+		)
+	return Circumstances(settled=True)

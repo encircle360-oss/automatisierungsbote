@@ -95,6 +95,7 @@ STATUS_UNDONE, STATUS_EXECUTED, STATUS_BY_HAND = "Undone", "Executed", "Done by 
 STATUS_BY_HAND_UNDONE = "Done by Hand, Undone"
 STATUS_SUPERSEDED, STATUS_OPEN = "Superseded", "Open Proposal"
 STATUS_NONE = "No rule applies"
+STATUS_SETTLED = "No longer open"
 STATUS_SHADOW = {
 	"Agreed": ("Shadow: agrees", "green"),
 	"Disagreed": ("Shadow: disagrees", "red"),
@@ -377,6 +378,8 @@ def _status(decision: _Decision) -> dict[str, str]:
 	elif decision.circumstances.superseded_by:
 		label = STATUS_BY_HAND if decision.circumstances.superseded_by_hand else STATUS_SUPERSEDED
 		color = "gray"
+	elif decision.circumstances.settled and fields.get("mode") == "Proposal":
+		label, color = STATUS_SETTLED, "gray"
 	elif fields.get("mode") == "Shadow":
 		label, color = STATUS_SHADOW.get(str(fields.get("shadow_agreement") or ""), STATUS_SHADOW["Unknown"])
 	elif fields.get("outcome") == "None":
@@ -888,11 +891,16 @@ def named_rules(fields: Mapping[str, object]) -> set[tuple[str, int]]:
 
 
 def summarise(
-	fields: Mapping[str, object], registry: Registry, formatter: Formatter, rule_title: str | None
+	fields: Mapping[str, object],
+	registry: Registry,
+	formatter: Formatter,
+	rule_title: str | None,
+	circumstances: Circumstances | None = None,
 ) -> dict[str, str]:
 	"""What a row of the list of decisions shows: the date, the amount, the counterparty and a short text of the
-	document, the title of the rule, all of it in one line, and the status as the form of the decision shows it."""
-	decision = _Decision(fields, registry, formatter, Circumstances())
+	document, the title of the rule, all of it in one line, and the status as the form of the decision shows it, with
+	what the site knows of a later decision and of whether the document still waits (`circumstances`)."""
+	decision = _Decision(fields, registry, formatter, circumstances or Circumstances())
 	summary = decision.document.summary
 	values = {"date": summary.day, "amount": summary.amount, "party": summary.party, "text": summary.text}
 	said = {key: decision.say(value) for key, value in values.items()}
@@ -947,6 +955,7 @@ TEXTS = tuple(
 			STATUS_SUPERSEDED,
 			STATUS_OPEN,
 			STATUS_NONE,
+			STATUS_SETTLED,
 			*(label for label, _color in STATUS_SHADOW.values()),
 			*STATUS_OUTCOMES.values(),
 			*(text for pair in STATES.values() for text in pair),

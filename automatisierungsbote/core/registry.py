@@ -240,7 +240,11 @@ class Trigger:
 	table of its facts with their labels.
 
 	`identity`, when given, says which facts identify a case (`Identity`), so that a person can make a rule from a
-	decision; without it such a rule starts without conditions."""
+	decision; without it such a rule starts without conditions.
+
+	`pending(values)`, when given with the fields it reads (`pending_fields`), says from those fields of a document
+	whether it still waits for a person, such as a bank row that nothing has reconciled yet: a proposal about a
+	document that no longer waits is not open. Without it a document waits as long as its proposal is open."""
 
 	name: str
 	document_type: str
@@ -250,6 +254,8 @@ class Trigger:
 	date_field: str = "posting_date"
 	describe: Callable[[Facts], Any] | None = None
 	identity: Identity | None = None
+	pending: Callable[[Mapping[str, object]], bool] | None = None
+	pending_fields: tuple[str, ...] = ()
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.TRIGGER, self.name)
@@ -269,6 +275,19 @@ class Trigger:
 		_check_optional_callable(Kind.TRIGGER, self.name, "description", self.describe)
 		if self.identity is not None and not isinstance(self.identity, Identity):
 			raise InvalidEntry(f"the identity of the trigger {self.name!r} is not an identity")
+		_check_optional_callable(Kind.TRIGGER, self.name, "test of a waiting document", self.pending)
+		if isinstance(self.pending_fields, str) or not isinstance(self.pending_fields, Iterable):
+			raise InvalidEntry(
+				f"the pending fields of the trigger {self.name!r} are not a list of field names"
+			)
+		fields = tuple(self.pending_fields)
+		if not all(isinstance(item, str) and FIELD.fullmatch(item) for item in fields):
+			raise InvalidEntry(f"the pending fields of the trigger {self.name!r} are not field names")
+		if bool(fields) != (self.pending is not None):
+			raise InvalidEntry(
+				f"the trigger {self.name!r} names the fields of its test of a waiting document with it"
+			)
+		object.__setattr__(self, "pending_fields", fields)
 
 
 @dataclass(frozen=True)
