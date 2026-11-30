@@ -650,7 +650,9 @@ class MissingSettingsTest(TestCase):
 	def missing(self, settings) -> dict[str, tuple]:
 		rules, missing = starter_rules(settings, "ext")
 		self.assertEqual({rule.case for rule in rules} & {item.case for item in missing}, set())
-		self.assertEqual(len(rules) + len(missing) + len(superseded(settings, "ext")), len(CASES) - len(OPTIONAL))
+		self.assertEqual(
+			len(rules) + len(missing) + len(superseded(settings, "ext")), len(CASES) - len(OPTIONAL)
+		)
 		for item in missing:
 			self.assertIsInstance(item, MissingSettings)
 			self.assertEqual((item.key, item.title), (f"bank.{item.case}.ext", TITLES[item.case]))

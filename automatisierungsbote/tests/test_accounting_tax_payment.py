@@ -19,6 +19,7 @@ from automatisierungsbote.packs.accounting.actions.tax_payment import (
 	ACTION,
 	PARAMETERS,
 	TAX_PAYMENT,
+	account_fits,
 	accounts_of,
 	build_tax_payment,
 )
@@ -30,6 +31,7 @@ from automatisierungsbote.packs.accounting.comparison import (
 	compare_settlement,
 )
 from automatisierungsbote.packs.accounting.records import OpenLiability
+from automatisierungsbote.packs.accounting.settings import AccountInfo
 from automatisierungsbote.packs.accounting.suggestions import suggested_action
 from automatisierungsbote.packs.accounting.taxes import TaxAccountRole
 from automatisierungsbote.tests.accounting_data import COMPANY, TAX_OFFICE_IBAN, row
@@ -57,6 +59,10 @@ ROOTS = {
 	"1791 VAT earlier years": "Liability",
 	"4320 Trade tax": "Expense",
 }
+
+
+TAX_LIABILITY = AccountInfo(COMPANY, "Liability", "Tax", False, False)
+EXPENSE = AccountInfo(COMPANY, "Expense", "", False, False)
 
 
 def tax_context(bank_row=DEBIT, **changes):
@@ -379,8 +385,37 @@ class SuggestionTest(TestCase):
 	def test_a_split_between_the_bank_and_several_accounts_suggests_the_tax_payment(self):
 		voucher = self.journal(
 			("1741 Wage tax", 4, 0), ("1780 VAT prepayment", 6, 0), ("Giro account", 0, 10)
-		)
+		) | {"account_infos": {"1741 Wage tax": TAX_LIABILITY, "1780 VAT prepayment": TAX_LIABILITY}}
 		self.assertEqual(suggested_action(voucher, SETTINGS, "Giro account"), TAX_PAYMENT)
+
+	def test_the_split_suggests_the_tax_payment_only_when_each_account_fits_one_of_its_parameters(self):
+		fitting = {"1741 Wage tax": TAX_LIABILITY, "4320 Trade tax": EXPENSE}
+		voucher = self.journal(("1741 Wage tax", 4, 0), ("4320 Trade tax", 6, 0), ("Giro account", 0, 10))
+		self.assertEqual(
+			suggested_action(voucher | {"account_infos": fitting}, SETTINGS, "Giro account"), TAX_PAYMENT
+		)
+		for name, info in (
+			("an asset", replace(EXPENSE, root_type="Asset")),
+			("an income", replace(EXPENSE, root_type="Income")),
+			("a group", replace(EXPENSE, is_group=True)),
+			("a disabled account", replace(EXPENSE, disabled=True)),
+			("another company", replace(EXPENSE, company="Another Company Ltd")),
+			("a cash account", replace(TAX_LIABILITY, account_type="Cash")),
+			("an unknown account", None),
+		):
+			infos = {"1741 Wage tax": TAX_LIABILITY} | ({"4320 Trade tax": info} if info else {})
+			with self.subTest(other=name):
+				self.assertIsNone(
+					suggested_action(voucher | {"account_infos": infos}, SETTINGS, "Giro account")
+				)
+		self.assertIsNone(suggested_action(voucher, SETTINGS, "Giro account"))
+
+	def test_an_account_fits_when_it_meets_the_filters_of_one_account_parameter(self):
+		self.assertTrue(account_fits(TAX_LIABILITY, COMPANY))
+		self.assertTrue(account_fits(EXPENSE, COMPANY))
+		self.assertFalse(account_fits(replace(EXPENSE, root_type="Asset"), COMPANY))
+		self.assertFalse(account_fits(TAX_LIABILITY, "Another Company Ltd"))
+		self.assertFalse(account_fits(None, COMPANY))
 
 	def test_one_account_or_a_party_suggests_nothing_of_it(self):
 		one = self.journal(("4320 Trade tax", 10, 0), ("Giro account", 0, 10))

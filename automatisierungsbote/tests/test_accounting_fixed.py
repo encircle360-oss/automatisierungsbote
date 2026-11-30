@@ -487,10 +487,7 @@ class SuggestionTest(TestCase):
 		self.assertIsNone(
 			suggestion(journal(("Debtors", 5, 0), (BANK, 0, 5), party="Example Customer"), SETTINGS, BANK)
 		)
-		self.assertEqual(
-			suggestion(
-				journal(("Office costs", 3, 0), ("Travel", 2, 0), (BANK, 0, 5)), SETTINGS, BANK
-			).action,
-			TAX_PAYMENT,
-		)
+		expenses = {name: info() for name in ("Office costs", "Travel")}
+		split = journal(("Office costs", 3, 0), ("Travel", 2, 0), (BANK, 0, 5)) | {"account_infos": expenses}
+		self.assertEqual(suggestion(split, SETTINGS, BANK).action, TAX_PAYMENT)
 		self.assertIsNone(suggestion("not a voucher", SETTINGS, BANK))
