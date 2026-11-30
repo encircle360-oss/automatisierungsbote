@@ -74,24 +74,25 @@ function lines_html(voucher) {
 	if (!voucher.lines || !voucher.lines.length) {
 		return "";
 	}
-	const head_html = [
+	const parties = voucher.lines.some((line) => line.party && line.party.text);
+	const columns = [
 		[__("Account"), false],
 		[__("Debit"), true],
 		[__("Credit"), true],
-		[__("Party"), false],
-	]
-		.map(([label, amount]) => `<th scope="col"${cell_class_html({ amount })}>${e(label)}</th>`)
-		.join("");
+	].concat(parties ? [[__("Party"), false]] : []);
+	const head_html = columns.map(([label, amount]) => `<th scope="col"${cell_class_html({ amount })}>${e(label)}</th>`).join("");
+	const party_html = (line) => (parties ? `<td>${cell_html(line.party)}</td>` : "");
 	const body_html = voucher.lines
 		.map(
 			(line) =>
 				`<tr><td>${cell_html(line.account)}</td><td class="abote-amount">${cell_html(line.debit)}</td>` +
-				`<td class="abote-amount">${cell_html(line.credit)}</td><td>${cell_html(line.party)}</td></tr>`
+				`<td class="abote-amount">${cell_html(line.credit)}</td>${party_html(line)}</tr>`
 		)
 		.join("");
+	const empty_html = parties ? "<td></td>" : "";
 	const totals_html = voucher.totals
 		? `<tfoot><tr><td>${e(__("Sum"))}</td><td class="abote-amount">${cell_html(voucher.totals.debit)}</td>` +
-			`<td class="abote-amount">${cell_html(voucher.totals.credit)}</td><td></td></tr></tfoot>`
+			`<td class="abote-amount">${cell_html(voucher.totals.credit)}</td>${empty_html}</tr></tfoot>`
 		: "";
 	return `<table class="table table-sm table-bordered"><thead><tr>${head_html}</tr></thead><tbody>${body_html}</tbody>${totals_html}</table>`;
 }
@@ -107,7 +108,8 @@ function voucher_html(proposal) {
 
 function document_html(view) {
 	const unknown_html = view.document.unknown ? `<p class="abote-note">${e(view.document.unknown)}</p>` : "";
-	return `<p>${link_html(view.document.link, view.document.link.name)}</p>${rows_html(view.document.rows)}${unknown_html}`;
+	const doctype_html = e(__(view.document.link.doctype));
+	return `<p>${doctype_html} ${link_html(view.document.link, view.document.link.name)}</p>${rows_html(view.document.rows)}${unknown_html}`;
 }
 
 function list_html(items) {
