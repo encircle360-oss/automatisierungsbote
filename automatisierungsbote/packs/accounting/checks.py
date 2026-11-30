@@ -87,7 +87,7 @@ def _amount(value: object) -> Decimal | None:
 def voucher_balances(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	"""Passes when the voucher balances: a Journal Entry's debits equal its credits, each line on one side, and the
 	amount is the row's; a Payment Entry pays the row's amount and allocates more than nothing and at most that and
-	the outstanding amount."""
+	the outstanding amount, or, with a list of references, as `_references_balance` says."""
 	name = "bank.voucher_balances"
 	voucher = preview.get("voucher")
 	if not isinstance(voucher, Mapping):
@@ -111,6 +111,8 @@ def voucher_balances(facts: Mapping[str, object], preview: Mapping[str, object])
 				name, False, Code.VOUCHER_UNBALANCED.value, {"debit": debit, "credit": credit}
 			)
 		return check_result(name, True, Code.VOUCHER_BALANCES.value, {"amount": debit})
+	if voucher.get("doctype") == PAYMENT_ENTRY and "references" in voucher:
+		return _references_balance(name, voucher, amount)
 	if voucher.get("doctype") == PAYMENT_ENTRY:
 		paid, allocated = _amount(voucher.get("paid_amount")), _amount(voucher.get("allocated_amount"))
 		outstanding = _amount(voucher.get("outstanding"))
@@ -124,6 +126,30 @@ def voucher_balances(facts: Mapping[str, object], preview: Mapping[str, object])
 			return check_result(name, False, Code.VOUCHER_UNBALANCED.value)
 		return check_result(name, True, Code.VOUCHER_BALANCES.value, {"amount": paid})
 	return check_unknown(name, "doctype")
+
+
+def _references_balance(name: str, voucher: Mapping[str, object], amount: Decimal | None) -> CheckResult:
+	"""A Payment Entry with a list of references: it pays the row's amount, allocates more than nothing and at most
+	the outstanding amount to each invoice, and leaves exactly the rest unallocated, on account."""
+	paid, unallocated = _amount(voucher.get("paid_amount")), _amount(voucher.get("unallocated_amount"))
+	references = voucher.get("references")
+	if not isinstance(references, list | tuple) or not all(isinstance(item, Mapping) for item in references):
+		return check_unknown(name, "references")
+	allocations = [
+		(_amount(item.get("allocated_amount")), _amount(item.get("outstanding"))) for item in references
+	]
+	if (
+		amount is None
+		or paid != amount
+		or unallocated is None
+		or any(
+			allocated is None or outstanding is None or not 0 < allocated <= outstanding
+			for allocated, outstanding in allocations
+		)
+		or sum((allocated for allocated, _outstanding in allocations), Decimal(0)) + unallocated != paid
+	):
+		return check_result(name, False, Code.VOUCHER_UNBALANCED.value)
+	return check_result(name, True, Code.VOUCHER_BALANCES.value, {"amount": paid})
 
 
 def tax_line_allowed(action: object, line: Mapping[str, object], liability_accounts: Collection[str]) -> bool:

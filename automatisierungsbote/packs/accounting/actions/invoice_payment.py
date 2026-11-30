@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping
 from automatisierungsbote.core.results import CheckResult
 from automatisierungsbote.packs.accounting.actions.parts import (
 	EQUALS,
+	IS_NOT_SET,
 	PATTERN,
 	SOURCE,
 	ActionCheck,
@@ -187,6 +188,7 @@ def _invoice(direction: str, field: str):
 			INVOICE_PAYMENT,
 			(
 				StarterCondition("direction", EQUALS, direction),
+				StarterCondition("counterparty_party", IS_NOT_SET, ""),
 				StarterCondition("description", PATTERN, pattern),
 			),
 		)

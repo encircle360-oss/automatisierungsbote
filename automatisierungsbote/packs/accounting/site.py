@@ -10,6 +10,7 @@ The tests of this module run on a bench (`tests/test_accounting_site.py`)."""
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -20,6 +21,7 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 	with_counterparty_parties,
 )
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
+from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.transfer_leg import TRANSFER_LEG
 from automatisierungsbote.packs.accounting.checks import (
 	ACTION_CHECKS,
@@ -35,7 +37,7 @@ from automatisierungsbote.packs.accounting.plans import (
 	SiteInvoice,
 	SiteState,
 )
-from automatisierungsbote.packs.accounting.records import InvoiceKind
+from automatisierungsbote.packs.accounting.records import InvoiceKind, KnownParty
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings, read_settings
 from automatisierungsbote.packs.accounting.transit import Balance, LedgerEntry, PostedLeg
 
@@ -315,6 +317,24 @@ def _party_ibans(party_type: str, parties: set[str]) -> dict[str, tuple[str, ...
 	return {party: tuple(ibans) for party, ibans in found.items()}
 
 
+def _discounts(doctype: str, names: list[str]) -> dict[str, date]:
+	"""The last day a cash discount of the payment terms of each invoice applies, for the invoices that offer one; a
+	discount without a date applies on every day."""
+	import frappe
+
+	found: dict[str, date] = {}
+	if not names:
+		return found
+	for row in frappe.get_all(
+		"Payment Schedule",
+		filters={"parenttype": doctype, "parent": ["in", names], "discount": [">", 0]},
+		fields=["parent", "discount_date"],
+	):
+		until = reading.site_date(row.discount_date) or date.max
+		found[row.parent] = max(until, found.get(row.parent, until))
+	return found
+
+
 def _invoices(company: str) -> tuple[SiteInvoice, ...]:
 	import frappe
 
@@ -330,7 +350,7 @@ def _invoices(company: str) -> tuple[SiteInvoice, ...]:
 			"due_date",
 		]
 		if kind is InvoiceKind.PURCHASE:
-			fields.append("bill_no")
+			fields += ["bill_no", "on_hold"]
 		rows = frappe.get_all(
 			doctype,
 			filters={"docstatus": 1, "company": company, "outstanding_amount": [">", 0], "is_return": 0},
@@ -338,8 +358,16 @@ def _invoices(company: str) -> tuple[SiteInvoice, ...]:
 			order_by="name",
 		)
 		ibans = _party_ibans(party_type, {row[party_type.lower()] for row in rows})
+		discounts = _discounts(doctype, [row.name for row in rows])
 		found += [
-			SiteInvoice(reading.open_invoice(row, kind, ibans.get(row[party_type.lower()], ())), row.name)
+			SiteInvoice(
+				replace(
+					reading.open_invoice(row, kind, ibans.get(row[party_type.lower()], ())),
+					on_hold=bool(row.get("on_hold")),
+					discount_until=discounts.get(row.name),
+				),
+				row.name,
+			)
 			for row in rows
 		]
 	return tuple(found)
@@ -379,6 +407,35 @@ def _liabilities(settings: BankPostingSettings, until: date | None):
 	return tuple(liabilities), party_types
 
 
+def _known_parties(values: Mapping[str, object], company: str) -> tuple[KnownParty, ...]:
+	"""The Customers and Suppliers whose Bank Accounts carry the row's IBAN or account number and count for the
+	company (`reading.counted_parties`), with whether each is disabled or frozen and whether the payments to a
+	supplier are on hold today, as ERPNext decides it when it submits a Payment Entry."""
+	import frappe
+	from frappe.utils import getdate, nowdate
+
+	identifier = reading.counterparty_identifier(values)
+	if identifier is None or not company:
+		return ()
+	parties = reading.counted_parties(identifier, party_accounts(identifier), company)
+	found = []
+	for party_type, party in parties:
+		if party_type not in ("Customer", "Supplier"):
+			found.append(KnownParty(party_type, party))
+			continue
+		fields = ["disabled", "is_frozen"]
+		if party_type == "Supplier":
+			fields += ["on_hold", "hold_type", "release_date"]
+		record = frappe.db.get_value(party_type, party, fields, as_dict=True)
+		on_hold = bool(
+			record.get("on_hold")
+			and record.get("hold_type") in ("All", "Payments")
+			and (not record.get("release_date") or getdate(nowdate()) < getdate(record.release_date))
+		)
+		found.append(KnownParty(party_type, party, bool(record.disabled), bool(record.is_frozen), on_hold))
+	return tuple(found)
+
+
 def load_context(name: str, action: str) -> Context:
 	"""Everything the build of an action needs about one Bank Transaction."""
 	import frappe
@@ -391,7 +448,8 @@ def load_context(name: str, action: str) -> Context:
 	bank_company = frappe.db.get_value(
 		"Bank Account", {"name": values.get("bank_account"), "is_company_account": 1}, "company"
 	)
-	voucher_type = PAYMENT_ENTRY if action == INVOICE_PAYMENT else JOURNAL_ENTRY
+	payments = action in (INVOICE_PAYMENT, PARTY_PAYMENT)
+	voucher_type = PAYMENT_ENTRY if payments else JOURNAL_ENTRY
 	reserved = values.get(RESERVATION_FIELD) if RESERVATION_FIELD in values else None
 	site = SiteState(
 		submitted=values.get("docstatus") == 1,
@@ -404,7 +462,8 @@ def load_context(name: str, action: str) -> Context:
 		reserved_voucher=None if RESERVATION_FIELD not in values else bool(reserved),
 	)
 	candidates = _candidates(row, accounts, settings) if action == TRANSFER_LEG else ()
-	invoices = _invoices(company) if action == INVOICE_PAYMENT and company else ()
+	invoices = _invoices(company) if payments and company else ()
+	parties = _known_parties(values, company) if action == PARTY_PAYMENT else ()
 	liabilities, party_types = (
 		_liabilities(settings, row.booking_date) if action == LIABILITY_PAYMENT else ((), {})
 	)
@@ -427,6 +486,7 @@ def load_context(name: str, action: str) -> Context:
 		party_types,
 		{account: kind[0] or "" for account, kind in kinds.items()},
 		{account: kind[1] or "" for account, kind in kinds.items()},
+		parties,
 	)
 
 
@@ -725,6 +785,98 @@ def _execute_payment(voucher: Mapping[str, object]) -> str:
 	return entry.name
 
 
+def _verify_parties(preview: Mapping[str, object]) -> None:
+	"""The check `bank.party_of_master_data` once more with the master data as they are now: the parties whose Bank
+	Accounts carry the row's IBAN or account number must still be those the preview was built for."""
+	voucher = preview["voucher"]
+	values = transaction_values(voucher["bank_transaction"])
+	identifier = reading.counterparty_identifier(values)
+	now = (
+		reading.counted_parties(identifier, party_accounts(identifier), voucher["company"])
+		if identifier
+		else ()
+	)
+	shown = preview.get("parties") or ()
+	if sorted(now) != sorted((item["party_type"], item["party"]) for item in shown):
+		raise Refused("the master data name other parties for the counterparty than the preview")
+
+
+def _execute_party_payment(voucher: Mapping[str, object]) -> str:
+	"""A Payment Entry between the bank account and the party, allocated as the preview says; read back and refused
+	unless it is exactly the voucher of the preview, then reconciled with its row."""
+	import frappe
+	from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import reconcile_vouchers
+	from erpnext.accounts.party import get_party_account
+
+	paid = _float(voucher["paid_amount"])
+	receive = voucher["payment_type"] == "Receive"
+	party_account = get_party_account(voucher["party_type"], voucher["party"], voucher["company"])
+	currencies = {
+		frappe.get_cached_value("Account", account, "account_currency")
+		for account in (party_account, voucher["bank_ledger_account"])
+	}
+	if currencies != {voucher["currency"]}:
+		raise Refused("the party account and the bank account are not in the currency of the row")
+	entry = frappe.new_doc(PAYMENT_ENTRY)
+	entry.update(
+		{
+			"payment_type": voucher["payment_type"],
+			"company": voucher["company"],
+			"posting_date": voucher["posting_date"],
+			"party_type": voucher["party_type"],
+			"party": voucher["party"],
+			"paid_from": party_account if receive else voucher["bank_ledger_account"],
+			"paid_to": voucher["bank_ledger_account"] if receive else party_account,
+			"paid_from_account_currency": voucher["currency"],
+			"paid_to_account_currency": voucher["currency"],
+			"paid_amount": paid,
+			"received_amount": paid,
+			"source_exchange_rate": 1,
+			"target_exchange_rate": 1,
+			"reference_no": voucher["reference_no"],
+			"reference_date": voucher["reference_date"],
+			"bank_account": voucher["bank_account"],
+			"custom_remarks": 1,
+			"remarks": voucher["remarks"],
+		}
+	)
+	for item in voucher["references"]:
+		entry.append(
+			"references",
+			{
+				"reference_doctype": item["invoice_doctype"],
+				"reference_name": item["invoice"],
+				"allocated_amount": _float(item["allocated_amount"]),
+			},
+		)
+	entry.insert()
+	entry.submit()
+	posted = sorted(
+		(row.reference_doctype, row.reference_name, _exact(row.allocated_amount))
+		for row in entry.references
+		if row.allocated_amount
+	)
+	shown = sorted(
+		(item["invoice_doctype"], item["invoice"], item["allocated_amount"]) for item in voucher["references"]
+	)
+	if (
+		_exact(entry.paid_amount) != voucher["paid_amount"]
+		or _exact(entry.received_amount) != voucher["paid_amount"]
+		or (entry.party_type, entry.party) != (voucher["party_type"], voucher["party"])
+		or posted != shown
+		or _exact(entry.unallocated_amount) != voucher["unallocated_amount"]
+		or entry.get("deductions")
+		or str(entry.posting_date) != voucher["posting_date"].isoformat()
+	):
+		raise Refused("the Payment Entry is not the voucher of the preview")
+	reconcile_vouchers(
+		voucher["bank_transaction"],
+		json.dumps([{"payment_doctype": PAYMENT_ENTRY, "payment_name": entry.name, "amount": paid}]),
+		is_new_voucher=True,
+	)
+	return entry.name
+
+
 def execute(preview: Mapping[str, object]) -> dict[str, object]:
 	"""Creates and submits the voucher of a preview and reconciles it with its Bank Transaction. The preview must
 	pass the checks that say the voucher is right (`REQUIRED_TO_EXECUTE`), its tax lines and those of the posted
@@ -736,6 +888,8 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 	voucher = _verify_preview(preview)
 	_verify_tax_lines(preview, voucher.get("lines") or ())
 	_verify_row(voucher["bank_transaction"], voucher["amount"])
+	if "references" in voucher:
+		_verify_parties(preview)
 	if voucher["doctype"] == JOURNAL_ENTRY:
 		entry = _execute_journal(voucher)
 		posted = [
@@ -748,6 +902,8 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 		]
 		_verify_tax_lines(preview, posted)
 		name = entry.name
+	elif "references" in voucher:
+		name = _execute_party_payment(voucher)
 	else:
 		_verify_payer(voucher)
 		name = _execute_payment(voucher)
@@ -889,6 +1045,16 @@ def posted_voucher(doctype: str, name: str) -> dict[str, object] | None:
 		"invoice_doctype": reference.reference_doctype if reference else None,
 		"invoice": reference.reference_name if reference else None,
 		"allocated_amount": _exact(reference.allocated_amount) if reference else None,
+		"references": [
+			{
+				"invoice_doctype": row.reference_doctype,
+				"invoice": row.reference_name,
+				"allocated_amount": _exact(row.allocated_amount),
+				"outstanding": _exact(row.outstanding_amount),
+			}
+			for row in document.references
+		],
+		"unallocated_amount": _exact(document.unallocated_amount),
 		"reference_no": document.get("reference_no"),
 		"remarks": document.get("remarks"),
 	}
@@ -924,7 +1090,15 @@ def suggest(document) -> str | None:
 		if document.bank_account
 		else None
 	)
-	return suggestions.suggested_action(vouchers[0], load_settings(document.company), bank_ledger)
+	values = transaction_values(document.name)
+	identifier = reading.counterparty_identifier(values)
+	parties = (
+		reading.counted_parties(identifier, party_accounts(identifier), document.company)
+		if identifier
+		else ()
+	)
+	voucher = vouchers[0] | {"counterparty_party": parties[0][1] if len(parties) == 1 else None}
+	return suggestions.suggested_action(voucher, load_settings(document.company), bank_ledger)
 
 
 def make_custom_fields() -> None:
