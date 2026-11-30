@@ -1059,3 +1059,60 @@ The payments to {party} are on hold.,Zahlungen an {party} sind gesperrt.
 {party} is disabled.,{party} ist deaktiviert.
 {party} is enabled and not on hold.,{party} ist aktiv und nicht gesperrt.
 {party} is frozen.,{party} ist eingefroren.
+"A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.","Eine Buchung auf das Konto der Regel: eine Bankbuchung am Datum der Zeile zwischen dem Bankkonto und diesem Konto, ein Zahlungsausgang in dessen Soll und ein Zahlungseingang in dessen Haben, mit der Zeile abgeglichen."
+"A returned direct debit goes out, but this row comes in.","Eine Rücklastschrift ist ein Zahlungsausgang, diese Zeile ist aber ein Zahlungseingang."
+"A returned direct debit: recognised and only ever proposed, as a Bank Entry on the date of the row that debits the returned collection to the clearing account and the return fee to the fee expense account and credits the bank account, when the text names both amounts.","Eine Rücklastschrift: erkannt und immer nur vorgeschlagen, als Bankbuchung am Datum der Zeile, die den zurückgegebenen Einzug auf das Verrechnungskonto und die Rücklastschriftgebühr auf das Gebührenkonto im Soll und das Bankkonto im Haben bucht, wenn der Text beide Beträge nennt."
+Account of the rule,Konto der Regel
+Account the rule may post to,"Konto, auf das die Regel buchen darf"
+Also load: {0},Auch laden: {0}
+Clearing Account,Verrechnungskonto
+"Every payment received with the event code T0006 and every refund with T1107 on the payment service's Bank Account is then posted to the account chosen, also the payment of a real customer, which so never reaches the customer's invoice. Load this rule only for a company that passes money of others through its payment service account and is not paid by its customers through the service.","Jeder Zahlungseingang mit dem Ereigniscode T0006 und jede Rückzahlung mit T1107 auf dem Bankkonto des Zahlungsdienstes wird dann auf das gewählte Konto gebucht, auch die Zahlung eines echten Kunden, die so nie dessen Rechnung erreicht. Laden Sie diese Regel nur für ein Unternehmen, das Geld anderer über sein Konto beim Zahlungsdienst weiterleitet und von seinen Kunden nicht über den Dienst bezahlt wird."
+Every starter rule the settings allow is loaded as a draft in the mode Shadow. The rules below are loaded only when you choose them.,"Jede Startregel, die die Einstellungen erlauben, wird als Entwurf im Modus Schatten geladen. Die Regeln unten werden nur geladen, wenn Sie sie wählen."
+"Fee of the payment service, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Gebühr des Zahlungsdienstes, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+Fees of the payment service,Gebühren des Zahlungsdienstes
+Largest Amount Without a Person,Höchstbetrag ohne Bestätigung
+Largest amount of the rule,Höchstbetrag der Regel
+Load,Laden
+Money of others passed through the payment service,Über den Zahlungsdienst weitergeleitetes Fremdgeld
+"Money of others passed through, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Weitergeleitetes Fremdgeld, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+Post Deposits,Zahlungseingänge buchen
+Post Deposits or Post Withdrawals of the rule,Zahlungseingänge buchen oder Zahlungsausgänge buchen der Regel
+Post Withdrawals,Zahlungsausgänge buchen
+Posting to a fixed account,Buchung auf ein festes Konto
+"Returned direct debit, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Rücklastschrift, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Returned direct debit, proposed only","Rücklastschrift, nur als Vorschlag"
+"Returned direct debits, proposed only","Rücklastschriften, nur als Vorschlag"
+Rows that come in are posted to the account.,Zahlungseingänge werden auf das Konto gebucht.
+Rows that go out are posted to the account.,Zahlungsausgänge werden auf das Konto gebucht.
+"The account the returned collection is proposed on, such as an account of items passed through; empty, the row is recognised as a return and left to a person without a voucher.","Das Konto, auf das der zurückgegebene Einzug vorgeschlagen wird, etwa ein Konto für durchlaufende Posten; leer wird die Zeile als Rücklastschrift erkannt und ohne Beleg einer Person überlassen."
+"The account the row is posted to, against the bank account.","Das Konto, auf das die Zeile gegen das Bankkonto gebucht wird."
+The account {account} of the rule belongs to another company.,Das Konto {account} der Regel gehört zu einem anderen Unternehmen.
+The account {account} of the rule does not exist.,Das Konto {account} der Regel gibt es nicht.
+The account {account} of the rule is a group account.,Das Konto {account} der Regel ist ein Gruppenkonto.
+The account {account} of the rule is disabled.,Das Konto {account} der Regel ist deaktiviert.
+"The account {account} of the rule is of the type {account_type}, which the rule never posts to: bank, cash, receivable, payable, tax, stock and asset accounts are kept by their own vouchers.","Das Konto {account} der Regel hat den Typ {account_type}, auf den die Regel nie bucht: Bank-, Kassen-, Forderungs-, Verbindlichkeits-, Steuer-, Lager- und Anlagenkonten führen ihre eigenen Belege."
+The account {account} of the rule is the ledger account of the row's bank account.,Das Konto {account} der Regel ist das Sachkonto des Bankkontos der Zeile.
+"The amount {amount} is within the largest amount of the rule, {bound}.","Der Betrag {amount} liegt im Höchstbetrag der Regel, {bound}."
+"The most a row may be, in the currency of the row, to be posted without a person; a larger row, and every row while this is empty, waits for a person to confirm it.","Der höchste Betrag einer Zeile in ihrer Währung, die ohne Bestätigung gebucht wird; eine größere Zeile, und jede Zeile, solange dies leer ist, wartet auf die Bestätigung einer Person."
+The optional starter rules chosen cannot be read: open Load Starter Rules again and choose them there.,Die gewählten optionalen Startregeln sind nicht lesbar: Öffnen Sie Startregeln laden erneut und wählen Sie sie dort.
+"The parameters are taken from the voucher posted by hand: review them, and fill in what is empty.","Die Parameter stammen aus dem von Hand gebuchten Beleg: Prüfen Sie sie und füllen Sie aus, was leer ist."
+"The returned amount {original} and the fee {fee} the text names do not add up to the amount of the row, {amount}: split the row by hand.","Der zurückgegebene Betrag {original} und die Gebühr {fee}, die der Text nennt, ergeben nicht den Betrag der Zeile, {amount}: Teilen Sie die Zeile von Hand auf."
+The row comes in and is posted to the credit of the account {account}.,Die Zeile ist ein Zahlungseingang und wird im Haben des Kontos {account} gebucht.
+The row goes out and is posted to the debit of the account {account}.,Die Zeile ist ein Zahlungsausgang und wird im Soll des Kontos {account} gebucht.
+The row is a returned direct debit.,Die Zeile ist eine Rücklastschrift.
+"The row is a returned direct debit: the collection of {original} came back, with a fee of {fee}.","Die Zeile ist eine Rücklastschrift: Der Einzug über {original} kam zurück, mit einer Gebühr von {fee}."
+The row is posted to the account {account}.,Die Zeile wird auf das Konto {account} gebucht.
+The rule does not post rows in this direction.,Die Regel bucht keine Zeilen in dieser Richtung.
+The rule may not post to the account {account}.,Die Regel darf nicht auf das Konto {account} buchen.
+The rule may post to the account {account}.,Die Regel darf auf das Konto {account} buchen.
+"The rule names no clearing account, so it proposes no voucher: book the returned amount against the customer, whose invoice is then open again, or onto a clearing account, and the fee as a bank fee, by hand.","Die Regel nennt kein Verrechnungskonto und schlägt daher keinen Beleg vor: Buchen Sie den zurückgegebenen Betrag gegen den Kunden, dessen Rechnung dann wieder offen ist, oder auf ein Verrechnungskonto, und die Gebühr als Bankgebühr, von Hand."
+The rule posts no rows that come in.,Die Regel bucht keine Zahlungseingänge.
+The rule posts no rows that go out.,Die Regel bucht keine Zahlungsausgänge.
+"The text does not name the returned amount and the fee (OAMT and COAM): split the row by hand, the returned amount against the customer or a clearing account and the fee as a bank fee.","Der Text nennt den zurückgegebenen Betrag und die Gebühr nicht (OAMT und COAM): Teilen Sie die Zeile von Hand auf, den zurückgegebenen Betrag gegen den Kunden oder ein Verrechnungskonto und die Gebühr als Bankgebühr."
+Within the largest amount of the rule,Im Höchstbetrag der Regel
+accounts of the company of the rule,Konten des Unternehmens der Regel
+"accounts that are no bank, cash, receivable, payable, tax, stock or asset account","Konten, die kein Bank-, Kassen-, Forderungs-, Verbindlichkeits-, Steuer-, Lager- oder Anlagenkonto sind"
+accounts that are no group,"Konten, die keine Gruppe sind"
+"posting to a fixed account, {debit} against {credit}","Buchung auf ein festes Konto, {debit} an {credit}"
+"returned direct debit, {debit} against {credit}","Rücklastschrift, {debit} an {credit}"
+"{0} needs {1}: choose it, or do not choose the rule.","{0} braucht {1}: Wählen Sie es, oder wählen Sie die Regel nicht."

@@ -607,6 +607,15 @@ class PromptTemplate:
 
 
 @dataclass(frozen=True)
+class Suggestion:
+	"""What the document a person posted suggests for a rule made from the decision: the name of the action and the
+	parameters it would read, such as the account the person posted to; the person reviews both before saving."""
+
+	action: str
+	parameters: Mapping[str, object] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Comparer:
 	"""How a pack tells what was done with a subject that has a shadow decision.
 
@@ -618,15 +627,16 @@ class Comparer:
 
 	`describe(doctype, name)`, when given, returns the `display.VoucherView` of the document a person posted, which the
 	form of a decision shows next to the proposal, or None; `suggest(document)` returns the name of the action whose
-	form the document a person posted for the subject has, or None, for a rule made from the decision. Both read the
-	site, only for a reader the app has let read what they show, and write nothing."""
+	form the document a person posted for the subject has, or a `Suggestion` with the action and its parameters, or
+	None, for a rule made from the decision. Both read the site, only for a reader the app has let read what they
+	show, and write nothing."""
 
 	name: str
 	trigger: str
 	compare: Callable[[Any, Preview], Comparison]
 	explain: Callable[[str], Any] | None = None
 	describe: Callable[[str, str], Any] | None = None
-	suggest: Callable[[Any], str | None] | None = None
+	suggest: Callable[[Any], str | Suggestion | None] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.COMPARER, self.name)

@@ -128,6 +128,19 @@ PHRASES: Mapping[Code, str] = {
 	"nearest; a person chooses what the payment settles.",
 	Code.NO_LIABILITY_NEAR_AMOUNT: "No open liability of the payee comes near the amount {amount}. Post the "
 	"liability, such as the payroll journal, dated on or before the row; the row is then looked at again.",
+	Code.FIXED_ACCOUNT_POSTING: "The row is posted to the account {account}.",
+	Code.DIRECTION_NOT_ALLOWED: "The rule does not post rows in this direction.",
+	Code.ACCOUNT_ALLOWED: "The rule may post to the account {account}.",
+	Code.ACCOUNT_NOT_ALLOWED: "The rule may not post to the account {account}.",
+	Code.AMOUNT_WITHIN_BOUND: "The amount {amount} is within the largest amount of the rule, {bound}.",
+	Code.DIRECT_DEBIT_RETURN: "The row is a returned direct debit.",
+	Code.RETURN_AMOUNTS_UNKNOWN: "The text does not name the returned amount and the fee (OAMT and COAM): split the "
+	"row by hand, the returned amount against the customer or a clearing account and the fee as a bank fee.",
+	Code.RETURN_AMOUNTS_DIFFER: "The returned amount {original} and the fee {fee} the text names do not add up to the "
+	"amount of the row, {amount}: split the row by hand.",
+	Code.RETURN_ACCOUNT_NOT_SET: "The rule names no clearing account, so it proposes no voucher: book the returned "
+	"amount against the customer, whose invoice is then open again, or onto a clearing account, and the fee as a "
+	"bank fee, by hand.",
 	Code.COUNTERPARTY_STOPPED: "The counterparty is on the stop list.",
 	Code.COUNTERPARTY_NOT_STOPPED: "The counterparty is not on the stop list.",
 	Code.AMOUNT_WITHIN_CAP: "The amount {amount} is within the limit for automatic posting, {cap}.",
@@ -192,6 +205,48 @@ VARIANTS: Mapping[tuple[Code, str, str], str] = {
 	(Code.DIRECTION_DOES_NOT_FIT, "kind", "fee"): "A bank fee goes out, but this row comes in.",
 	(Code.DIRECTION_DOES_NOT_FIT, "kind", "interest"): "Interest comes in, but this row goes out.",
 	(
+		Code.DIRECTION_DOES_NOT_FIT,
+		"kind",
+		"return",
+	): "A returned direct debit goes out, but this row comes in.",
+	(Code.DIRECTION_NOT_ALLOWED, "direction", "deposit"): "The rule posts no rows that come in.",
+	(Code.DIRECTION_NOT_ALLOWED, "direction", "withdrawal"): "The rule posts no rows that go out.",
+	(
+		Code.FIXED_ACCOUNT_POSTING,
+		"direction",
+		"deposit",
+	): "The row comes in and is posted to the credit of the account {account}.",
+	(
+		Code.FIXED_ACCOUNT_POSTING,
+		"direction",
+		"withdrawal",
+	): "The row goes out and is posted to the debit of the account {account}.",
+	(Code.ACCOUNT_NOT_ALLOWED, "why", "missing"): "The account {account} of the rule does not exist.",
+	(
+		Code.ACCOUNT_NOT_ALLOWED,
+		"why",
+		"company",
+	): "The account {account} of the rule belongs to another company.",
+	(Code.ACCOUNT_NOT_ALLOWED, "why", "group"): "The account {account} of the rule is a group account.",
+	(Code.ACCOUNT_NOT_ALLOWED, "why", "disabled"): "The account {account} of the rule is disabled.",
+	(
+		Code.ACCOUNT_NOT_ALLOWED,
+		"why",
+		"type",
+	): "The account {account} of the rule is of the type {account_type}, "
+	"which the rule never posts to: bank, cash, receivable, payable, tax, stock and asset accounts are kept by "
+	"their own vouchers.",
+	(
+		Code.ACCOUNT_NOT_ALLOWED,
+		"why",
+		"bank_ledger",
+	): "The account {account} of the rule is the ledger account of the row's bank account.",
+	(
+		Code.DIRECT_DEBIT_RETURN,
+		"original",
+		ANY,
+	): "The row is a returned direct debit: the collection of {original} came back, with a fee of {fee}.",
+	(
 		Code.SERVICE_TRANSFER_EVENT,
 		"account",
 		ANY,
@@ -246,6 +301,8 @@ INVOICE_PLACES = (("Sales Invoice", "name"), ("Purchase Invoice", "bill_no"))
 """Where an invoice number a text names is looked up: a sales invoice by its name, a purchase invoice by the number of
 the supplier."""
 INVOICE_KINDS = {"sales": INVOICE_PLACES[:1], "purchase": INVOICE_PLACES[1:]}
+ACCOUNT_CODES = frozenset({Code.FIXED_ACCOUNT_POSTING, Code.ACCOUNT_ALLOWED, Code.ACCOUNT_NOT_ALLOWED})
+"""The codes whose parameter `account` is a ledger account, shown linked to it."""
 INVOICE_CODES = frozenset(
 	{
 		Code.INVOICE_NUMBER_FOUND,
@@ -262,7 +319,7 @@ INVOICE_CODES = frozenset(
 	}
 )
 
-AMOUNTS = frozenset({"amount", "outstanding", "difference", "bound", "cap", "debit", "credit"})
+AMOUNTS = frozenset({"amount", "outstanding", "difference", "bound", "cap", "debit", "credit", "original", "fee"})
 DATES = frozenset({"date", "start"})
 LISTS = frozenset({"numbers", "quoted", "roles", "balances"})
 NAMED = frozenset({"field", "setting"})
@@ -316,6 +373,9 @@ NAMES: Mapping[str, str] = {
 	"references": "Invoices of the voucher",
 	"counterparty_party_count": "Parties with the counterparty's account",
 	"period_phrases": "Phrases of the Current Month",
+	"fixed_account": "Account of the rule",
+	"directions": "Post Deposits or Post Withdrawals of the rule",
+	"max_amount": "Largest amount of the rule",
 }
 """The plain names of the fields and settings that a reason names by their key."""
 
@@ -349,6 +409,10 @@ EVIDENCE = frozenset(
 		Code.INVOICE_OF_NAMED_PERIOD,
 		Code.INVOICE_OF_BOOKING_MONTH,
 		Code.NO_OPEN_INVOICE,
+		Code.FIXED_ACCOUNT_POSTING,
+		Code.ACCOUNT_ALLOWED,
+		Code.AMOUNT_WITHIN_BOUND,
+		Code.DIRECT_DEBIT_RETURN,
 	}
 )
 """The codes that speak for a posting; the first reason of a decision that is not among them is why it is not
@@ -581,6 +645,8 @@ def sentence(code: object, params: Mapping[str, object]) -> Sentence | None:
 	values = {key: _value(key, value) for key, value in plain.items()}
 	if _text(plain.get("party")) and _text(plain.get("party_type")):
 		values["party"] = _party(plain["party"], plain["party_type"])
+	if member in ACCOUNT_CODES and _text(plain.get("account")):
+		values["account"] = Reference(plain["account"], (("Account", "name"),))
 	if member in INVOICE_CODES:
 		places = INVOICE_KINDS.get(plain.get("kind", ""), INVOICE_PLACES)
 		for key in ("numbers", "number"):

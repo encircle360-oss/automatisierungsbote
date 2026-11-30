@@ -220,6 +220,10 @@ STARTER_VERSION_MADE = (
 	"Made from the starter rule as this version of the app ships it. The versions before stay as they are until "
 	"this draft is released."
 )
+STARTER_OPTIONAL_INVALID = (
+	"The optional starter rules chosen cannot be read: open Load Starter Rules again and choose them there."
+)
+STARTER_OPTIONAL_MISSING = "{0} needs {1}: choose it, or do not choose the rule."
 OWN_BANK_PLACE = "{0}: {1}"
 LIABILITY_ACCOUNT_PLACE = "Liability account {0}: {1}"
 PAYEE_PLACE = "Payee {0}: {1}"

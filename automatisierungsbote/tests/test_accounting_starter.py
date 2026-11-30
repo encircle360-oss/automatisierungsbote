@@ -16,6 +16,8 @@ from automatisierungsbote.core.rules import rule_hash, validate_rule
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import plans
 from automatisierungsbote.packs.accounting.actions import (
+	account_posting,
+	direct_debit_return,
 	fee,
 	interest,
 	invoice_payment,
@@ -29,9 +31,11 @@ from automatisierungsbote.packs.accounting.results import Code
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings, LiabilityAccount
 from automatisierungsbote.packs.accounting.starter import (
 	CASES,
+	OPTIONAL,
 	REMARKS,
 	TITLES,
 	KnownVersion,
+	WARNINGS,
 	MissingSettings,
 	Standing,
 	key_suffix,
@@ -147,15 +151,21 @@ class StarterRulesTest(TestCase):
 				"wage_tax",
 				"social_security",
 				"net_wages",
+				"service_fees",
+				"third_party_money",
+				"direct_debit_return",
 			),
 		)
-		self.assertEqual([rule.case for rule in self.rules], list(CASES))
+		self.assertEqual(tuple(OPTIONAL), ("third_party_money",))
+		self.assertEqual([rule.case for rule in self.rules], [case for case in CASES if case not in OPTIONAL])
 		self.assertEqual(self.missing, ())
 		self.assertEqual(set(TITLES), set(CASES))
 		self.assertEqual(set(REMARKS), set(CASES))
 
 	def test_each_key_names_the_case_and_the_company(self):
-		self.assertEqual([rule.key for rule in self.rules], [f"bank.{case}.ext" for case in CASES])
+		self.assertEqual(
+			[rule.key for rule in self.rules], [f"bank.{case}.ext" for case in CASES if case not in OPTIONAL]
+		)
 
 	def test_each_rule_is_valid_against_the_registry_and_names_its_trigger_and_action(self):
 		actions = {
@@ -172,22 +182,34 @@ class StarterRulesTest(TestCase):
 			"wage_tax": liability_payment.LIABILITY_PAYMENT,
 			"social_security": liability_payment.LIABILITY_PAYMENT,
 			"net_wages": liability_payment.LIABILITY_PAYMENT,
+			"service_fees": account_posting.ACCOUNT_POSTING,
+			"third_party_money": account_posting.ACCOUNT_POSTING,
+			"direct_debit_return": direct_debit_return.DIRECT_DEBIT_RETURN,
 		}
-		for rule in self.rules:
+		rules, _missing = starter_rules(FULL, "ext", {"third_party_money": {"account": "Money of others"}})
+		self.assertEqual([rule.case for rule in rules], list(CASES))
+		for rule in rules:
 			with self.subTest(case=rule.case):
 				compiled(rule)
 				self.assertEqual((rule.trigger, rule.action), (TRIGGER, actions[rule.case]))
 				self.assertEqual(rule.checks, ())
 
-	def test_the_rules_name_no_account(self):
-		"""Accounts come from the settings by their role when the action builds its voucher."""
+	def test_the_rules_name_an_account_only_in_a_link_parameter_of_their_action(self):
+		"""Accounts come from the settings by their role when the action builds its voucher, or are named in a
+		parameter that the form shows as a link to the account and the site checks at save, release and execution."""
 		accounts = {"Transit", "Bank charges", "Interest income", "Wage tax", "Net wages", "Social security"}
 		for rule in self.rules:
+			links = {
+				item.key
+				for item in REGISTRY.action(rule.action).parameters
+				if item.document_type == "Account"
+			}
 			values = {item.value for item in rule.conditions} | {
-				value for value in rule.parameters.values() if isinstance(value, str)
+				value for key, value in rule.parameters.items() if isinstance(value, str) and key not in links
 			}
 			with self.subTest(case=rule.case):
 				self.assertEqual(accounts & values, set())
+		self.assertEqual(self.by_case["service_fees"].parameters["account"], "Bank charges")
 
 	def test_each_remark_template_has_only_placeholders_of_the_voucher(self):
 		for rule in self.rules:
@@ -265,10 +287,59 @@ class StarterRulesTest(TestCase):
 				counterparty_iban=EMPLOYEE_IBAN,
 				counterparty_is_own_account=False,
 			),
+			"service_fees": withdrawal(service_event_code="T0006-fee", service_fee_row=True),
+			"direct_debit_return": withdrawal(
+				description="SEPA-Lastschrift Retoure EREF+C-2027-0042 OAMT+44,63 COAM+3,00",
+				transaction_type="Retoure",
+				counterparty_iban=CUSTOMER_IBAN,
+				counterparty_is_own_account=False,
+			),
 		}
 		for case, facts in rows.items():
 			with self.subTest(case=case):
 				self.assertEqual(matching(self.rules, facts), [(case, frozenset())])
+
+	def test_the_fees_of_the_payment_service_by_their_event_code(self):
+		"""A fee row of the payment service carries a code that ends in -fee in its transaction type, whatever its
+		text says; its cashback is posted to the fee expense account too."""
+		for facts in (
+			withdrawal(service_event_code="T1107-fee", service_fee_row=True, description="Refund"),
+			deposit(service_event_code="T1107-fee", service_fee_row=True),
+			deposit(service_event_code="T0801", service_fee_row=False),
+		):
+			with self.subTest(facts=facts):
+				self.assertEqual(matching(self.rules, facts), [("service_fees", frozenset())])
+		for facts in (
+			withdrawal(service_event_code="T0801", service_fee_row=False),
+			deposit(service_event_code="T0006", service_fee_row=False),
+			withdrawal(service_fee_row=None, service_event_code=None, description="Payment"),
+		):
+			with self.subTest(facts=facts):
+				self.assertNotIn("service_fees", [case for case, _unknown in matching(self.rules, facts)])
+		rule = self.by_case["service_fees"]
+		self.assertEqual(
+			(rule.parameters["deposits"], rule.parameters["withdrawals"], rule.parameters["max_amount"]),
+			(True, True, 100),
+		)
+
+	def test_a_returned_direct_debit_is_never_taken_for_a_fee_or_a_payment_alone(self):
+		"""A return whose text names its fee matches the fee rule too, and the decision goes to a person."""
+		for facts in (
+			withdrawal(
+				description="RUECKLASTSCHRIFT Entgelt 3,00 MREF+M-0042", counterparty_iban=CUSTOMER_IBAN
+			),
+			withdrawal(description="Rücklastschrift Gebühr", transaction_type="Retoure"),
+		):
+			with self.subTest(facts=facts):
+				self.assertEqual(
+					sorted(case for case, _unknown in matching(self.rules, facts)),
+					["direct_debit_return", "fee"],
+				)
+		self.assertEqual(
+			matching(self.rules, withdrawal(transaction_type="Retoure", description="SEPA EREF+X OAMT+1,00")),
+			[("direct_debit_return", frozenset())],
+		)
+		self.assertEqual(matching(self.rules, deposit(transaction_type="Retoure", description="Retoure")), [])
 
 	def test_a_row_of_no_case_matches_no_rule(self):
 		self.assertEqual(
@@ -540,7 +611,7 @@ class MissingSettingsTest(TestCase):
 	def missing(self, settings) -> dict[str, tuple]:
 		rules, missing = starter_rules(settings, "ext")
 		self.assertEqual({rule.case for rule in rules} & {item.case for item in missing}, set())
-		self.assertEqual(len(rules) + len(missing), len(CASES))
+		self.assertEqual(len(rules) + len(missing), len(CASES) - len(OPTIONAL))
 		for item in missing:
 			self.assertIsInstance(item, MissingSettings)
 			self.assertEqual((item.key, item.title), (f"bank.{item.case}.ext", TITLES[item.case]))
@@ -566,6 +637,7 @@ class MissingSettingsTest(TestCase):
 				"wage_tax": (("liabilities",), "wage_tax"),
 				"social_security": (("liabilities",), "social_security"),
 				"net_wages": (("liabilities",), "net_wages"),
+				"service_fees": (("fee_expense_account", "service_bank_account"), None),
 			},
 		)
 
@@ -664,3 +736,67 @@ class StandingTest(TestCase):
 			),
 			2,
 		)
+
+
+class OptionalStarterRulesTest(TestCase):
+	"""Money of others passed through the payment service: the rule is loaded only when the manager chooses it, with
+	the account, because it posts every payment with its event codes there, a customer's too."""
+
+	def test_an_optional_rule_is_built_only_when_chosen_with_the_values_it_asks_for(self):
+		self.assertNotIn("third_party_money", [rule.case for rule in starter_rules(FULL, "ext")[0]])
+		chosen = {"third_party_money": {"account": "Money of others", "max_amount": 5, "remark": "x"}}
+		rules, missing = starter_rules(FULL, "ext", chosen)
+		(rule,) = [rule for rule in rules if rule.case == "third_party_money"]
+		self.assertEqual(missing, ())
+		self.assertEqual(rule.key, "bank.third_party_money.ext")
+		self.assertEqual(
+			dict(rule.parameters),
+			{
+				"account": "Money of others",
+				"deposits": True,
+				"withdrawals": True,
+				"max_amount": 1000,
+				"remark": REMARKS["third_party_money"],
+			},
+		)
+		compiled(rule)
+		self.assertEqual(OPTIONAL["third_party_money"].asks, ("account",))
+		self.assertIn("real customer", WARNINGS["third_party_money"])
+
+	def test_it_matches_the_payments_received_and_refunded(self):
+		rules, _missing = starter_rules(FULL, "ext", {"third_party_money": {"account": "Money of others"}})
+		for facts in (
+			deposit(service_event_code="T0006", service_fee_row=False),
+			withdrawal(service_event_code="T1107", service_fee_row=False),
+		):
+			with self.subTest(facts=facts):
+				self.assertEqual(matching(rules, facts), [("third_party_money", frozenset())])
+		for facts in (
+			withdrawal(service_event_code="T0006", service_fee_row=False),
+			deposit(service_event_code="T1107", service_fee_row=False),
+		):
+			with self.subTest(facts=facts):
+				self.assertEqual(matching(rules, facts), [])
+		self.assertEqual(
+			matching(rules, withdrawal(service_event_code="T0006-fee", service_fee_row=True)),
+			[("service_fees", frozenset())],
+		)
+
+	def test_without_the_account_of_the_payment_service_it_is_named_with_the_setting(self):
+		settings = replace(FULL, service_bank_account=None)
+		rules, missing = starter_rules(settings, "ext", {"third_party_money": "not a mapping"})
+		self.assertNotIn("third_party_money", [rule.case for rule in rules])
+		self.assertIn(
+			MissingSettings(
+				"third_party_money",
+				"bank.third_party_money.ext",
+				TITLES["third_party_money"],
+				("service_bank_account",),
+			),
+			missing,
+		)
+
+	def test_a_choice_that_is_no_mapping_gives_no_value(self):
+		rules, _missing = starter_rules(FULL, "ext", {"third_party_money": "not a mapping"})
+		(rule,) = [rule for rule in rules if rule.case == "third_party_money"]
+		self.assertNotIn("account", rule.parameters)

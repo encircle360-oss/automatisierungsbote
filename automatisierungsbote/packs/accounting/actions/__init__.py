@@ -9,6 +9,8 @@ from collections.abc import Callable, Mapping
 
 from automatisierungsbote.core.registry import Parameter
 from automatisierungsbote.packs.accounting.actions import (
+	account_posting,
+	direct_debit_return,
 	fee,
 	interest,
 	invoice_payment,
@@ -19,7 +21,16 @@ from automatisierungsbote.packs.accounting.actions import (
 from automatisierungsbote.packs.accounting.actions.parts import PackAction
 from automatisierungsbote.packs.accounting.plans import Context
 
-MODULES = (transfer_leg, party_payment, invoice_payment, fee, interest, liability_payment)
+MODULES = (
+	transfer_leg,
+	party_payment,
+	invoice_payment,
+	fee,
+	interest,
+	liability_payment,
+	account_posting,
+	direct_debit_return,
+)
 """The modules of the actions; their order is the order of the starter rules and of the suggestions."""
 
 DECLARED: tuple[PackAction, ...] = tuple(module.ACTION for module in MODULES)

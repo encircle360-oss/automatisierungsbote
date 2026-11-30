@@ -102,6 +102,16 @@ class Code(StrEnum):
 	NEAREST_LIABILITY = "nearest_liability"
 	NEAREST_LIABILITY_UNCLEAR = "nearest_liability_unclear"
 	NO_LIABILITY_NEAR_AMOUNT = "no_liability_near_amount"
+	# Postings to a fixed account
+	FIXED_ACCOUNT_POSTING = "fixed_account_posting"
+	DIRECTION_NOT_ALLOWED = "direction_not_allowed"
+	ACCOUNT_ALLOWED = "account_allowed"
+	ACCOUNT_NOT_ALLOWED = "account_not_allowed"
+	AMOUNT_WITHIN_BOUND = "amount_within_bound"
+	DIRECT_DEBIT_RETURN = "direct_debit_return"
+	RETURN_AMOUNTS_UNKNOWN = "return_amounts_unknown"
+	RETURN_AMOUNTS_DIFFER = "return_amounts_differ"
+	RETURN_ACCOUNT_NOT_SET = "return_account_not_set"
 	# Guards
 	COUNTERPARTY_STOPPED = "counterparty_stopped"
 	COUNTERPARTY_NOT_STOPPED = "counterparty_not_stopped"
@@ -207,12 +217,14 @@ class Role(StrEnum):
 	FEE_EXPENSE = "fee_expense"
 	INTEREST_INCOME = "interest_income"
 	LIABILITY = "liability"
+	ACCOUNT = "account"
 
 
 @dataclass(frozen=True)
 class PostingLine:
 	"""One line of a posting. `qualifier` says which account of the role: the own account key for `bank`, the
-	account role of the liability for `liability`; `party` is the party the line belongs to, if any."""
+	account role of the liability for `liability`, the ledger account itself for `account`; `party` is the party the
+	line belongs to, if any."""
 
 	role: Role
 	side: Side
