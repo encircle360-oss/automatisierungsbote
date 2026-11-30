@@ -333,35 +333,45 @@
 						"key": "codes",
 						"label": "Bank Transaction Codes",
 						"help": "The bank transaction codes that mark a row of this kind, one per line.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "lines",
 						"key": "phrases",
 						"label": "Phrases of the Text",
 						"help": "The words that mark a row of this kind in its text, one per line; each matches as whole words, whatever the case.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "lines",
 						"key": "other_phrases",
 						"label": "Phrases of the Other Kind",
 						"help": "The words that mark a row of the other kind in its text, interest for a fee and a fee for interest, one per line; a row that names both kinds is left to a person.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "number",
 						"key": "max_amount",
 						"label": "Largest Amount",
 						"help": "The most a row of this kind may be, in the currency of the row; without it no row is certain.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "check",
 						"key": "accept_unknown_counterparty",
 						"label": "Accept a Row Without a Counterparty",
 						"help": "A row that names no counterparty is taken as a row of the account's own bank.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "text",
@@ -376,7 +386,9 @@
 							"posting_date",
 							"rule_key",
 							"rule_version"
-						]
+						],
+						"document_type": null,
+						"filters": []
 					}
 				],
 				"describe": "describe_proposal",
@@ -401,35 +413,45 @@
 						"key": "codes",
 						"label": "Bank Transaction Codes",
 						"help": "The bank transaction codes that mark a row of this kind, one per line.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "lines",
 						"key": "phrases",
 						"label": "Phrases of the Text",
 						"help": "The words that mark a row of this kind in its text, one per line; each matches as whole words, whatever the case.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "lines",
 						"key": "other_phrases",
 						"label": "Phrases of the Other Kind",
 						"help": "The words that mark a row of the other kind in its text, interest for a fee and a fee for interest, one per line; a row that names both kinds is left to a person.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "number",
 						"key": "max_amount",
 						"label": "Largest Amount",
 						"help": "The most a row of this kind may be, in the currency of the row; without it no row is certain.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "check",
 						"key": "accept_unknown_counterparty",
 						"label": "Accept a Row Without a Counterparty",
 						"help": "A row that names no counterparty is taken as a row of the account's own bank.",
-						"placeholders": []
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
 					},
 					{
 						"type": "text",
@@ -444,7 +466,9 @@
 							"posting_date",
 							"rule_key",
 							"rule_version"
-						]
+						],
+						"document_type": null,
+						"filters": []
 					}
 				],
 				"describe": "describe_proposal",
@@ -477,7 +501,9 @@
 							"posting_date",
 							"rule_key",
 							"rule_version"
-						]
+						],
+						"document_type": null,
+						"filters": []
 					}
 				],
 				"describe": "describe_proposal",
@@ -527,7 +553,9 @@
 							"posting_date",
 							"rule_key",
 							"rule_version"
-						]
+						],
+						"document_type": null,
+						"filters": []
 					}
 				],
 				"describe": "describe_proposal",
@@ -560,7 +588,9 @@
 							"posting_date",
 							"rule_key",
 							"rule_version"
-						]
+						],
+						"document_type": null,
+						"filters": []
 					}
 				],
 				"describe": "describe_proposal",

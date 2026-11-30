@@ -967,3 +967,10 @@ Done by hand and undone: {doctype} {name},Von Hand erledigt und rückgängig gem
 No decision by hand records this voucher for this bank transaction: reload the row.,Keine Entscheidung von Hand hält diesen Beleg für diese Banktransaktion fest: Laden Sie die Zeile neu.
 No decision by hand about the document records this voucher.,Keine Entscheidung von Hand zu dem Dokument hält diesen Beleg fest.
 Automatisierungsbote Reviewer,Automatisierungsbote Prüfer
+{0}: {1} is not the name of a document; choose one from the list.,{0}: {1} ist nicht der Name eines Dokuments; wählen Sie eines aus der Liste.
+{0} is not a list of different names of documents; choose them from the list.,{0} ist keine Liste verschiedener Namen von Dokumenten; wählen Sie sie aus der Liste.
+{0}: {1} does not exist; choose one from the list.,{0}: {1} gibt es nicht; wählen Sie eines aus der Liste.
+{0}: {1} is disabled; enable it or choose another one from the list.,{0}: {1} ist deaktiviert; aktivieren Sie es oder wählen Sie ein anderes aus der Liste.
+"{0}: {1} does not fit, because the parameter takes only {2}; choose another one from the list.","{0}: {1} passt nicht, denn der Parameter nimmt nur {2}; wählen Sie ein anderes aus der Liste."
+"Nothing was executed, because a document the parameters name no longer fits; correct the rule in a new version, or use Change to execute with own values: {0}","Es wurde nichts ausgeführt, weil ein Dokument, das die Parameter nennen, nicht mehr passt; korrigieren Sie die Regel in einer neuen Version oder führen Sie mit Ändern und eigenen Werten aus: {0}"
+"You may not read {0}, so the list offers nothing to choose. Ask your administrator for one of the roles that may read {0}: {1}.","Sie dürfen {0} nicht lesen, daher bietet die Liste nichts zur Auswahl. Bitten Sie Ihre Administration um eine der Rollen, die {0} lesen dürfen: {1}."

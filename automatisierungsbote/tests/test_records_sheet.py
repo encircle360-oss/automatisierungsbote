@@ -6,13 +6,15 @@ from datetime import datetime
 from unittest import TestCase
 
 from automatisierungsbote.core.conditions import Operator
-from automatisierungsbote.core.display import Formatter
+from automatisierungsbote.core.display import Formatter, Found
 from automatisierungsbote.core.questions import Choice, Extraction, Field
 from automatisierungsbote.core.registry import (
 	Action,
 	Fact,
 	FactProvider,
 	FactType,
+	Parameter,
+	ParameterType,
 	PromptTemplate,
 	Registry,
 	Trigger,
@@ -293,6 +295,50 @@ class SheetTest(TestCase):
 		)
 		self.assertEqual(sheet["trigger"]["text"], "When the event on_update of a Note occurs")
 		self.assertEqual(sheet["action"]["summary"], "")
+
+	def test_a_document_a_link_names_reads_with_its_title(self):
+		registry = steps()
+		registry.declare(
+			Action(
+				"todo.assign",
+				lambda facts, parameters: {},
+				lambda preview: None,
+				lambda reference, reason: None,
+				parameters=(
+					Parameter("employee", ParameterType.LINK, "Employee", document_type="Employee"),
+					Parameter("suppliers", ParameterType.LINKS, "Suppliers", document_type="Supplier"),
+					Parameter("account", ParameterType.LINK, "Account", document_type="Account"),
+				),
+			),
+			pack="notes",
+		)
+		titles = {
+			("Employee", "HR-EMP-00001"): "Erika Example",
+			("Supplier", "SUP-0001"): "Example Supplies Ltd",
+		}
+
+		def find(reference):
+			doctype = reference.places[0][0]
+			return Found(doctype, reference.value, reference.value, titles.get((doctype, reference.value)))
+
+		sheet = rule_sheet(
+			rule(
+				rule_trigger="note.saved",
+				action="todo.assign",
+				parameters='{"employee": "HR-EMP-00001", "suppliers": ["SUP-0001", "SUP-0002"]}',
+			),
+			(),
+			registry,
+			Formatter(find=find),
+		)
+		self.assertEqual(
+			sheet["action"]["parameters"],
+			[
+				{"label": "Employee", "value": "Erika Example (HR-EMP-00001)"},
+				{"label": "Suppliers", "value": "Example Supplies Ltd (SUP-0001); SUP-0002"},
+				{"label": "Account", "value": "not set"},
+			],
+		)
 
 
 def steps() -> Registry:

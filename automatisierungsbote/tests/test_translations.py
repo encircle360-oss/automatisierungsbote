@@ -72,13 +72,14 @@ def title_texts() -> set[str]:
 
 
 def parameter_texts() -> set[str]:
-	"""The labels and help texts of the parameters the actions of the packs declare."""
+	"""The labels and help texts of the parameters the actions of the packs declare, and what each filter of a link
+	parameter requires."""
 	registry = build(PACKS)
 	return {
 		text
 		for name in registry.names(Kind.ACTION)
 		for parameter in registry.action(name).parameters
-		for text in (parameter.label, parameter.help)
+		for text in (parameter.label, parameter.help, *(item.requirement for item in parameter.filters))
 	} - {""}
 
 
