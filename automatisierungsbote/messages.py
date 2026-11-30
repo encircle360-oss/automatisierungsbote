@@ -196,6 +196,10 @@ OWN_BANK_PLACE = "{0}: {1}"
 LIABILITY_ACCOUNT_PLACE = "Liability account {0}: {1}"
 PAYEE_PLACE = "Payee {0}: {1}"
 SETTING_UNREADABLE = "{0} does not have the documented form; correct it as JSON."
+SERVICE_ACCOUNT_MISSING = "Choose the Bank Account of the Payment Service first."
+SERVICE_ACCOUNT_INVALID = (
+	"The Bank Account of the Payment Service is not a company Bank Account of the company."
+)
 
 REPORT_CUT = (
 	"Only the first {0} records are shown: narrow the filters to see the rest, and do not add up these rows."

@@ -218,6 +218,7 @@ class TranslationsTest(TestCase):
 			| title_texts()
 			| parameter_texts()
 			| starter_texts()
+			| set(pickers.EVENT_CODE_MEANINGS.values())
 			| presentation_texts()
 			| report_texts()
 		)

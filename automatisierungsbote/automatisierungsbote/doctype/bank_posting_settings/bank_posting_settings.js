@@ -3,6 +3,10 @@
 // The two JSON fields, the own banks and the liabilities, show a summary and an editor in place of the code editor,
 // which stays reachable with Show as JSON. The server reads, writes and checks the values; applying an editor only
 // sets its field, and saving the settings validates them as always.
+//
+// The event codes and the IBANs of the payment service show what they hold, with Choose Event Codes and Suggest IBANs,
+// which offer what the Bank Transactions show; the text stays reachable with Show as Text. The IBANs a suggestion
+// offers come masked and under a key, and the server writes the chosen ones into the value it returns.
 const SETTINGS = "automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings";
 const EDITED = ["own_banks", "liabilities"];
 const html = (text) => frappe.utils.escape_html(text == null ? "" : String(text));
@@ -28,6 +32,12 @@ frappe.ui.form.on("Bank Posting Settings", {
 		show_summaries_later(frm);
 	},
 	liabilities(frm) {
+		show_summaries_later(frm);
+	},
+	service_event_codes(frm) {
+		show_summaries_later(frm);
+	},
+	service_counterparty_ibans(frm) {
 		show_summaries_later(frm);
 	},
 });
@@ -68,10 +78,26 @@ function show_summaries(frm) {
 		.call(`${SETTINGS}.editor_summary`, {
 			own_banks: frm.doc.own_banks || null,
 			liabilities: frm.doc.liabilities || null,
+			service_event_codes: frm.doc.service_event_codes || null,
+			service_counterparty_ibans: frm.doc.service_counterparty_ibans || null,
 		})
 		.then(({ message }) => {
 			render_area(frm, "own_banks", message.own_banks, own_banks_lines, edit_own_banks);
 			render_area(frm, "liabilities", message.liabilities, liability_lines, edit_liabilities);
+			render_picker_area(
+				frm,
+				"service_event_codes",
+				event_code_lines(message.service_event_codes),
+				__("Choose Event Codes"),
+				choose_event_codes
+			);
+			render_picker_area(
+				frm,
+				"service_counterparty_ibans",
+				service_iban_lines(message.service_counterparty_ibans),
+				__("Suggest IBANs"),
+				suggest_ibans
+			);
 		});
 }
 
@@ -122,6 +148,225 @@ function render_area(frm, fieldname, summary, lines, edit) {
 		})
 		.appendTo(buttons)
 		.toggle(readable);
+}
+
+// The area above the text of a field of the payment service: what it holds, the button of its picker and Show as
+// Text; a value the summary cannot read shows the text.
+function render_picker_area(frm, fieldname, content, label, choose) {
+	const field = frm.fields_dict[fieldname];
+	if (!field || !field.$wrapper) {
+		return;
+	}
+	let area = field.$wrapper.find(".automation-editor-area");
+	if (!area.length) {
+		area = $('<div class="automation-editor-area"></div>');
+		field.$wrapper.find(".control-input-wrapper").before(area);
+	}
+	const readable = content !== null;
+	const lines = readable
+		? content
+		: [
+				`<span class="text-danger">${html(
+					__("{0} holds an entry that is not a valid IBAN; correct it as text.", [__(field.df.label)])
+				)}</span>`,
+		  ];
+	area.html(`
+		<div class="automation-summary" style="margin-bottom: var(--margin-sm); color: var(--text-color);">
+			${lines.map((line) => `<div>${line}</div>`).join("")}
+		</div>
+		<div class="automation-buttons" style="margin-bottom: var(--margin-sm);"></div>
+	`);
+	const buttons = area.find(".automation-buttons");
+	if (frm.has_perm("write") && frm.doc.company) {
+		$(`<button type="button" class="btn btn-xs btn-default">${html(label)}</button>`)
+			.on("click", () => choose(frm))
+			.appendTo(buttons);
+	}
+	const raw = field.$wrapper.find(".control-input-wrapper");
+	const shown = !readable || Boolean(field.automation_text_shown);
+	raw.toggle(shown);
+	$(
+		`<button type="button" class="btn btn-xs btn-link" aria-expanded="${shown}">${html(
+			shown ? __("Hide Text") : __("Show as Text")
+		)}</button>`
+	)
+		.on("click", () => {
+			field.automation_text_shown = !shown;
+			render_picker_area(frm, fieldname, content, label, choose);
+		})
+		.appendTo(buttons)
+		.toggle(readable);
+}
+
+function event_code_lines(summary) {
+	if (!summary.length) {
+		return [`<span class="text-muted">${html(__("No event code is set."))}</span>`];
+	}
+	return summary.map((item) =>
+		item.meaning ? `<strong>${html(item.code)}</strong>: ${html(item.meaning)}` : `<strong>${html(item.code)}</strong>`
+	);
+}
+
+function service_iban_lines(summary) {
+	if (summary === null) {
+		return null;
+	}
+	if (!summary.length) {
+		return [`<span class="text-muted">${html(__("No IBAN is set."))}</span>`];
+	}
+	return [summary.map(html).join(" · ")];
+}
+
+function service_account_named(frm) {
+	if (frm.doc.service_bank_account) {
+		return true;
+	}
+	frappe.msgprint(__("Choose the Bank Account of the Payment Service first."));
+	return false;
+}
+
+// One line of the dialog of the event codes: the code with its meaning where one is known, then what the rows of the
+// payment service show of it, or that they do not show it.
+function event_code_label(item) {
+	const parts = [item.meaning ? `${item.code} – ${item.meaning}` : item.code];
+	if (item.seen) {
+		const directions = { deposit: __("Deposit"), withdrawal: __("Withdrawal") };
+		parts.push(item.rows === 1 ? __("1 row") : __("{0} rows", [item.rows]));
+		parts.push(item.directions.map((direction) => directions[direction] || direction).join(", "));
+		if (item.latest) {
+			parts.push(__("latest {0}", [frappe.datetime.str_to_user(item.latest)]));
+		}
+	} else {
+		parts.push(__("not seen in the data"));
+	}
+	return parts.filter(Boolean).join(" · ");
+}
+
+function choose_event_codes(frm) {
+	if (!service_account_named(frm)) {
+		return;
+	}
+	const account = frm.doc.service_bank_account;
+	frappe
+		.call(`${SETTINGS}.event_code_choices`, {
+			company: frm.doc.company,
+			service_bank_account: account,
+			service_event_codes: frm.doc.service_event_codes || null,
+		})
+		.then(({ message }) => {
+			const codes = message.codes;
+			const intro = codes.some((item) => item.seen)
+				? __(
+						"The event codes on the Bank Transactions of {0}. Tick the codes of the transfers between the payment service and the bank.",
+						[account]
+				  )
+				: __("No Bank Transaction of {0} carries an event code yet.", [account]);
+			const dialog = new frappe.ui.Dialog({
+				title: __("Choose Event Codes"),
+				size: "large",
+				fields: [
+					{ fieldtype: "HTML", options: `<p class="text-muted">${html(intro)}</p>` },
+					{
+						fieldtype: "MultiCheck",
+						fieldname: "codes",
+						label: __("Event Codes of Transfers"),
+						columns: 1,
+						// The value of a box is its place in the list, because a code comes from the bank's data.
+						options: codes.map((item, index) => ({
+							label: html(event_code_label(item)),
+							value: String(index),
+							checked: item.chosen,
+						})),
+					},
+				],
+				primary_action_label: __("Apply"),
+				primary_action(values) {
+					frappe
+						.call({
+							method: `${SETTINGS}.apply_event_codes`,
+							args: {
+								company: frm.doc.company,
+								service_event_codes: frm.doc.service_event_codes || null,
+								codes: JSON.stringify((values.codes || []).map((index) => codes[Number(index)].code)),
+							},
+							freeze: true,
+						})
+						.then(({ message }) => {
+							frm.set_value("service_event_codes", message.value || null);
+							dialog.hide();
+						});
+				},
+			});
+			dialog.show();
+		});
+}
+
+// One line of the dialog of the IBANs: the IBAN masked, and how many rows of the bank carry a bank reference of the
+// payment service with it, or that only the field holds it.
+function service_iban_label(item) {
+	const count = item.seen
+		? item.rows === 1
+			? __("1 paired row")
+			: __("{0} paired rows", [item.rows])
+		: __("in the field, not seen in the data");
+	return `${item.masked} · ${count}`;
+}
+
+function suggest_ibans(frm) {
+	if (!service_account_named(frm)) {
+		return;
+	}
+	const account = frm.doc.service_bank_account;
+	const args = {
+		company: frm.doc.company,
+		service_bank_account: account,
+		service_counterparty_ibans: frm.doc.service_counterparty_ibans || null,
+		transfer_window_days: frm.doc.transfer_window_days,
+	};
+	frappe.call(`${SETTINGS}.service_iban_choices`, args).then(({ message }) => {
+		const ibans = message.ibans;
+		const intro = ibans.some((item) => item.seen)
+			? __(
+					"The IBANs on the rows of the company's other Bank Accounts whose text carries the bank reference of a row of {0}, within the transfer window. Tick the IBANs under which the payment service appears on the bank's rows.",
+					[account]
+			  )
+			: __(
+					"No row of the company's other Bank Accounts carries the bank reference of a row of {0} with an IBAN yet.",
+					[account]
+			  );
+		const dialog = new frappe.ui.Dialog({
+			title: __("Suggest IBANs"),
+			size: "large",
+			fields: [
+				{ fieldtype: "HTML", options: `<p class="text-muted">${html(intro)}</p>` },
+				{
+					fieldtype: "MultiCheck",
+					fieldname: "ibans",
+					label: __("IBANs of the Payment Service"),
+					columns: 1,
+					options: ibans.map((item) => ({
+						label: html(service_iban_label(item)),
+						value: item.key,
+						checked: item.chosen,
+					})),
+				},
+			],
+			primary_action_label: __("Apply"),
+			primary_action(values) {
+				frappe
+					.call({
+						method: `${SETTINGS}.apply_service_ibans`,
+						args: { ...args, keys: JSON.stringify(values.ibans || []) },
+						freeze: true,
+					})
+					.then(({ message }) => {
+						frm.set_value("service_counterparty_ibans", message.value || null);
+						dialog.hide();
+					});
+			},
+		});
+		dialog.show();
+	});
 }
 
 function own_banks_lines(summary) {
@@ -199,6 +444,7 @@ function edit_own_banks(frm) {
 			if (!rows) {
 				return;
 			}
+			const masked_ibans = message.masked_ibans || {};
 			const fields = [{ fieldtype: "HTML", fieldname: "problems" }];
 			if (!rows.length) {
 				fields.push({
@@ -210,7 +456,11 @@ function edit_own_banks(frm) {
 				fields.push(
 					{
 						fieldtype: "Section Break",
-						label: html(row.bank_account),
+						label: html(
+							masked_ibans[row.bank_account]
+								? `${row.bank_account} · ${masked_ibans[row.bank_account]}`
+								: row.bank_account
+						),
 						description: row.of_company
 							? ""
 							: html(
