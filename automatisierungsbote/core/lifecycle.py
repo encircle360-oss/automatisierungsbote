@@ -10,13 +10,30 @@ these functions only say whether a change is allowed for a role, and refuse with
   needs a reason. A version reaches `automatic` only from `shadow` and only when the hit-rate gate (`gate.py`) has
   passed for it; a draft never starts in `automatic`."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
 MANAGER = "Automatisierungsbote Manager"
-"""The role that releases, suspends, resumes and retires rules and changes their modes."""
+"""The role that releases, suspends, resumes and retires rules and changes their modes, keeps the settings, and does
+everything the reviewer does."""
+REVIEWER = "Automatisierungsbote Reviewer"
+"""The role that works through the decisions: confirms, changes and rejects proposals, undoes executed decisions,
+has documents evaluated again and saves drafts of rules from decisions, which only a manager releases."""
+REVIEWING = (REVIEWER, MANAGER)
+"""The roles that handle decisions, in the order a refusal names them."""
 ENGINE = "Automatisierungsbote"
 """The role of the acting user of the engine; it may only suspend a rule, after an undo that names the rule wrong."""
+
+
+def may_review(roles: Iterable[str]) -> bool:
+	"""Whether a person with these roles handles decisions: the reviewer or the manager."""
+	return not set(REVIEWING).isdisjoint(roles)
+
+
+def may_manage(roles: Iterable[str]) -> bool:
+	"""Whether a person with these roles manages rules and settings: the manager only."""
+	return MANAGER in set(roles)
 
 
 class RuleState(StrEnum):

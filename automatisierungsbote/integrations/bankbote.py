@@ -16,8 +16,8 @@ import frappe
 from frappe import _
 from frappe.utils import strip_html
 
-from automatisierungsbote import __version__, decisions, messages, site_registry
-from automatisierungsbote.core.lifecycle import MANAGER, RuleState
+from automatisierungsbote import __version__, access, decisions, messages, site_registry
+from automatisierungsbote.core.lifecycle import RuleState
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.integrations import contract
 from automatisierungsbote.records.decisions import (
@@ -82,10 +82,6 @@ def _named(value: object) -> bool:
 
 def _may(ptype: str, doctype: str, name: str) -> bool:
 	return bool(frappe.has_permission(doctype, ptype, doc=name))
-
-
-def _is_manager() -> bool:
-	return MANAGER in frappe.get_roles()
 
 
 def _readable_decision(decision: str, *, lock: bool = False):
@@ -160,20 +156,20 @@ class Provider:
 			if found
 			else set()
 		)
-		manager = _is_manager()
+		reviewing = access.reviewing()
 		return {
 			"ok": True,
 			"rows": {
-				name: self._proposal(found[name], manager) if found.get(name) in visible else None
+				name: self._proposal(found[name], reviewing) if found.get(name) in visible else None
 				for name in readable
 			},
 		}
 
-	def _proposal(self, decision: str, manager: bool) -> dict[str, object]:
+	def _proposal(self, decision: str, reviewing: bool) -> dict[str, object]:
 		doc = frappe.get_doc(DECISION, decision)
 		rule = frappe.db.get_value(RULE, doc.rule, ["name", "rule_key", "version", "title"], as_dict=True)
 		released = _rule_released(doc)
-		confirm = "role_missing" if not manager else None if released else "rule_not_released"
+		confirm = "role_missing" if not reviewing else None if released else "rule_not_released"
 		return {
 			"decision": doc.name,
 			"bank_transaction": doc.subject,
@@ -188,17 +184,17 @@ class Provider:
 			**contract.proposal_view(decisions.presentation(decision)),
 			"actions": {
 				"confirm": _permission(confirm),
-				"reject": _permission(None if manager else "role_missing"),
+				"reject": _permission(None if reviewing else "role_missing"),
 			},
 		}
 
 	def confirm(self, decision: object, preview_digest: object) -> dict[str, object]:
 		"""Posts the voucher of an open proposal through the app's own confirmation, as the acting user of the
 		company, exactly as it was shown: refused unless the digest of the stored preview is `preview_digest`.
-		Needs the role Automatisierungsbote Manager."""
+		Needs the role Automatisierungsbote Reviewer or Automatisierungsbote Manager."""
 		if not _named(decision) or not isinstance(preview_digest, str):
 			return _refused("invalid_input")
-		if not _is_manager():
+		if not access.reviewing():
 			return _refused("role_missing")
 		doc = _readable_decision(decision, lock=True)  # type: ignore[arg-type]
 		if doc is None:
@@ -227,10 +223,10 @@ class Provider:
 
 	def reject(self, decision: object, reason: object) -> dict[str, object]:
 		"""Rejects an open proposal with the person's reason through the app's own rejection; nothing is posted.
-		Needs the role Automatisierungsbote Manager."""
+		Needs the role Automatisierungsbote Reviewer or Automatisierungsbote Manager."""
 		if not _named(decision):
 			return _refused("invalid_input")
-		if not _is_manager():
+		if not access.reviewing():
 			return _refused("role_missing")
 		doc = _readable_decision(decision, lock=True)  # type: ignore[arg-type]
 		if doc is None:
@@ -312,18 +308,18 @@ class Provider:
 		"""Saves a draft of a rule of the decision's company made from a decision on which no rule matched, or whose
 		row a person posted, such as a decision by hand, through the app's own drafting: in the mode Shadow, with
 		conditions on the facts that identify the row and the action the posted voucher suggests. Returns its name
-		and the notes for the person. Needs the role Automatisierungsbote Manager and the right to write rules of the
-		company."""
+		and the notes for the person. Needs the role Automatisierungsbote Reviewer or Automatisierungsbote Manager and
+		the right to create rules of the company; only a manager releases the draft."""
 		if not _named(decision):
 			return _refused("invalid_input")
-		if not _is_manager():
+		if not access.reviewing():
 			return _refused("role_missing")
 		doc = _readable_decision(decision)  # type: ignore[arg-type]
 		if doc is None:
 			return _refused("decision_not_found")
 		probe = frappe.new_doc(RULE)
 		probe.company = doc.company
-		if not frappe.has_permission(RULE, "write", doc=probe):
+		if not frappe.has_permission(RULE, "create", doc=probe):
 			return _refused("rule_not_permitted")
 		if doc.outcome not in DRAFT_OUTCOMES and not doc.compared_document:
 			return _refused("rule_draft_refused")

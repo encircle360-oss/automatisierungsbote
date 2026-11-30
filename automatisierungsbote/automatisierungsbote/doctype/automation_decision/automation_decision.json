@@ -439,7 +439,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-02 09:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Decision",
@@ -453,6 +453,14 @@
    "read": 1,
    "report": 1,
    "role": "Automatisierungsbote Manager"
+  },
+  {
+   "export": 1,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Automatisierungsbote Reviewer"
   },
   {
    "permlevel": 0,

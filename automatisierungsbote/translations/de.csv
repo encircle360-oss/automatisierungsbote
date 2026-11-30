@@ -902,7 +902,7 @@ What the person was shown,Was der Person gezeigt wurde
 A decision done by hand is not undone here: cancel or unreconcile its voucher where it was posted.,"Eine von Hand erledigte Entscheidung wird nicht hier rückgängig gemacht: Stornieren Sie ihren Beleg oder heben Sie seinen Abgleich dort auf, wo er gebucht wurde."
 The call does not have the form interface 1 describes: check the arguments of the call.,"Der Aufruf hat nicht die Form, die Schnittstelle 1 beschreibt: Prüfen Sie die Argumente des Aufrufs."
 At most {0} rows are asked for at once: ask for fewer rows.,Höchstens {0} Zeilen werden auf einmal abgefragt: Fragen Sie weniger Zeilen ab.
-"Only the role Automatisierungsbote Manager handles the proposals of the rules: ask for the role, or leave the row to someone who has it.","Nur die Rolle Automatisierungsbote Manager bearbeitet die Vorschläge der Regeln: Bitten Sie um die Rolle oder überlassen Sie die Zeile jemandem, der sie hat."
+"Only the roles Automatisierungsbote Reviewer and Automatisierungsbote Manager handle the proposals of the rules: ask for one of them, or leave the row to someone who has it.","Nur die Rollen Automatisierungsbote Prüfer und Automatisierungsbote Manager bearbeiten die Vorschläge der Regeln: Bitten Sie um eine davon oder überlassen Sie die Zeile jemandem, der eine hat."
 The decision does not exist or you may not read it: reload the list.,"Die Entscheidung gibt es nicht, oder Sie dürfen sie nicht lesen: Laden Sie die Liste neu."
 The decision is no open proposal of a rule: reload the list.,Die Entscheidung ist kein offener Vorschlag einer Regel: Laden Sie die Liste neu.
 A person has handled this proposal already: reload the list.,Eine Person hat diesen Vorschlag schon bearbeitet: Laden Sie die Liste neu.
@@ -925,7 +925,7 @@ Another decision about the bank transaction was recorded at the same moment: rel
 "A rule is made only from a decision on which no rule matched, or whose row a person posted: choose such a decision.","Eine Regel entsteht nur aus einer Entscheidung, bei der keine Regel zutraf oder deren Zeile eine Person gebucht hat: Wählen Sie eine solche Entscheidung."
 "No trigger of a pack reads this kind of document, so no rule can be made from it: make the rule by hand.","Kein Auslöser eines Pakets liest diese Art Dokument, daher entsteht daraus keine Regel: Legen Sie die Regel von Hand an."
 "The voucher suggests no action of a rule: open the decision and create the rule from there, choosing its action.","Der Beleg legt keine Aktion einer Regel nahe: Öffnen Sie die Entscheidung, legen Sie die Regel dort an und wählen Sie ihre Aktion."
-You may not write rules of this company: ask for the right to write its rules.,"Sie dürfen keine Regeln dieses Unternehmens schreiben: Bitten Sie um das Recht, seine Regeln zu schreiben."
+You may not create rules of this company: ask for the right to create its rules.,"Sie dürfen keine Regeln dieses Unternehmens anlegen: Bitten Sie um das Recht, seine Regeln anzulegen."
 The draft of the rule could not be saved: {0},Der Entwurf der Regel konnte nicht gespeichert werden: {0}
 Made from decision {0},Aus Entscheidung {0} angelegt
 Origin,Herkunft
@@ -956,3 +956,4 @@ Done by hand and undone: {doctype} {name},Von Hand erledigt und rückgängig gem
 "The voucher is still reconciled with this bank transaction and not cancelled: cancel it or take it off the row first.","Der Beleg ist noch mit dieser Banktransaktion abgeglichen und nicht storniert: Stornieren Sie ihn oder lösen Sie ihn zuerst von der Zeile."
 No decision by hand records this voucher for this bank transaction: reload the row.,Keine Entscheidung von Hand hält diesen Beleg für diese Banktransaktion fest: Laden Sie die Zeile neu.
 No decision by hand about the document records this voucher.,Keine Entscheidung von Hand zu dem Dokument hält diesen Beleg fest.
+Automatisierungsbote Reviewer,Automatisierungsbote Prüfer

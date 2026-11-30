@@ -2,9 +2,9 @@
 // decision, as the server presents it in the language of the user: the headline, the document, the voucher as
 // proposed, posted or as it would be posted, why, the checks, what happened, the voucher a person posted next to the
 // proposal when they disagree, and last and collapsed the technical details. Every text from the server is escaped
-// here; markup is only what this script writes. The manager handles an open proposal, undoes an executed decision,
-// has the document evaluated again and is offered the new decision once it exists, or makes a draft rule from a
-// decision no rule matched; every reader can verify it against its canonical form and digest. Change shows a control
+// here; markup is only what this script writes. The reviewer and the manager handle an open proposal, undo an
+// executed decision, have the document evaluated again and are offered the new decision once it exists, or make a
+// draft rule from a decision no rule matched; every reader can verify it against its canonical form and digest. Change shows a control
 // for each parameter the action declares, filled with the rule's values.
 const DECISIONS = "automatisierungsbote.decisions";
 const RULES = "automatisierungsbote.rules";
@@ -516,7 +516,7 @@ frappe.ui.form.on("Automation Decision", {
 				});
 			})
 		);
-		if (!frappe.user.has_role("Automatisierungsbote Manager")) {
+		if (!frappe.user.has_role(["Automatisierungsbote Reviewer", "Automatisierungsbote Manager"])) {
 			return;
 		}
 		const open = frm.doc.mode === "Proposal" && !frm.doc.review && !frm.doc.executed;

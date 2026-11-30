@@ -680,6 +680,13 @@ frappe.ui.form.on("Automation Rule", {
 		frm.page.set_indicator(__(state), STATE_COLOURS[state] || "gray");
 		frm.add_custom_button(__("Rule Sheet"), () => open_rule_sheet(frm));
 		const actions = __("Actions");
+		if (frm.doc.docstatus === 1) {
+			frm.add_custom_button(__("Hit-Rate Gate"), () => show_gate(frm), actions);
+		}
+		// The changes of state and mode and a new version are the manager's; the server refuses them to anyone else.
+		if (!frappe.user.has_role("Automatisierungsbote Manager")) {
+			return;
+		}
 		if (frm.doc.docstatus === 0 && state === "Draft") {
 			frm.add_custom_button(__("Discard"), () => change_state(frm, "discard", __("Discard")), actions);
 		}
@@ -696,7 +703,6 @@ frappe.ui.form.on("Automation Rule", {
 			frm.add_custom_button(__("Change Mode"), () => change_mode(frm), actions);
 		}
 		if (frm.doc.docstatus === 1) {
-			frm.add_custom_button(__("Hit-Rate Gate"), () => show_gate(frm), actions);
 			frm.add_custom_button(__("New Version"), () =>
 				frappe
 					.call(`${RULES}.amend`, { rule: frm.doc.name })
