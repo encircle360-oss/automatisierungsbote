@@ -385,3 +385,111 @@ class PersonActionsTest(DecisionTestCase):
 		todo = self.stored().result_document
 		with as_user("Administrator"), self.assertRaises(frappe.LinkExistsError):
 			frappe.delete_doc("ToDo", todo)
+
+
+class PresentationTest(DecisionTestCase):
+	"""What the form and the list of decisions read: the presentation of a decision and the summaries of the rows of a
+	page, for whoever may read the decisions, in the language of the user, and without markup of their own."""
+
+	def setUp(self):
+		super().setUp()
+		self.rule = released_rule("Proposal")
+		self.note = make_note('Invoice <img src=x onerror="alert(1)">')
+		self.name = decisions.record(proposal(self.note, self.rule), company=COMPANY)
+
+	def test_a_reader_sees_the_open_proposal_with_its_document_checks_and_rule(self):
+		with as_user(user("accounts_user")):
+			view = decisions.presentation(self.name)
+		self.assertEqual(view["status"], {"label": "Open Proposal", "color": "orange"})
+		self.assertEqual(view["headline"], [f"Note {self.note}", f"Proposed: {pack.ACTION}"])
+		title = frappe.db.get_value("Note", self.note, "title")
+		self.assertIn(
+			("Title of the Note", title),
+			[(row["label"], row["value"]["text"]) for row in view["document"]["rows"]],
+		)
+		self.assertEqual(view["checks"]["passed_summary"], "1 check passed")
+		self.assertEqual(
+			view["happened"][-1]["link"],
+			{
+				"doctype": "Automation Rule",
+				"name": self.rule.name,
+				"label": f"Notes about invoices ({self.rule.rule_key}, version 1)",
+			},
+		)
+
+	def test_the_presentation_holds_the_text_of_the_document_as_it_is_and_no_markup_of_its_own(self):
+		with as_user(user("accounts_user")):
+			view = decisions.presentation(self.name)
+		texts = json.dumps(view)
+		title = frappe.db.get_value("Note", self.note, "title")
+		self.assertIn("<img", title)
+		self.assertIn(json.dumps(title), texts)
+		self.assertNotIn("&lt;", texts)
+		self.assertEqual(
+			texts.count("<"),
+			json.dumps(view["document"]).count("<") + json.dumps(view["proposal"]).count("<"),
+		)
+
+	def test_what_happened_after_confirm_and_a_later_evaluation(self):
+		with as_user(user("manager")):
+			decisions.confirm(self.name)
+		with as_user(user("auditor")):
+			view = decisions.presentation(self.name)
+		self.assertEqual(view["status"]["label"], "Executed")
+		todo = frappe.db.get_value(DECISION, self.name, "result_document")
+		self.assertIn(
+			{"text": "Executed, and it created:", "link": {"doctype": "ToDo", "name": todo, "label": None}},
+			view["happened"],
+		)
+		self.assertTrue(any(item["text"].startswith("Confirmed by ") for item in view["happened"]))
+		earlier = decisions.record(proposal(make_note(), self.rule), company=COMPANY)
+		subject = frappe.db.get_value(DECISION, earlier, "subject")
+		later = decisions.record(proposal(subject, self.rule, generation=2), company=COMPANY)
+		with as_user(user("auditor")):
+			view = decisions.presentation(earlier)
+		self.assertEqual(view["status"]["label"], "Superseded")
+		self.assertIn(
+			{
+				"text": "A later evaluation of the document supersedes this decision:",
+				"link": {"doctype": DECISION, "name": later, "label": None},
+			},
+			view["happened"],
+		)
+
+	def test_in_the_language_of_the_user(self):
+		before = frappe.local.lang
+		frappe.local.lang = "de"
+		self.addCleanup(setattr, frappe.local, "lang", before)
+		with as_user(user("accounts_user")):
+			view = decisions.presentation(self.name)
+		self.assertEqual(view["status"]["label"], "Offener Vorschlag")
+		self.assertEqual(view["checks"]["passed_summary"], "1 Prüfung bestanden")
+
+	def test_nobody_without_the_right_to_read_decisions_sees_one(self):
+		with as_user(user("plain")):
+			with self.assertRaises(frappe.PermissionError):
+				decisions.presentation(self.name)
+			with self.assertRaises(frappe.PermissionError):
+				decisions.summaries(json.dumps([self.name]))
+
+	def test_the_summaries_of_a_page_of_the_list_in_one_call(self):
+		other = decisions.record(nothing(make_note()), company=COMPANY)
+		with as_user(user("accounts_user")):
+			found = decisions.summaries(json.dumps([self.name, other, "no-such-decision"]))
+		by_name = {row["name"]: row for row in found}
+		self.assertEqual(sorted(by_name), sorted([self.name, other]))
+		self.assertEqual(by_name[self.name]["rule"], "Notes about invoices")
+		self.assertEqual(by_name[self.name]["line"], self.note)
+		self.assertEqual(by_name[other]["rule"], "")
+
+	def test_the_summaries_are_bounded_and_take_a_list_of_names(self):
+		with as_user(user("accounts_user")):
+			for names in (
+				json.dumps([f"d-{index}" for index in range(decisions.SUMMARY_LIMIT + 1)]),
+				json.dumps({"name": self.name}),
+				json.dumps([1, 2]),
+				"not json",
+			):
+				with self.subTest(names=names[:30]), self.assertRaises(frappe.ValidationError):
+					decisions.summaries(names)
+			self.assertEqual(decisions.summaries(json.dumps([])), [])

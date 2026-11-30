@@ -17,6 +17,7 @@ from automatisierungsbote.packs.accounting.plans import (
 	PAYMENT_ENTRY,
 )
 from automatisierungsbote.packs.accounting.results import Code, Status
+from automatisierungsbote.packs.accounting.views import TITLES, explain_check
 
 GUARDS = (
 	"bank.stop_list",
@@ -217,14 +218,19 @@ REQUIRED_TO_EXECUTE = frozenset(
 may be posted at all. The others (stop list, amount cap, start date, automatic execution) decide whether a person
 must confirm it, which is the engine's part."""
 
+
+def _check(name: str, evaluate, actions: tuple[str, ...]) -> Check:
+	return Check(name, evaluate, actions, TITLES[name], explain_check)
+
+
 CHECKS = (
-	*(Check(name, guard(name), ACTIONS) for name in GUARDS),
-	Check("bank.decision_certain", decision_certain, ACTIONS),
-	Check("bank.automatic_allowed", automatic_allowed, ACTIONS),
-	Check("bank.voucher_balances", voucher_balances, ACTIONS),
-	Check("bank.no_tax_line", no_tax_line, ACTIONS),
+	*(_check(name, guard(name), ACTIONS) for name in GUARDS),
+	_check("bank.decision_certain", decision_certain, ACTIONS),
+	_check("bank.automatic_allowed", automatic_allowed, ACTIONS),
+	_check("bank.voucher_balances", voucher_balances, ACTIONS),
+	_check("bank.no_tax_line", no_tax_line, ACTIONS),
 )
 """The checks of the pack that apply to every action of the pack."""
 
-INVOICE_CHECKS = (Check("bank.counterparty_of_party", counterparty_of_party, (INVOICE_PAYMENT,)),)
+INVOICE_CHECKS = (_check("bank.counterparty_of_party", counterparty_of_party, (INVOICE_PAYMENT,)),)
 """The checks of the pack that apply to the payment of an invoice only."""

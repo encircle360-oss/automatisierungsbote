@@ -1,0 +1,734 @@
+"""The presentation of a stored decision for a person: headline, document, proposed voucher, why, the checks in
+groups, what happened, and the summary of a row of the list; built from the stored fields and what the packs
+declare, and never failing for what a pack or a stored value does."""
+
+import re
+from dataclasses import replace
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+from unittest import TestCase
+
+from automatisierungsbote.core.decision import Decision, Subject
+from automatisierungsbote.core.display import DocumentView, Formatter, ProposalView, Sentence, number_text
+from automatisierungsbote.core.lifecycle import Mode
+from automatisierungsbote.core.outcome import Outcome
+from automatisierungsbote.core.registry import (
+	Action,
+	Check,
+	Comparer,
+	Fact,
+	FactProvider,
+	FactType,
+	Parameter,
+	Registry,
+	Trigger,
+	build,
+)
+from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.rules import RuleRef
+from automatisierungsbote.packs import accounting
+from automatisierungsbote.packs.accounting.plans import build_fee, build_invoice_payment
+from automatisierungsbote.records.decisions import check_rows, decision_fields
+from automatisierungsbote.records.presentation import (
+	CORE_CHECKS,
+	CORE_REASONS,
+	TEXTS,
+	Circumstances,
+	present,
+	summarise,
+)
+from automatisierungsbote.tests.accounting_data import BANK_IBAN, CUSTOMER_IBAN, row
+from automatisierungsbote.tests.test_accounting_plans import PARAMETERS, SALES, SITE, context
+
+APP = Path(__file__).resolve().parents[1]
+FORMATTER = Formatter(number=number_text)
+REGISTRY = build([accounting])
+RULE = RuleRef("bank.fees", 2, "a" * 64)
+FEE_PARAMETERS = PARAMETERS | {"codes": ("805",), "max_amount": Decimal(50)}
+MODE_PROPOSAL = (Reason("mode_proposal"),)
+FACTS = {
+	"bank_transaction": "row-1",
+	"bank_account": "giro",
+	"booking_date": date(2027, 1, 11),
+	"direction": "withdrawal",
+	"amount": Decimal("7.50"),
+	"currency": "EUR",
+	"counterparty_name": "Example Bank",
+	"counterparty_iban": BANK_IBAN,
+	"description": "Account fee 12/2026",
+	"bank_transaction_code": "805",
+}
+
+
+def stored(
+	preview=None,
+	*,
+	outcome=Outcome.PROPOSAL,
+	mode=Mode.PROPOSAL,
+	reasons=MODE_PROPOSAL,
+	checks=(),
+	facts=FACTS,
+	rules=(RULE,),
+	subject=("Bank Transaction", "row-1"),
+	**fields,
+):
+	"""The fields and check rows of a decision as the decision log stores them, changed by `fields`."""
+	decision = Decision(
+		subject=Subject(*subject),
+		generation=1,
+		outcome=outcome,
+		mode=mode,
+		execute=False,
+		rules=rules,
+		facts=facts,
+		checks=tuple(checks),
+		reasons=tuple(reasons),
+		preview=preview,
+	)
+	values = decision_fields(decision) | {"name": "dec-1", "rule": "bank.fees-2" if len(rules) == 1 else None}
+	return values | fields, check_rows(decision)
+
+
+def fee_preview():
+	fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
+	return build_fee(context(fee, site=replace(SITE, unallocated=Decimal("7.50"))), FEE_PARAMETERS)
+
+
+def fee_checks(preview):
+	return tuple(check.evaluate(FACTS, preview) for check in REGISTRY.checks_for("bank.fee"))
+
+
+def shown(fields_and_checks, registry=REGISTRY, **circumstances):
+	fields, checks = fields_and_checks
+	return present(fields, checks, registry, FORMATTER, Circumstances(**circumstances))
+
+
+class FeeProposalTest(TestCase):
+	def setUp(self):
+		preview = fee_preview()
+		self.view = shown(
+			stored(preview, checks=fee_checks(preview)), action="bank.fee", rule_title="Bank fees"
+		)
+
+	def test_the_headline_says_what_the_document_is_and_what_is_proposed(self):
+		self.assertEqual(
+			self.view["headline"],
+			[
+				"Withdrawal of 7.50 EUR on 2027-01-11, Example Bank: Account fee 12/2026",
+				"Proposed: bank fee, posted to Bank charges against Giro account",
+			],
+		)
+		self.assertEqual(self.view["status"], {"label": "Open Proposal", "color": "orange"})
+
+	def test_the_document(self):
+		document = self.view["document"]
+		self.assertEqual(document["link"], {"doctype": "Bank Transaction", "name": "row-1"})
+		self.assertEqual(
+			[(item["label"], item["value"]["text"]) for item in document["rows"]][:3],
+			[("Booking date", "2027-01-11"), ("Amount", "7.50 EUR (outgoing)"), ("Bank Account", "giro")],
+		)
+		self.assertEqual(document["rows"][2]["value"]["link"], {"doctype": "Bank Account", "name": "giro"})
+		self.assertEqual(document["unknown"], "Not known: Reference")
+
+	def test_the_voucher_as_a_bookkeeper_writes_it(self):
+		voucher = self.view["proposal"]["voucher"]
+		self.assertEqual(voucher["title"], "Journal Entry, Bank Entry")
+		self.assertEqual(
+			[
+				(
+					line["account"]["text"],
+					line["debit"]["text"],
+					line["credit"]["text"],
+					line["party"]["text"],
+				)
+				for line in voucher["lines"]
+			],
+			[("Bank charges", "7.50 EUR", "", ""), ("Giro account", "", "7.50 EUR", "")],
+		)
+		self.assertTrue(voucher["lines"][0]["debit"]["amount"])
+		self.assertEqual(
+			(voucher["totals"]["debit"]["text"], voucher["totals"]["credit"]["text"]),
+			("7.50 EUR", "7.50 EUR"),
+		)
+		self.assertIn("bank.transfers v2", voucher["remark"])
+		self.assertEqual(self.view["proposal"]["no_voucher"], "")
+
+	def test_why_in_plain_sentences(self):
+		self.assertEqual(
+			self.view["proposal"]["why"],
+			[
+				"The bank transaction code names a bank fee.",
+				"The counterparty is the account's own bank (by IBAN).",
+			],
+		)
+
+	def test_the_checks_passed_collapse_into_one_line(self):
+		checks = self.view["checks"]
+		self.assertEqual((checks["failed"], checks["not_evaluated"]), ([], []))
+		self.assertEqual(checks["passed_summary"], "13 checks passed")
+		self.assertEqual(
+			checks["passed"][0],
+			{
+				"name": "bank.account_currency",
+				"title": "Currency of the bank account",
+				"text": "The row is in EUR, the currency of its bank account.",
+			},
+		)
+
+	def test_what_happened_and_the_rule(self):
+		self.assertEqual(
+			self.view["happened"],
+			[
+				{"text": "The rule runs in the mode Proposal, so a person confirms.", "link": None},
+				{
+					"text": "Rule:",
+					"link": {
+						"doctype": "Automation Rule",
+						"name": "bank.fees-2",
+						"label": "Bank fees (bank.fees, version 2)",
+					},
+				},
+			],
+		)
+
+	def test_the_parameters_the_action_takes(self):
+		self.assertEqual(
+			[item["name"] for item in self.view["parameters"]],
+			["codes", "phrases", "max_amount", "accept_unknown_counterparty", "remark"],
+		)
+		self.assertEqual(
+			self.view["parameters"][2],
+			{
+				"name": "max_amount",
+				"label": "Largest Amount",
+				"text": "The most a row of this kind may be, in the currency of the row; without it no row is "
+				"certain.",
+			},
+		)
+
+
+class NoVoucherTest(TestCase):
+	def test_checks_without_a_voucher_are_not_evaluated_not_failed(self):
+		deposit = row(amount=Decimal("500.00"), text="Payment RE-2027-0001", counterparty_iban=CUSTOMER_IBAN)
+		site = replace(SITE, unallocated=Decimal("500.00"))
+		preview = build_invoice_payment(context(deposit, invoices=(SALES,), site=site), PARAMETERS)
+		results = tuple(check.evaluate({}, preview) for check in REGISTRY.checks_for("bank.invoice_payment"))
+		view = shown(
+			stored(
+				preview,
+				checks=results,
+				reasons=tuple(Reason("check_failed", item.check) for item in results if not item.passed),
+			),
+			action="bank.invoice_payment",
+		)
+		self.assertEqual(
+			view["headline"][1],
+			"No voucher is proposed, because the posting is not certain: "
+			"Less than the outstanding amount: 500.00 of 1,190.00.",
+		)
+		self.assertEqual(view["proposal"]["voucher"], None)
+		self.assertEqual(view["proposal"]["no_voucher"], view["headline"][1])
+		checks = view["checks"]
+		self.assertEqual(
+			[item["name"] for item in checks["failed"]],
+			["bank.decision_certain"],
+		)
+		self.assertEqual(
+			[item["name"] for item in checks["not_evaluated"]], ["bank.no_tax_line", "bank.voucher_balances"]
+		)
+		self.assertEqual(checks["not_evaluated"][0]["text"], "Not known: Voucher.")
+		self.assertEqual(checks["passed_summary"], "11 checks passed")
+		self.assertIn(
+			{"text": "The check Posting certain did not pass, so a person decides.", "link": None},
+			view["happened"],
+		)
+
+	def test_one_check_passed(self):
+		view = shown(stored(checks=(CheckResult("bank.period_open", True, Reason("period_open")),)))
+		self.assertEqual(view["checks"]["passed_summary"], "1 check passed")
+		self.assertEqual(view["checks"]["passed"][0]["text"], "The posting period is open.")
+		self.assertEqual(shown(stored())["checks"]["passed_summary"], "")
+
+
+class OutcomeTest(TestCase):
+	def test_no_rule_applies(self):
+		view = shown(
+			stored(None, outcome=Outcome.NONE, mode=Mode.OFF, reasons=(Reason("no_rule_matches"),), rules=())
+		)
+		self.assertEqual(view["headline"][1], "No released rule matches the document.")
+		self.assertEqual(view["status"], {"label": "No rule applies", "color": "gray"})
+		self.assertEqual(view["proposal"], {"voucher": None, "no_voucher": "", "why": []})
+		self.assertEqual(view["parameters"], [])
+		self.assertEqual(view["happened"], [{"text": "No released rule matches the document.", "link": None}])
+
+	def test_a_candidate_names_the_facts_that_are_not_known(self):
+		view = shown(
+			stored(
+				None,
+				outcome=Outcome.CANDIDATE,
+				reasons=(Reason("facts_unknown", "counterparty_iban, reference, made_up"),),
+			)
+		)
+		self.assertEqual(
+			view["headline"][1],
+			"A rule could apply, but facts it reads are not known: Counterparty IBAN, Reference, made_up.",
+		)
+		self.assertEqual(view["status"], {"label": "Candidate", "color": "orange"})
+
+	def test_the_status_of_a_decision(self):
+		cases = (
+			({"undone_at": datetime(2027, 1, 12, 9, 0), "executed": 1}, ("Undone", "gray")),
+			({"executed": 1}, ("Executed", "green")),
+			({"review": "Rejected"}, ("Rejected", "blue")),
+		)
+		for changes, expected in cases:
+			with self.subTest(changes=changes):
+				view = shown(stored(**changes))
+				self.assertEqual((view["status"]["label"], view["status"]["color"]), expected)
+		self.assertEqual(
+			shown(stored(), superseded_by="dec-2")["status"], {"label": "Superseded", "color": "gray"}
+		)
+		self.assertEqual(
+			shown(stored(outcome=Outcome.CERTAIN, mode=Mode.AUTOMATIC))["status"],
+			{"label": "Certain", "color": "gray"},
+		)
+		self.assertEqual(
+			shown(stored(outcome=Outcome.CANDIDATE, mode=Mode.SHADOW))["status"],
+			{"label": "Shadow: Unknown", "color": "gray"},
+		)
+
+	def test_a_shadow_decision_and_its_comparison(self):
+		base = {"outcome": Outcome.CERTAIN, "mode": Mode.SHADOW, "reasons": (Reason("shadow"),)}
+		agreed = shown(
+			stored(
+				fee_preview(),
+				**base,
+				shadow_agreement="Agreed",
+				comparison_basis="voucher_agrees",
+				compared_type="Journal Entry",
+				compared_document="JV-1",
+			)
+		)
+		self.assertEqual(agreed["status"], {"label": "Shadow: Agreed", "color": "green"})
+		self.assertIn(
+			{
+				"text": "Shadow: nothing was posted. A person posted the same voucher, so the decision agrees:",
+				"link": {"doctype": "Journal Entry", "name": "JV-1", "label": None},
+			},
+			agreed["happened"],
+		)
+		disagreed = shown(
+			stored(
+				fee_preview(),
+				**base,
+				shadow_agreement="Disagreed",
+				comparison_basis="other_accounts",
+				compared_type="Journal Entry",
+				compared_document="JV-2",
+			)
+		)
+		self.assertEqual(disagreed["status"]["color"], "red")
+		self.assertIn(
+			"Shadow: nothing was posted. A person posted another voucher, so the decision disagrees: "
+			"Other accounts were posted.",
+			[item["text"] for item in disagreed["happened"]],
+		)
+		pending = shown(
+			stored(fee_preview(), **base, shadow_agreement="Unknown", comparison_basis="row_not_reconciled")
+		)
+		self.assertIn(
+			"Shadow: nothing was posted, and it is not compared yet: The row is not reconciled yet.",
+			[item["text"] for item in pending["happened"]],
+		)
+		fresh = shown(stored(fee_preview(), **base, shadow_agreement="Unknown"))
+		self.assertIn(
+			"Shadow: nothing was posted, and it is not compared yet.",
+			[item["text"] for item in fresh["happened"]],
+		)
+		odd = shown(stored(fee_preview(), **base, shadow_agreement="Disagreed", comparison_basis="made_up"))
+		self.assertIn(
+			"Shadow: nothing was posted. A person posted another voucher, so the decision disagrees: made_up",
+			[item["text"] for item in odd["happened"]],
+		)
+
+	def test_what_a_person_did(self):
+		moment = datetime(2027, 1, 12, 9, 30)
+		confirmed = shown(
+			stored(
+				fee_preview(),
+				executed=1,
+				review="Confirmed",
+				reviewed_by="manager@example.com",
+				reviewed_at=moment,
+				result_type="Journal Entry",
+				result_document="JV-7",
+			),
+			reviewed_by="Example Manager",
+		)
+		texts = [item["text"] for item in confirmed["happened"]]
+		self.assertIn("Confirmed by Example Manager on 2027-01-12T09:30:00.", texts)
+		self.assertIn(
+			{
+				"text": "Executed, and it created:",
+				"link": {"doctype": "Journal Entry", "name": "JV-7", "label": None},
+			},
+			confirmed["happened"],
+		)
+		changed = shown(
+			stored(
+				fee_preview(),
+				review="Changed",
+				reviewed_by="manager@example.com",
+				reviewed_at="2027-01-12 09:30:00",
+				review_values='{"max_amount":{"$decimal":"80"},"codes":["805","806"]}',
+			)
+		)
+		self.assertIn(
+			"Changed by manager@example.com on 2027-01-12 09:30:00, with the own values "
+			"max_amount: 80.00; codes: 805, 806.",
+			[item["text"] for item in changed["happened"]],
+		)
+		rejected = shown(
+			stored(
+				fee_preview(),
+				review="Rejected",
+				reviewed_by="m@example.com",
+				reviewed_at=moment,
+				review_reason="Wrong <b>",
+			)
+		)
+		self.assertIn(
+			"Rejected by m@example.com on 2027-01-12T09:30:00: Wrong <b>",
+			[i["text"] for i in rejected["happened"]],
+		)
+		undone = shown(
+			stored(
+				fee_preview(),
+				executed=1,
+				result_type="Journal Entry",
+				result_document="JV-7",
+				undone_by="m@example.com",
+				undone_at=moment,
+				undo_reason="Posted twice",
+			),
+			undone_by="Example Manager",
+		)
+		texts = [item["text"] for item in undone["happened"]]
+		self.assertIn("Undone by Example Manager on 2027-01-12T09:30:00: Posted twice", texts)
+		self.assertIn("Executed without a person, and it created:", texts)
+		superseded = shown(stored(fee_preview()), superseded_by="dec-2")
+		self.assertIn(
+			{
+				"text": "A later evaluation of the document supersedes this decision:",
+				"link": {"doctype": "Automation Decision", "name": "dec-2", "label": None},
+			},
+			superseded["happened"],
+		)
+
+	def test_a_rule_without_a_title_and_a_decision_on_several_rules(self):
+		view = shown(stored(fee_preview()))
+		self.assertEqual(view["happened"][-1]["link"]["label"], "bank.fees (bank.fees, version 2)")
+		several = shown(
+			stored(
+				None,
+				rules=(RULE, RuleRef("bank.other", 1, "b" * 64)),
+				reasons=(Reason("several_rules_match", "bank.fees v2, bank.other v1"),),
+			)
+		)
+		self.assertEqual(
+			several["headline"][1],
+			"Several rules match: bank.fees v2, bank.other v1. A person decides which applies.",
+		)
+		self.assertNotIn("Rule:", [item["text"] for item in several["happened"]])
+
+
+def note_pack() -> Registry:
+	"""A pack without any description: its document and its proposal are shown in the generic way."""
+	registry = Registry()
+	registry.declare(Trigger("note.saved", "Note", "on_update", lambda document: True), pack="notes")
+	registry.declare(
+		FactProvider(
+			"note.facts",
+			("note.saved",),
+			(
+				Fact("note.title", FactType.TEXT, "Title"),
+				Fact("note.public", FactType.BOOLEAN, "Public"),
+				Fact("note.length", FactType.NUMBER, "Length"),
+				Fact("note.day", FactType.DATE, "Day"),
+			),
+			lambda document: {},
+		),
+		pack="notes",
+	)
+	registry.declare(
+		Action(
+			"todo.create", lambda facts, parameters: {}, lambda preview: None, lambda reference, reason: None
+		),
+		pack="notes",
+	)
+	registry.declare(
+		Check(
+			"todo.described",
+			lambda facts, preview: CheckResult("todo.described", True, Reason("described")),
+			title="Described",
+		),
+		pack="notes",
+	)
+	return registry
+
+
+class GenericTest(TestCase):
+	def test_a_pack_without_descriptions_is_shown_by_its_facts_and_its_preview(self):
+		facts = {"note.title": "Invoice RE-1001", "note.public": False, "note.length": 3, "answer": "fee"}
+		preview = {"description": "Check <b>it</b>", "amount": Decimal("1.5"), "nested": {"a": [1, 2]}}
+		view = shown(
+			stored(
+				preview,
+				facts=facts,
+				subject=("Note", "note-1"),
+				checks=(
+					CheckResult("todo.described", True, Reason("described", "with a detail")),
+					CheckResult("engine.preview", False, Reason("preview_failed")),
+					CheckResult("other.check", False, Reason("made_up", "x=1")),
+					CheckResult("todo.empty", False, Reason("made_up")),
+				),
+			),
+			registry=note_pack(),
+			action="todo.create",
+		)
+		self.assertEqual(view["headline"], ["Note note-1", "Proposed: todo.create"])
+		self.assertEqual(
+			[(item["label"], item["value"]["text"]) for item in view["document"]["rows"]],
+			[("Title", "Invoice RE-1001"), ("Public", "No"), ("Length", "3"), ("answer", "fee")],
+		)
+		self.assertEqual(view["document"]["unknown"], "Not known: Day")
+		voucher = view["proposal"]["voucher"]
+		self.assertEqual(voucher["title"], "Proposed action")
+		self.assertEqual(
+			[(item["label"], item["value"]["text"]) for item in voucher["rows"]],
+			[("amount", "1.50"), ("description", "Check <b>it</b>"), ("nested", "a: 1, 2")],
+		)
+		self.assertEqual(voucher["lines"], [])
+		self.assertEqual(view["parameters"], [])
+		checks = view["checks"]
+		self.assertEqual(
+			checks["passed"],
+			[{"name": "todo.described", "title": "Described", "text": "described: with a detail"}],
+		)
+		self.assertEqual(
+			checks["failed"],
+			[
+				{
+					"name": "engine.preview",
+					"title": "Proposal of the action",
+					"text": "The action built no usable proposal.",
+				},
+				{"name": "other.check", "title": "other.check", "text": "made_up: x=1"},
+				{"name": "todo.empty", "title": "todo.empty", "text": "made_up"},
+			],
+		)
+
+	def test_a_pack_that_fails_to_describe_is_shown_in_the_generic_way(self):
+		def broken(value):
+			raise RuntimeError("the pack failed")
+
+		registry = Registry()
+		registry.declare(
+			Trigger("note.saved", "Note", "on_update", lambda document: True, describe=broken), pack="notes"
+		)
+		registry.declare(
+			Action("todo.create", lambda f, p: {}, lambda p: None, lambda r, s: None, describe=broken),
+			pack="notes",
+		)
+		registry.declare(
+			Check("todo.described", lambda f, p: None, explain=broken, title="Described"), pack="notes"
+		)
+		registry.declare(
+			Comparer("note.compared", "note.saved", lambda d, p: None, explain=broken), pack="notes"
+		)
+		view = shown(
+			stored(
+				{"x": 1},
+				facts={"note.title": "T"},
+				subject=("Note", "note-1"),
+				checks=(CheckResult("todo.described", False, Reason("odd")),),
+				mode=Mode.SHADOW,
+				shadow_agreement="Disagreed",
+				comparison_basis="odd",
+			),
+			registry=registry,
+			action="todo.create",
+		)
+		self.assertEqual(view["headline"], ["Note note-1", "Proposed: todo.create"])
+		self.assertEqual(view["checks"]["failed"][0]["text"], "odd")
+		self.assertIn("disagrees: odd", view["happened"][1]["text"])
+
+	def test_a_pack_that_describes_with_something_else_is_shown_in_the_generic_way(self):
+		registry = Registry()
+		registry.declare(
+			Trigger("note.saved", "Note", "on_update", lambda document: True, describe=lambda facts: "text"),
+			pack="notes",
+		)
+		registry.declare(
+			Action(
+				"todo.create", lambda f, p: {}, lambda p: None, lambda r, s: None, describe=lambda p: "text"
+			),
+			pack="notes",
+		)
+		registry.declare(
+			Check("todo.described", lambda f, p: None, explain=lambda c, d: "text"), pack="notes"
+		)
+		view = shown(
+			stored(
+				{"x": 1},
+				facts={},
+				subject=("Note", "note-1"),
+				checks=(CheckResult("todo.described", True, Reason("ok")),),
+			),
+			registry=registry,
+			action="todo.create",
+		)
+		self.assertEqual(view["headline"], ["Note note-1", "Proposed: todo.create"])
+		self.assertEqual(view["checks"]["passed"][0]["text"], "ok")
+
+	def test_an_unknown_action_a_document_type_without_a_trigger_and_stored_values_that_do_not_read(self):
+		fields, checks = stored({"x": 1}, subject=("ToDo", "todo-1"), reasons=(Reason("made_up", "detail"),))
+		fields |= {"facts": "not json", "reasons": '[{"code": 3}, "x", {"code": "certain"}]'}
+		view = present(fields, checks, REGISTRY, FORMATTER, Circumstances(action="no.such.action"))
+		self.assertEqual(view["headline"], ["ToDo todo-1", "Proposed: no.such.action"])
+		self.assertEqual(view["document"]["rows"], [])
+		self.assertEqual(
+			view["happened"][0]["text"],
+			"Every check passed, and the rule runs in the mode Automatic: executed without a person.",
+		)
+		fields["preview"] = '{"$decimal": "x"}'
+		fields["reasons"] = "{}"
+		view = present(fields, checks, REGISTRY, FORMATTER, Circumstances())
+		self.assertEqual(view["headline"][1], "Nothing is proposed.")
+		self.assertEqual(view["happened"][-1]["link"]["name"], "bank.fees-2")
+
+	def test_the_action_comes_from_the_preview_when_the_site_names_none(self):
+		view = shown(stored(fee_preview()))
+		self.assertEqual(
+			view["headline"][1], "Proposed: bank fee, posted to Bank charges against Giro account"
+		)
+		view = shown(stored({"action": 3}))
+		self.assertEqual(view["headline"][1], "Proposed: …")
+
+
+class SummaryTest(TestCase):
+	def test_the_summary_of_a_row_of_the_list(self):
+		fields, _checks = stored(fee_preview())
+		self.assertEqual(
+			summarise(fields, REGISTRY, FORMATTER, "Bank fees"),
+			{
+				"name": "dec-1",
+				"date": "2027-01-11",
+				"amount": "-7.50 EUR",
+				"party": "Example Bank",
+				"text": "Account fee 12/2026",
+				"rule": "Bank fees",
+				"line": "2027-01-11 · -7.50 EUR · Example Bank · Account fee 12/2026",
+			},
+		)
+
+	def test_a_summary_without_a_description_of_the_pack(self):
+		fields, _checks = stored(None, facts={"note.title": "T"}, subject=("Note", "note-1"))
+		summary = summarise(fields, note_pack(), FORMATTER, None)
+		self.assertEqual(
+			(summary["text"], summary["rule"], summary["line"]), ("note-1", "bank.fees", "note-1")
+		)
+		fields["rule_key"] = None
+		self.assertEqual(summarise(fields, note_pack(), FORMATTER, None)["rule"], "")
+
+
+SOURCES = [
+	path
+	for path in APP.rglob("*.py")
+	if "tests" not in path.parts and "packs" not in path.parts and path.name != "gate.py"
+]
+"""The modules whose reasons a decision can hold: the packs have their own sentences, and the reasons of the
+hit-rate gate are shown on the rule, never on a decision."""
+
+
+def emitted_codes() -> set[str]:
+	"""Every reason code the core and the app's own modules can give: `Reason("code"` in their sources, and the
+	failures of the model adapter."""
+	codes = set()
+	for path in SOURCES:
+		source = path.read_text(encoding="utf-8")
+		codes |= set(re.findall(r'Reason\(\s*"([a-z_]+)"', source))
+		codes |= set(re.findall(r'_Unavailable\(\s*"([a-z_]+)"', source))
+		codes |= set(re.findall(r'failure(?:, \w+)? = "([a-z_]+)"', source))
+	return codes
+
+
+class CoreReasonsTest(TestCase):
+	def test_every_reason_code_of_the_core_and_the_app_has_a_sentence(self):
+		codes = emitted_codes()
+		self.assertIn("mode_proposal", codes)
+		self.assertIn("model_timeout", codes)
+		self.assertIn("flow_missing", codes)
+		self.assertEqual(sorted(codes - CORE_REASONS.keys()), [])
+
+	def test_every_check_of_the_core_has_a_title(self):
+		self.assertEqual(sorted(CORE_CHECKS), ["engine.preview"])
+
+	def test_every_text_is_listed_for_the_translation(self):
+		for text in (*CORE_REASONS.values(), *CORE_CHECKS.values()):
+			with self.subTest(text=text):
+				self.assertIn(text, TEXTS)
+
+	def test_the_sentence_of_each_core_reason_renders(self):
+		for code in CORE_REASONS:
+			with self.subTest(code=code):
+				fields, checks = stored(None, reasons=(Reason(code, "detail"),))
+				view = present(fields, checks, REGISTRY, FORMATTER, Circumstances())
+				self.assertNotIn("{", view["happened"][0]["text"])
+				self.assertIsInstance(view["happened"][0]["text"], str)
+
+	def test_the_views_are_given_as_they_are_typed(self):
+		self.assertIsInstance(REGISTRY.trigger(accounting.TRIGGER).describe(FACTS), DocumentView)
+		self.assertIsInstance(REGISTRY.action("bank.fee").describe(fee_preview()), ProposalView)
+		self.assertIsInstance(Parameter("a", "text", "A"), Parameter)
+		self.assertIsInstance(Sentence("x"), Sentence)
+
+
+class EdgeTest(TestCase):
+	def test_several_failed_checks_are_named_in_one_sentence_and_an_unknown_reason_keeps_its_detail(self):
+		view = shown(
+			stored(
+				None,
+				reasons=(
+					Reason("check_failed", "bank.period_open"),
+					Reason("check_failed", "bank.stop_list"),
+					Reason("made_up", "with a detail"),
+				),
+			)
+		)
+		self.assertEqual(
+			[item["text"] for item in view["happened"][:2]],
+			[
+				"The checks Posting period open, Counterparty not on the stop list did not pass, so a person "
+				"decides.",
+				"made_up: with a detail",
+			],
+		)
+
+	def test_a_shadow_decision_of_a_trigger_without_a_comparer_shows_the_code_of_its_basis(self):
+		view = shown(
+			stored(
+				None,
+				facts={},
+				subject=("Note", "note-1"),
+				mode=Mode.SHADOW,
+				shadow_agreement="Unknown",
+				comparison_basis="nothing_yet",
+			),
+			registry=note_pack(),
+		)
+		self.assertIn(
+			"Shadow: nothing was posted, and it is not compared yet: nothing_yet",
+			[item["text"] for item in view["happened"]],
+		)

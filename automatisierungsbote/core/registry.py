@@ -112,6 +112,11 @@ def _check_callable(kind: Kind, name: str, label: str, target: object) -> None:
 		raise InvalidEntry(f"the {label} of the {kind} {name!r} is not callable")
 
 
+def _check_optional_callable(kind: Kind, name: str, label: str, target: object) -> None:
+	if target is not None:
+		_check_callable(kind, name, label, target)
+
+
 FIELD = re.compile(r"[a-z][a-z0-9_]*")
 """The name of a field of a document type, as the engine reads it and the sweep queries it."""
 
@@ -142,7 +147,11 @@ class Trigger:
 	`applies(document)` returns whether a document of that type is a case at all; it runs on every such event,
 	so it reads only the document and asks nothing of the database. `company_field` and `date_field` name the
 	fields of the document type that hold its company and its date: the engine evaluates a document only for a
-	company that evaluates documents and only from the day the company's settings name."""
+	company that evaluates documents and only from the day the company's settings name.
+
+	`describe(facts)`, when given, returns the `display.DocumentView` of a document from the facts its decision
+	stored: how a person reads it in the form and the list of decisions. Without it the document is shown as the
+	table of its facts with their labels."""
 
 	name: str
 	document_type: str
@@ -150,6 +159,7 @@ class Trigger:
 	applies: Callable[[Any], bool]
 	company_field: str = "company"
 	date_field: str = "posting_date"
+	describe: Callable[[Facts], Any] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.TRIGGER, self.name)
@@ -166,6 +176,7 @@ class Trigger:
 			value = getattr(self, label)
 			if not isinstance(value, str) or FIELD.fullmatch(value) is None:
 				raise InvalidEntry(f"the {label} {value!r} of the trigger {self.name!r} is not a field name")
+		_check_optional_callable(Kind.TRIGGER, self.name, "description", self.describe)
 
 
 @dataclass(frozen=True)
@@ -237,7 +248,10 @@ class Action:
 	declares `compared=False`, and the engine never asks a comparer about its decisions.
 
 	`parameters` declares the parameters the action takes, so that the form of a rule can edit them; a rule may
-	still hold others, which the action ignores or reads on its own."""
+	still hold others, which the action ignores or reads on its own.
+
+	`describe(preview)`, when given, returns the `display.ProposalView` of a preview: what a person reads as the
+	proposal, its voucher and its reasons."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
@@ -245,6 +259,7 @@ class Action:
 	undo: Callable[[Any, str], Any]
 	compared: bool = True
 	parameters: tuple[Parameter, ...] = ()
+	describe: Callable[[Preview], Any] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -260,6 +275,7 @@ class Action:
 			raise InvalidEntry(f"{owner} declares something that is not a parameter")
 		_names(owner, "parameter keys", (item.key for item in parameters))
 		object.__setattr__(self, "parameters", parameters)
+		_check_optional_callable(Kind.ACTION, self.name, "description", self.describe)
 
 	def parameter(self, key: str) -> Parameter | None:
 		return next((item for item in self.parameters if item.key == key), None)
@@ -270,16 +286,25 @@ class Check:
 	"""A named predicate that must pass before an action runs without a person.
 
 	`evaluate(facts, preview)` returns a `CheckResult` with a reason, whether it passed or failed. `actions` names
-	the actions it applies to; an empty tuple means every action."""
+	the actions it applies to; an empty tuple means every action.
+
+	`title` is the plain English title a person reads for the check, and `explain(code, detail)`, when given, returns
+	the `display.Sentence` of a result's reason; without them the check is shown by its name and its reason by its
+	code."""
 
 	name: str
 	evaluate: Callable[[Facts, Preview], CheckResult]
 	actions: tuple[str, ...] = ()
+	title: str | None = None
+	explain: Callable[[str, str], Any] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.CHECK, self.name)
 		_check_callable(Kind.CHECK, self.name, "evaluate function", self.evaluate)
 		object.__setattr__(self, "actions", _names(f"the check {self.name!r}", "actions", self.actions))
+		if self.title is not None and (not isinstance(self.title, str) or not self.title.strip()):
+			raise InvalidEntry(f"the title of the check {self.name!r} is not a text")
+		_check_optional_callable(Kind.CHECK, self.name, "explanation", self.explain)
 
 	def applies_to(self, action: str) -> bool:
 		return not self.actions or action in self.actions
@@ -331,11 +356,14 @@ class Comparer:
 
 	`compare(document, preview)` receives the subject document and the preview stored with the shadow decision and
 	returns a `Comparison`: agreed or disagreed with the document it compared with, or pending while nothing has
-	been done yet. It only reads. A trigger has at most one comparer."""
+	been done yet. It only reads. A trigger has at most one comparer.
+
+	`explain(code)`, when given, returns the `display.Sentence` of the reason a comparison gives."""
 
 	name: str
 	trigger: str
 	compare: Callable[[Any, Preview], Comparison]
+	explain: Callable[[str], Any] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.COMPARER, self.name)
@@ -344,6 +372,7 @@ class Comparer:
 				f"the trigger {self.trigger!r} of the comparer {self.name!r} is not a valid name"
 			)
 		_check_callable(Kind.COMPARER, self.name, "compare function", self.compare)
+		_check_optional_callable(Kind.COMPARER, self.name, "explanation", self.explain)
 
 
 type Declaration = Trigger | FactProvider | Action | Check | PromptTemplate | Comparer
@@ -476,6 +505,13 @@ class Registry:
 			trigger
 			for trigger in self._declarations(Kind.TRIGGER)
 			if trigger.document_type == document_type and trigger.event == event
+		)
+
+	def triggers_of(self, document_type: str) -> tuple[Trigger, ...]:
+		"""The triggers on a document type, whatever their event, by name: what a decision about such a document is
+		described with."""
+		return tuple(
+			trigger for trigger in self._declarations(Kind.TRIGGER) if trigger.document_type == document_type
 		)
 
 	def fact_providers_for(self, trigger: str) -> tuple[FactProvider, ...]:

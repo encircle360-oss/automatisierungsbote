@@ -8,8 +8,15 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ### Added
 
+- A decision reads as a bookkeeper would judge it: its form begins with a headline in two sentences (what the document is, what is proposed), the document with what is known and what is not, the proposed voucher with its lines in debit and credit and their sums or one sentence why there is none, the reasons in plain sentences, the checks with those that did not pass first and those that could judge nothing apart, what happened, and last the technical details; in the language of the user, with amounts and dates as the site writes them.
+- Optional declarations with which a pack says how its decisions read: `describe` on a trigger and on an action, `title` and `explain` on a check and `explain` on a comparer; the accounting pack declares them all, with a sentence for each of its reason codes, and a pack without them is shown from its facts and its preview.
+- The list of decisions shows per row the date, the amount, the counterparty and a short text of the document and the title of the rule, fetched once per page.
 - The own banks and the liabilities of the Bank Posting Settings and the parameters of a rule are edited without writing JSON: a summary on the form, with masked IBANs for the own banks, and an editor in a dialog. The own banks have a section for each company Bank Account of the company; the liabilities a table of the accounts by role, with a search of the accounts the settings take, and the list of payees; the parameters a field for each parameter the action declares, read exactly, with everything else kept as JSON. Apply names each problem of the validation with its row in the language of the user and only sets the field; Show as JSON keeps the stored value reachable, and its format is unchanged.
 - Actions declare their parameters with key, type (check, number, lines or text), label, help text and placeholders; the six actions of the accounting pack declare theirs in English and German.
+
+### Changed
+
+- Confirm shows the proposed voucher again, and Change lists the parameters the action takes with their declared labels and help texts. The stored fields of a decision are folded below its presentation.
 
 ### Fixed
 

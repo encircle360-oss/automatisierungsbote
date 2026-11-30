@@ -287,6 +287,15 @@ class DecisionDefinitionTest(TestCase):
 				with self.subTest(field=fieldname):
 					self.assertEqual(data_fields(name)[fieldname]["fieldtype"], "Code")
 
+	def test_the_stored_fields_sit_in_collapsed_sections_below_the_presentation(self):
+		"""The form shows the presentation of a decision first; its stored fields stay, folded away."""
+		sections = {
+			field["fieldname"]: field.get("collapsible", 0)
+			for field in definition("Automation Decision")["fields"]
+			if field["fieldtype"] == "Section Break"
+		}
+		self.assertEqual(sections, dict.fromkeys(sections, 1))
+
 	def test_a_shadow_comparison_starts_unknown(self):
 		self.assertEqual(data_fields("Automation Decision")["shadow_agreement"]["default"], "Unknown")
 

@@ -175,6 +175,8 @@ REASON_NEEDED = "A reason is needed."
 VALUES_INVALID = "The own values are not a JSON object whose numbers are exact."
 PREVIEW_INVALID = "The action built no preview with exact values."
 
+SUMMARIES_INVALID = "Summaries are given for a list of the names of at most {0} decisions."
+
 REEVALUATION_REFUSED = "The document has an executed decision that is not undone; undo it before the document is evaluated again."
 NOT_A_CASE = "No trigger of a pack applies to the document {0} {1}."
 

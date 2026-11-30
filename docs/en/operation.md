@@ -30,10 +30,22 @@ A release that the rule does not pass names each problem in the language of the 
 
 ## Decisions
 
-The workspace shows first the card Open Proposals: the number of decisions in the mode Proposal that nobody has handled yet and that no later evaluation of their document supersedes; a click opens their list. The form of a decision shows its facts, its checks and what its action would do, and a manager handles it with a button:
+The workspace shows first the card Open Proposals: the number of decisions in the mode Proposal that nobody has handled yet and that no later evaluation of their document supersedes; a click opens their list. Each row of the list shows the date, the amount with its direction (a withdrawal with a minus sign), the counterparty and a short text of its document, and beside the mode the title of its rule. The list asks for these once per page, only for the decisions the user may read and for at most 500 at a time; without them it shows the name of the document as before.
 
-- **Confirm** runs the checks again on the stored facts and executes the proposed action as the acting user. The decision records the document it created, who confirmed it and when.
-- **Change** asks for the person's own values, as a JSON object, in place of the rule's parameters, builds the action anew, runs the checks and executes it as the acting user. The decision keeps the proposed action and records the person's values beside it.
+The form of a decision begins with what a person needs to judge it, in the language of the user, with amounts and dates as the site writes them:
+
+- **The headline** in two sentences: what the document is, such as a withdrawal with its amount, date, counterparty and text, and what is proposed, such as a bank fee posted to the fee account against the bank account.
+- **The document**: what is known of it, such as the date, the amount with its direction, the own bank account, the counterparty with its IBAN shown only by its first and last four characters, the text and the reference; what matters and is not known is named in one line.
+- **The proposed voucher** as a bookkeeper writes it: its kind and date, its lines by account with debit, credit and party and their sums, or for a payment the party, the amount paid and the invoice it is allocated to; and its remark. When no voucher is proposed, one sentence says why.
+- **Why**: the reasons of the pack in plain sentences with their values.
+- **The checks**: those that did not pass first, each with its title and its reason; those that could judge nothing because no voucher was proposed apart; those that passed folded into one line that opens.
+- **What happened**: the mode and the outcome in words, the shadow comparison, the document the action created, who confirmed, changed, rejected or undid it, when and why, a later evaluation that supersedes it, and the rule with its title, key and version.
+- **The technical details**, last and folded: the facts and the preview as stored, the reasons, the hash of the rule and the digest. The stored fields of the decision follow below, folded as well.
+
+A pack decides how its document and its proposal read ([Architecture](architecture.md#the-registry)); for a pack that does not, the form shows the facts with their labels and the preview as a table. A manager handles a decision with a button:
+
+- **Confirm** shows the proposed voucher again and asks, then runs the checks again on the stored facts and executes the proposed action as the acting user. The decision records the document it created, who confirmed it and when.
+- **Change** asks for the person's own values, as a JSON object, in place of the rule's parameters, listing the parameters the action takes with their labels and help texts, builds the action anew, runs the checks and executes it as the acting user. The decision keeps the proposed action and records the person's values beside it.
 - **Reject** asks for a reason and executes nothing; the document stays for a person to handle. A candidate, which no rule matched on known facts, can only be rejected.
 - **Evaluate Again** has the document evaluated anew in the next generation, with the rules released now; it is refused while an executed decision about the document is not undone. A proposal that a later evaluation supersedes can no longer be confirmed or changed.
 - **Undo** takes an executed decision back with the undo of its action, as the acting user, and records who did it, when and why. What undo means depends on the action; for a document that can be cancelled, the action cancels it explicitly.

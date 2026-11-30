@@ -437,3 +437,57 @@ class ComparisonTest(TestCase):
 		):
 			with self.subTest(arguments=arguments), self.assertRaises(InvalidResult):
 				Comparison(*arguments)
+
+
+def describe(value):
+	return None
+
+
+def explain(*arguments):
+	return None
+
+
+class PresentationTest(TestCase):
+	"""What a pack may declare so that a person reads a decision: how its document and its proposal are described,
+	the plain title of a check and the sentence of each reason."""
+
+	def test_none_of_it_is_needed(self):
+		self.assertIsNone(TRIGGER.describe)
+		self.assertIsNone(ACTION.describe)
+		self.assertEqual((CHECK.title, CHECK.explain), (None, None))
+		self.assertIsNone(COMPARER.explain)
+
+	def test_a_pack_describes_its_document_its_proposal_and_its_reasons(self):
+		trigger = Trigger("bank.booked", "Bank Transaction", "on_submit", applies, describe=describe)
+		action = Action(
+			"journal_entry",
+			build_preview,
+			execute,
+			undo,
+			describe=describe,
+		)
+		check = Check("amount_matches", evaluate, title="The amount matches", explain=explain)
+		comparer = Comparer("compared", "bank.booked", compare, explain=explain)
+		self.assertIs(trigger.describe, describe)
+		self.assertIs(action.describe, describe)
+		self.assertEqual((check.title, check.explain), ("The amount matches", explain))
+		self.assertIs(comparer.explain, explain)
+
+	def test_what_is_given_must_fit(self):
+		for make in (
+			lambda: Trigger("bank.booked", "Bank Transaction", "on_submit", applies, describe="text"),
+			lambda: Action("journal_entry", build_preview, execute, undo, describe=1),
+			lambda: Check("amount_matches", evaluate, title=" "),
+			lambda: Check("amount_matches", evaluate, title=3),
+			lambda: Check("amount_matches", evaluate, explain="sentence"),
+			lambda: Comparer("compared", "bank.booked", compare, explain=[]),
+		):
+			with self.assertRaises(InvalidEntry):
+				make()
+
+	def test_the_triggers_of_a_document_type(self):
+		registry = declared()
+		later = Trigger("bank_transaction.updated", "Bank Transaction", "on_update_after_submit", applies)
+		registry.declare(later, pack="accounting")
+		self.assertEqual(registry.triggers_of("Bank Transaction"), (TRIGGER, later))
+		self.assertEqual(registry.triggers_of("Journal Entry"), ())

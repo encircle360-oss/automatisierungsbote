@@ -1,7 +1,8 @@
 """Every text of the app a user reads has its German row in translations/de.csv: the texts of the block Über
 Automatisierungsbote, the labels of the menu, the names, labels, descriptions and options of the DocTypes, the texts
 of the forms and lists in their scripts, every message of the server, the messages of the settings of the accounting pack, the labels of the facts
-the packs declare, and the labels and help texts of the parameters of their actions.
+the packs declare, the labels and help texts of the parameters of their actions, and the texts a decision is
+presented with: those of the presentation and those of the views of the accounting pack.
 The app's own name reads the same in both languages."""
 
 import csv
@@ -14,7 +15,9 @@ from automatisierungsbote import about, hooks, messages
 from automatisierungsbote.core.registry import Kind, build
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import starter
+from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
+from automatisierungsbote.records import presentation
 
 APP = Path(__file__).resolve().parents[1]
 TRANSLATIONS = APP / "translations" / "de.csv"
@@ -70,6 +73,11 @@ def starter_texts() -> set[str]:
 	return set(starter.TITLES.values()) | set(starter.REMARKS.values())
 
 
+def presentation_texts() -> set[str]:
+	"""The texts a decision is presented with: the sentences of the core and those the packs give."""
+	return set(presentation.TEXTS) | set(accounting_views.TEXTS)
+
+
 def translations() -> dict[str, str]:
 	with TRANSLATIONS.open(encoding="utf-8", newline="") as file:
 		return dict(csv.reader(file))
@@ -113,6 +121,17 @@ class TranslationsTest(TestCase):
 
 	def test_every_label_of_a_fact_the_packs_declare(self):
 		self.assertEqual(sorted(fact_labels() - self.german.keys()), [])
+
+	def test_every_text_a_decision_is_presented_with(self):
+		self.assertEqual(sorted(presentation_texts() - self.german.keys()), [])
+
+	def test_a_named_placeholder_survives_the_translation(self):
+		for english in presentation_texts():
+			with self.subTest(text=english):
+				self.assertEqual(
+					sorted(re.findall(r"\{[a-z_]+\}", self.german.get(english, english))),
+					sorted(re.findall(r"\{[a-z_]+\}", english)),
+				)
 
 	def test_every_label_and_help_of_a_parameter_the_packs_declare(self):
 		self.assertTrue(parameter_texts())
@@ -160,6 +179,7 @@ class TranslationsTest(TestCase):
 			| fact_labels()
 			| parameter_texts()
 			| starter_texts()
+			| presentation_texts()
 		)
 		self.assertEqual(sorted(self.german.keys() - known), [])
 
