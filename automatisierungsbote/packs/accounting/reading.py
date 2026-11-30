@@ -82,26 +82,35 @@ FACTS = (
 	Fact("currency", FactType.CODE, "Currency", document_type="Currency"),
 	Fact("booking_date", FactType.DATE, "Booking date"),
 	Fact("counterparty_name", FactType.TEXT, "Counterparty name"),
-	Fact("counterparty_iban", FactType.CODE, "Counterparty IBAN"),
-	Fact("counterparty_account_number", FactType.CODE, "Counterparty account number"),
+	Fact("counterparty_iban", FactType.CODE, "Counterparty IBAN", observed=True),
+	Fact("counterparty_account_number", FactType.CODE, "Counterparty account number", observed=True),
 	Fact("reference", FactType.TEXT, "Reference"),
 	Fact("description", FactType.TEXT, "Description"),
-	Fact("transaction_type", FactType.CODE, "Transaction type"),
+	Fact("transaction_type", FactType.CODE, "Transaction type", observed=True, plain=True),
 	Fact("end_to_end_reference", FactType.CODE, "End-to-end reference"),
-	Fact("mandate_reference", FactType.CODE, "Mandate reference"),
-	Fact("creditor_id", FactType.CODE, "Creditor id"),
-	Fact("bank_transaction_code", FactType.CODE, "Bank transaction code"),
-	Fact("bank_transaction_code_addition", FactType.CODE, "Addition to the bank transaction code"),
-	Fact("purpose_code", FactType.CODE, "Purpose code"),
-	Fact("service_event_code", FactType.CODE, "Event code of the payment service"),
+	Fact("mandate_reference", FactType.CODE, "Mandate reference", observed=True, plain=True),
+	Fact("creditor_id", FactType.CODE, "Creditor id", observed=True, plain=True),
+	Fact("bank_transaction_code", FactType.CODE, "Bank transaction code", observed=True, plain=True),
+	Fact(
+		"bank_transaction_code_addition",
+		FactType.CODE,
+		"Addition to the bank transaction code",
+		observed=True,
+		plain=True,
+	),
+	Fact("purpose_code", FactType.CODE, "Purpose code", observed=True, plain=True),
+	Fact("service_event_code", FactType.CODE, "Event code of the payment service", observed=True, plain=True),
 	Fact("service_fee_row", FactType.BOOLEAN, "Fee row of the payment service"),
 	Fact("service_bank_reference", FactType.CODE, "Bank reference of the payment service"),
 	Fact("service_related_record", FactType.CODE, "Related record of the payment service"),
 	Fact("counterparty_is_own_account", FactType.BOOLEAN, "Counterparty is an own account"),
 	Fact("counterparty_stopped", FactType.BOOLEAN, "Counterparty is on the stop list"),
 )
-"""The facts of a Bank Transaction that a rule may test; a form offers the two directions as a choice and links the
-facts that name a document."""
+"""The facts of a Bank Transaction that a rule may test; a form offers the two directions as a choice, links the
+facts that name a document and offers the values of the observed facts from the company's rows: the counterparty's
+IBAN and account number masked, because they identify an account; the creditor id, the mandate reference and the
+codes of the bank and of the payment service in full, because a person recognises them only in full and none of them
+identifies an account. A reference that changes from row to row is not offered."""
 
 
 def structured_fields(site_fields: Iterable[str]) -> dict[str, str]:

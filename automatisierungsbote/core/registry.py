@@ -153,13 +153,21 @@ class Fact:
 
 	A text or code fact may say what its values are, so that a form offers them instead of a field to type into:
 	`choices`, the closed set of its values with an English label each, such as the direction of a payment; or
-	`document_type`, the document type whose names its values are, such as a Bank Account."""
+	`document_type`, the document type whose names its values are, such as a Bank Account.
+
+	A text or code fact without either may be `observed`: its values occur on the documents of the trigger, and the
+	form of a condition offers those the documents of the rule's company show (`FactProvider.observe`,
+	`observed.py`). Such a value is shown masked and travels as a key that only the server reads back, unless the
+	fact is also declared `plain`, because its values identify no account; the default is masked, so that a fact
+	whose declaration does not say how its values may be shown is never shown in full."""
 
 	key: str
 	type: FactType
 	label: str
 	choices: tuple[tuple[str, str], ...] = ()
 	document_type: str | None = None
+	observed: bool = False
+	plain: bool = False
 
 	def __post_init__(self) -> None:
 		if not is_name(self.key):
@@ -178,6 +186,14 @@ class Fact:
 			raise InvalidEntry(f"{owner} is no text or code and so has no choices and no document type")
 		if self.choices and self.document_type is not None:
 			raise InvalidEntry(f"{owner} has either choices or a document type")
+		if not isinstance(self.observed, bool) or not isinstance(self.plain, bool):
+			raise InvalidEntry(f"{owner} says with True or False whether it is observed and plain")
+		if self.observed and (
+			self.type not in CHOOSABLE or self.choices or self.document_type is not None
+		):
+			raise InvalidEntry(f"{owner} is observed, so it is a text or code without choices or document type")
+		if self.plain and not self.observed:
+			raise InvalidEntry(f"{owner} is plain but not observed")
 
 	def choice_label(self, value: object) -> str | None:
 		"""The English label of one of the choices, or None."""
@@ -256,12 +272,17 @@ class FactProvider:
 	"""A function from a document of the named triggers to its facts, with the facts it may return.
 
 	`provide(document)` returns a mapping by fact key. A key it leaves out is unknown; `None` says that the value is
-	known to be empty. A provider never guesses: a field the source might not fill is left out when it is empty."""
+	known to be empty. A provider never guesses: a field the source might not fill is left out when it is empty.
+
+	`observe(company, fact, limit)`, when given, offers the values of its observed facts (`Fact.observed`): it returns, as
+	`observed.Seen`, the values of that fact on the latest documents of the company that the triggers evaluate, at
+	most `limit` documents, read as `provide` reads them; it only reads."""
 
 	name: str
 	triggers: tuple[str, ...]
 	facts: tuple[Fact, ...]
 	provide: Callable[[Any], Facts]
+	observe: Callable[[str, str, int], Iterable[Any]] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.FACT_PROVIDER, self.name)
@@ -277,6 +298,12 @@ class FactProvider:
 		_names(owner, "fact keys", (fact.key for fact in facts))
 		object.__setattr__(self, "facts", facts)
 		_check_callable(Kind.FACT_PROVIDER, self.name, "provide function", self.provide)
+		_check_optional_callable(Kind.FACT_PROVIDER, self.name, "observe function", self.observe)
+
+	def observes(self, key: str) -> bool:
+		"""Whether the form may offer the values of a fact from the rows: the fact is observed and the provider has
+		an observe function; without one its observed facts are provided as any other."""
+		return self.observe is not None and any(fact.key == key and fact.observed for fact in self.facts)
 
 
 @dataclass(frozen=True)

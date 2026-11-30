@@ -65,17 +65,24 @@ class DeclarationTest(TestCase):
 				with self.assertRaises(InvalidEntry):
 					Fact("fact", FactType.CODE, "Fact", observed=True, plain=value)
 
-	def test_a_provider_with_an_observed_fact_must_be_able_to_observe_it(self):
-		facts = (Fact("counterparty_iban", FactType.CODE, "Counterparty IBAN", observed=True),)
-		with self.assertRaises(InvalidEntry):
-			FactProvider("bank", ("bank.submitted",), facts, provide)
+	def test_a_fact_is_offered_from_the_rows_only_by_a_provider_that_observes(self):
+		"""A provider without an observe function, such as one a test builds from a pack's facts, still provides
+		them; the form only offers nothing to choose from."""
+		facts = (
+			Fact("counterparty_iban", FactType.CODE, "Counterparty IBAN", observed=True),
+			Fact("amount", FactType.NUMBER, "Amount"),
+		)
 		with self.assertRaises(InvalidEntry):
 			FactProvider("bank", ("bank.submitted",), facts, provide, observe="observe")
 		provider = FactProvider("bank", ("bank.submitted",), facts, provide, observe=observe)
 		self.assertIs(provider.observe, observe)
-		self.assertIsNone(
-			FactProvider("bank", ("bank.submitted",), (Fact("a", FactType.CODE, "A"),), provide).observe
+		self.assertEqual(
+			[(key, provider.observes(key)) for key in ("counterparty_iban", "amount", "unknown")],
+			[("counterparty_iban", True), ("amount", False), ("unknown", False)],
 		)
+		blind = FactProvider("bank", ("bank.submitted",), facts, provide)
+		self.assertIsNone(blind.observe)
+		self.assertFalse(blind.observes("counterparty_iban"))
 
 
 class MaskTest(TestCase):
@@ -145,10 +152,13 @@ class ChoicesTest(TestCase):
 
 	def test_at_most_the_limit_of_values_is_listed_and_the_condition_s_values_stay(self):
 		seen = [Seen(f"C{number:04d}", 1000 - number) for number in range(MAX_CHOICES + 5)]
-		found, limited = choices(seen, ["C0600"], key, plain=True)
+		found, limited = choices(seen, ["c0502", "C0600"], key, plain=True)
 		self.assertTrue(limited)
-		self.assertEqual(len(found), MAX_CHOICES + 1)
-		self.assertEqual((found[-1]["shown"], found[-1]["rows"], found[-1]["seen"]), ("C0600", 0, False))
+		self.assertEqual(len(found), MAX_CHOICES + 2)
+		self.assertEqual(
+			[(item["shown"], item["rows"], item["seen"], item["chosen"]) for item in found[-2:]],
+			[("C0502", 498, True, True), ("C0600", 0, False, True)],
+		)
 		self.assertEqual(choices(seen[:3], [], key, plain=True, limit=2)[1], True)
 
 	def test_the_keys_name_only_values_that_were_offered(self):

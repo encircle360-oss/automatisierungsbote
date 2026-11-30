@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 
-from automatisierungsbote.packs.accounting import comparison, reading, suggestions, views
+from automatisierungsbote.packs.accounting import comparison, pickers, reading, suggestions, views
 from automatisierungsbote.packs.accounting.checks import CHECKS, REQUIRED_TO_EXECUTE, no_tax_line
 from automatisierungsbote.packs.accounting.plans import (
 	BUILDERS,
@@ -894,3 +894,39 @@ def transit_balances(company: str, account: str, days) -> tuple[Balance, ...]:
 			for row in rows
 		]
 	return tuple(found)
+
+
+def observe(company: str, fact: str, limit: int) -> list:
+	"""What the latest submitted Bank Transactions of the company, at most `limit`, show of an observed fact, each row
+	read as `provide` reads it (`pickers.observed_values`)."""
+	import frappe
+
+	meta = frappe.get_meta(BANK_TRANSACTION)
+	fields = [
+		*reading.STOCK_FIELDS,
+		*reading.structured_fields(field.fieldname for field in meta.fields).values(),
+	]
+	rows = frappe.get_all(
+		BANK_TRANSACTION,
+		filters={"company": company, "docstatus": 1},
+		fields=fields,
+		order_by="date desc, name desc",
+		limit_page_length=limit,
+	)
+	settings = load_settings(company)
+	own_ibans = [account.iban for account in own_accounts(company) if account.iban]
+	return pickers.observed_values(
+		(
+			(
+				row,
+				reading.facts(
+					row,
+					service_account=settings.service_bank_account if settings else None,
+					own_ibans=own_ibans,
+					stopped_ibans=settings.stopped_ibans if settings else None,
+				),
+			)
+			for row in rows
+		),
+		fact,
+	)
