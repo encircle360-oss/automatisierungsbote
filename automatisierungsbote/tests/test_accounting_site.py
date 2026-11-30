@@ -798,11 +798,12 @@ class PartyPaymentTest(AccountingSiteTestCase):
 		)
 		payable = frappe.db.get_value("Company", COMPANY, "default_payable_account")
 		self.assertEqual(
-			ledger("Payment Entry", out["name"]),
+			sorted(ledger("Payment Entry", out["name"])),
 			sorted(
 				[
 					(account("Giro"), Decimal(0), Decimal(100), None, DAY),
-					(payable, Decimal(100), Decimal(0), supplier, DAY),
+					(payable, Decimal(60), Decimal(0), supplier, DAY),
+					(payable, Decimal(40), Decimal(0), supplier, DAY),
 				]
 			),
 		)
