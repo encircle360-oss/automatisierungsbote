@@ -180,6 +180,12 @@ class PartyPaymentPreviewTest(TestCase):
 			period_phrases=["Abo Monat"],
 		)
 		self.assertEqual(phrases["proposal_only"], False)
+		last = build(
+			replace(PAYMENT, amount=Decimal("-59.50"), text="Abo Vormonat"),
+			invoices=invoices,
+			last_month_phrases=["Abo Vormonat"],
+		)
+		self.assertEqual((last["voucher"]["references"][0]["invoice"], last["proposal_only"]), ("B", False))
 
 	def test_parameters_that_are_not_valid_decide_nothing(self):
 		for parameters in (

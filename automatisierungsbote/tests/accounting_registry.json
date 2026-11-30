@@ -1221,6 +1221,16 @@
 						"placeholder_help": []
 					},
 					{
+						"type": "lines",
+						"key": "last_month_phrases",
+						"label": "Phrases of the Last Month",
+						"help": "Phrases that stand for the month before the row's date, one per line, each matched as whole words, whatever the case. Where the text names no period by number or name, they tell apart open invoices of the same amount; when no such invoice is of that month, none is taken by the month of the row. Empty, none.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
 						"type": "number",
 						"key": "max_days_payment_after_invoice",
 						"label": "Days a Payment May Follow Its Invoice",
@@ -2535,6 +2545,7 @@
 		"Payment received",
 		"Payment type",
 		"Phrases of the Current Month",
+		"Phrases of the Last Month",
 		"Post Deposits or Post Withdrawals of the rule",
 		"Posting",
 		"Posting certain",
@@ -2676,6 +2687,7 @@
 		"The text names the invoice {numbers}.",
 		"The text names the invoice {number} of {party}, another party.",
 		"The text names the open invoices {numbers}, outstanding {amount}.",
+		"The text names the period {period}, in which no open invoice of the party with the amount is dated; the month of the row is not taken instead.",
 		"The text names the period {period}.",
 		"The text names the period {quoted}, which no open liability has.",
 		"The text names the purchase invoice {numbers}.",

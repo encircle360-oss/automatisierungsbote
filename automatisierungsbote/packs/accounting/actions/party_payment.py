@@ -30,6 +30,7 @@ from automatisierungsbote.packs.accounting.normalise import (
 	normalise_date,
 )
 from automatisierungsbote.packs.accounting.parties import (
+	CUSTOMER_LAST_MONTH_PHRASES,
 	CUSTOMER_PERIOD_PHRASES,
 	DEFAULT_INVOICE_AFTER_PAYMENT,
 	DEFAULT_PERIOD_PHRASES,
@@ -85,6 +86,14 @@ PARAMETERS = (
 		"and German phrases.",
 	),
 	Parameter(
+		"last_month_phrases",
+		ParameterType.LINES,
+		"Phrases of the Last Month",
+		"Phrases that stand for the month before the row's date, one per line, each matched as whole words, whatever "
+		"the case. Where the text names no period by number or name, they tell apart open invoices of the same "
+		"amount; when no such invoice is of that month, none is taken by the month of the row. Empty, none.",
+	),
+	Parameter(
 		"max_days_payment_after_invoice",
 		ParameterType.NUMBER,
 		"Days a Payment May Follow Its Invoice",
@@ -104,9 +113,9 @@ def _days(parameters: Mapping[str, object], key: str, default: int | None) -> in
 	return int(number)
 
 
-def _phrases(value: object) -> tuple[str, ...]:
+def _phrases(value: object, default: tuple[str, ...] = DEFAULT_PERIOD_PHRASES) -> tuple[str, ...]:
 	if not isinstance(value, list | tuple):
-		return DEFAULT_PERIOD_PHRASES
+		return default
 	return tuple(item.strip() for item in value if isinstance(item, str) and item.strip())
 
 
@@ -141,6 +150,7 @@ def build_party_payment(context: Context, parameters: Mapping[str, object]) -> d
 			window,
 			on_account=parameters.get("allow_on_account") is True,
 			period_phrases=_phrases(parameters.get("period_phrases")),
+			last_month_phrases=_phrases(parameters.get("last_month_phrases"), ()),
 		)
 		if not result.certain:
 			return result, None
@@ -384,7 +394,13 @@ ACTION = PackAction(
 			"customer_payment",
 			"Payment from a customer of the counterparty's account",
 			f"Customer payment, {SOURCE}",
-			_starter(("deposit",), "Customer", shared=False, period_phrases=list(CUSTOMER_PERIOD_PHRASES)),
+			_starter(
+				("deposit",),
+				"Customer",
+				shared=False,
+				period_phrases=list(CUSTOMER_PERIOD_PHRASES),
+				last_month_phrases=list(CUSTOMER_LAST_MONTH_PHRASES),
+			),
 		),
 		StarterEntry(
 			"shared_supplier_payment",
