@@ -1126,6 +1126,33 @@ class EditorsTest(AccountingSiteTestCase):
 		)
 		self.assertIsNone(bank_posting_settings.own_banks_editor(COMPANY, "[")["rows"])
 
+	def test_a_disabled_bank_account_is_not_offered_unless_the_field_names_it(self):
+		disabled = f"Closed - {BANK}"
+		if not frappe.db.exists("Bank Account", disabled):
+			frappe.get_doc(
+				{
+					"doctype": "Bank Account",
+					"account_name": "Closed",
+					"bank": BANK,
+					"is_company_account": 1,
+					"company": COMPANY,
+					"disabled": 1,
+				}
+			).insert(ignore_permissions=True)
+		self.assertNotIn(
+			disabled,
+			[row["bank_account"] for row in bank_posting_settings.own_banks_editor(COMPANY, None)["rows"]],
+		)
+		named = json.dumps({disabled: {"names": [BANK]}})
+		rows = bank_posting_settings.own_banks_editor(COMPANY, named)["rows"]
+		self.assertEqual(next(row for row in rows if row["bank_account"] == disabled)["of_company"], False)
+
+	def test_a_label_of_a_role_is_written_as_the_role(self):
+		accounts = [{"role": "Wage tax", "account": account("Wage tax payable"), "period": "month"}]
+		payees = [{"roles": ["wage_tax"], "ibans": TAX_OFFICE_IBAN, "creditor_ids": "", "party": ""}]
+		applied = bank_posting_settings.apply_liabilities(COMPANY, json.dumps(accounts), json.dumps(payees))
+		self.assertEqual(json.loads(applied["value"])["accounts"][0]["role"], "wage_tax")
+
 	def test_the_own_banks_are_written_and_each_problem_is_named_with_its_bank_account(self):
 		rows = [
 			{"bank_account": GIRO, "names": BANK, "ibans": f"{BANK_IBAN.lower()}\n{self.BROKEN_IBAN}"},
@@ -1152,7 +1179,7 @@ class EditorsTest(AccountingSiteTestCase):
 
 	def test_the_liabilities_are_offered_with_the_roles_the_pack_knows(self):
 		editor = bank_posting_settings.liabilities_editor(liabilities_setting(employee()))
-		self.assertEqual([row["role"] for row in editor["rows"]["accounts"]], ["wage_tax", "net_wages"])
+		self.assertEqual([row["role"] for row in editor["rows"]["accounts"]], ["Wage tax", "Net wages"])
 		self.assertEqual(editor["rows"]["payees"][1]["party"], employee())
 		self.assertEqual(
 			editor["roles"],
