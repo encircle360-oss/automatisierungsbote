@@ -437,6 +437,18 @@ class AmendTest(RuleTestCase):
 
 
 class OptionsTest(RuleTestCase):
+	def test_the_form_knows_which_action_is_a_fallback_so_that_change_mode_does_not_offer_automatic(self):
+		registry = pack.registry()
+		registry.declare(
+			Action("todo.fallback", pack.build, pack.execute, pack.undo, fallback=True), pack=pack.NAME
+		)
+		with site_registry.using(registry), as_user(user("manager")):
+			options = rules.rule_options(pack.TRIGGER, pack.ACTION)
+		self.assertEqual(
+			{item["value"]: item["fallback"] for item in options["actions"]},
+			{pack.ACTION: False, "todo.fallback": True},
+		)
+
 	def test_the_form_offers_what_the_packs_declare_with_the_labels_of_the_facts(self):
 		with as_user(user("manager")):
 			options = rules.rule_options(pack.TRIGGER, pack.ACTION)
