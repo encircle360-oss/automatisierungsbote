@@ -357,7 +357,11 @@ class TaxAccountRoleTest(TestCase):
 		february = date(2027, 2, 10)
 		cases = (
 			(TaxKind.VAT, month(2026, 12), TaxAccountRole.VAT_PRIOR_YEAR),
-			(TaxKind.VAT, TaxPeriod(PeriodKind.SPECIAL_PREPAYMENT, 2027), TaxAccountRole.VAT_SPECIAL_PREPAYMENT),
+			(
+				TaxKind.VAT,
+				TaxPeriod(PeriodKind.SPECIAL_PREPAYMENT, 2027),
+				TaxAccountRole.VAT_SPECIAL_PREPAYMENT,
+			),
 			(TaxKind.CORPORATE_TAX, quarter(2027, 1), TaxAccountRole.CORPORATE_TAX),
 			(TaxKind.CORPORATE_SOLIDARITY_SURCHARGE, quarter(2027, 1), TaxAccountRole.SOLIDARITY_SURCHARGE),
 			(TaxKind.WAGE_TAX, month(2027, 1), TaxAccountRole.WAGE_TAX),

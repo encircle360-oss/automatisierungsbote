@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 f2b79c75b7f2623f2373924e5e7f1a223dec7c24e9921a1c21181b29442d920a -->
+<!-- translated from docs/en/accounting.md sha256 25be8fc3baa7c15b69a38861a107641f34323659353d020c1b72ae17cba02fa4 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -131,9 +131,9 @@ Mit `propose_nearest` wird eine Zahlung, zu der keine Erklärung genau passt, ge
 
 **Was gelesen wird** (`read_tax_text`), ohne Rücksicht auf Groß- und Kleinschreibung, im Verwendungszweck des Textes: was vor dem ersten SEPA-Kennzeichen steht (`EREF`, `MREF`, `CRED`, `KREF`, `IBAN`, `BIC`, `ABWA`, `ABWE`, `DEBT`), ohne das Kennzeichen `SVWZ` selbst.
 
-- Ein Teil ist eine Steuer, ihr Zeitraum und ihr Betrag, in dieser Reihenfolge und durch Leerzeichen getrennt.
+- Ein Teil ist eine Steuer, ihr Zeitraum und ihr Betrag, in dieser Reihenfolge und durch Leerzeichen getrennt. Eine Steuer darf ohne Leerzeichen auf eine Zahl folgen, weil Kontoauszüge die Nummer einer Forderung an das nächste Wort kleben (`KAZ: 000000000Gewerbesteuer`); ein Buchstabe davor macht sie zum Teil eines anderen Worts, das keine Steuer ist.
 - Die Steuern: `Lohnsteuer`, `Kirchensteuer`, `Solid.Zuschl.LSt` (Solidaritätszuschlag zur Lohnsteuer), `Umsatzsteuer`, `Koerperschaftst.`, `Körperschaftst.`, `Koerperschaftsteuer` oder `Körperschaftsteuer`, `Solid.Zuschl.KSt` (Solidaritätszuschlag zur Körperschaftsteuer), `Säumniszuschläge`, `Saeumniszuschlaege`, `Säumniszuschlag` oder `Säumniszuschl.` und `Gewerbesteuer`.
-- Die Zeiträume: ein Monat als `Okt.26`, `Okt. 2026`, `Mai 26`, `10/26`, `10/2026` oder `10.2026`, mit den Namen `Jan`, `Feb`, `Mär`, `Maer`, `Mrz`, `Apr`, `Mai`, `Jun`, `Jul`, `Aug`, `Sep`, `Sept`, `Okt`, `Nov` und `Dez`; ein Quartal als `IV.Vj.26`, `4.Vj.26` oder `II. Vj. 2026`; ein Jahr als `26` oder `2026`; die Sondervorauszahlung der Umsatzsteuer als `SVZ 26`. Ein zweistelliges Jahr ist eines dieses Jahrhunderts.
+- Die Zeiträume: ein Monat als `Okt.26`, `Okt. 2026`, `Sept.26`, `Mai 26`, `Juni 26`, `Oktober 2026`, `10/26`, `10/2026` oder `10.2026`, mit den Namen `Januar`, `Februar`, `März`, `Maerz`, `April`, `Mai`, `Juni`, `Juli`, `August`, `September`, `Oktober`, `November` und `Dezember` und den Abkürzungen `Jan`, `Feb`, `Mär`, `Maer`, `Mrz`, `Apr`, `Jun`, `Jul`, `Aug`, `Sep`, `Sept`, `Okt`, `Nov` und `Dez`; ein Quartal als `IV.Vj.26`, `4.Vj.26` oder `II. Vj. 2026`; ein Jahr als `26` oder `2026`; die Sondervorauszahlung der Umsatzsteuer als `SVZ 26`. Ein zweistelliges Jahr ist eines dieses Jahrhunderts.
 - Die Beträge: mit Dezimalkomma und zwei Nachkommastellen, mit oder ohne Punkte zwischen den Tausendern, etwa `1.190,00` oder `1190,00`.
 - Eine Forderung der Gemeinde über Gewerbesteuer darf keinen Betrag nennen: Nennt der Text `Gewerbesteuer` einmal, keine andere Steuer und keinen Betrag, ist der Teil die ganze Zeile, mit ihrer Fälligkeit (`15.08.2026` oder `15.08.26`) als Zeitraum, wo sie eine nennt.
 

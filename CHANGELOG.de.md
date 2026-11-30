@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 186f966b578f7d86c3d917e0de619840b7dae50e89a34e527bfbb1a4f67e120c -->
+<!-- translated from CHANGELOG.md sha256 940d79afa30c385790d42f3e373ff85fcfe03a38a3727b0f4204285c589dfef9 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -24,6 +24,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Ändern an einem Vorschlag zeigt kein JSON-Feld mehr: Jeder erklärte Parameter ist ein Eingabefeld, ein Text erklärt seine Platzhalter und zeigt den Text, den der Beleg erhielte; JSON erscheint nur für Werte, die die Aktion nicht erklärt, benannt und erklärt.
 - Sätze, die ein Mensch zu einer Entscheidung liest, nennen eine Regel mit Titel und Version, nie mit ihrem Schlüssel; das Formular kennzeichnet jeden Grund eines Vorschlags als dafür oder dagegen, und eine Kennzeichnung sagt, dass ihr Bestätigen nichts bucht.
 - Die Muster der Rechnungsnummern stehen in einem eingeklappten Abschnitt Erweitert: Muster der Rechnungsnummern mit einer schlichten Erklärung, wann noch eines nötig ist.
+
+### Behoben
+
+- Finanzamt und Gemeinde werden gelesen, wie sie schreiben: ein ausgeschriebener Monat (`Juni 26`, `Oktober 2026`) und eine Steuer, die an der Nummer der Forderung davor klebt (`KAZ: 000000000Gewerbesteuer`). Texte, die der Leser schon verstand, liest er wie bisher ([Paket Buchhaltung](docs/de/accounting.md#finanzamt-und-gemeinde)).
 
 ## [0.5.0] - 2026-11-30
 
