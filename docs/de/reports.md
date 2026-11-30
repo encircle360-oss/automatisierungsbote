@@ -18,7 +18,7 @@ Die Zahlen berechnen reine Funktionen über einfachen Datensätzen (`records/rep
 
 Die Filter sind das Unternehmen, Ab Monat und Bis Monat sowie Buchungen auflisten. Der Zeitraum wird auf ganze Monate erweitert, vom ersten Tag des Monats von Ab Monat bis zum letzten Tag des Monats von Bis Monat; ohne sie ist er der Vormonat und der laufende Monat.
 
-**Der Monat einer Entscheidung** ist der Monat des Datums des Dokuments, um das es geht, nach dem Datumsfeld, das ihr Auslöser nennt: bei einer Banktransaktion ihr Datum, das zugleich das Buchungsdatum jedes Belegs des Pakets Buchhaltung ist. Eine Entscheidung über einen Dokumententyp ohne ein solches Feld gehört zu dem Tag, an dem sie getroffen wurde. Eine Entscheidung von Hand, die einen Beleg festhält, den ein Mensch gebucht hat ([Datenmodell](data-model.md#entscheidungen-von-hand)), ist keine Buchung der App und wird weder gezählt noch aufgelistet.
+**Der Monat einer Entscheidung** ist der Monat des Datums des Dokuments, um das es geht, nach dem Datumsfeld, das ihr Auslöser nennt: bei einer Banktransaktion ihr Datum, das zugleich das Buchungsdatum jedes Belegs des Pakets Buchhaltung ist. Eine Entscheidung über einen Dokumententyp ohne ein solches Feld gehört zu dem Tag, an dem sie getroffen wurde. Eine Entscheidung von Hand, die einen Beleg festhält, den eine Person gebucht hat ([Datenmodell](data-model.md#entscheidungen-von-hand)), ist keine Buchung der App und wird weder gezählt noch aufgelistet.
 
 ### Die Zählung
 

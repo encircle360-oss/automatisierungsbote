@@ -86,6 +86,7 @@ CORE_CHECKS: Mapping[str, str] = {"engine.preview": "Proposal of the action"}
 """The plain title of each check the core gives itself."""
 
 STATUS_UNDONE, STATUS_EXECUTED, STATUS_BY_HAND = "Undone", "Executed", "Done by Hand"
+STATUS_BY_HAND_UNDONE = "Done by Hand, Undone"
 STATUS_SUPERSEDED, STATUS_OPEN = "Superseded", "Open Proposal"
 STATUS_NONE = "No rule applies"
 STATUS_SHADOW = {
@@ -142,6 +143,7 @@ UNDONE = "Undone by {person} on {moment}: {reason}"
 SUPERSEDED = "A later evaluation of the document supersedes this decision:"
 SUPERSEDED_BY_HAND = "A person did this by hand; the decision that records it:"
 BY_HAND_HEADLINE = "Done by hand: {doctype} {name}"
+BY_HAND_UNDONE_HEADLINE = "Done by hand and undone: {doctype} {name}"
 BY_HAND_UNKNOWN = "Done by hand."
 BY_HAND_RECORDED = "Recorded by {person} on {moment}, with the voucher:"
 SHOWN_TITLE = "What the person was shown"
@@ -332,7 +334,9 @@ def _plain(value: object, formatter: Formatter) -> object:
 def _status(decision: _Decision) -> dict[str, str]:
 	fields = decision.fields
 	if decision.by_hand:
-		label, color = STATUS_BY_HAND, "blue"
+		label, color = (
+			(STATUS_BY_HAND_UNDONE, "gray") if fields.get("undone_at") else (STATUS_BY_HAND, "blue")
+		)
 	elif fields.get("undone_at"):
 		label, color = STATUS_UNDONE, "gray"
 	elif fields.get("executed"):
@@ -383,7 +387,8 @@ def _headline(decision: _Decision) -> list[str]:
 		result = _result(decision)
 		if result is None:
 			return [document, decision.translated(BY_HAND_UNKNOWN)]
-		sentence = Sentence(BY_HAND_HEADLINE, {"doctype": Term(result[0]), "name": result[1]})
+		said = BY_HAND_UNDONE_HEADLINE if decision.fields.get("undone_at") else BY_HAND_HEADLINE
+		sentence = Sentence(said, {"doctype": Term(result[0]), "name": result[1]})
 		return [document, render(sentence, decision.formatter)]
 	proposal = decision.proposal
 	if proposal is not None and proposal.what is not None:
@@ -489,10 +494,11 @@ def _shown(decision: _Decision) -> list[Sentence | Term]:
 	candidates = shown.get("candidates")
 	candidates = candidates if isinstance(candidates, list | tuple) else ()
 	chosen = shown.get("chosen")
+	marked = {item for item in chosen if isinstance(item, int)} if isinstance(chosen, list) else {chosen}
 	lines: list[Sentence | Term] = [
 		line
 		for index, candidate in enumerate(candidates)
-		if (line := _candidate_line(candidate, index == chosen)) is not None
+		if (line := _candidate_line(candidate, index in marked)) is not None
 	]
 	if not lines:
 		lines.append(Term(SHOWN_NO_CANDIDATES))
@@ -848,6 +854,7 @@ TEXTS = tuple(
 			STATUS_UNDONE,
 			STATUS_EXECUTED,
 			STATUS_BY_HAND,
+			STATUS_BY_HAND_UNDONE,
 			STATUS_SUPERSEDED,
 			STATUS_OPEN,
 			STATUS_NONE,
@@ -878,6 +885,7 @@ TEXTS = tuple(
 			SUPERSEDED,
 			SUPERSEDED_BY_HAND,
 			BY_HAND_HEADLINE,
+			BY_HAND_UNDONE_HEADLINE,
 			BY_HAND_UNKNOWN,
 			BY_HAND_RECORDED,
 			SHOWN_TITLE,

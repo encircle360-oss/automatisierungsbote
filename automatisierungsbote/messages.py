@@ -229,13 +229,15 @@ PROVIDER_REFUSALS = {
 	"preview_changed": "The proposal is not the one that was shown: reload the row and check the proposal again.",
 	"rule_not_released": "The rule of this proposal is no longer released: handle the row by hand, or release the rule again.",
 	"confirmation_failed": "The proposal could not be confirmed, and nothing was posted: {0}",
-	"reason_missing": "Rejecting a proposal needs a reason: enter one.",
+	"reason_missing": "Rejecting a proposal or recording an undo needs a reason: enter one.",
 	"row_not_found": "The bank transaction does not exist or you may not read it: reload the list.",
 	"row_not_writable": "You may not change this bank transaction, so nothing can be recorded for it: ask for the right to write it.",
 	"result_invalid": "The voucher is not named by its document type and name: name the voucher that was posted or assigned.",
 	"voucher_not_found": "The voucher does not exist, is not submitted, or you may not read it: submit the voucher first.",
 	"voucher_not_on_row": "The voucher is not reconciled with this bank transaction: reconcile it with the row first.",
 	"shown_invalid": "What was shown does not have the form interface 1 describes ({0}): send the candidates, the chosen one and the digest of the preview.",
+	"voucher_still_on_row": "The voucher is still reconciled with this bank transaction and not cancelled: cancel it or take it off the row first.",
+	"not_recorded_by_hand": "No decision by hand records this voucher for this bank transaction: reload the row.",
 	"recorded_meanwhile": "Another decision about the bank transaction was recorded at the same moment: reload the row and try again.",
 	"rule_draft_refused": "A rule is made only from a decision on which no rule matched, or whose row a person posted: choose such a decision.",
 	"no_trigger": "No trigger of a pack reads this kind of document, so no rule can be made from it: make the rule by hand.",
@@ -244,6 +246,7 @@ PROVIDER_REFUSALS = {
 	"draft_invalid": "The draft of the rule could not be saved: {0}",
 }
 RULE_DRAFT_TITLE = "Made from decision {0}"
+NOT_RECORDED_BY_HAND = "No decision by hand about the document records this voucher."
 
 TEXTS = tuple(
 	text

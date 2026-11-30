@@ -8,7 +8,9 @@ need, and what a person does with a proposal.
 - `record_by_hand` records a decision a person took by hand: the voucher the person posted or assigned for a document
   outside the rules, with the facts of the document and what the person was shown, as the next generation of the
   document, executed with that voucher as its result and by that person. The same voucher again records nothing.
-  It supersedes an open proposal of the document in the same step.
+  It supersedes an open proposal of the document in the same step. `undo_by_hand` records that such a voucher was
+  undone where it was posted, with who, when and why, as an undo records it; the document is then open for the engine
+  again.
 - `open_proposals`, `open_proposals_of`, `decisions_of` and `shadow_records` read the log for the queue, for a document and for the
   hit-rate gate; `open_proposal_count` is the number card of the queue in the workspace.
 - `verify` checks a stored decision against its canonical form and digest.
@@ -56,6 +58,7 @@ from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.decisions import (
 	PERSON,
+	by_hand_of,
 	by_hand_preview,
 	check_rows,
 	comparison_problem,
@@ -98,6 +101,10 @@ INDIAN = "#,##,###.##"
 
 class DecisionExists(frappe.ValidationError):
 	"""The document has a decision for this evaluation already."""
+
+
+class NotRecordedByHand(frappe.ValidationError):
+	"""No decision by hand about the document records the voucher."""
 
 
 def record(decision: Decision, *, company: str, handled: Mapping[str, object] | None = None) -> str:
@@ -171,6 +178,21 @@ def record_by_hand(
 		},
 	)
 	return name, True
+
+
+def undo_by_hand(subject_type: str, subject: str, result: tuple[str, str], reason: str) -> tuple[str, bool]:
+	"""Records that the person asking undid the voucher `result` that a standing decision by hand about the document
+	records, where it was posted, with the reason, and returns the name of the decision and whether it was recorded
+	now: a decision by hand of the voucher that was undone already is returned as it is. The decision keeps its
+	canonical form and digest; who undid it, when and why are written beside them, as an undo of the app writes them.
+	Raises NotRecordedByHand when no decision by hand about the document records the voucher. It leaves the checks of
+	the voucher and of the person's rights to the caller."""
+	name, standing = by_hand_of(decisions_of(subject_type, subject, lock=True), result)
+	if name is None:
+		raise NotRecordedByHand(_(messages.NOT_RECORDED_BY_HAND))
+	if standing:
+		_record_undo(frappe.get_doc(DECISION, name), _reason(reason))
+	return name, standing
 
 
 def record_execution(decision: str, reference: object) -> None:
@@ -369,6 +391,12 @@ def _write(doc, **values) -> None:
 		doc.save(ignore_permissions=True, ignore_version=False)
 
 
+def _record_undo(doc, why: str) -> None:
+	"""Records on an executed decision that the person asking took it back, when and why; for an undo of the app and
+	for a voucher posted by hand that was undone where it was posted."""
+	_write(doc, undone_by=frappe.session.user, undone_at=now_datetime(), undo_reason=why)
+
+
 def _rule_and_action(doc, *, released: bool):
 	rule = frappe.get_doc(RULE, doc.rule)
 	if released and (rule.state != STATES[RuleState.RELEASED] or rule.content_hash != doc.rule_hash):
@@ -486,12 +514,11 @@ def undo(decision: str, reason: str) -> None:
 	doc = _locked(decision)
 	_refuse(undo_problem(doc.as_dict()))
 	why = _reason(reason)
-	person = frappe.session.user
 	_rule, action = _rule_and_action(doc, released=False)
 	user = acting_user(doc.company)
 	with _as(user):
 		action.undo({"doctype": doc.result_type, "name": doc.result_document}, why)
-	_write(doc, undone_by=person, undone_at=now_datetime(), undo_reason=why)
+	_record_undo(doc, why)
 
 
 @frappe.whitelist()

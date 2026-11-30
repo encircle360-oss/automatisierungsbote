@@ -8,6 +8,9 @@ from collections.abc import Mapping, Sequence
 
 APP = "automatisierungsbote"
 INTERFACE = 1
+FUNCTIONS = ("confirm", "describe", "proposals", "record_manual", "record_undo", "reject", "rule_draft")
+"""The functions the provider offers. Within interface 1 a function may be added; `describe` lists them, so that a
+consumer knows without probing."""
 ROW_LIMIT = 200
 """The most rows one call of `proposals` asks for."""
 GROUPS = ("failed", "not_evaluated", "passed")
@@ -35,6 +38,8 @@ REASONS = frozenset(
 		"voucher_not_found",
 		"voucher_not_on_row",
 		"shown_invalid",
+		"voucher_still_on_row",
+		"not_recorded_by_hand",
 		"recorded_meanwhile",
 		"rule_draft_refused",
 		"no_trigger",
@@ -47,8 +52,8 @@ REASONS = frozenset(
 
 
 def description(version: str) -> dict[str, object]:
-	"""What `describe` answers: the app, its version and the interface it speaks."""
-	return {"app": APP, "version": version, "interface": INTERFACE}
+	"""What `describe` answers: the app, its version, the interface it speaks and the functions it offers."""
+	return {"app": APP, "version": version, "interface": INTERFACE, "functions": list(FUNCTIONS)}
 
 
 def refusal(reason: str, message: str) -> dict[str, object]:

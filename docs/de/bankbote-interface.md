@@ -1,28 +1,28 @@
-<!-- translated from docs/en/bankbote-interface.md sha256 b618e15b0da6817409a03fdf0e251013705d71d78298ecc34b13da23a701de88 -->
+<!-- translated from docs/en/bankbote-interface.md sha256 ace497286cc6fc365323e3ca9f0dce6744b239e660e5faba3a31449395640f7c -->
 # Schnittstelle für das Abgleichwerkzeug von Bankbote
 
 [English](../en/bankbote-interface.md)
 
-Bankbote, die Schwester-App, die Kontoauszüge in ERPNext liefert, soll ein Abgleichwerkzeug bekommen: eine Seite, auf der ein Mensch Bankzeilen mit Belegen abgleicht. Ist Automatisierungsbote auf derselben Site installiert, zeigt das Werkzeug neben seinen eigenen Kandidaten die offenen Vorschläge der Regeln dieser App, lässt einen Menschen sie bestätigen oder ablehnen und hält im Entscheidungslog dieser App fest, was ein Mensch von Hand gebucht hat. Diese Seite ist der Vertrag dieser Naht, Schnittstellenversion 1, wie Automatisierungsbote sie anbietet. Sie ist so geschrieben, dass die nutzende Seite und ein Testanbieter für deren Tests allein aus ihr gebaut werden können.
+Bankbote, die Schwester-App, die Kontoauszüge in ERPNext liefert, soll ein Abgleichwerkzeug bekommen: eine Seite, auf der eine Person Bankzeilen mit Belegen abgleicht. Ist Automatisierungsbote auf derselben Site installiert, zeigt das Werkzeug neben seinen eigenen Kandidaten die offenen Vorschläge der Regeln dieser App, lässt eine Person sie bestätigen oder ablehnen und hält im Entscheidungslog dieser App fest, was eine Person von Hand gebucht hat. Diese Seite ist der Vertrag dieser Naht, Schnittstellenversion 1, wie Automatisierungsbote sie anbietet. Sie ist so geschrieben, dass die nutzende Seite und ein Testanbieter für deren Tests allein aus ihr gebaut werden können.
 
-Automatisierungsbote besitzt seine Regeln, die Engine, das Entscheidungslog, die Prüfungen, Bestätigen und Ablehnen und den Entwurf einer Regel aus einer Entscheidung. Das Werkzeug besitzt seine Seite, seine Kandidaten und deren Rangfolge und das Buchen und Abgleichen, das ein Mensch von Hand tut. Von Bankbote wird hier nichts importiert, und Automatisierungsbote arbeitet ohne Bankbote genauso.
+Automatisierungsbote besitzt seine Regeln, die Engine, das Entscheidungslog, die Prüfungen, Bestätigen und Ablehnen und den Entwurf einer Regel aus einer Entscheidung. Das Werkzeug besitzt seine Seite, seine Kandidaten und deren Rangfolge und das Buchen und Abgleichen, das eine Person von Hand tut. Von Bankbote wird hier nichts importiert, und Automatisierungsbote arbeitet ohne Bankbote genauso.
 
 ## Den Anbieter finden
 
 - Automatisierungsbote nennt seinen Anbieter in seiner `hooks.py`: `bankbote_reconciliation_providers = ["automatisierungsbote.integrations.bankbote.PROVIDER"]`. Das Werkzeug liest `frappe.get_hooks("bankbote_reconciliation_providers")` und löst einen Eintrag mit `frappe.get_attr` auf. Ohne Automatisierungsbote gibt es keinen Eintrag.
-- `PROVIDER` ist ein Objekt mit sechs Methoden: `describe`, `proposals`, `confirm`, `reject`, `record_manual` und `rule_draft`. Es sind Python-Aufrufe im selben Prozess, keine Methoden des Desks oder von REST; das Werkzeug bietet eigene Methoden an und ruft aus ihnen den Anbieter auf.
-- Das Werkzeug ruft zuerst `describe()` auf und nutzt den Anbieter nur, wenn `interface` eine Version ist, die es unterstützt. Sonst arbeitet es für diese Anfrage ohne den Anbieter.
+- `PROVIDER` ist ein Objekt mit sieben Methoden, die `describe` aufzählt: `describe`, `proposals`, `confirm`, `reject`, `record_manual`, `record_undo` und `rule_draft`. Es sind Python-Aufrufe im selben Prozess, keine Methoden des Desks oder von REST; das Werkzeug bietet eigene Methoden an und ruft aus ihnen den Anbieter auf.
+- Das Werkzeug ruft zuerst `describe()` auf und nutzt den Anbieter nur, wenn `interface` eine Version ist, die es unterstützt. Sonst arbeitet es für diese Anfrage ohne den Anbieter. Eine Methode, die nicht in `functions` steht oder die das Anbieterobjekt nicht hat, ruft das Werkzeug nicht auf; einem älteren Anbieter von Schnittstelle 1 kann eine fehlen, etwa `record_undo`.
 - Ohne Bankbote liest niemand den Hook; der Eintrag ist eine Zeichenkette und lädt nichts. Kein Modul dieser App außerhalb von `automatisierungsbote/integrations/` importiert den Anbieter, und ein Test hält das fest.
 
 ## Aufrufe, Transaktionen und Ergebnisse
 
-- **Als der Mensch.** Jede Methode läuft im Request des angemeldeten Menschen (`frappe.session.user`) und prüft dessen Rechte. Bestätigen bucht den Beleg als handelnder Benutzer des Unternehmens, wie das Bestätigen im Desk ([Betrieb](operation.md)).
+- **Als die Person.** Jede Methode läuft im Request der angemeldeten Person (`frappe.session.user`) und prüft deren Rechte. Bestätigen bucht den Beleg als handelnder Benutzer des Unternehmens, wie das Bestätigen im Desk ([Betrieb](operation.md)).
 - **In der Transaktion des Aufrufers.** Keine Methode schreibt die Transaktion fest oder rollt sie zurück. Wo eine Methode schreibt, nutzt sie eigene Sicherungspunkte und rollt nur bis zu ihnen zurück: Was das Werkzeug gebucht und was der Anbieter festgehalten hat, wird mit dem Request des Werkzeugs gemeinsam festgeschrieben oder zurückgerollt.
-- **Sperren.** `confirm` und `reject` sperren die Entscheidung und die Entscheidungen zu ihrer Zeile bis zum Ende des Requests (`SELECT … FOR UPDATE`); `record_manual` sperrt die Banktransaktion und die Entscheidungen zu ihr.
+- **Sperren.** `confirm` und `reject` sperren die Entscheidung und die Entscheidungen zu ihrer Zeile bis zum Ende des Requests (`SELECT … FOR UPDATE`); `record_manual` und `record_undo` sperren die Banktransaktion und die Entscheidungen zu ihr.
 - **Argumente** sind Python-Werte, wie bei jeder Methode beschrieben, kein JSON-Text.
 - **Ergebnisse** sind Dicts, die `json.dumps` so schreibt, wie sie sind: Zeichenketten, ganze Zahlen, Wahrheitswerte, `None`, Listen und Dicts. Jedes hat den Schlüssel `ok`, außer dem Ergebnis von `describe`. Ein Erfolg hat `"ok": True` und die Schlüssel seiner Methode.
-- **Ablehnungen.** Eine Methode, die ablehnt, gibt `{"ok": False, "reason": <Code>, "message": <Satz>}` zurück und hat nichts geändert. `reason` ist ein fester Code aus der [Tabelle unten](#grundcodes); `message` ist ein Satz in der Sprache des Menschen, der sagt, was falsch ist und was zu tun ist, auf Englisch oder Deutsch. Nur `record_manual` löst eine Ausnahme aus, statt eine Ablehnung zurückzugeben (siehe dort).
-- **Texte** eines Ergebnisses (Kopfzeile, Beleg, Gründe, Prüfungen, Hinweise) sind in der Sprache des Menschen, mit den Datums- und Zahlenformaten der Site. Sie sind zum Anzeigen da, nicht zum Rechnen.
+- **Ablehnungen.** Eine Methode, die ablehnt, gibt `{"ok": False, "reason": <Code>, "message": <Satz>}` zurück und hat nichts geändert. `reason` ist ein fester Code aus der [Tabelle unten](#grundcodes); `message` ist ein Satz in der Sprache der Person, der sagt, was falsch ist und was zu tun ist, auf Englisch oder Deutsch. Nur `record_manual` und `record_undo` lösen eine Ausnahme aus, statt eine Ablehnung zurückzugeben (siehe dort).
+- **Texte** eines Ergebnisses (Kopfzeile, Beleg, Gründe, Prüfungen, Hinweise) sind in der Sprache der Person, mit den Datums- und Zahlenformaten der Site. Sie sind zum Anzeigen da, nicht zum Rechnen.
 
 ## describe()
 
@@ -33,6 +33,7 @@ Keine Argumente. Lehnt nie ab und braucht kein Recht.
 | `app` | str | immer `"automatisierungsbote"` |
 | `version` | str | die Version der installierten App, etwa `"0.3.1"` |
 | `interface` | int | die Schnittstellenversion, die der Anbieter spricht: `1` |
+| `functions` | list of str | die Namen der Methoden, die der Anbieter anbietet, sortiert, etwa `"record_undo"`; heute alle sieben |
 
 ## proposals(bank_transactions)
 
@@ -45,9 +46,9 @@ Die offenen Vorschläge der Regeln zu Bankzeilen. Liest nur.
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
 | `ok` | bool | `True` |
-| `rows` | dict | für jede genannte Banktransaktion, die es gibt und die der Mensch lesen darf: ihr Name als Schlüssel und als Wert der Vorschlag (unten) oder `None` |
+| `rows` | dict | für jede genannte Banktransaktion, die es gibt und die die Person lesen darf: ihr Name als Schlüssel und als Wert der Vorschlag (unten) oder `None` |
 
-Eine Zeile, die es nicht gibt oder die der Mensch nicht lesen darf, steht nicht in `rows`. Der Wert ist `None`, wenn die Zeile keinen Vorschlag hat, der auf einen Menschen wartet, oder wenn der Mensch die Entscheidung nicht lesen darf. Ein Vorschlag wartet auf einen Menschen, wenn die Regel ihn im Modus Vorschlag entschieden hat, er nicht ausgeführt ist, niemand ihn bestätigt, geändert oder abgelehnt hat und keine spätere Entscheidung zur Zeile ihn ersetzt, auch keine von Hand. Eine Zeile hat höchstens einen.
+Eine Zeile, die es nicht gibt oder die die Person nicht lesen darf, steht nicht in `rows`. Der Wert ist `None`, wenn die Zeile keinen Vorschlag hat, der auf eine Person wartet, oder wenn die Person die Entscheidung nicht lesen darf. Ein Vorschlag wartet auf eine Person, wenn die Regel ihn im Modus Vorschlag entschieden hat, er nicht ausgeführt ist, niemand ihn bestätigt, geändert oder abgelehnt hat und keine spätere Entscheidung zur Zeile ihn ersetzt, auch keine von Hand. Eine Zeile hat höchstens einen.
 
 **Ein Vorschlag** ist ein Dict:
 
@@ -62,9 +63,9 @@ Eine Zeile, die es nicht gibt oder die der Mensch nicht lesen darf, steht nicht 
 | `voucher` | dict or None | der Beleg, der gebucht würde (unten), oder `None`, wenn der Vorschlag keinen hat |
 | `no_voucher` | str | warum es keinen Beleg gibt, wenn `voucher` `None` ist; sonst `""` |
 | `reasons` | list of str | warum die Regel diesen Beleg vorschlägt, je ein Satz |
-| `notes` | list of str | warum ein Mensch entscheidet, etwa „Die Regel läuft im Modus Vorschlag, daher bestätigt ein Mensch.“; je ein Satz |
+| `notes` | list of str | warum eine Person entscheidet, etwa „Die Regel läuft im Modus Vorschlag, daher bestätigt ein Mensch.“; je ein Satz |
 | `checks` | dict | die Prüfungen der Entscheidung in drei Gruppen, jede eine Liste: `failed`, `not_evaluated` (konnte nichts beurteilen, weil nichts vorgeschlagen wurde), `passed`; jede Prüfung ist ein Dict mit `name` (str, der einfache Name der Prüfung), `title` (str) und `text` (str, der Satz ihres Ergebnisses) |
-| `actions` | dict | was der Mensch tun darf: `confirm` und `reject`, jedes ein Dict mit `allowed` (bool), `reason` (str oder None, der Grundcode, wenn nicht erlaubt) und `message` (str oder None, sein Satz) |
+| `actions` | dict | was die Person tun darf: `confirm` und `reject`, jedes ein Dict mit `allowed` (bool), `reason` (str oder None, der Grundcode, wenn nicht erlaubt) und `message` (str oder None, sein Satz) |
 
 **Der Beleg** ist ein Dict:
 
@@ -76,7 +77,7 @@ Eine Zeile, die es nicht gibt oder die der Mensch nicht lesen darf, steht nicht 
 | `totals` | dict or None | `debit` und `credit` (je str) oder `None` |
 | `remark` | str | seine Bemerkung oder `""` |
 
-`actions.confirm.allowed` ist `False` mit `role_missing` für einen Menschen ohne die Rolle Automatisierungsbote Manager und mit `rule_not_released`, wenn die Regel inzwischen ausgesetzt, stillgelegt oder ersetzt wurde. `actions.reject.allowed` ist `False` mit `role_missing` für einen Menschen ohne die Rolle. Prüfungen, die erst im Moment des Bestätigens scheitern, sind erst dann bekannt: `confirm` kann einen erlaubten Vorschlag noch ablehnen.
+`actions.confirm.allowed` ist `False` mit `role_missing` für eine Person ohne die Rolle Automatisierungsbote Manager und mit `rule_not_released`, wenn die Regel inzwischen ausgesetzt, stillgelegt oder ersetzt wurde. `actions.reject.allowed` ist `False` mit `role_missing` für eine Person ohne die Rolle. Prüfungen, die erst im Moment des Bestätigens scheitern, sind erst dann bekannt: `confirm` kann einen erlaubten Vorschlag noch ablehnen.
 
 **Ablehnungen.** `invalid_input`, wenn das Argument keine Liste nicht leerer Zeichenketten ist; `too_many_rows`, wenn es mehr als 200 Einträge hat.
 
@@ -88,7 +89,7 @@ Bucht den Beleg eines offenen Vorschlags über das eigene Bestätigen der App (d
 
 **Argumente.** `decision`: der Name aus einem Vorschlag. `preview_digest`: das `preview_digest` dieses Vorschlags, wie er gezeigt wurde.
 
-**Genau das Gezeigte.** Unter der Sperre berechnet der Anbieter die Prüfsumme der gespeicherten Vorschau neu und bucht nur, wenn sie `preview_digest` gleicht. Die gespeicherte Vorschau einer Entscheidung ändert sich nie; eine andere Prüfsumme heißt, dass der Mensch die Vorschau einer anderen Entscheidung gesehen hat, und der Aufruf wird mit `preview_changed` abgelehnt.
+**Genau das Gezeigte.** Unter der Sperre berechnet der Anbieter die Prüfsumme der gespeicherten Vorschau neu und bucht nur, wenn sie `preview_digest` gleicht. Die gespeicherte Vorschau einer Entscheidung ändert sich nie; eine andere Prüfsumme heißt, dass die Person die Vorschau einer anderen Entscheidung gesehen hat, und der Aufruf wird mit `preview_changed` abgelehnt.
 
 **Ergebnis.**
 
@@ -100,11 +101,11 @@ Bucht den Beleg eines offenen Vorschlags über das eigene Bestätigen der App (d
 
 **Ablehnungen,** in dieser Reihenfolge geprüft: `invalid_input` (`decision` ist keine nicht leere Zeichenkette oder `preview_digest` keine Zeichenkette), `role_missing`, `decision_not_found`, `not_a_proposal`, `already_reviewed`, `already_executed`, `no_preview`, `no_single_rule`, `superseded`, `subject_handled`, `preview_changed`, `rule_not_released`, `confirmation_failed`. Bei `confirmation_failed` wurde die Buchung bis zum Sicherungspunkt des Anbieters zurückgerollt, und nichts ist gebucht; die Meldung endet mit dem Satz der Ablehnung der App, etwa einer Prüfung, die jetzt scheitert, oder einem handelnden Benutzer, der nicht gültig ist.
 
-**Rechte.** Die Rolle Automatisierungsbote Manager und Lesen auf der Entscheidung. Der Mensch braucht kein Recht auf Belegen: Der handelnde Benutzer bucht.
+**Rechte.** Die Rolle Automatisierungsbote Manager und Lesen auf der Entscheidung. Die Person braucht kein Recht auf Belegen: Der handelnde Benutzer bucht.
 
 ## reject(decision, reason)
 
-Lehnt einen offenen Vorschlag oder Kandidaten über das eigene Ablehnen der App ab. Nichts wird gebucht; die Zeile bleibt für einen Menschen.
+Lehnt einen offenen Vorschlag oder Kandidaten über das eigene Ablehnen der App ab. Nichts wird gebucht; die Zeile bleibt für eine Person.
 
 **Argumente.** `decision`: der Name aus einem Vorschlag. `reason`: eine nicht leere Zeichenkette, gespeichert als Begründung der Bearbeitung.
 
@@ -116,19 +117,19 @@ Lehnt einen offenen Vorschlag oder Kandidaten über das eigene Ablehnen der App 
 
 ## record_manual(bank_transaction, result, shown)
 
-Hält im Entscheidungslog fest, dass der Mensch für eine Zeile einen Beleg von Hand gebucht oder zugeordnet hat: eine Entscheidung von Hand ([Datenmodell](data-model.md#entscheidungen-von-hand)). Das Werkzeug ruft es auf, nachdem es den Beleg gebucht oder abgeglichen hat, in derselben Transaktion.
+Hält im Entscheidungslog fest, dass die Person für eine Zeile einen Beleg von Hand gebucht oder zugeordnet hat: eine Entscheidung von Hand ([Datenmodell](data-model.md#entscheidungen-von-hand)). Das Werkzeug ruft es auf, nachdem es den Beleg gebucht oder abgeglichen hat, in derselben Transaktion.
 
 **Argumente.**
 
 - `bank_transaction`: der Name der Zeile.
-- `result`: der Beleg, den der Mensch angelegt oder zugeordnet hat, als `{"doctype": <str>, "name": <str>}` (ein Paar `(doctype, name)` wird auch genommen). Er muss gebucht sein, vom Menschen lesbar und mit der Zeile abgeglichen: Eine Zeile ihrer Tabelle Bank Transaction Payments nennt ihn.
-- `shown`: was der Mensch gesehen hat, ein Dict mit genau diesen Schlüsseln:
+- `result`: der Beleg, den die Person angelegt oder zugeordnet hat, als `{"doctype": <str>, "name": <str>}` (ein Paar `(doctype, name)` wird auch genommen). Er muss gebucht sein, von der Person lesbar und mit der Zeile abgeglichen: Eine Zeile ihrer Tabelle Bank Transaction Payments nennt ihn.
+- `shown`: was die Person gesehen hat, ein Dict mit genau diesen Schlüsseln:
 
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
-| `candidates` | list of dict | die Kandidaten, die dem Menschen gezeigt wurden, höchstens 50, in der gezeigten Reihenfolge |
-| `chosen` | int or None | der Index in `candidates` des Kandidaten, den der Mensch gewählt hat, ab 0; `None`, wenn er keinen davon gewählt hat, etwa bei einer Buchung auf ein Konto |
-| `preview_digest` | str | die Prüfsumme der Vorschau, die der Mensch vor dem Buchen gesehen hat, 1 bis 128 Zeichen; wie das Werkzeug sie berechnet, legt es selbst fest |
+| `candidates` | list of dict | die Kandidaten, die der Person gezeigt wurden, höchstens 50, in der gezeigten Reihenfolge |
+| `chosen` | int, list of int or None | der Index in `candidates` des Kandidaten, den die Person gewählt hat, ab 0; eine Liste der verschiedenen Indizes, wenn sie mehrere gewählt hat, etwa die Rechnungen, die eine Zahlung bezahlt, in der gewählten Reihenfolge, mindestens einer; `None`, wenn sie keinen davon gewählt hat, etwa bei einer Buchung auf ein Konto. Jeder gewählte Kandidat wird festgehalten und in der Lesefassung der Entscheidung als gewählt gekennzeichnet |
+| `preview_digest` | str | die Prüfsumme der Vorschau, die die Person vor dem Buchen gesehen hat, 1 bis 128 Zeichen; wie das Werkzeug sie berechnet, legt es selbst fest |
 
 Jeder Kandidat ist ein Dict mit genau diesen Schlüsseln:
 
@@ -137,7 +138,7 @@ Jeder Kandidat ist ein Dict mit genau diesen Schlüsseln:
 | `rank` | int | sein Rang, ab 1; gleichrangige Kandidaten haben denselben |
 | `kind` | str | was er ist, als einfacher Name: kleine Wörter, verbunden mit `_`, in Gruppen, verbunden mit `.`, etwa `invoice`, `voucher` oder `bank.fee` |
 | `reference` | dict or None | das Dokument, das er nennt, `{"doctype": <str>, "name": <str>}`, oder `None` |
-| `reasons` | list of str | seine Gründe, wie der Mensch sie gelesen hat, höchstens 20, jeder 1 bis 500 Zeichen |
+| `reasons` | list of str | seine Gründe, wie die Person sie gelesen hat, höchstens 20, jeder 1 bis 500 Zeichen |
 
 Ein hier nicht genannter Schlüssel wird abgelehnt.
 
@@ -149,7 +150,7 @@ Ein hier nicht genannter Schlüssel wird abgelehnt.
 | `decision` | str | der Name der Entscheidung von Hand, die den Beleg festhält |
 | `created` | bool | `True`, wenn sie jetzt festgehalten wurde; `False`, wenn eine stehende Entscheidung von Hand diesen Beleg zur Zeile schon festhält, die dann zurückgegeben und gelassen wird, wie sie ist |
 
-**Was es tut.** Es hält eine Entscheidung von Hand als nächste Generation der Zeile fest, mit den Fakten der Zeile, wie das Paket Buchhaltung sie liest, dem Beleg, dem, was der Mensch gezeigt bekam, dem Menschen und der Zeit. Ein offener Vorschlag der Zeile wird im selben Schritt von ihr ersetzt: Er ist nicht mehr offen, `proposals` gibt für die Zeile `None`, `confirm` lehnt ihn mit `superseded` ab, und sein Formular sagt, dass ein Mensch es von Hand erledigt hat. Ein zweiter Aufruf mit demselben Beleg hält nichts fest und gibt dieselbe Entscheidung zurück; ein Aufruf mit einem anderen Beleg, etwa dem zweiten Beleg einer in zwei Schritten abgeglichenen Zeile, hält eine neue Entscheidung fest.
+**Was es tut.** Es hält eine Entscheidung von Hand als nächste Generation der Zeile fest, mit den Fakten der Zeile, wie das Paket Buchhaltung sie liest, dem Beleg, dem, was die Person gezeigt bekam, der Person und der Zeit. Ein offener Vorschlag der Zeile wird im selben Schritt von ihr ersetzt: Er ist nicht mehr offen, `proposals` gibt für die Zeile `None`, `confirm` lehnt ihn mit `superseded` ab, und sein Formular sagt, dass eine Person es von Hand erledigt hat. Ein zweiter Aufruf mit demselben Beleg hält nichts fest und gibt dieselbe Entscheidung zurück; ein Aufruf mit einem anderen Beleg, etwa dem zweiten Beleg einer in zwei Schritten abgeglichenen Zeile, hält eine neue Entscheidung fest.
 
 **Im Zweifel nichts.** `record_manual` gibt nichts zurück, was es nicht festhalten kann: Es löst eine Ausnahme aus. Eine Ablehnung löst `frappe.ValidationError` aus (die Unterklasse `automatisierungsbote.integrations.bankbote.Refused`), deren Attribut `reason` der Grundcode und deren Meldung sein Satz ist; das Werkzeug liest `getattr(error, "reason", None)` und muss die Klasse nicht importieren. Jede andere Ausnahme, etwa eine der Datenbank, kann ebenso kommen. Was auch immer ausgelöst wird: Nichts wurde festgehalten, und das Werkzeug rollt seine eigene Buchung zurück, etwa bis zu dem Sicherungspunkt, den es vor dem Buchen gesetzt hat, damit kein Beleg ohne den Eintrag im Log stehen bleibt.
 
@@ -157,11 +158,46 @@ Ein hier nicht genannter Schlüssel wird abgelehnt.
 
 **Rechte.** Lesen und Schreiben auf der Banktransaktion und Lesen auf dem Beleg. Keine Rolle von Automatisierungsbote: Wer die Zeile von Hand abgleichen darf, bekommt es festgehalten.
 
+## record_undo(bank_transaction, result, reason)
+
+Hält im Entscheidungslog fest, dass die Person einen Beleg, den eine Entscheidung von Hand für eine Zeile festhält, dort rückgängig gemacht hat, wo er gebucht wurde: Der Beleg wurde storniert, oder er wurde von der Zeile gelöst. Das Werkzeug ruft es auf, nachdem es den Beleg storniert oder seinen Abgleich aufgehoben hat, in derselben Transaktion. Danach ist die Zeile wieder offen für die Engine ([Datenmodell](data-model.md#entscheidungen-von-hand)).
+
+**Argumente.**
+
+- `bank_transaction`: der Name der Zeile.
+- `result`: der Beleg, der rückgängig gemacht wurde, als `{"doctype": <str>, "name": <str>}` (ein Paar `(doctype, name)` wird auch genommen): der Beleg, den ein Aufruf von `record_manual` für die Zeile genannt hat.
+- `reason`: eine nicht leere Zeichenkette, warum der Beleg rückgängig gemacht wurde; gespeichert als Begründung des Rückgängigmachens, ohne die Leerzeichen um sie herum.
+
+**Ergebnis.**
+
+| Schlüssel | Typ | Bedeutung |
+|---|---|---|
+| `ok` | bool | `True` |
+| `decision` | str | der Name der Entscheidung von Hand, die den Beleg festhält |
+| `recorded` | bool | `True`, wenn das Rückgängigmachen jetzt festgehalten wurde; `False`, wenn die Entscheidung von Hand dieses Belegs schon als rückgängig gemacht festgehalten ist, die dann zurückgegeben und gelassen wird, wie sie ist, mit Person, Zeit und Begründung des ersten Aufrufs |
+
+**Was es prüft.** Unter der Sperre der Zeile prüft es, was ihm gesagt wird: Die Person darf die Zeile lesen und schreiben; der Beleg ist storniert, existiert nicht mehr oder ist nicht mehr mit der Zeile abgeglichen (keine Zeile seiner Tabelle Bank Transaction Payments nennt ihn); die Person darf den Beleg lesen, wo es ihn noch gibt; und eine Entscheidung von Hand zur Zeile hält genau diesen Beleg fest. Halten zwei Entscheidungen von Hand den Beleg fest, etwa eine nach einem Rückgängigmachen erneut festgehaltene, wird die stehende rückgängig gemacht.
+
+**Was es tut.** Es kennzeichnet die Entscheidung von Hand als rückgängig gemacht, mit der Person, der Zeit und der Begründung, in den Feldern Rückgängig gemacht von, Rückgängig gemacht am und Begründung der Rücknahme, wie das eigene Rückgängig der App eine Entscheidung einer Regel kennzeichnet. Sonst ändert sich an der Entscheidung nichts: Ihre kanonische Form und ihre Prüfsumme bleiben, wie sie getroffen wurden, und Überprüfen findet sie weiter gültig. Die Entscheidung bleibt ausgeführt und behält ihren Beleg, damit das Protokoll zeigt, was gebucht und dass es zurückgenommen wurde. Von da an zählt sie für die Zeile nicht mehr als ausgeführt:
+
+- Die Zeile ist wieder offen für die Engine. Der Durchlauf plant ihre nächste Auswertung innerhalb seines Takts von 15 Minuten ein, in der Generation nach der höchsten der Zeile ([Engine](engine.md#der-durchlauf)), und Erneut auswerten ist wieder erlaubt; diese Auswertung folgt den Regeln jeder Auswertung, im Modus Automatisch kann sie buchen. Ein Vorschlag, den sie festhält, ist offen: `proposals` gibt ihn, `confirm` bucht ihn, und der Durchlauf sieht ihn wieder an wie jede offene Entscheidung.
+- Ein Vorschlag der Zeile, den die Entscheidung von Hand ersetzt hat, bleibt ersetzt: Er wird nie bestätigt, und `proposals` gibt für die Zeile `None` bis zur nächsten Auswertung.
+- Eine Zeile, auf der je eine Entscheidung einer Regel ausgeführt wurde, auch eine inzwischen rückgängig gemachte, nimmt der Durchlauf nicht von sich aus auf, wie bei jeder Zeile: Eine Person fordert es mit Erneut auswerten an.
+- Die Entscheidung zeigt Von Hand erledigt, rückgängig gemacht, mit der Kopfzeile „Von Hand erledigt und rückgängig gemacht“ und unter Was geschah, wer sie wann und warum rückgängig gemacht hat. Sie ist weder eine automatische Buchung noch ein offener Vorschlag: Die Auswertungen lassen Entscheidungen von Hand aus, und die Prüfliste enthält nie eine.
+
+`record_manual` mit demselben Beleg hält danach eine neue Entscheidung von Hand fest, da der Beleg wieder mit der Zeile abgeglichen wurde.
+
+**Im Zweifel nichts.** Wie `record_manual` löst `record_undo` für alles, was es nicht festhalten kann, `Refused` aus, und das Werkzeug rollt sein eigenes Rückgängigmachen zurück, damit kein Beleg ohne den Eintrag im Log zurückgenommen wird.
+
+**Ablehnungen,** in dieser Reihenfolge: `invalid_input` (`bank_transaction` ist keine nicht leere Zeichenkette), `row_not_found`, `row_not_writable`, `result_invalid`, `reason_missing`, `voucher_not_found` (den Dokumenttyp gibt es nicht, oder die Person darf den Beleg nicht lesen), `voucher_still_on_row`, `not_recorded_by_hand`.
+
+**Rechte.** Lesen und Schreiben auf der Banktransaktion und Lesen auf dem Beleg, wo es ihn gibt. Keine Rolle von Automatisierungsbote, wie bei `record_manual`.
+
 ## rule_draft(decision)
 
 Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwerfen der App (Regel daraus anlegen): eine Regel des Unternehmens der Entscheidung im Modus Schatten, auf dem Auslöser der Zeile, mit Bedingungen auf den Fakten, die die Zeile erkennen lassen (ihre Richtung und das erste bekannte von IBAN, Gläubiger-ID, Mandatsreferenz und Name der Gegenseite), der Aktion, die der Beleg nahelegt, und einem Schlüssel. Ihre Parameter bleiben leer, und ihr Titel ist „Aus Entscheidung … angelegt“ mit dem Namen der Entscheidung. Nichts wird freigegeben.
 
-**Argument.** `decision`: der Name einer Entscheidung, bei der keine Regel zutraf oder deren Zeile ein Mensch gebucht hat, etwa der Entscheidung, die `record_manual` zurückgibt.
+**Argument.** `decision`: der Name einer Entscheidung, bei der keine Regel zutraf oder deren Zeile eine Person gebucht hat, etwa der Entscheidung, die `record_manual` zurückgibt.
 
 **Ergebnis.**
 
@@ -169,9 +205,9 @@ Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwe
 |---|---|---|
 | `ok` | bool | `True` |
 | `rule` | str | der Name der neuen Regel, um ihr Formular zu öffnen |
-| `notes` | list of str | Sätze für den Menschen, etwa ein Fakt, der keine Bedingung ist, aber helfen kann |
+| `notes` | list of str | Sätze für die Person, etwa ein Fakt, der keine Bedingung ist, aber helfen kann |
 
-**Ablehnungen,** in dieser Reihenfolge: `invalid_input`, `role_missing`, `decision_not_found`, `rule_not_permitted`, `rule_draft_refused`, `no_trigger`, `no_action` (der Beleg legt keine Aktion des Pakets nahe; der Mensch legt die Regel aus dem Formular der Entscheidung an und wählt die Aktion dort), `draft_invalid` (die Regel konnte nicht gespeichert werden; die Meldung endet mit dem Grund).
+**Ablehnungen,** in dieser Reihenfolge: `invalid_input`, `role_missing`, `decision_not_found`, `rule_not_permitted`, `rule_draft_refused`, `no_trigger`, `no_action` (der Beleg legt keine Aktion des Pakets nahe; die Person legt die Regel aus dem Formular der Entscheidung an und wählt die Aktion dort), `draft_invalid` (die Regel konnte nicht gespeichert werden; die Meldung endet mit dem Grund).
 
 **Rechte.** Die Rolle Automatisierungsbote Manager, Lesen auf der Entscheidung und Schreiben auf Regeln des Unternehmens.
 
@@ -181,10 +217,10 @@ Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwe
 |---|---|---|
 | `invalid_input` | alle außer `describe` | ein Argument hat nicht die hier beschriebene Form |
 | `too_many_rows` | `proposals` | mehr als 200 Namen |
-| `role_missing` | `confirm`, `reject`, `rule_draft`; `actions` eines Vorschlags | dem Menschen fehlt die Rolle Automatisierungsbote Manager |
-| `decision_not_found` | `confirm`, `reject`, `rule_draft` | die Entscheidung gibt es nicht, oder der Mensch darf sie nicht lesen |
+| `role_missing` | `confirm`, `reject`, `rule_draft`; `actions` eines Vorschlags | der Person fehlt die Rolle Automatisierungsbote Manager |
+| `decision_not_found` | `confirm`, `reject`, `rule_draft` | die Entscheidung gibt es nicht, oder die Person darf sie nicht lesen |
 | `not_a_proposal` | `confirm`, `reject` | die Entscheidung ist kein offener Vorschlag (bei `reject`: kein Vorschlag und kein Kandidat) |
-| `already_reviewed` | `confirm`, `reject` | ein Mensch hat sie schon bestätigt, geändert oder abgelehnt |
+| `already_reviewed` | `confirm`, `reject` | eine Person hat sie schon bestätigt, geändert oder abgelehnt |
 | `already_executed` | `confirm`, `reject` | sie ist schon ausgeführt |
 | `no_preview` | `confirm` | sie hat keinen Beleg zum Buchen |
 | `no_single_rule` | `confirm` | sie beruht auf mehr als einer Regel |
@@ -193,30 +229,32 @@ Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwe
 | `preview_changed` | `confirm` | `preview_digest` ist nicht die Prüfsumme der gespeicherten Vorschau |
 | `rule_not_released` | `confirm`; `actions` eines Vorschlags | die Regel ist nicht mehr mit dem Hash freigegeben, den die Entscheidung nennt |
 | `confirmation_failed` | `confirm` | das Bestätigen der App hat abgelehnt oder ist gescheitert; nichts wurde gebucht |
-| `reason_missing` | `reject` | die Begründung ist leer |
-| `row_not_found` | `record_manual` | die Banktransaktion gibt es nicht, oder der Mensch darf sie nicht lesen |
-| `row_not_writable` | `record_manual` | der Mensch darf die Banktransaktion nicht schreiben |
-| `result_invalid` | `record_manual` | `result` nennt keinen Dokumenttyp und Namen |
-| `voucher_not_found` | `record_manual` | den Beleg gibt es nicht, er ist nicht gebucht, oder der Mensch darf ihn nicht lesen |
+| `reason_missing` | `reject`, `record_undo` | die Begründung ist leer |
+| `row_not_found` | `record_manual`, `record_undo` | die Banktransaktion gibt es nicht, oder die Person darf sie nicht lesen |
+| `row_not_writable` | `record_manual`, `record_undo` | die Person darf die Banktransaktion nicht schreiben |
+| `result_invalid` | `record_manual`, `record_undo` | `result` nennt keinen Dokumenttyp und Namen |
+| `voucher_not_found` | `record_manual`, `record_undo` | den Beleg gibt es nicht, er ist nicht gebucht, oder die Person darf ihn nicht lesen; bei `record_undo`: seinen Dokumenttyp gibt es nicht, oder die Person darf ihn nicht lesen |
 | `voucher_not_on_row` | `record_manual` | der Beleg ist nicht mit der Zeile abgeglichen |
 | `shown_invalid` | `record_manual` | `shown` hat nicht die hier beschriebene Form |
 | `recorded_meanwhile` | `record_manual` | im selben Moment wurde eine andere Entscheidung zur Zeile festgehalten |
-| `rule_draft_refused` | `rule_draft` | eine Regel traf auf die Entscheidung zu, und kein Mensch hat ihre Zeile gebucht |
+| `voucher_still_on_row` | `record_undo` | der Beleg ist gebucht und noch mit der Zeile abgeglichen |
+| `not_recorded_by_hand` | `record_undo` | keine Entscheidung von Hand zur Zeile hält den Beleg fest |
+| `rule_draft_refused` | `rule_draft` | eine Regel traf auf die Entscheidung zu, und keine Person hat ihre Zeile gebucht |
 | `no_trigger` | `rule_draft` | kein Auslöser eines Pakets liest Dokumente vom Typ der Entscheidung |
 | `no_action` | `rule_draft` | der Beleg legt keine Aktion nahe |
-| `rule_not_permitted` | `rule_draft` | der Mensch darf keine Regeln des Unternehmens schreiben |
+| `rule_not_permitted` | `rule_draft` | die Person darf keine Regeln des Unternehmens schreiben |
 | `draft_invalid` | `rule_draft` | der Entwurf konnte nicht gespeichert werden |
 
 Die Sätze sind die englischen Quelltexte in `automatisierungsbote/messages.py` (`PROVIDER_REFUSALS`) mit ihren deutschen Zeilen in `translations/de.csv`.
 
 ## Was Bestätigen braucht
 
-Bestätigen und Ablehnen brauchen die Rolle Automatisierungsbote Manager, wie im Desk. Diese Rolle schreibt, gibt frei, setzt aus und legt still auch Regeln, ändert ihre Modi und macht ausgeführte Entscheidungen rückgängig ([Datenmodell](data-model.md#wer-was-tun-darf)). Ein Buchhalter, der im Werkzeug nur Vorschläge bestätigen oder ablehnen soll, bekommt all das also mit, oder er überlässt die Vorschläge jemandem, der die Rolle hat; ohne sie zeigt das Werkzeug den Vorschlag mit gesperrten Tasten und dem Satz von `role_missing`. Buchen von Hand und `record_manual` brauchen keine Rolle von Automatisierungsbote. Ob eine eigene Rolle gewünscht ist, die nur bestätigt und ablehnt, ist offen.
+Bestätigen und Ablehnen brauchen die Rolle Automatisierungsbote Manager, wie im Desk. Diese Rolle schreibt, gibt frei, setzt aus und legt still auch Regeln, ändert ihre Modi und macht ausgeführte Entscheidungen rückgängig ([Datenmodell](data-model.md#wer-was-tun-darf)). Ein Buchhalter, der im Werkzeug nur Vorschläge bestätigen oder ablehnen soll, bekommt all das also mit, oder er überlässt die Vorschläge jemandem, der die Rolle hat; ohne sie zeigt das Werkzeug den Vorschlag mit gesperrten Tasten und dem Satz von `role_missing`. Buchen von Hand, `record_manual` und `record_undo` brauchen keine Rolle von Automatisierungsbote. Ob eine eigene Rolle gewünscht ist, die nur bestätigt und ablehnt, ist offen.
 
 ## Versionen
 
 - Der Anbieter spricht genau eine Schnittstellenversion und sagt in `describe`, welche. Das Werkzeug führt die Menge der Versionen, die es unterstützt, und nutzt den Anbieter nur bei einer davon.
-- **Innerhalb von Schnittstelle 1** kann ein Ergebnis Schlüssel hinzubekommen, und eine Ablehnung kann einen Grundcode tragen, den diese Seite noch nicht nennt; das Werkzeug übergeht Schlüssel, die es nicht kennt, und zeigt die `message` eines Codes, den es nicht kennt. Eine Methode kann auch ein Argument in einer Form annehmen, die sie vorher abgelehnt hat. Sonst ändert sich innerhalb von Schnittstelle 1 nichts.
+- **Innerhalb von Schnittstelle 1** kann ein Ergebnis Schlüssel hinzubekommen, und eine Ablehnung kann einen Grundcode tragen, den diese Seite noch nicht nennt; das Werkzeug übergeht Schlüssel, die es nicht kennt, und zeigt die `message` eines Codes, den es nicht kennt. Eine Methode kann auch ein Argument in einer Form annehmen, die sie vorher abgelehnt hat. Eine Methode kann hinzukommen: Sie ist optional, `describe` zählt sie in `functions` auf, und eine nutzende Seite kommt ohne sie aus, wie bei einem Anbieter, der sie noch nicht hat. Sonst ändert sich innerhalb von Schnittstelle 1 nichts.
 - **Schnittstelle 2** braucht alles andere: einen Schlüssel entfernen oder umbenennen, seinen Typ oder seine Bedeutung ändern, einen Wert, den er nicht mehr hat, ein neues Pflichtargument, eine entfernte oder umbenannte Methode, ablehnen, was angenommen wurde, oder eine andere Transaktionssemantik. Das Werkzeug sendet nur die Schlüssel, die diese Seite nennt, damit ein Anbieter von Schnittstelle 1 sie nie ablehnt.
 
 ## Ein Testanbieter
@@ -226,7 +264,20 @@ Ein Test des Werkzeugs kann unter dem Hook einen eigenen Anbieter eintragen, etw
 ```python
 class FakeProvider:
 	def describe(self):
-		return {"app": "automatisierungsbote", "version": "0.0.0", "interface": 1}
+		return {
+			"app": "automatisierungsbote",
+			"version": "0.0.0",
+			"interface": 1,
+			"functions": [
+				"confirm",
+				"describe",
+				"proposals",
+				"record_manual",
+				"record_undo",
+				"reject",
+				"rule_draft",
+			],
+		}
 
 	def proposals(self, bank_transactions):
 		if len(bank_transactions) > 200:
@@ -242,8 +293,11 @@ class FakeProvider:
 	def record_manual(self, bank_transaction, result, shown):
 		return {"ok": True, "decision": "decision-1", "created": True}
 
+	def record_undo(self, bank_transaction, result, reason):
+		return {"ok": True, "decision": "decision-1", "recorded": True}
+
 	def rule_draft(self, decision):
 		return {"ok": True, "rule": "bank.example-1", "notes": []}
 ```
 
-Ein Vorschlag in `rows` eines solchen Testanbieters hat die Schlüssel der Tabelle unter [proposals](#proposalsbank_transactions); ein Testanbieter von `record_manual`, der ablehnt, löst eine Ausnahme mit dem Attribut `reason` aus.
+Ein Vorschlag in `rows` eines solchen Testanbieters hat die Schlüssel der Tabelle unter [proposals](#proposalsbank_transactions); ein Testanbieter von `record_manual` oder `record_undo`, der ablehnt, löst eine Ausnahme mit dem Attribut `reason` aus.

@@ -9,18 +9,18 @@ Automatisierungsbote owns its rules, the engine, the decision log, the checks, c
 ## Finding the provider
 
 - Automatisierungsbote names its provider in its `hooks.py`: `bankbote_reconciliation_providers = ["automatisierungsbote.integrations.bankbote.PROVIDER"]`. The workbench reads `frappe.get_hooks("bankbote_reconciliation_providers")` and resolves an entry with `frappe.get_attr`. Without Automatisierungsbote there is no entry.
-- `PROVIDER` is an object with six methods: `describe`, `proposals`, `confirm`, `reject`, `record_manual` and `rule_draft`. They are Python calls in the same process, not methods of the desk or of REST; the workbench offers its own methods and calls the provider from them.
-- The workbench calls `describe()` first and uses the provider only when `interface` is a version it supports. Otherwise it works without the provider for that request.
+- `PROVIDER` is an object with seven methods, which `describe` lists: `describe`, `proposals`, `confirm`, `reject`, `record_manual`, `record_undo` and `rule_draft`. They are Python calls in the same process, not methods of the desk or of REST; the workbench offers its own methods and calls the provider from them.
+- The workbench calls `describe()` first and uses the provider only when `interface` is a version it supports. Otherwise it works without the provider for that request. A method that is not in `functions`, or that the provider object does not have, the workbench does not call; an older provider of interface 1 may lack one, such as `record_undo`.
 - Without Bankbote nobody reads the hook; the entry is a string and loads nothing. No module of this app outside `automatisierungsbote/integrations/` imports the provider, and a test holds that.
 
 ## Calls, transactions and results
 
 - **As the person.** Every method runs in the request of the person logged in (`frappe.session.user`) and checks that person's rights. Confirm posts the voucher as the acting user of the company, as confirming in the desk does ([Operation](operation.md)).
 - **In the caller's transaction.** No method commits or rolls back the transaction. Where a method writes, it uses savepoints of its own and rolls back only to them: what the workbench posted and what the provider recorded are committed or rolled back together by the workbench's request.
-- **Locks.** `confirm` and `reject` lock the decision and the decisions about its row for the rest of the request (`SELECT … FOR UPDATE`); `record_manual` locks the Bank Transaction and the decisions about it.
+- **Locks.** `confirm` and `reject` lock the decision and the decisions about its row for the rest of the request (`SELECT … FOR UPDATE`); `record_manual` and `record_undo` lock the Bank Transaction and the decisions about it.
 - **Arguments** are Python values as described for each method, not JSON text.
 - **Results** are dicts that `json.dumps` writes as they are: strings, integers, booleans, `None`, lists and dicts. Each has the key `ok`, except the result of `describe`. A success has `"ok": True` and the keys of its method.
-- **Refusals.** A method that refuses returns `{"ok": False, "reason": <code>, "message": <sentence>}` and has changed nothing. `reason` is a stable code from the [table below](#reason-codes); `message` is a sentence in the language of the person that says what is wrong and what to do, in English or German. Only `record_manual` raises instead of returning a refusal (see there).
+- **Refusals.** A method that refuses returns `{"ok": False, "reason": <code>, "message": <sentence>}` and has changed nothing. `reason` is a stable code from the [table below](#reason-codes); `message` is a sentence in the language of the person that says what is wrong and what to do, in English or German. Only `record_manual` and `record_undo` raise instead of returning a refusal (see there).
 - **Texts** of a result (headline, voucher, reasons, checks, notes) are in the language of the person, formatted with the site's date and number formats. They are for showing, not for computing.
 
 ## describe()
@@ -32,6 +32,7 @@ No arguments. Never refuses and needs no right.
 | `app` | str | always `"automatisierungsbote"` |
 | `version` | str | the version of the installed app, such as `"0.3.1"` |
 | `interface` | int | the interface version the provider speaks: `1` |
+| `functions` | list of str | the names of the methods the provider offers, sorted, such as `"record_undo"`; today all seven |
 
 ## proposals(bank_transactions)
 
@@ -126,7 +127,7 @@ Records in the decision log that the person posted or assigned a voucher for a r
 | Key | Type | Meaning |
 |---|---|---|
 | `candidates` | list of dict | the candidates the person was shown, at most 50, in the order shown |
-| `chosen` | int or None | the index in `candidates` of the one the person chose, from 0; `None` when the person chose none of them, such as a posting to an account |
+| `chosen` | int, list of int or None | the index in `candidates` of the one the person chose, from 0; a list of the distinct indexes when the person chose several, such as the invoices one payment pays, in the order chosen, at least one; `None` when the person chose none of them, such as a posting to an account. Every chosen candidate is recorded and marked as chosen in the readable form of the decision |
 | `preview_digest` | str | the digest of the preview the person saw before posting, 1 to 128 characters; the workbench defines how it computes it |
 
 Each candidate is a dict with exactly these keys:
@@ -155,6 +156,41 @@ A key not named here is refused.
 **Refusals,** in this order: `invalid_input` (`bank_transaction` is not a non-empty string), `row_not_found`, `row_not_writable`, `result_invalid`, `voucher_not_found`, `voucher_not_on_row`, `shown_invalid` (its message names the part that is wrong: `shown`, `candidates`, `chosen` or `preview_digest`), `recorded_meanwhile` (another decision about the row was recorded at the same moment; try again).
 
 **Rights.** Read and write on the Bank Transaction and read on the voucher. No role of Automatisierungsbote: whoever may reconcile the row by hand has it recorded.
+
+## record_undo(bank_transaction, result, reason)
+
+Records in the decision log that the person undid, where it was posted, a voucher that a decision by hand records for a row: the voucher was cancelled, or it was taken off the row. The workbench calls it after it cancelled or unreconciled the voucher, in the same transaction. Afterwards the row is open for the engine again ([Data model](data-model.md#decisions-by-hand)).
+
+**Arguments.**
+
+- `bank_transaction`: the name of the row.
+- `result`: the voucher that was undone, as `{"doctype": <str>, "name": <str>}` (a pair `(doctype, name)` is taken too): the voucher a call of `record_manual` named for the row.
+- `reason`: a non-empty string, why the voucher was undone; stored as the reason for the undo, without the spaces around it.
+
+**Result.**
+
+| Key | Type | Meaning |
+|---|---|---|
+| `ok` | bool | `True` |
+| `decision` | str | the name of the decision by hand that records the voucher |
+| `recorded` | bool | `True` when the undo was recorded now; `False` when the decision by hand of this voucher was recorded as undone already, which is returned and left as it was, with the person, time and reason of the first call |
+
+**What it checks.** Under the lock of the row it checks what it is told: the person may read and write the row; the voucher is cancelled, does not exist any more, or is no longer reconciled with the row (no row of its table Bank Transaction Payments names it); the person may read the voucher where it still exists; and a decision by hand about the row records exactly this voucher. Where two decisions by hand record the voucher, such as one recorded again after an undo, the one that stands is the one undone.
+
+**What it does.** It marks the decision by hand as undone with the person, the time and the reason, in the fields Undone By, Undone At and Reason for the Undo, as the app's own Undo marks a decision of a rule. Nothing else of the decision changes: its canonical form and digest stay as they were made, and Verify still finds it valid. The decision stays executed and keeps its voucher, so that the log shows what was posted and that it was taken back. From then on it no longer counts as executed for the row:
+
+- The row is open for the engine again. The sweep schedules its next evaluation within its period of 15 minutes, in the generation after the highest one of the row ([Engine](engine.md#the-sweep)), and Evaluate Again is allowed again; that evaluation follows the rules of any evaluation, in Automatic it may post. A proposal it records is open: `proposals` gives it, `confirm` posts it, and the sweep looks at it again as at any open decision.
+- A proposal of the row that the decision by hand superseded stays superseded: it is never confirmed, and `proposals` gives `None` for the row until the next evaluation.
+- A row on which a decision of a rule was ever executed, also one undone since, is not taken up by the sweep by itself, as for any row: a person asks for it with Evaluate Again.
+- The decision reads Done by Hand, Undone, with the headline "Done by hand and undone" and who undid it, when and why under What happened. It is neither an automatic posting nor an open proposal: the reports leave decisions by hand out, and the review queue never holds one.
+
+`record_manual` with the same voucher afterwards records a new decision by hand, as the voucher was reconciled with the row again.
+
+**Fail closed.** Like `record_manual`, `record_undo` raises `Refused` for whatever it cannot record, and the workbench rolls back its own undo, so that no voucher is taken back without the entry in the log.
+
+**Refusals,** in this order: `invalid_input` (`bank_transaction` is not a non-empty string), `row_not_found`, `row_not_writable`, `result_invalid`, `reason_missing`, `voucher_not_found` (the document type does not exist, or the person may not read the voucher), `voucher_still_on_row`, `not_recorded_by_hand`.
+
+**Rights.** Read and write on the Bank Transaction and read on the voucher where it exists. No role of Automatisierungsbote, as for `record_manual`.
 
 ## rule_draft(decision)
 
@@ -192,14 +228,16 @@ Saves a draft of a rule made from a decision, through the app's own drafting (Cr
 | `preview_changed` | `confirm` | `preview_digest` is not the digest of the stored preview |
 | `rule_not_released` | `confirm`; `actions` of a proposal | the rule is no longer released with the hash the decision names |
 | `confirmation_failed` | `confirm` | the app's confirmation refused or failed; nothing was posted |
-| `reason_missing` | `reject` | the reason is empty |
-| `row_not_found` | `record_manual` | the Bank Transaction does not exist or the person may not read it |
-| `row_not_writable` | `record_manual` | the person may not write the Bank Transaction |
-| `result_invalid` | `record_manual` | `result` names no document type and name |
-| `voucher_not_found` | `record_manual` | the voucher does not exist, is not submitted, or the person may not read it |
+| `reason_missing` | `reject`, `record_undo` | the reason is empty |
+| `row_not_found` | `record_manual`, `record_undo` | the Bank Transaction does not exist or the person may not read it |
+| `row_not_writable` | `record_manual`, `record_undo` | the person may not write the Bank Transaction |
+| `result_invalid` | `record_manual`, `record_undo` | `result` names no document type and name |
+| `voucher_not_found` | `record_manual`, `record_undo` | the voucher does not exist, is not submitted, or the person may not read it; for `record_undo`: its document type does not exist, or the person may not read it |
 | `voucher_not_on_row` | `record_manual` | the voucher is not reconciled with the row |
 | `shown_invalid` | `record_manual` | `shown` does not have the form described here |
 | `recorded_meanwhile` | `record_manual` | another decision about the row was recorded at the same moment |
+| `voucher_still_on_row` | `record_undo` | the voucher is submitted and still reconciled with the row |
+| `not_recorded_by_hand` | `record_undo` | no decision by hand about the row records the voucher |
 | `rule_draft_refused` | `rule_draft` | a rule matched the decision, and no person posted its row |
 | `no_trigger` | `rule_draft` | no trigger of a pack reads documents of the decision's type |
 | `no_action` | `rule_draft` | the voucher suggests no action |
@@ -210,12 +248,12 @@ The sentences are the English source texts in `automatisierungsbote/messages.py`
 
 ## What confirming needs
 
-Confirming and rejecting need the role Automatisierungsbote Manager, as in the desk. That role also writes, releases, suspends and retires rules, changes their modes and undoes executed decisions ([Data model](data-model.md#who-may-do-what)). A bookkeeper who should only confirm or reject proposals in the workbench therefore gets all of that with it, or leaves the proposals to someone who has the role; without it the workbench shows the proposal with its buttons closed and the sentence of `role_missing`. Posting by hand and `record_manual` need no role of Automatisierungsbote. Whether a separate role that only confirms and rejects is wanted is open.
+Confirming and rejecting need the role Automatisierungsbote Manager, as in the desk. That role also writes, releases, suspends and retires rules, changes their modes and undoes executed decisions ([Data model](data-model.md#who-may-do-what)). A bookkeeper who should only confirm or reject proposals in the workbench therefore gets all of that with it, or leaves the proposals to someone who has the role; without it the workbench shows the proposal with its buttons closed and the sentence of `role_missing`. Posting by hand, `record_manual` and `record_undo` need no role of Automatisierungsbote. Whether a separate role that only confirms and rejects is wanted is open.
 
 ## Versioning
 
 - The provider speaks exactly one interface version and says which in `describe`. The workbench keeps the set of versions it supports and uses the provider only for one of them.
-- **Within interface 1** a result may gain keys, and a refusal may come with a reason code this page does not name yet; the workbench ignores keys it does not know and shows the `message` of a code it does not know. A method may also accept an argument in a form it refused before. Nothing else changes within interface 1.
+- **Within interface 1** a result may gain keys, and a refusal may come with a reason code this page does not name yet; the workbench ignores keys it does not know and shows the `message` of a code it does not know. A method may also accept an argument in a form it refused before. A method may be added: it is optional, `describe` lists it in `functions`, and a consumer tolerates its absence, as with a provider that does not have it yet. Nothing else changes within interface 1.
 - **Interface 2** is needed for anything else: removing or renaming a key, changing its type or meaning, a value it no longer has, a new required argument, a method removed or renamed, refusing what was accepted, or other transaction semantics. The workbench sends only the keys this page names, so that a provider of interface 1 never refuses them.
 
 ## A fake provider for tests
@@ -225,7 +263,20 @@ A test of the workbench can register a provider of its own under the hook, such 
 ```python
 class FakeProvider:
 	def describe(self):
-		return {"app": "automatisierungsbote", "version": "0.0.0", "interface": 1}
+		return {
+			"app": "automatisierungsbote",
+			"version": "0.0.0",
+			"interface": 1,
+			"functions": [
+				"confirm",
+				"describe",
+				"proposals",
+				"record_manual",
+				"record_undo",
+				"reject",
+				"rule_draft",
+			],
+		}
 
 	def proposals(self, bank_transactions):
 		if len(bank_transactions) > 200:
@@ -241,8 +292,11 @@ class FakeProvider:
 	def record_manual(self, bank_transaction, result, shown):
 		return {"ok": True, "decision": "decision-1", "created": True}
 
+	def record_undo(self, bank_transaction, result, reason):
+		return {"ok": True, "decision": "decision-1", "recorded": True}
+
 	def rule_draft(self, decision):
 		return {"ok": True, "rule": "bank.example-1", "notes": []}
 ```
 
-A proposal in `rows` of such a fake has the keys of the table under [proposals](#proposalsbank_transactions); a fake of `record_manual` that refuses raises an exception with the attribute `reason`.
+A proposal in `rows` of such a fake has the keys of the table under [proposals](#proposalsbank_transactions); a fake of `record_manual` or `record_undo` that refuses raises an exception with the attribute `reason`.

@@ -13,14 +13,16 @@ and automatic, an executed action.
   The job never raises: an error of the engine itself rolls back what the job did and leaves an Error Log entry
   with ids only.
 - `sweep` runs every 15 minutes (hooks.scheduler_events). It schedules the first evaluation of every document a
-  trigger applies to that has no decision yet, oldest first and in bounded batches; it evaluates again the documents
+  trigger applies to that has no decision yet, and the next evaluation of every document whose latest decision is a
+  decision by hand that was undone, oldest first and in bounded batches; it evaluates again the documents
   whose latest decision is open (`_recheck`), without writing, and records the next generation only when the result
   differs in substance (`core.recheck`); and it asks the comparers of the packs about shadow decisions that are not
   compared yet, and again about those whose compared document is gone.
 - `reevaluate`, `run_sweep` and `health` are for the manager in the desk.
 
 A generation is the count of the evaluations of one document. The hook and the sweep ask for generation 1 of a
-document without a decision; a manager asking for the document to be evaluated again, and the sweep looking again at
+document without a decision, and the sweep for the generation after the highest one of a document handed back to the
+engine by the undo of a decision by hand; a manager asking for the document to be evaluated again, and the sweep looking again at
 an open decision, ask for the generation after the highest one recorded. A job for a generation that has a decision
 records nothing, so a retry or a second worker never records twice; the unique index of the decision log holds this
 even when two workers race.
@@ -36,6 +38,7 @@ from functools import partial
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Max
 from frappe.utils import add_to_date, getdate, now_datetime, strip_html
 
 from automatisierungsbote import decisions, flow_adapter, messages, site_registry
@@ -65,7 +68,12 @@ from automatisierungsbote.core.registry import Kind, Registry, Trigger
 from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import RuleRef, condition_fact_types
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
-from automatisierungsbote.records.decisions import next_generation, recheck_problem, reevaluation_problem
+from automatisierungsbote.records.decisions import (
+	PERSON,
+	next_generation,
+	recheck_problem,
+	reevaluation_problem,
+)
 from automatisierungsbote.records.rules import model_step_of, rule_from_fields
 from automatisierungsbote.records.settings import scope_problem
 from automatisierungsbote.records.values import (
@@ -528,7 +536,8 @@ def sweep() -> None:
 
 
 def _sweep_company(registry: Registry, company: str, limit: int = SWEEP_BATCH) -> int:
-	"""Schedules the first evaluation of the missed documents of one company; returns how many."""
+	"""Schedules the next evaluation of the missed documents of one company, the first one for a document without a
+	decision; returns how many."""
 	frappe.db.savepoint(SWEEP)
 	try:
 		found = _missed(registry, company, limit)
@@ -537,8 +546,8 @@ def _sweep_company(registry: Registry, company: str, limit: int = SWEEP_BATCH) -
 		_log("sweep_failed", company=company, error=type(error).__name__)
 		return 0
 	frappe.db.release_savepoint(SWEEP)
-	for subject_type, subject in found:
-		_enqueue_after_commit(subject_type, subject, 1)
+	for subject_type, subject, generation in found:
+		_enqueue_after_commit(subject_type, subject, generation)
 	_log("swept", company=company, count=len(found))
 	return len(found)
 
@@ -551,9 +560,10 @@ def _engine_triggers(registry: Registry) -> list[Trigger]:
 	]
 
 
-def _missed(registry: Registry, company: str, limit: int) -> list[tuple[str, str]]:
+def _missed(registry: Registry, company: str, limit: int) -> list[tuple[str, str, int]]:
 	"""The documents of the company a trigger applies to that are dated from the company's start and have no
-	decision, oldest first, at most `limit` per trigger; none while the company has no valid acting user."""
+	decision, or whose latest decision is a decision by hand that was undone, each with the generation to evaluate,
+	oldest first, at most `limit` per trigger; none while the company has no valid acting user."""
 	settings = frappe.db.get_value(SETTINGS, company, list(SETTINGS_FIELDS), as_dict=True)
 	if scope_problem(settings, settings.evaluate_from if settings else None):
 		return []
@@ -578,21 +588,67 @@ def _missed(registry: Registry, company: str, limit: int) -> list[tuple[str, str
 			.limit(limit * SCAN_FACTOR)
 			.run(pluck=True)
 		)
-		taken = 0
+		taken = []
 		for name in names:
-			if taken == limit:
+			if len(taken) == limit:
 				break
 			if _applying(
 				registry, frappe.get_doc(trigger.document_type, name), (trigger.event,), check=isolated
 			):
-				found.append((trigger.document_type, name))
-				taken += 1
+				taken.append(name)
+		highest = _highest_generations(trigger.document_type, taken)
+		found += [(trigger.document_type, name, highest.get(name, 0) + 1) for name in taken]
 	return found
 
 
+def _highest_generations(subject_type: str, subjects: list[str]) -> dict[str, int]:
+	"""The highest generation of each of the documents that has a decision."""
+	if not subjects:
+		return {}
+	decision = frappe.qb.DocType(DECISION)
+	rows = (
+		frappe.qb.from_(decision)
+		.select(decision.subject, Max(decision.generation))
+		.where(decision.subject_type == subject_type)
+		.where(decision.subject.isin(subjects))
+		.groupby(decision.subject)
+		.run()
+	)
+	return {subject: int(generation) for subject, generation in rows}
+
+
+def _handed_back(subject_type: str):
+	"""The query of the documents of a type whose latest decision is a decision by hand that was undone, with no
+	other decision about them that counts as executed: the undo of the voucher a person posted hands the document back
+	to the engine. An executed decision of a rule, also an undone one, keeps it with a person, as for any document."""
+	latest, later, held = (frappe.qb.DocType(DECISION).as_(alias) for alias in ("latest", "later", "held"))
+
+	def same_document(other):
+		return (other.subject_type == latest.subject_type) & (other.subject == latest.subject)
+
+	return (
+		frappe.qb.from_(latest)
+		.left_join(later)
+		.on(same_document(later) & (later.generation > latest.generation))
+		.left_join(held)
+		.on(
+			same_document(held)
+			& (held.executed == 1)
+			& (held.origin.isnull() | (held.origin != PERSON) | held.undone_at.isnull())
+		)
+		.select(latest.subject)
+		.where(latest.subject_type == subject_type)
+		.where(latest.origin == PERSON)
+		.where(latest.undone_at.isnotnull())
+		.where(later.name.isnull())
+		.where(held.name.isnull())
+	)
+
+
 def _missed_query(trigger: Trigger, company: str, start):
-	"""The query of the documents of a trigger and company dated from `start` without a decision and without a
-	failed evaluation in the last day, without its select; None when the document type lacks the fields."""
+	"""The query of the documents of a trigger and company dated from `start` without a decision, or handed back to
+	the engine by the undo of a decision by hand, and without a failed evaluation in the last day, without its select;
+	None when the document type lacks the fields."""
 	if not frappe.db.exists("DocType", trigger.document_type):
 		return None
 	meta = frappe.get_meta(trigger.document_type)
@@ -620,7 +676,7 @@ def _missed_query(trigger: Trigger, company: str, start):
 		frappe.qb.from_(table)
 		.where(table[trigger.company_field] == company)
 		.where(table[trigger.date_field] >= start)
-		.where(table.name.notin(decided))
+		.where(table.name.notin(decided) | table.name.isin(_handed_back(trigger.document_type)))
 		.where(table.name.notin(failed))
 	)
 	if trigger.event in SUBMITTED:
@@ -638,7 +694,8 @@ def recheck_cursor(company: str) -> str:
 def _open_query(company: str, *, recent: bool):
 	"""The query of the open decisions of a company without its select: each the latest of its document, not
 	executed, not handled by a person, not certain, without a model step, not left by an execution that failed, for
-	a document nothing was ever executed for and whose evaluation did not fail in the last day; with `recent` those
+	a document nothing was ever executed for, apart from a decision by hand that was undone, and whose evaluation did
+	not fail in the last day; with `recent` those
 	whose document was first evaluated within RECHECK_DAYS, otherwise those first evaluated before."""
 	decision = frappe.qb.DocType(DECISION)
 	first, later, done = (frappe.qb.DocType(DECISION).as_(alias) for alias in ("first", "later", "done"))
@@ -655,7 +712,11 @@ def _open_query(company: str, *, recent: bool):
 		.left_join(later)
 		.on(same_document(later) & (later.generation > decision.generation))
 		.left_join(done)
-		.on(same_document(done) & (done.executed == 1))
+		.on(
+			same_document(done)
+			& (done.executed == 1)
+			& (done.origin.isnull() | (done.origin != PERSON) | done.undone_at.isnull())
+		)
 		.left_join(errors)
 		.on(
 			(errors.reference_doctype == decision.subject_type)

@@ -6,8 +6,8 @@ this app outside integrations/ imports this module.
 Every function runs as the person asking, in the caller's database transaction: it never commits and never rolls
 back more than its own savepoints, so that the caller's booking and what the provider records stand or fall together.
 Every result is a JSON-serialisable dict with `ok`; a refusal carries a stable reason code and a sentence in the
-language of the person (`contract.refusal`), except in `record_manual`, which raises `Refused` with the same code and
-sentence so that the caller rolls back its own booking. The contract is described in docs/en/bankbote-interface.md."""
+language of the person (`contract.refusal`), except in `record_manual` and `record_undo`, which raise
+`Refused` with the same code and sentence so that the caller rolls back its own booking or undo. The contract is described in docs/en/bankbote-interface.md."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -40,7 +40,8 @@ DRAFT_OUTCOMES = (OUTCOMES[Outcome.NONE], OUTCOMES[Outcome.CANDIDATE])
 
 
 class Refused(frappe.ValidationError):
-	"""What `record_manual` cannot record: `reason` is the reason code, the message its sentence."""
+	"""What `record_manual` or `record_undo` cannot record: `reason` is the reason code, the message its
+	sentence."""
 
 	def __init__(self, reason: str, message: str) -> None:
 		super().__init__(message)
@@ -101,17 +102,40 @@ def _rule_released(doc) -> bool:
 	return state == STATES[RuleState.RELEASED] and content_hash == doc.rule_hash
 
 
+def _writable_row(bank_transaction: object) -> str:
+	"""The Bank Transaction, locked for the rest of the request, when it exists and the person may read and write it;
+	raises Refused otherwise."""
+	if not _named(bank_transaction):
+		raise _refusal("invalid_input") from None
+	row: str = bank_transaction  # type: ignore[assignment]
+	if not frappe.db.get_value(BANK_TRANSACTION, row, "name", for_update=True) or not _may(
+		"read", BANK_TRANSACTION, row
+	):
+		raise _refusal("row_not_found") from None
+	if not _may("write", BANK_TRANSACTION, row):
+		raise _refusal("row_not_writable") from None
+	return row
+
+
+def _voucher(result: object) -> tuple[str, str]:
+	"""The document type and name of the voucher a call names; raises Refused for anything else."""
+	try:
+		return document_reference(result)
+	except ValueError:
+		raise _refusal("result_invalid") from None
+
+
 def _permission(reason: str | None) -> dict[str, object]:
 	return contract.permission(reason, _message(reason) if reason else None)
 
 
 class Provider:
-	"""Interface 1: describe, proposals, confirm, reject, record_manual and rule_draft."""
+	"""Interface 1: describe, proposals, confirm, reject, record_manual, record_undo and rule_draft."""
 
 	interface = contract.INTERFACE
 
 	def describe(self) -> dict[str, object]:
-		"""The app, its version and the interface it speaks."""
+		"""The app, its version, the interface it speaks and the functions it offers."""
 		return contract.description(__version__)
 
 	def proposals(self, bank_transactions: object) -> dict[str, object]:
@@ -225,19 +249,8 @@ class Provider:
 		must be submitted, readable by the person and reconciled with the row, and the person must be allowed to
 		write the row. The same voucher again returns the decision that records it. Raises Refused for whatever it
 		cannot record, so that the caller rolls back its booking."""
-		if not _named(bank_transaction):
-			raise _refusal("invalid_input") from None
-		row: str = bank_transaction  # type: ignore[assignment]
-		if not frappe.db.get_value(BANK_TRANSACTION, row, "name", for_update=True) or not _may(
-			"read", BANK_TRANSACTION, row
-		):
-			raise _refusal("row_not_found") from None
-		if not _may("write", BANK_TRANSACTION, row):
-			raise _refusal("row_not_writable") from None
-		try:
-			doctype, name = document_reference(result)
-		except ValueError:
-			raise _refusal("result_invalid") from None
+		row = _writable_row(bank_transaction)
+		doctype, name = _voucher(result)
 		if (
 			not frappe.db.exists("DocType", doctype)
 			or not frappe.db.exists(doctype, name)
@@ -260,6 +273,40 @@ class Provider:
 		except ValueError as error:
 			raise _refusal("shown_invalid", str(error)) from None
 		return {"ok": True, "decision": decision, "created": created}
+
+	def record_undo(self, bank_transaction: object, result: object, reason: object) -> dict[str, object]:
+		"""Records that the person undid, where it was posted, the voucher `result` that a decision by hand records for
+		the row, with the person's reason: the voucher must be cancelled, deleted or no longer reconciled with the row,
+		and the person must be allowed to read and write the row. The decision keeps its canonical form and is marked
+		undone by the person, now, with the reason; the row is then open for the engine again. A second call for the
+		same voucher returns the decision as it is. Raises Refused for whatever it cannot record, so that the caller
+		rolls back its undo."""
+		row = _writable_row(bank_transaction)
+		doctype, name = _voucher(result)
+		if not _named(reason):
+			raise _refusal("reason_missing") from None
+		if not frappe.db.exists("DocType", doctype):
+			raise _refusal("voucher_not_found") from None
+		exists = bool(frappe.db.exists(doctype, name))
+		if exists and not _may("read", doctype, name):
+			raise _refusal("voucher_not_found") from None
+		reconciled = {
+			"parenttype": BANK_TRANSACTION,
+			"parent": row,
+			"payment_document": doctype,
+			"payment_entry": name,
+		}
+		if (
+			exists
+			and frappe.db.get_value(doctype, name, "docstatus") != 2
+			and frappe.db.exists(PAYMENTS, reconciled)
+		):
+			raise _refusal("voucher_still_on_row") from None
+		try:
+			decision, recorded = decisions.undo_by_hand(BANK_TRANSACTION, row, (doctype, name), reason)  # type: ignore[arg-type]
+		except decisions.NotRecordedByHand:
+			raise _refusal("not_recorded_by_hand") from None
+		return {"ok": True, "decision": decision, "recorded": recorded}
 
 	def rule_draft(self, decision: object) -> dict[str, object]:
 		"""Saves a draft of a rule of the decision's company made from a decision on which no rule matched, or whose

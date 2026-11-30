@@ -20,11 +20,14 @@ A decision a person took by hand (origin Person) records the voucher a person po
 outside the rules, with what the person was shown (`by_hand_preview`), as the next generation of the document. It is
 stored as executed with that voucher as its result, so that nothing is executed or evaluated again for the document
 while it stands, and so that it supersedes an open proposal of the document. It is not undone through the app: its
-voucher is cancelled or unreconciled where it was posted.
+voucher is cancelled or unreconciled where it was posted, and the app records that it was undone (`by_hand_of` finds
+the decision), with who, when and why, beside it as for any undo. A decision by hand that was undone no longer counts
+as executed for its document: the document is open for the engine again.
 
 A document is evaluated again in a new generation, one above the highest it has, and only while no executed
 decision about it stands. The sweep evaluates it again by itself only while its latest decision is open: nothing was
-ever executed for the document, no person handled the decision, it is not certain, and it has no model step."""
+ever executed for the document, apart from decisions by hand that were undone, no person handled the decision, it is
+not certain, and it has no model step."""
 
 import hashlib
 import json
@@ -125,6 +128,10 @@ def _short(value: object, limit: int) -> bool:
 	return isinstance(value, str) and bool(value.strip()) and len(value.strip()) <= limit
 
 
+def _index(value: object, found: list) -> bool:
+	return _counted(value, 0) and value < len(found)  # type: ignore[operator]
+
+
 def _candidate(item: object) -> dict[str, object]:
 	if not isinstance(item, Mapping) or set(item) != CANDIDATE_KEYS:
 		raise ValueError("candidates")
@@ -152,8 +159,9 @@ def _candidate(item: object) -> dict[str, object]:
 def shown_record(shown: object) -> dict[str, object]:
 	"""What a person was shown before posting or assigning a voucher by hand, in the form a decision by hand stores:
 	the candidates, each with its rank from 1, its kind as a plain name, the document it names or None and its reasons
-	as the person read them; the index of the chosen candidate or None; and the digest of the preview the person saw.
-	Raises ValueError with the part that is wrong ("shown", "candidates", "chosen", "preview_digest")."""
+	as the person read them; the index of the chosen candidate, a list of the distinct indexes of several chosen
+	candidates, such as the invoices one payment pays, or None; and the digest of the preview the person saw. Raises
+	ValueError with the part that is wrong ("shown", "candidates", "chosen", "preview_digest")."""
 	if not isinstance(shown, Mapping) or set(shown) != SHOWN_KEYS:
 		raise ValueError("shown")
 	candidates = shown["candidates"]
@@ -161,7 +169,11 @@ def shown_record(shown: object) -> dict[str, object]:
 		raise ValueError("candidates")
 	found = [_candidate(item) for item in candidates]
 	chosen = shown["chosen"]
-	if chosen is not None and not (_counted(chosen, 0) and chosen < len(found)):
+	if isinstance(chosen, list | tuple):
+		if not chosen or len(set(chosen)) != len(chosen) or not all(_index(item, found) for item in chosen):
+			raise ValueError("chosen")
+		chosen = list(chosen)
+	elif chosen is not None and not _index(chosen, found):
 		raise ValueError("chosen")
 	digest = shown["preview_digest"]
 	if not _short(digest, SHOWN_DIGEST):
@@ -176,16 +188,26 @@ def by_hand_preview(result: object, shown: object) -> dict[str, object]:
 	return {"result": {"doctype": doctype, "name": name}, "shown": shown_record(shown)}
 
 
+def by_hand_of(rows: Iterable[Mapping[str, object]], result: tuple[str, str]) -> tuple[str | None, bool]:
+	"""The decision by hand among the decisions about a document that records this voucher, and whether it stands:
+	the one that stands, else the latest one that was undone; (None, False) when none records the voucher."""
+	found = [
+		row
+		for row in rows
+		if row.get("origin") == PERSON and (row.get("result_type"), row.get("result_document")) == result
+	]
+	standing = [row for row in found if _standing(row)]
+	if standing:
+		return str(standing[0]["name"]), True
+	if found:
+		return str(max(found, key=lambda row: int(row.get("generation") or 0))["name"]), False  # type: ignore[call-overload]
+	return None, False
+
+
 def recorded_by_hand(rows: Iterable[Mapping[str, object]], result: tuple[str, str]) -> str | None:
 	"""The decision by hand among the decisions about a document that records this voucher and stands, or None."""
-	for row in rows:
-		if (
-			row.get("origin") == PERSON
-			and _standing(row)
-			and (row.get("result_type"), row.get("result_document")) == result
-		):
-			return str(row["name"])
-	return None
+	name, standing = by_hand_of(rows, result)
+	return name if standing else None
 
 
 def preview_digest(fields: Mapping[str, object]) -> str | None:
@@ -264,6 +286,12 @@ def _standing(row: Mapping[str, object]) -> bool:
 	return bool(row.get("executed")) and not row.get("undone_at")
 
 
+def _executed_for(row: Mapping[str, object]) -> bool:
+	"""Whether a decision counts as executed for its document: executed, unless it is a decision by hand whose voucher
+	was undone, which hands the document back to the engine."""
+	return bool(row.get("executed")) and not (row.get("origin") == PERSON and row.get("undone_at"))
+
+
 def next_generation(rows: Iterable[Mapping[str, object]]) -> int:
 	"""The generation of the next evaluation of a document: one above the highest of its decisions, 1 for the
 	first."""
@@ -278,12 +306,12 @@ def reevaluation_problem(rows: Iterable[Mapping[str, object]]) -> str | None:
 def recheck_problem(fields: Mapping[str, object], rows: Iterable[Mapping[str, object]]) -> str | None:
 	"""Why the sweep does not evaluate the document of a decision again, or None when the decision is open: the
 	latest of its document (`rows`, which may hold the decision itself), nothing executed for the document, also
-	nothing undone since, not handled by a person, not certain, without a model step, and not a proposal left by an
+	nothing undone since except a decision by hand, not handled by a person, not certain, without a model step, and not a proposal left by an
 	execution that failed, which is never tried again."""
 	others = [row for row in rows if row.get("name") != fields.get("name")]
 	if any(int(row["generation"]) > int(fields["generation"]) for row in others):  # type: ignore[call-overload]
 		return "superseded"
-	if fields.get("executed") or any(row.get("executed") for row in others):
+	if fields.get("executed") or any(_executed_for(row) for row in others):
 		return "subject_executed"
 	if fields.get("review"):
 		return "reviewed"
