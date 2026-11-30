@@ -21,7 +21,7 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 	with_counterparty_parties,
 )
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
-from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
+from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT, with_counterparty
 from automatisierungsbote.packs.accounting.actions.transfer_leg import TRANSFER_LEG
 from automatisierungsbote.packs.accounting.checks import (
 	ACTION_CHECKS,
@@ -603,7 +603,8 @@ def remember_iban(
 
 class Builder:
 	"""The build of one action: the context of the row named by the fact `bank_transaction`, and the pure build; the
-	preview of an invoice payment also names the parties whose Bank Accounts carry the row's IBAN."""
+	preview of an invoice payment also names the parties whose Bank Accounts carry the row's IBAN, and the preview of a
+	payment to the party the party facts it was built for."""
 
 	def __init__(self, action: str) -> None:
 		self.action = action
@@ -614,6 +615,8 @@ class Builder:
 			raise Refused("the facts name no Bank Transaction")
 		context = load_context(name, self.action)
 		preview = BUILDERS[self.action](context, parameters)
+		if self.action == PARTY_PAYMENT:
+			return with_counterparty(preview, facts)
 		if self.action != INVOICE_PAYMENT:
 			return preview
 		return with_counterparty_parties(preview, iban_parties(context.row.counterparty_iban))

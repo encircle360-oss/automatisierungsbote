@@ -219,11 +219,15 @@ CLASSES: Mapping[str, CheckClass] = {
 	"bank.voucher_balances": CheckClass.BOOKS,
 	"bank.no_tax_line": CheckClass.BOOKS,
 	"bank.counterparty_not_other_party": CheckClass.BOOKS,
+	"bank.party_active": CheckClass.BOOKS,
+	"bank.party_of_master_data": CheckClass.BOOKS,
+	"bank.invoice_window": CheckClass.BOOKS,
 }
 """The class of every check of the pack. A check that bars only automation: the stop list, the cap of the amount,
 the start date of automatic posting, a voucher that may only be proposed (interest), and a payer whose IBAN the books
 do not know for the party of the invoice. A check that protects the books: everything else, among it a payer whose
-IBAN is recorded for another party."""
+IBAN is recorded for another party, and the party, the parties of the master data and the dates of the invoices of
+a payment to the party of the counterparty."""
 
 REQUIRED_TO_EXECUTE = frozenset(name for name, kind in CLASSES.items() if kind is CheckClass.BOOKS)
 """The checks `execute` itself requires, whoever confirmed the preview: those that protect the books."""

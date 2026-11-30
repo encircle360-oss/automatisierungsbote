@@ -256,17 +256,31 @@ def party_active(facts: Mapping[str, object], preview: Mapping[str, object]) -> 
 	return check_result(name, True, Code.PARTY_ACTIVE.value, {"party": party})
 
 
-def party_of_master_data(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-	"""Passes when the parties the preview was built for are the parties the facts of the row name from the master
-	data: as many, and the same one where there is one. The site checks it once more before it posts."""
-	name = "bank.party_of_master_data"
+def with_counterparty(preview: Mapping[str, object], facts: Mapping[str, object]) -> dict[str, object]:
+	"""The preview with the party facts of the row it was built for, so that `party_of_master_data` reads them from
+	the preview alone, as `execute` checks it; a count that is no whole number is left out."""
 	count = facts.get("counterparty_party_count")
-	if isinstance(count, bool) or not isinstance(count, int | Decimal):
+	whole = (
+		int(count)
+		if isinstance(count, int | Decimal) and not isinstance(count, bool) and count == int(count)
+		else None
+	)
+	return {**preview, "counterparty": {"party": facts.get("counterparty_party"), "count": whole}}
+
+
+def party_of_master_data(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes when the parties the preview was built for are the parties the facts of the row named from the master
+	data (`with_counterparty`): as many, and the same one where there is one. The site reads the master data once
+	more before it posts."""
+	name = "bank.party_of_master_data"
+	counterparty = preview.get("counterparty")
+	count = counterparty.get("count") if isinstance(counterparty, Mapping) else None
+	if not isinstance(count, int) or isinstance(count, bool):
 		return check_unknown(name, "counterparty_party_count")
 	names = {item.get("party") for item in _parties(preview)}
 	same = len(names) == count and count > 0
 	if same and count == 1:
-		same = names == {facts.get("counterparty_party")}
+		same = names == {counterparty.get("party")}  # type: ignore[union-attr]
 	code = Code.PARTY_OF_MASTER_DATA if same else Code.PARTY_NOT_OF_MASTER_DATA
 	return check_result(name, same, code.value, {"count": len(names)})
 
