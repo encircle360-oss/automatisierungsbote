@@ -87,6 +87,13 @@ class CheckListTest(TestCase):
 			{"bank.stop_list", "bank.amount_cap", "bank.start_date", "bank.automatic_allowed"},
 		)
 
+	def test_the_checks_execute_does_not_require_only_decide_whether_a_person_confirms(self):
+		"""In shadow they do not lower the class, and the gate counts a decision that failed only them; whether the
+		payer is the party of the invoice says whether the voucher is right, so it is none of them."""
+		confirming = {check.name for check in (*CHECKS, *INVOICE_CHECKS) if check.confirmation_only}
+		self.assertEqual(confirming, {check.name for check in CHECKS} - REQUIRED_TO_EXECUTE)
+		self.assertFalse(INVOICE_CHECKS[0].confirmation_only)
+
 	def test_a_built_fee_passes_every_check(self):
 		fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
 		site = replace(SITE, unallocated=Decimal("7.50"))
