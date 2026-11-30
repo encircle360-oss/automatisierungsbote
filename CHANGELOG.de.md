@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 94f0e789f1e96d4ca8b5fc0e37ed7714dde93fcae2fcbd2713bbb56e2a866699 -->
+<!-- translated from CHANGELOG.md sha256 072af2bf0a845f48c5c1075944adc4376663b31dafdbe3324798a019f328065f -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -27,9 +27,6 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 - Eine Verklemmung oder ein Konflikt der Snapshot-Isolation, auf den die Datenbank die ganze Transaktion zurückrollt, wird in der App nicht mehr zum Fehler „SAVEPOINT … does not exist“: Das Zurückrollen auf einen Sicherungspunkt der App, der weg ist, rollt die Transaktion auch auf Frappes Seite zurück (`transactions.rollback_to`). Der Bewertungsauftrag schlägt dann als Fehler der Engine fehl, ohne zu werfen, der Durchlauf macht mit dem nächsten Dokument weiter, und der Hook beim Buchen gibt die Verklemmung an die Anfrage weiter, statt sie zu verbergen, damit ein Buchen nie weiterläuft, nachdem die Datenbank verworfen hat, was es geschrieben hat ([Engine](docs/de/engine.md#transaktionen-und-sicherungspunkte)).
 - Eine rückgängig gemachte Zahlung einer Verbindlichkeit zählt nicht mehr als bezahlt: Die offenen Verbindlichkeiten einer Zeile rechnen einen stornierten Beleg und seine Gegenbuchung genau heraus, auch mit dem unveränderlichen Hauptbuch von ERPNext, das die Gegenbuchung auf den Tag des Rückgängigmachens bucht, nach dem Tag der Zeile. Bisher fand die erneut ausgewertete Zeile keine Verbindlichkeit, die zu ihrem Betrag passte ([Paket Buchhaltung](docs/de/accounting.md#was-das-paket-liest)).
-
-### Behoben
-
 - Ein Wechsel des Modus einer freigegebenen Regel lässt ihre Entscheidungen, die noch warten, im neuen Modus im Hintergrund erneut auswerten: die nicht ausgeführten und von keiner Person bearbeiteten, sichere Schattenentscheidungen und Entscheidungen mit Modellschritt eingeschlossen, zu Dokumenten, die innerhalb der letzten 60 Tage zum ersten Mal ausgewertet wurden. Eine Regel, die von Schatten auf Vorschlag gestellt wird, füllt so die Liste mit den Zeilen, die sie schon beurteilt hat, ohne Erneut auswerten bei jeder einzelnen. Ein Auftrag gleich nach dem Wechsel und jeder Durchlauf planen jedes Mal höchstens 100 je Unternehmen ein und setzen allein aus den Entscheidungen und dem Versionsprotokoll der Regel fort; ausgeführte Entscheidungen werden nie angerührt. Das Formular der Regel sagt, wie viele Dokumente noch ausstehen, und Sofort durchgehen zählt sie als `evaluated_again` ([Engine](docs/de/engine.md#nach-einem-wechsel-des-modus)).
 
 ## [0.4.0] - 2026-11-30

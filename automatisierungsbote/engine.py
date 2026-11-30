@@ -988,7 +988,7 @@ def _evaluate_after_mode_change(registry: Registry, company: str, limit: int = S
 			changes = _mode_changes(company)
 			rows = _changed_decisions(company, changes, limit) if changes else []
 	except Exception as error:
-		frappe.db.rollback(save_point=SWEEP)
+		rollback_to(SWEEP)
 		_log("sweep_failed", company=company, step="mode_change", error=type(error).__name__)
 		return 0
 	frappe.db.release_savepoint(SWEEP)
@@ -998,7 +998,7 @@ def _evaluate_after_mode_change(registry: Registry, company: str, limit: int = S
 		try:
 			scheduled += _schedule_again(registry, row)
 		except Exception as error:
-			frappe.db.rollback(save_point=MODE_CHANGE)
+			rollback_to(MODE_CHANGE)
 			_log("sweep_failed", company=company, step="mode_change", error=type(error).__name__)
 			continue
 		frappe.db.release_savepoint(MODE_CHANGE)
