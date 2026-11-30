@@ -26,9 +26,9 @@ from automatisierungsbote.core.outcome import ModelAnswer, Outcome, Verdict
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 
-DECISION_FORMAT = 2
+DECISION_FORMAT = 3
 """The version of the canonical form of a decision; 2 added the question and the facts the answer added to the
-model call."""
+model call, 3 the limits of the call to the question."""
 
 
 BY_HAND = "recorded_by_hand"
@@ -73,8 +73,8 @@ class Subject:
 @dataclass(frozen=True)
 class ModelCall:
 	"""One call of a model step as it happened: the template and its version, the model, the facts sent, the raw
-	answer, whether it was a valid answer, the duration in milliseconds, the question's kind and allowed answers
-	(`questions.Question.form`), and the facts a valid answer added. The stored answer is authoritative: it is never
+	answer, whether it was a valid answer, the duration in milliseconds, the question's kind, allowed answers and
+	limits (`questions.Question.form`), and the facts a valid answer added. The stored answer is authoritative: it is never
 	asked again or read again."""
 
 	template: str

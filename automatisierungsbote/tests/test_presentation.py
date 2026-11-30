@@ -950,6 +950,7 @@ class CoreReasonsTest(TestCase):
 		codes = emitted_codes()
 		self.assertIn("mode_proposal", codes)
 		self.assertIn("model_timeout", codes)
+		self.assertIn("model_answer_truncated", codes)
 		self.assertIn("flow_missing", codes)
 		self.assertIn("sweep_result_changed", codes)
 		self.assertEqual(sorted(codes - CORE_REASONS.keys()), [])

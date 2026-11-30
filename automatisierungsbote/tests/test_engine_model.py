@@ -84,7 +84,10 @@ class AskTest(ModelStepTestCase):
 		self.assertEqual(json.loads(doc.facts)["kind"], "fee")
 		self.assertEqual(json.loads(doc.preview)["kind"], "fee")
 		call = json.loads(doc.canonical_json)["model_call"]
-		self.assertEqual(call["question"], {"kind": "classification", "allowed": list(pack.KINDS)})
+		self.assertEqual(
+			call["question"],
+			{"kind": "classification", "allowed": list(pack.KINDS), "max_tokens": 512, "timeout_seconds": 30},
+		)
 		self.assertEqual(call["answer_facts"], {"kind": "fee"})
 		self.assertTrue(decisions.verify(record)["valid"])
 		(request,) = self.transport.requests
@@ -151,6 +154,19 @@ class AskTest(ModelStepTestCase):
 					(doc.model_answer, doc.raw_answer or "", doc.model), ("No Answer", "", self.identity)
 				)
 				self.assertNotIn(INVENTED_DESCRIPTION, doc.reasons)
+
+	def test_an_answer_cut_at_the_length_limit_is_no_answer_and_recorded_as_it_came(self):
+		self.model_rule("Proposal")
+		self.stub(StubTransport(error=flow_adapter.AnswerTruncated('{"answer": "fe')))
+		record = self.evaluate(transaction())
+		doc = self.decision(record)
+		self.assertEqual((doc.outcome, doc.model_answer), ("Proposal", "No Answer"))
+		self.assertEqual(codes(doc), ["model_no_answer", "model_answer_truncated"])
+		self.assertEqual(doc.raw_answer, '{"answer": "fe')
+		self.assertNotIn("kind", json.loads(doc.facts))
+		question = json.loads(doc.canonical_json)["model_call"]["question"]
+		self.assertEqual((question["max_tokens"], question["timeout_seconds"]), (512, 30))
+		self.assertTrue(decisions.verify(record)["valid"])
 
 	def test_a_disabled_model_is_not_asked(self):
 		self.model_rule("Proposal")

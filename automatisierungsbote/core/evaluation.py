@@ -92,6 +92,8 @@ LOG_FIELDS = (
 	"model_answer",
 	"model",
 	"duration_ms",
+	"max_tokens",
+	"timeout_seconds",
 	"agreement",
 	"reason",
 	"count",
@@ -304,6 +306,8 @@ def _question(
 		prompt=prompt,
 		allowed=allowed,
 		fields=fields,
+		max_tokens=template.max_tokens,
+		timeout_seconds=template.timeout_seconds,
 	)
 
 

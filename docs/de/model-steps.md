@@ -1,9 +1,9 @@
-<!-- translated from docs/en/model-steps.md sha256 72363e0b2cf1c5a605b8f0d379d087e241f05f4d4d401c498f7eacfe964795d7 -->
+<!-- translated from docs/en/model-steps.md sha256 66fdaa2c727802866d0b232ea3cec49b686393747f4b251d5a9872e44d739b23 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
 
-Diese Seite beschreibt den Modellschritt einer Regel: die eine begrenzte Frage, die eine Regel einem Sprachmodell stellen darf, wie die Antwort gelesen wird, was gesendet und festgehalten wird, wann eine Regel mit Modellschritt automatisch laufen darf, wie die Modelle über das Flow-Modul von Frappe eingerichtet werden und wie ein Paket eine Prompt-Vorlage hinzufügt. Die Frage und das Lesen ihrer Antwort sind reines Python in `automatisierungsbote/core/questions.py`; die Auswertung steht in `core/evaluation.py`; das eine Modul, das mit dem Flow-Modul von Frappe spricht, ist `automatisierungsbote/flow_adapter.py`.
+Diese Seite beschreibt den Modellschritt einer Regel: die eine begrenzte Frage, die eine Regel einem Sprachmodell stellen darf, wie die Antwort gelesen wird und was ihren Aufruf begrenzt, was gesendet und festgehalten wird, wann eine Regel mit Modellschritt automatisch laufen darf, wie die Modelle über das Flow-Modul von Frappe eingerichtet werden und wie ein Paket eine Prompt-Vorlage hinzufügt. Die Frage und das Lesen ihrer Antwort sind reines Python in `automatisierungsbote/core/questions.py`; die Auswertung steht in `core/evaluation.py`; das eine Modul, das mit dem Flow-Modul von Frappe spricht, ist `automatisierungsbote/flow_adapter.py`.
 
 ## Was eine Regel fragen darf
 
@@ -29,6 +29,17 @@ Das Modell wird gebeten, mit einem JSON-Objekt und sonst nichts zu antworten. Di
 - Ein Auszug hat keinen Schlüssel, den er nicht festlegt; jedes Pflichtfeld ist gegeben; ein freiwilliges Feld darf fehlen oder `null` sein und fügt dann keinen Fakt hinzu. Ein Text oder Code ist eine Zeichenkette, die nicht leer und nicht länger als ihre Grenze ist; eine Zahl ist eine JSON-Zahl innerhalb ihrer Grenzen und Stellen, keine Zeichenkette; ein Datum ist eine Zeichenkette `YYYY-MM-DD` innerhalb seiner Grenzen; ein Wahrheitswert ist `true` oder `false`.
 
 Alles andere ist keine gültige Antwort, und die Entscheidung nennt das Problem (etwa `answer_not_allowed` oder `field_out_of_bounds.amount`) im Detail des Grundes `model_answer_invalid`.
+
+## Grenzen eines Aufrufs
+
+Eine Vorlage erklärt die Grenzen ihres Aufrufs: `max_tokens`, die Tokens der Ausgabe, mit denen das Modell antworten darf, 512, sofern die Vorlage keine andere Zahl erklärt, und `timeout_seconds`, die Zeit, die das Modell brauchen darf, 30 Sekunden, sofern nicht anders erklärt. Bei einem Modell, das vor seiner Antwort nachdenkt, gehört dieses Nachdenken zu den Tokens der Ausgabe, und wo es sich nicht abschalten lässt, gibt eine Vorlage ihm mit einer höheren Grenze Raum. Der Kern weist eine Vorlage zurück, deren Grenzen keine ganzen Zahlen von 1 bis 32768 Tokens und 120 Sekunden sind, wie er jede andere ungültige Deklaration zurückweist: Der Aufruf läuft im Auswertungsauftrag, den die Warteschlange nach wenigen Minuten abbricht.
+
+Eine Antwort wird gar nicht gelesen und ist keine Antwort, wenn:
+
+- der Dienst meldet, dass sie an der Längengrenze endete, was die Bibliothek, mit der Frappe Modelle aufruft, als Abschlussgrund `length` der Antwort angibt, wie auch immer der Dienst selbst ihn nennt: der Grund `model_answer_truncated`, auch wenn das Zurückgekommene zufällig als Antwort lesbar ist;
+- sie nach der Zeitgrenze kam, ob die Bibliothek den Aufruf abgebrochen hat oder die Antwort trotzdem verspätet kam: der Grund `model_timeout`.
+
+Die Entscheidung behält in beiden Fällen den Text, der zurückkam, als Rohantwort.
 
 ## Wann das Modell gefragt wird
 
@@ -56,11 +67,11 @@ Jeder Aufruf wird mit der Entscheidung festgehalten, in ihren Feldern und in ihr
 | Prompt-Vorlage, Version der Vorlage | die Vorlage und ihre Version |
 | Modell | das Flow Model als `<Titel> (<Modellkennung>)` |
 | Gesendete Fakten | genau die Fakten, die gesendet wurden, als kanonisches JSON |
-| Rohantwort | der Text, den das Modell geantwortet hat, wörtlich, auch wenn er Markup enthält; das Formular zeigt ihn maskiert |
+| Rohantwort | der Text, den das Modell geantwortet hat, wörtlich, auch wenn er Markup enthält und auch wenn er an der Längengrenze abgeschnitten wurde oder zu spät kam; das Formular zeigt ihn maskiert |
 | Antwort des Modells | Gültig oder Keine Antwort |
 | Dauer in Millisekunden | die Dauer des Aufrufs |
 
-Die kanonische Form der Entscheidung enthält außerdem die Art der Frage mit ihren erlaubten Werten oder Feldern und die Fakten, die eine gültige Antwort hinzugefügt hat; auch die verwendeten Fakten der Entscheidung enthalten diese Fakten. Überprüfen prüft all das gegen die Prüfsumme.
+Die kanonische Form der Entscheidung enthält außerdem die Art der Frage mit ihren erlaubten Werten oder Feldern und den Grenzen des Aufrufs und die Fakten, die eine gültige Antwort hinzugefügt hat; auch die verwendeten Fakten der Entscheidung enthalten diese Fakten. Überprüfen prüft all das gegen die Prüfsumme.
 
 Die gespeicherte Antwort ist maßgeblich und wird nie noch einmal erfragt oder gelesen. Bestätigen führt die Prüfungen noch einmal auf den gespeicherten Fakten mit der gespeicherten Antwort aus; Ändern baut die Aktion neu aus den gespeicherten Fakten mit den eigenen Werten der Person; keines von beiden fragt das Modell. Eine neue Antwort braucht eine neue Auswertung, also eine neue Entscheidung.
 
@@ -72,7 +83,7 @@ Eine Regel mit Modellschritt wird ohne Menschen nur im Modus Automatisch ausgef�
 
 Modelle werden im Flow-Modul von Frappe eingerichtet, mit dessen DocTypes Flow Provider und Flow Model; die App fügt dafür keinen DocType hinzu. In den Automatisierungs-Einstellungen schaltet Modellschritte erlauben die Modellschritte für das Unternehmen ein, und Modell nennt das Flow Model, das sie verwenden ([Betrieb](operation.md#die-einstellungen-eines-unternehmens)).
 
-Wenn das Modell gefragt wird, prüft der Adapter das Flow Model noch einmal: Es muss existieren, aktiv und nicht für Embeddings gedacht sein, und wenn es Rollen nennt, muss der handelnde Benutzer des Unternehmens eine davon haben; anders als in Flow selbst öffnet die Rolle System Manager kein Modell. Er nimmt den Schlüssel und die Basis-URL des Modells oder seines Anbieters, so wie Flow sie auflöst, und ruft das Modell im Prozess mit der Bibliothek auf, mit der Frappe Modelle aufruft, so wie Frappes eigener Test der Verbindung eines Modells. Der Daemon von Flow wird nicht gebraucht, also läuft der Aufruf im Hintergrundauftrag der Engine. Der Aufruf hat eine Zeitgrenze von 30 Sekunden, höchstens 512 Tokens und keine Wiederholung; er verlangt die Temperatur 0, sofern die zusätzlichen Parameter des Flow Models keine setzen, und eine strukturierte Ausgabe, als JSON-Schema, wo das Modell eines nimmt, sonst als JSON-Objekt; die Bibliothek lässt weg, was ein Modell nicht nimmt. Die zusätzlichen Parameter des Flow Models werden weitergegeben, nie aber das Modell, die Nachrichten, die Grenze der Tokens, die Zeitgrenze, die Wiederholungen, der Schlüssel, die Basis-URL oder das Format der Ausgabe.
+Wenn das Modell gefragt wird, prüft der Adapter das Flow Model noch einmal: Es muss existieren, aktiv und nicht für Embeddings gedacht sein, und wenn es Rollen nennt, muss der handelnde Benutzer des Unternehmens eine davon haben; anders als in Flow selbst öffnet die Rolle System Manager kein Modell. Er nimmt den Schlüssel und die Basis-URL des Modells oder seines Anbieters, so wie Flow sie auflöst, und ruft das Modell im Prozess mit der Bibliothek auf, mit der Frappe Modelle aufruft, so wie Frappes eigener Test der Verbindung eines Modells. Der Daemon von Flow wird nicht gebraucht, also läuft der Aufruf im Hintergrundauftrag der Engine. Der Aufruf hat die Grenzen seiner Vorlage ([Grenzen eines Aufrufs](#grenzen-eines-aufrufs)) und keine Wiederholung; er verlangt eine strukturierte Ausgabe, als JSON-Schema, wo das Modell eines nimmt, sonst als JSON-Objekt, und die Bibliothek lässt weg, was ein Modell nicht nimmt. Er setzt keine Temperatur, also gilt die eigene Vorgabe des Modells, sofern die zusätzlichen Parameter des Flow Models keine setzen: Manche Modelle nehmen keine Temperatur außer ihrer Vorgabe oder gar keine, und die Bibliothek weiß das nur für die Modelle, die sie kennt. Wer eine feste Temperatur will, setzt sie in den zusätzlichen Parametern eines Flow Models, dessen Modell sie nimmt; ein Modell, das die dort gesetzte Temperatur ablehnt, gibt keine Antwort, mit dem Grund `model_provider_error`. Die zusätzlichen Parameter des Flow Models werden weitergegeben, nie aber das Modell, die Nachrichten, die Grenze der Tokens, die Zeitgrenze, die Wiederholungen, der Schlüssel, die Basis-URL oder das Format der Ausgabe.
 
 ## Ohne das Flow-Modul
 
@@ -92,7 +103,8 @@ Eine Entscheidung ohne gültige Antwort nennt den Grund `model_no_answer` und ei
 | `model_not_configured` | das Unternehmen nennt kein Modell, das Flow Model existiert nicht, ist für Embeddings gedacht oder lässt sich nicht auflösen |
 | `model_disabled` | das Flow Model ist deaktiviert |
 | `model_not_permitted` | der handelnde Benutzer hat keine der Rollen des Flow Models |
-| `model_timeout` | das Modell hat nicht innerhalb der Zeitgrenze geantwortet |
+| `model_timeout` | das Modell hat nicht innerhalb der Zeitgrenze der Vorlage geantwortet |
+| `model_answer_truncated` | die Antwort endete an der Grenze der Ausgabe der Vorlage |
 | `model_provider_error` | der Aufruf ist fehlgeschlagen, oder das Modell hat ohne Text geantwortet |
 | `model_call_failed` | der Adapter selbst ist fehlgeschlagen |
 | `model_answer_invalid` | die Antwort ist keine gültige Antwort; das Detail nennt das Problem |
@@ -123,10 +135,10 @@ registry.declare(
 )
 ```
 
-Die Fakten, die sie nennt, müssen Fakten des Auslösers sein, auf dem die Regel steht, und `required` und der Fakt einer Auswahl müssen darunter sein. Eine Änderung des Prompts, der Fakten oder der Antwort ist eine neue Version der Vorlage, die eine Regel neu nennt und mit der die Trefferquoten-Schwelle bei null beginnt.
+Die Fakten, die sie nennt, müssen Fakten des Auslösers sein, auf dem die Regel steht, und `required` und der Fakt einer Auswahl müssen darunter sein. Eine Vorlage, die andere Grenzen als 512 Tokens und 30 Sekunden braucht, erklärt sie, etwa `max_tokens=4096, timeout_seconds=60` ([Grenzen eines Aufrufs](#grenzen-eines-aufrufs)). Eine Änderung des Prompts, der Fakten oder der Antwort ist eine neue Version der Vorlage, die eine Regel neu nennt und mit der die Trefferquoten-Schwelle bei null beginnt. Eine Änderung der Grenzen ist keine: Sie begrenzen den Aufruf, nicht das Gefragte, eine Entscheidung hält die Grenzen fest, mit denen gefragt wurde, und eine Antwort, die sie abschneiden, ist keine Antwort, die die Schwelle nicht zählt.
 
-Das Paket Buchhaltung erklärt eine Vorlage als Beispiel: `bank.row_kind` (Version 1) ordnet eine Bankzeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode als `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` oder `other` ein und fragt ohne Text nichts. Ihre Aktion `bank.label` zeigt die Einordnung nur in ihrer Vorschau, mit dem Grund `row_kind_classified` oder `row_kind_unknown`, und bucht nichts: Ihr Ausführen wird verweigert, und wer die Zeile bearbeitet, lehnt den Vorschlag ab. Sie ist mit `compared=False` erklärt, so dass ihre Schattenentscheidungen nie mit dem verglichen werden, was ein Mensch gebucht hat, und nie für die Trefferquoten-Schwelle zählen. Eine Regel, die beides verwendet, etwa im Modus Vorschlag mit der Bedingung, dass die Beschreibung gesetzt ist, und Antwort als `row_kind`, ordnet die Zeilen ein, die keine deterministische Regel nimmt. Nichts verwendet die Vorlage, bis ein Manager eine solche Regel für ein Unternehmen freigibt, dessen Einstellungen Modellschritte erlauben ([Paket Buchhaltung](accounting.md#deklarationen)).
+Das Paket Buchhaltung erklärt eine Vorlage als Beispiel: `bank.row_kind` (Version 1, mit den Grenzen von 512 Tokens und 30 Sekunden) ordnet eine Bankzeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode als `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` oder `other` ein und fragt ohne Text nichts. Ihre Aktion `bank.label` zeigt die Einordnung nur in ihrer Vorschau, mit dem Grund `row_kind_classified` oder `row_kind_unknown`, und bucht nichts: Ihr Ausführen wird verweigert, und wer die Zeile bearbeitet, lehnt den Vorschlag ab. Sie ist mit `compared=False` erklärt, so dass ihre Schattenentscheidungen nie mit dem verglichen werden, was ein Mensch gebucht hat, und nie für die Trefferquoten-Schwelle zählen. Eine Regel, die beides verwendet, etwa im Modus Vorschlag mit der Bedingung, dass die Beschreibung gesetzt ist, und Antwort als `row_kind`, ordnet die Zeilen ein, die keine deterministische Regel nimmt. Nichts verwendet die Vorlage, bis ein Manager eine solche Regel für ein Unternehmen freigibt, dessen Einstellungen Modellschritte erlauben ([Paket Buchhaltung](accounting.md#deklarationen)).
 
 ## Das Protokoll
 
-Der Adapter schreibt eine Zeile je Aufruf, `automatisierungsbote event=model_asked`, mit der Vorlage und ihrer Version, dem Modell, der Dauer und, wenn er fehlgeschlagen ist, dem Grund und der Klasse des Fehlers. Das Protokoll enthält nie den Prompt, die Fakten oder die Antwort; sie stehen in der Entscheidung ([Engine](engine.md#was-das-protokoll-enthält)).
+Der Adapter schreibt eine Zeile je Aufruf, `automatisierungsbote event=model_asked`, mit der Vorlage und ihrer Version, dem Modell, der Dauer, den Grenzen des Aufrufs als `max_tokens` und `timeout_seconds` und, wenn er fehlgeschlagen ist, dem Grund, etwa `model_answer_truncated` für eine abgeschnittene Antwort, und der Klasse des Fehlers. Das Protokoll enthält nie den Prompt, die Fakten oder die Antwort; sie stehen in der Entscheidung ([Engine](engine.md#was-das-protokoll-enthält)).

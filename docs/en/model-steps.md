@@ -2,7 +2,7 @@
 
 [Deutsch](../de/model-steps.md)
 
-This page describes the model step of a rule: the one bounded question a rule may ask a language model, how the answer is read, what is sent and recorded, when a rule with a model step may run automatically, how the models are configured through Frappe's Flow module, and how a pack adds a prompt template. The question and the reading of its answer are pure Python in `automatisierungsbote/core/questions.py`; the evaluation is in `core/evaluation.py`; the one module that talks to Frappe's Flow module is `automatisierungsbote/flow_adapter.py`.
+This page describes the model step of a rule: the one bounded question a rule may ask a language model, how the answer is read and what limits its call, what is sent and recorded, when a rule with a model step may run automatically, how the models are configured through Frappe's Flow module, and how a pack adds a prompt template. The question and the reading of its answer are pure Python in `automatisierungsbote/core/questions.py`; the evaluation is in `core/evaluation.py`; the one module that talks to Frappe's Flow module is `automatisierungsbote/flow_adapter.py`.
 
 ## What a rule may ask
 
@@ -28,6 +28,17 @@ The model is asked to answer with one JSON object and nothing else. The answer i
 - An extraction has no key it does not declare; every required field is given; a field that is optional may be missing or `null` and then adds no fact. A text or code is a string that is not blank and not longer than its bound; a number is a JSON number within its bounds and places, not a string; a date is a string `YYYY-MM-DD` within its bounds; a boolean is `true` or `false`.
 
 Anything else is no valid answer, and the decision names the problem (such as `answer_not_allowed` or `field_out_of_bounds.amount`) in the detail of the reason `model_answer_invalid`.
+
+## Limits of a call
+
+A template declares the limits of its call: `max_tokens`, the output tokens the model may answer with, 512 unless the template declares another number, and `timeout_seconds`, the time the model may take, 30 seconds unless declared. For a model that reasons before it answers, the output tokens include its reasoning, and where the reasoning cannot be switched off a template gives it room with a higher limit. The core refuses a template whose limits are not whole numbers from 1 up to 32768 tokens and 120 seconds, as it refuses any other invalid declaration: the call runs inside the evaluation job, which the queue stops after a few minutes.
+
+An answer is not read at all, and is no answer, when:
+
+- the service reports that it stopped at the length limit, which the library Frappe calls models with gives as the finish reason `length` of the answer, whatever the service itself calls it: the reason `model_answer_truncated`, also when what came back happens to read as an answer;
+- it came after the time limit, whether the library stopped the call or the answer came late anyway: the reason `model_timeout`.
+
+The decision keeps the text that came back in either case, as the raw answer.
 
 ## When the model is asked
 
@@ -55,11 +66,11 @@ Every call is recorded with the decision, in its fields and in its canonical for
 | Prompt Template, Template Version | the template and its version |
 | Model | the Flow Model as `<title> (<model id>)` |
 | Facts Sent | exactly the facts that were sent, as canonical JSON |
-| Raw Answer | the text the model answered, verbatim, also when it holds markup; the form shows it escaped |
+| Raw Answer | the text the model answered, verbatim, also when it holds markup and also when it was cut at the length limit or came too late; the form shows it escaped |
 | Model Answer | Valid or No Answer |
 | Duration in Milliseconds | the duration of the call |
 
-The canonical form of the decision also holds the kind of the question with its allowed values or fields, and the facts a valid answer added; the facts used of the decision hold those facts too. Verify checks all of it against the digest.
+The canonical form of the decision also holds the kind of the question with its allowed values or fields and the limits of the call, and the facts a valid answer added; the facts used of the decision hold those facts too. Verify checks all of it against the digest.
 
 The stored answer is authoritative and is never asked again or read again. Confirm runs the checks again on the stored facts with the stored answer; Change builds the action anew from the stored facts with the person's own values; neither asks the model. A new answer needs a new evaluation, which is a new decision.
 
@@ -71,7 +82,7 @@ A rule with a model step is executed without a person only in the mode Automatic
 
 Models are configured in Frappe's Flow module, with its DocTypes Flow Provider and Flow Model; the app adds no DocType for them. In Automation Company Settings, Allow Model Steps turns model steps on for the company and Model names the Flow Model they use ([Operation](operation.md#the-settings-of-a-company)).
 
-When the model is asked, the adapter checks the Flow Model again: it must exist, be enabled and not be meant for embeddings, and when it names roles, the acting user of the company must hold one of them; unlike in Flow itself, the role System Manager opens no model. It takes the key and the base URL of the model, or of its provider, as Flow resolves them, and calls the model in-process with the library Frappe calls models with, as Frappe's own test of a model's connection does. Flow's daemon is not needed, so the call runs inside the background job of the engine. The call has a timeout of 30 seconds, at most 512 tokens and no retry; it asks for the temperature 0 unless the Flow Model's extra params set one, and for a structured output, as a JSON schema where the model takes one and otherwise as a JSON object; the library drops what a model does not take. The extra params of the Flow Model are passed on, but never the model, the messages, the token limit, the timeout, the retries, the key, the base URL or the output format.
+When the model is asked, the adapter checks the Flow Model again: it must exist, be enabled and not be meant for embeddings, and when it names roles, the acting user of the company must hold one of them; unlike in Flow itself, the role System Manager opens no model. It takes the key and the base URL of the model, or of its provider, as Flow resolves them, and calls the model in-process with the library Frappe calls models with, as Frappe's own test of a model's connection does. Flow's daemon is not needed, so the call runs inside the background job of the engine. The call has the limits of its template ([Limits of a call](#limits-of-a-call)) and no retry; it asks for a structured output, as a JSON schema where the model takes one and otherwise as a JSON object, and the library drops what a model does not take. It sets no temperature, so the model's own default applies unless the Flow Model's extra params set one: some models take no temperature but their default, or none at all, and the library knows this only for the models it knows. An operator who wants a fixed temperature sets it in the extra params of a Flow Model whose model takes it; a model that refuses the temperature set there gives no answer, with the reason `model_provider_error`. The extra params of the Flow Model are passed on, but never the model, the messages, the token limit, the timeout, the retries, the key, the base URL or the output format.
 
 ## Without the Flow module
 
@@ -91,7 +102,8 @@ A decision without a valid answer names the reason `model_no_answer` and one of 
 | `model_not_configured` | the company names no model, the Flow Model does not exist, is meant for embeddings or cannot be resolved |
 | `model_disabled` | the Flow Model is disabled |
 | `model_not_permitted` | the acting user holds none of the roles of the Flow Model |
-| `model_timeout` | the model did not answer within the timeout |
+| `model_timeout` | the model did not answer within the time limit of the template |
+| `model_answer_truncated` | the answer stopped at the output limit of the template |
 | `model_provider_error` | the call failed, or the model answered without text |
 | `model_call_failed` | the adapter itself failed |
 | `model_answer_invalid` | the answer is no valid answer; the detail names the problem |
@@ -122,10 +134,10 @@ registry.declare(
 )
 ```
 
-The facts it names must be facts of the trigger the rule is on, and `required` and the fact of a choice must be among them. A change of the prompt, the facts or the answer is a new version of the template, which a rule names anew and which starts the hit-rate gate from zero.
+The facts it names must be facts of the trigger the rule is on, and `required` and the fact of a choice must be among them. A template that needs other limits than 512 tokens and 30 seconds declares them, such as `max_tokens=4096, timeout_seconds=60` ([Limits of a call](#limits-of-a-call)). A change of the prompt, the facts or the answer is a new version of the template, which a rule names anew and which starts the hit-rate gate from zero. A change of the limits is none: they bound the call, not what is asked, a decision records the limits it was asked with, and an answer they cut off is no answer, which the gate does not count.
 
-The accounting pack declares one template as an example: `bank.row_kind` (version 1) classifies a bank row as `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` or `other` from its text, counterparty name and bank transaction code, and asks nothing without a text. Its action `bank.label` only shows the label in its preview, with the reason `row_kind_classified` or `row_kind_unknown`, and posts nothing: executing it is refused, and the person who handles the row rejects the proposal. It is declared `compared=False`, so its shadow decisions are never compared with what a person posted and never count for the hit-rate gate. A rule that uses both, for example in the mode Proposal with the condition that the description is set and Answer As `row_kind`, labels the rows that no deterministic rule takes. Nothing uses the template until a manager releases such a rule for a company whose settings allow model steps ([Accounting pack](accounting.md#declarations)).
+The accounting pack declares one template as an example: `bank.row_kind` (version 1, with the limits of 512 tokens and 30 seconds) classifies a bank row as `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` or `other` from its text, counterparty name and bank transaction code, and asks nothing without a text. Its action `bank.label` only shows the label in its preview, with the reason `row_kind_classified` or `row_kind_unknown`, and posts nothing: executing it is refused, and the person who handles the row rejects the proposal. It is declared `compared=False`, so its shadow decisions are never compared with what a person posted and never count for the hit-rate gate. A rule that uses both, for example in the mode Proposal with the condition that the description is set and Answer As `row_kind`, labels the rows that no deterministic rule takes. Nothing uses the template until a manager releases such a rule for a company whose settings allow model steps ([Accounting pack](accounting.md#declarations)).
 
 ## The log
 
-The adapter logs one line per call, `automatisierungsbote event=model_asked`, with the template and its version, the model, the duration and, when it failed, the reason and the class of the error. The log never holds the prompt, the facts or the answer; they are in the decision ([Engine](engine.md#what-the-log-contains)).
+The adapter logs one line per call, `automatisierungsbote event=model_asked`, with the template and its version, the model, the duration, the limits of the call as `max_tokens` and `timeout_seconds` and, when it failed, the reason, such as `model_answer_truncated` for an answer that was cut, and the class of the error. The log never holds the prompt, the facts or the answer; they are in the decision ([Engine](engine.md#what-the-log-contains)).

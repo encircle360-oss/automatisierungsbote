@@ -11,6 +11,10 @@ from unittest import TestCase
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.questions import (
 	ANSWER_LIMIT,
+	MAX_TOKENS,
+	MAX_TOKENS_LIMIT,
+	TIMEOUT_LIMIT,
+	TIMEOUT_SECONDS,
 	VALUE_LIMIT,
 	VALUES_LIMIT,
 	Choice,
@@ -181,10 +185,12 @@ class QuestionTest(TestCase):
 	def test_a_question_holds_what_is_asked_read_only(self):
 		question = classification()
 		self.assertIsInstance(question.facts_sent, MappingProxyType)
-		self.assertEqual(question.form(), {"kind": "classification", "allowed": list(LABELS)})
-		self.assertEqual(choice().form(), {"kind": "choice", "allowed": ["4970", "4980 Bank fees"]})
+		limits = {"max_tokens": 512, "timeout_seconds": 30}
+		self.assertEqual(question.form(), {"kind": "classification", "allowed": list(LABELS)} | limits)
+		self.assertEqual(choice().form(), {"kind": "choice", "allowed": ["4970", "4980 Bank fees"]} | limits)
 		self.assertEqual(
-			extraction().form(), {"kind": "extraction", "fields": [item.form() for item in INVOICE.fields]}
+			extraction().form(),
+			{"kind": "extraction", "fields": [item.form() for item in INVOICE.fields]} | limits,
 		)
 		self.assertNotIn("Account fee", repr(question))
 		self.assertNotIn("What kind", repr(question))
@@ -203,10 +209,26 @@ class QuestionTest(TestCase):
 			{"fields": INVOICE.fields},
 			{"kind": QuestionKind.EXTRACTION},
 			{"kind": QuestionKind.EXTRACTION, "fields": INVOICE.fields},
+			{"max_tokens": 0},
+			{"max_tokens": MAX_TOKENS_LIMIT + 1},
+			{"max_tokens": True},
+			{"max_tokens": "512"},
+			{"timeout_seconds": 0},
+			{"timeout_seconds": TIMEOUT_LIMIT + 1},
+			{"timeout_seconds": 1.5},
 		)
 		for changes in wrong:
 			with self.subTest(changes=changes), self.assertRaises((InvalidQuestion, ValueError)):
 				classification(**changes)
+
+	def test_a_question_carries_the_limits_of_its_call(self):
+		self.assertEqual(
+			(MAX_TOKENS, TIMEOUT_SECONDS, MAX_TOKENS_LIMIT, TIMEOUT_LIMIT), (512, 30, 32768, 120)
+		)
+		self.assertEqual((classification().max_tokens, classification().timeout_seconds), (512, 30))
+		question = classification(max_tokens=MAX_TOKENS_LIMIT, timeout_seconds=TIMEOUT_LIMIT)
+		self.assertEqual((question.form()["max_tokens"], question.form()["timeout_seconds"]), (32768, 120))
+		self.assertEqual((classification(max_tokens=1, timeout_seconds=1).max_tokens), 1)
 
 	def test_the_instructions_name_the_only_answers_accepted(self):
 		text = classification().instructions()
@@ -277,6 +299,8 @@ class RawAnswerTest(TestCase):
 		self.assertEqual(raw.failure, "")
 		self.assertNotIn("fee", repr(raw))
 		self.assertEqual(RawAnswer("", "example-model", 0, "model_timeout").failure, "model_timeout")
+		cut = RawAnswer('{"answer": "fe', "example-model", 900, "model_answer_truncated")
+		self.assertEqual((cut.text, cut.failure), ('{"answer": "fe', "model_answer_truncated"))
 		for arguments in (
 			(None, "m", 1),
 			("", " ", 1),

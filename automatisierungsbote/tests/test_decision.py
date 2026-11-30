@@ -95,7 +95,7 @@ class DecisionTest(TestCase):
 		self.assertIsNone(decision(model_call=None).content()["model_call"])
 
 	def test_the_canonical_form_holds_the_question_and_the_facts_the_answer_added(self):
-		self.assertEqual(DECISION_FORMAT, 2)
+		self.assertEqual(DECISION_FORMAT, 3)
 		call = ModelCall(
 			template="account_choice",
 			template_version=2,

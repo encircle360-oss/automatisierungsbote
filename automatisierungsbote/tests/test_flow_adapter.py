@@ -6,6 +6,8 @@ or any other service."""
 import inspect
 import logging
 import os
+import time
+from types import SimpleNamespace
 from unittest import mock
 
 import frappe
@@ -47,6 +49,36 @@ class StubTransport:
 		if self.error is not None:
 			raise self.error
 		return self.text
+
+
+class Rejected(Exception):
+	"""What the fake service raises for a request it refuses."""
+
+
+class FakeService:
+	"""Stands in for the library's call of a model, behind the adapter's own `completion`: records each request and
+	answers as a service does, with the text of the first choice and its finish reason, after a delay, or refuses a
+	request that sets a temperature, as some models and API versions do."""
+
+	def __init__(
+		self,
+		text: str | None = '{"answer": "fee"}',
+		finish_reason: str = "stop",
+		delay: float = 0,
+		rejects_temperature: bool = False,
+	):
+		self.text, self.finish_reason = text, finish_reason
+		self.delay, self.rejects_temperature = delay, rejects_temperature
+		self.requests: list[dict] = []
+
+	def __call__(self, **kwargs):
+		self.requests.append(kwargs)
+		if self.rejects_temperature and "temperature" in kwargs:
+			raise Rejected("this model does not take the temperature")
+		if self.delay:
+			time.sleep(self.delay)
+		message = SimpleNamespace(content=self.text)
+		return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=self.finish_reason)])
 
 
 class Captured(logging.Handler):
@@ -129,6 +161,7 @@ class ContractTest(IntegrationTestCase):
 				self.assertIn(name, parameters)
 		self.assertIn("drop_params", inspect.getsource(litellm.completion))
 		self.assertIsInstance(litellm.supports_response_schema(model="custom/example-model-1"), bool)
+		self.assertEqual(flow_adapter.CUT, "length")
 
 	def test_the_call_reads_the_text_of_an_answer_without_reaching_a_model(self):
 		# The library answers itself with the mock response and sends nothing.
@@ -149,6 +182,41 @@ class ContractTest(IntegrationTestCase):
 					"timeout": 1,
 				}
 			)
+
+	def test_an_answer_the_library_reports_as_cut_at_the_length_limit_is_truncated(self):
+		# A service reports a cut answer by the finish reason of the choice; the library maps each service's own
+		# name for it, such as max_tokens or MAX_TOKENS, to "length".
+		for reason in ("length", "max_tokens", "MAX_TOKENS"):
+			with self.subTest(reason=reason), self.assertRaises(flow_adapter.AnswerTruncated) as raised:
+				flow_adapter.completion(
+					{
+						"model": "custom/example-model-1",
+						"messages": question().messages(),
+						"mock_response": {
+							"choices": [
+								{
+									"index": 0,
+									"message": {"role": "assistant", "content": '{"answer": "ot'},
+									"finish_reason": reason,
+								}
+							]
+						},
+					}
+				)
+			self.assertEqual(raised.exception.text, '{"answer": "ot')
+
+	def test_an_answer_the_library_returns_after_the_timeout_is_a_timeout(self):
+		with self.assertRaises(flow_adapter.ModelTimeout) as raised:
+			flow_adapter.completion(
+				{
+					"model": "custom/example-model-1",
+					"messages": question().messages(),
+					"mock_response": '{"answer": "other"}',
+					"mock_delay": 1.2,
+					"timeout": 1,
+				}
+			)
+		self.assertEqual(raised.exception.text, '{"answer": "other"}')
 
 	def test_the_adapter_finds_the_flow_module(self):
 		self.assertTrue(flow_adapter.available())
@@ -198,9 +266,9 @@ class AdapterTest(IntegrationTestCase):
 		self.assertEqual(request["messages"], question().messages())
 		self.assertEqual(
 			(request["max_tokens"], request["timeout"], request["num_retries"], request["drop_params"]),
-			(flow_adapter.MAX_TOKENS, flow_adapter.TIMEOUT_SECONDS, 0, True),
+			(512, 30, 0, True),
 		)
-		self.assertEqual(request["temperature"], 0)
+		self.assertNotIn("temperature", request)
 		self.assertNotIn("api_key", request)
 		self.assertEqual(flow_adapter.identity(name), f"{name} (custom/example-model-1)")
 		self.assertEqual(flow_adapter.identity(""), "")
@@ -215,7 +283,8 @@ class AdapterTest(IntegrationTestCase):
 				self.ask(name)
 				request = self.transport.requests[-1]
 				self.assertEqual(request["response_format"]["type"], expected)
-				self.assertEqual((request["temperature"], request["drop_params"]), (0, True))
+				self.assertTrue(request["drop_params"])
+				self.assertNotIn("temperature", request)
 		self.assertEqual(
 			self.transport.requests[-2]["response_format"]["json_schema"],
 			{"name": "answer", "schema": question().json_schema(), "strict": True},
@@ -228,11 +297,14 @@ class AdapterTest(IntegrationTestCase):
 		self.ask(name)
 		request = self.transport.requests[-1]
 		self.assertEqual((request["temperature"], request["top_p"]), (1, 0.5))
-		self.assertEqual(
-			(request["max_tokens"], request["timeout"]),
-			(flow_adapter.MAX_TOKENS, flow_adapter.TIMEOUT_SECONDS),
-		)
+		self.assertEqual((request["max_tokens"], request["timeout"]), (512, 30))
 		self.assertNotIn("stream", request)
+
+	def test_the_request_takes_the_limits_the_template_declares(self):
+		name = make_flow_model(extra_params='{"max_tokens": 99999, "timeout": 600}')
+		self.ask(name, question(max_tokens=4096, timeout_seconds=90))
+		request = self.transport.requests[-1]
+		self.assertEqual((request["max_tokens"], request["timeout"]), (4096, 90))
 
 	def test_a_model_that_cannot_be_asked_is_no_answer_with_the_reason(self):
 		disabled = make_flow_model(enabled=0)
@@ -284,6 +356,16 @@ class AdapterTest(IntegrationTestCase):
 			self.assertEqual(self.ask(name).failure, "model_not_configured")
 		self.assertEqual(len(frappe.local.message_log or []), before)
 
+	def test_an_answer_cut_at_the_length_limit_is_no_answer_and_keeps_what_came_back(self):
+		name = make_flow_model()
+		self.stub(StubTransport(error=flow_adapter.AnswerTruncated('{"answer": "fe')))
+		raw = self.ask(name)
+		self.assertEqual((raw.text, raw.failure), ('{"answer": "fe', "model_answer_truncated"))
+		self.stub(StubTransport(error=flow_adapter.AnswerTruncated(None)))
+		self.assertEqual((self.ask(name).text, self.ask(name).failure), ("", "model_answer_truncated"))
+		self.assertIn("reason=model_answer_truncated", self.log.lines[-1])
+		self.assertIn("max_tokens=512 timeout_seconds=30", self.log.lines[-1])
+
 	def test_the_log_holds_no_prompt_fact_or_answer(self):
 		name = make_flow_model(f"Example Model Log {frappe.generate_hash(length=4)}".replace("fee", "x"))
 		self.stub(StubTransport(INVENTED_ANSWER))
@@ -301,3 +383,64 @@ class AdapterTest(IntegrationTestCase):
 		self.assertIn("reason=model_provider_error", self.log.lines[1])
 		self.assertIn("error=RuntimeError", self.log.lines[1])
 		self.assertIn("duration_ms=", self.log.lines[0])
+		self.assertIn("max_tokens=512 timeout_seconds=30", self.log.lines[0])
+
+
+class ServiceTest(IntegrationTestCase):
+	"""The adapter against a fake model service in place of the library's call: what the service reports of an
+	answer decides whether it is read."""
+
+	def serve(self, service: FakeService) -> FakeService:
+		patcher = mock.patch("litellm.completion", side_effect=service)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		return service
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		helpers.make_data()
+
+	def setUp(self):
+		if not flow_present():
+			self.skipTest("this Frappe has no Flow module")
+		self.name = make_flow_model()
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def ask(self, model, asked=None) -> RawAnswer:
+		return flow_adapter.ask(model, user("acting"), asked or question())
+
+	def test_a_complete_answer_is_the_text_of_the_first_choice(self):
+		service = self.serve(FakeService())
+		raw = self.ask(self.name)
+		self.assertEqual((raw.text, raw.failure), ('{"answer": "fee"}', ""))
+		(request,) = service.requests
+		self.assertEqual((request["max_tokens"], request["timeout"]), (512, 30))
+
+	def test_an_answer_cut_at_the_length_limit_is_truncated_even_when_it_reads_as_json(self):
+		for text in ('{"answer": "fee"}', '{"answer": "fe', None):
+			with self.subTest(text=text):
+				self.serve(FakeService(text, finish_reason="length"))
+				raw = self.ask(self.name)
+				self.assertEqual((raw.text, raw.failure), (text or "", "model_answer_truncated"))
+
+	def test_an_answer_that_comes_after_the_timeout_is_no_answer(self):
+		self.serve(FakeService(delay=1.1))
+		raw = self.ask(self.name, question(timeout_seconds=1))
+		self.assertEqual((raw.text, raw.failure), ('{"answer": "fee"}', "model_timeout"))
+		self.assertGreaterEqual(raw.duration_ms, 1000)
+
+	def test_a_service_that_rejects_the_temperature_is_asked_without_one(self):
+		service = self.serve(FakeService(rejects_temperature=True))
+		raw = self.ask(self.name)
+		self.assertEqual((raw.text, raw.failure), ('{"answer": "fee"}', ""))
+		self.assertNotIn("temperature", service.requests[-1])
+		# A temperature the operator sets in the extra params of the model is sent; a service that refuses it
+		# gives no answer rather than one asked otherwise than the operator set.
+		chosen = make_flow_model(extra_params='{"temperature": 0}')
+		raw = self.ask(chosen)
+		self.assertEqual((raw.text, raw.failure), ("", "model_provider_error"))
+		self.assertEqual(service.requests[-1]["temperature"], 0)

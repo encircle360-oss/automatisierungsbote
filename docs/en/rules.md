@@ -144,7 +144,7 @@ The effective mode is the mode of the matching rule. The master switch caps auto
 
 ## Decision record
 
-A decision is the immutable value of one evaluation of one case. It holds the subject (document type and name), the generation of the evaluation, the outcome, the effective mode and whether it is executed, the rules it rests on with key, version and hash, the facts used, the check results with their reasons, the preview of the action, and for a model step the call as it happened: template and version, model, facts sent, raw answer, whether the answer was valid, the duration, the kind of the question with its allowed answers, and the facts a valid answer added.
+A decision is the immutable value of one evaluation of one case. It holds the subject (document type and name), the generation of the evaluation, the outcome, the effective mode and whether it is executed, the rules it rests on with key, version and hash, the facts used, the check results with their reasons, the preview of the action, and for a model step the call as it happened: template and version, model, facts sent, raw answer, whether the answer was valid, the duration, the kind of the question with its allowed answers and the limits of the call, and the facts a valid answer added.
 
 - Its canonical JSON is what is stored, and its SHA-256 identifies it.
 - Its duplicate key `<document type>:<name>:<generation>` allows one decision per subject and generation.
