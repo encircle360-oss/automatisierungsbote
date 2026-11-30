@@ -386,7 +386,10 @@ class RegisteredTest(TestCase):
 			with self.subTest(action=name):
 				action = registry.action(name)
 				self.assertIs(action.describe, views.describe_proposal)
+				self.assertEqual(action.summary, views.SUMMARIES[name])
 		self.assertIs(registry.action(labels.LABEL).describe, views.describe_label)
+		self.assertEqual(registry.action(labels.LABEL).summary, views.SUMMARIES[labels.LABEL])
+		self.assertEqual(sorted(views.SUMMARIES), sorted((*ACTIONS, labels.LABEL)))
 		self.assertIs(registry.comparer(accounting.COMPARER).explain, views.explain_comparison)
 
 	def test_every_check_has_a_title_and_explains_its_reasons(self):
@@ -400,7 +403,12 @@ class RegisteredTest(TestCase):
 
 class TextsTest(TestCase):
 	def test_every_text_of_the_views_is_listed_for_the_translation(self):
-		for template in (*views.PHRASES.values(), *views.VARIANTS.values(), *views.TITLES.values()):
+		for template in (
+			*views.PHRASES.values(),
+			*views.VARIANTS.values(),
+			*views.TITLES.values(),
+			*views.SUMMARIES.values(),
+		):
 			with self.subTest(text=template):
 				self.assertIn(template, views.TEXTS)
 		self.assertFalse(set(views.ERPNEXT_TERMS) - {"Bank Account"} & set(views.TEXTS))
