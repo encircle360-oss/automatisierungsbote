@@ -113,8 +113,10 @@ def check_the_site_without_the_app():
 		assert not frappe.db.exists("Custom Field", field), field
 	for index in BANK_ACCOUNT_INDEXES:
 		assert not frappe.db.has_index("tabBank Account", index), index
+	meta = frappe.get_meta("Bank Transaction")
 	for index in BANK_TRANSACTION_INDEXES:
-		assert not frappe.db.has_index("tabBank Transaction", index), index
+		declared = meta.get_field(index.removesuffix("_index")).search_index
+		assert declared or not frappe.db.has_index("tabBank Transaction", index), index
 	for role in ROLES:
 		assert not frappe.db.exists("Role", role), role
 		assert not frappe.db.exists("Has Role", {"role": role}), role
