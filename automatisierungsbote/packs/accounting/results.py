@@ -102,6 +102,7 @@ class Code(StrEnum):
 	PERIOD_MISMATCH = "period_mismatch"
 	NEAREST_LIABILITY = "nearest_liability"
 	NEAREST_LIABILITY_UNCLEAR = "nearest_liability_unclear"
+	OLDEST_OF_EQUAL_LIABILITIES = "oldest_of_equal_liabilities"
 	NO_LIABILITY_NEAR_AMOUNT = "no_liability_near_amount"
 	# Postings to a fixed account
 	FIXED_ACCOUNT_POSTING = "fixed_account_posting"

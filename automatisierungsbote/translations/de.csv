@@ -1249,3 +1249,4 @@ Returned direct debit,Rücklastschrift
 "A returned direct debit is always confirmed by a person, because the row does not tell whether the invoice is open again.","Eine Rücklastschrift bestätigt immer eine Person, weil die Zeile nicht sagt, ob die Rechnung wieder offen ist."
 Interest is always confirmed by a person.,Zinsen bestätigt immer eine Person.
 A booking taken from the earlier rows of the counterparty is always confirmed by a person.,"Eine Buchung, die aus den früheren Zeilen der Gegenseite übernommen ist, bestätigt immer eine Person."
+"{count} open liabilities of the payee are the same and the text names no period; the oldest, {period}, is paid first, which posts the same voucher as any of them.","{count} offene Verbindlichkeiten des Empfängers sind gleich, und der Text nennt keinen Zeitraum; die älteste, {period}, wird zuerst bezahlt, was denselben Beleg bucht wie jede von ihnen."

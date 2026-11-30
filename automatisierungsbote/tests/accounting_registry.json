@@ -2763,6 +2763,7 @@
 		"{amount} ({direction})",
 		"{count} open invoices of the party have the amount {amount}: {numbers}. The rule took {number}, dated in {period}, the month of the row, because the text names no month: confirm it or choose another.",
 		"{count} open invoices of the party have the amount {amount}: {numbers}; a person chooses.",
+		"{count} open liabilities of the payee are the same and the text names no period; the oldest, {period}, is paid first, which posts the same voucher as any of them.",
 		"{count} own bank accounts have the counterparty's IBAN.",
 		"{count} parties share the counterparty's account, so its earlier bookings do not tell which of them is paid.",
 		"{count} parties share the counterparty's account, so only a person confirms which one is paid.",

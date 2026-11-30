@@ -124,6 +124,8 @@ PHRASES: Mapping[Code, str] = {
 	Code.NO_LIABILITY_MATCHES_AMOUNT: "No open liability matches the amount {amount}.",
 	Code.SEVERAL_LIABILITIES_MATCH: "{count} sets of open liabilities match the amount.",
 	Code.PERIOD_MATCHES_REFERENCE: "The text names the period {period}.",
+	Code.OLDEST_OF_EQUAL_LIABILITIES: "{count} open liabilities of the payee are the same and the text names no "
+	"period; the oldest, {period}, is paid first, which posts the same voucher as any of them.",
 	Code.PERIOD_NOT_IN_REFERENCE: "The text names no period.",
 	Code.PERIOD_MISMATCH: "The text names the period {quoted}, which no open liability has.",
 	Code.NEAREST_LIABILITY: "No open liability matches the amount {amount} exactly; the nearest is {outstanding} of "

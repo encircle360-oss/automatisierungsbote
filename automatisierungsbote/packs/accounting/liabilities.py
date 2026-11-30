@@ -140,6 +140,9 @@ def _nearest(
 	candidates = tuple(_payment(row, posting_date, currency, item) for item in nearest)
 	if all(distance >= _total(item) for item in nearest):
 		return not_certain(reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount=paid), candidates=candidates)
+	equal = _oldest_of_equal(nearest) if all(len(item) == 1 for item in nearest) else None
+	if equal is not None:
+		nearest = [equal[0]]
 	if len(nearest) > 1 or len(nearest[0]) > 1:
 		return not_certain(reason(Code.NEAREST_LIABILITY_UNCLEAR, amount=paid), candidates=candidates)
 	(liability,) = nearest[0]
@@ -161,10 +164,41 @@ def _nearest(
 			period=period,
 		),
 		reason(Code.PROPOSAL_ONLY),
+		*((equal[1],) if equal is not None else ()),
 		reason(Code.PERIOD_MATCHES_REFERENCE, period=period)
-		if quoted or len(tied) > 1
+		if quoted or (len(tied) > 1 and equal is None)
 		else reason(Code.PERIOD_NOT_IN_REFERENCE),
 	)
+
+
+def _signature(explanation: tuple[OpenLiability, ...]) -> tuple[tuple[str, str, Decimal], ...]:
+	"""What the voucher of an explanation posts: each liability's account role, party and amount."""
+	return tuple(
+		sorted(
+			(str(item.account_role), item.party or "", normalise_amount(item.amount) or Decimal(0))
+			for item in explanation
+		)
+	)
+
+
+def _oldest_of_equal(
+	explanations: list[tuple[OpenLiability, ...]],
+) -> tuple[tuple[OpenLiability, ...], Reason] | None:
+	"""The oldest of several explanations of different periods that post the same voucher, with the reason; None when
+	they differ or two are of one period, which may be a liability posted twice. The voucher debits the liability
+	account with the party and no period, and the general ledger counts a payment against the oldest open period of
+	the party anyway, so paying identical liabilities in date order changes no balance and only says which period is
+	settled."""
+	periods_of = {normalise_period(item[0].period) for item in explanations}
+	if (
+		len(explanations) < 2
+		or len(periods_of) != len(explanations)
+		or len({_signature(item) for item in explanations}) != 1
+	):
+		return None
+	oldest = min(explanations, key=lambda item: normalise_period(item[0].period) or "")
+	period = normalise_period(oldest[0].period)
+	return oldest, reason(Code.OLDEST_OF_EQUAL_LIABILITIES, count=len(explanations), period=period)
 
 
 def _told_apart(
@@ -231,6 +265,9 @@ def match_liability_payment(
 			reason(Code.NO_LIABILITY_MATCHES_AMOUNT, amount=-amount),
 			candidates=tuple(_payment(row, posting_date, currency, item) for item in explanations),
 		)
+	equal = _oldest_of_equal(fitting)
+	if equal is not None:
+		fitting = [equal[0]]
 	if len(fitting) > 1:
 		return not_certain(
 			reason(Code.SEVERAL_LIABILITIES_MATCH, count=len(fitting)),
@@ -246,7 +283,8 @@ def match_liability_payment(
 			period=period,
 			amount=-amount,
 		),
+		*((equal[1],) if equal is not None else ()),
 		reason(Code.PERIOD_MATCHES_REFERENCE, period=period)
-		if quoted or (len(by_amount) > 1 and period in hinted)
+		if quoted or (len(by_amount) > 1 and equal is None and period in hinted)
 		else reason(Code.PERIOD_NOT_IN_REFERENCE),
 	)
