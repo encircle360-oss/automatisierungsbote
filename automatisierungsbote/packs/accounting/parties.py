@@ -63,6 +63,17 @@ INVOICE_KINDS = {"Supplier": InvoiceKind.PURCHASE, "Customer": InvoiceKind.SALES
 DEFAULT_INVOICE_AFTER_PAYMENT = 31
 DEFAULT_PERIOD_PHRASES = ("current month", "this month", "laufender Monat", "lfd. Monat", "aktueller Monat")
 """The phrases that name the month of the row's date, where the rule lists none."""
+CUSTOMER_PERIOD_PHRASES = (
+	*DEFAULT_PERIOD_PHRASES,
+	"aktuellen Monat",
+	"aktueller Kalendermonat",
+	"aktuellen Kalendermonat",
+	"laufenden Monat",
+	"laufender Kalendermonat",
+	"laufenden Kalendermonat",
+)
+"""The phrases of the starter rule of customer payments: those of the defaults and the forms of the current calendar
+month that the texts of collections and standing orders write."""
 
 
 @dataclass(frozen=True)

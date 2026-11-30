@@ -412,6 +412,12 @@ class StarterRulesTest(TestCase):
 					"laufender Monat",
 					"lfd. Monat",
 					"aktueller Monat",
+					"aktuellen Monat",
+					"aktueller Kalendermonat",
+					"aktuellen Kalendermonat",
+					"laufenden Monat",
+					"laufender Kalendermonat",
+					"laufenden Kalendermonat",
 				],
 				"remark": REMARKS["customer_payment"],
 			},
@@ -420,6 +426,25 @@ class StarterRulesTest(TestCase):
 			by_case["shared_supplier_payment"].parameters,
 			{"max_days_payment_after_invoice": 31, "remark": REMARKS["shared_supplier_payment"]},
 		)
+
+	def test_a_customer_payment_loaded_with_the_earlier_phrases_is_named_with_a_newer_starter_version(self):
+		types = REGISTRY.fact_types(TRIGGER)
+		rule = self.by_case["customer_payment"]
+		earlier = replace(
+			rule,
+			parameters={
+				**rule.parameters,
+				"period_phrases": [
+					"current month",
+					"this month",
+					"laufender Monat",
+					"lfd. Monat",
+					"aktueller Monat",
+				],
+			},
+		)
+		now = starter_hashes(rule, types, (REMARKS["customer_payment"],))
+		self.assertEqual(standing(now, (KnownVersion(1, rule_hash(as_loaded(earlier))),)), Standing.NEWER)
 
 	def test_the_phrases_of_a_fee_and_of_interest_are_those_the_action_reads(self):
 		fee, interest = self.by_case["fee"], self.by_case["interest"]

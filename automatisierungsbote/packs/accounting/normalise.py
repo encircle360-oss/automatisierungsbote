@@ -31,6 +31,9 @@ WHITESPACE = re.compile(r"\s+")
 # not end it, so that a number is never found inside an amount.
 NUMBER_BEFORE = r"(?<![^\W_])(?<!\d[.,])"
 NUMBER_AFTER = r"(?![^\W_])(?![.,]\d)"
+# Payers write a blank between the letters and the digits of an invoice number, such as `RE 2600123`; a blank inside a
+# run of digits could join two numbers and is no part of one.
+LETTERS_DIGITS = re.compile(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")
 # A period quoted in a text: a month as MM/YYYY, MM.YYYY, MM-YYYY or YYYY-MM, a quarter as Qn/YYYY or YYYY-Qn.
 # The look-behinds keep the month and year of a full date such as 01/11/2026 from counting as a period.
 NOT_IN_A_DATE = r"(?<!\d/)(?<!\d\.)(?<!\d-)"
@@ -180,12 +183,14 @@ def reference_appears(reference: object, text: object) -> bool:
 def number_appears(number: object, text: object) -> bool:
 	"""Whether an invoice number appears in the text as a run of its own tokens, ignoring case and runs of blanks:
 	bounded by the start or end of the text or by a character that is no letter or digit (`NUMBER_BEFORE`,
-	`NUMBER_AFTER`). So `RE2600123` appears in `ABC-RE2600123` but not in `ABCRE2600123` or `RE26001234`, and
-	`4711` not in `4711.50`."""
+	`NUMBER_AFTER`), with or without a blank where its letters meet its digits. So `RE2600123` appears in
+	`ABC-RE2600123` and `RNR-RE 2600123` but not in `ABCRE2600123`, `RE26001234` or `RE26 00123`, and `4711` not in
+	`4711.50`."""
 	needle, haystack = normalise_text(number), normalise_text(text)
 	if needle is None or haystack is None:
 		return False
-	return re.search(NUMBER_BEFORE + re.escape(needle) + NUMBER_AFTER, haystack, re.IGNORECASE) is not None
+	written = " ?".join(re.escape(part) for part in LETTERS_DIGITS.split(needle))
+	return re.search(NUMBER_BEFORE + written + NUMBER_AFTER, haystack, re.IGNORECASE) is not None
 
 
 def invoice_numbers(pattern: object, *texts: object) -> Result[tuple[str, ...]]:
