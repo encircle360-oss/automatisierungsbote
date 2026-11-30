@@ -6,6 +6,12 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- Four reports for the review of what the app decided and posted, each for one company and only for whoever may read its decisions or rules: Automatic Postings by Month, with the counts per month, rule version and currency and the monthly list of every executed decision with its voucher, rule version and who executed or undid it; Open Money in Transit, with the transfer legs whose other leg is not posted beside the balance of the transit account; Shadow Comparison, with the shadow decisions of each rule version by agreement and basis and the verdict of the hit-rate gate; and Rule Register, with every rule version, its hash, release, end and decisions. They are linked in the workspace and the sidebar under Reports ([Reports](docs/en/reports.md)).
+- The print format Rule Sheet on Automation Rule, opened with the button Rule Sheet: a rule version for the documentation of the procedure, with its conditions in words, its action and parameters, its checks, its model step, its history and the other versions of its key.
+- An action may say in a sentence what it produces (`summary`); the actions of the accounting pack do.
+
 ### Changed
 
 - The status in the README, the documentation and the security policy no longer says that the app automates nothing and has no release: it decides submitted bank transactions by rules, is not ready for production and has only run on test sites.

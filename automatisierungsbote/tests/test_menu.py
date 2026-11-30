@@ -40,6 +40,8 @@ WORKSPACE_ROLES = {
 # The card of the proposals that wait for a person: a filter of the list cannot leave out a proposal that a later
 # evaluation of its document supersedes, so the count comes from the query of the review queue.
 OPEN_PROPOSALS = "Open Proposals"
+# The section of the sidebar and the card of the workspace that lead to the reports of the app.
+REPORTS = "Reports"
 OPEN_PROPOSALS_CARD = MODULE / "number_card" / "open_proposals" / "open_proposals.json"
 
 
@@ -56,6 +58,11 @@ def lists() -> set[str]:
 	"""The DocTypes of the module that are not child tables."""
 	definitions = (read_json(path) for path in (MODULE / "doctype").glob("*/*.json"))
 	return {definition["name"] for definition in definitions if not definition.get("istable")}
+
+
+def app_reports() -> set[str]:
+	"""The reports the module ships as files."""
+	return {read_json(path)["name"] for path in (MODULE / "report").glob("*/*.json")}
 
 
 def desk_symbols() -> set[str]:
@@ -84,18 +91,33 @@ class SidebarMenuTest(TestCase):
 		self.sidebar = read_json(SIDEBAR)
 		self.items = self.sidebar["items"]
 
-	def test_links_the_workspace_and_every_list_of_the_module(self):
-		offered = {("Workspace", read_json(WORKSPACE)["name"])} | {("DocType", name) for name in lists()}
-		linked = {(item["link_type"], item["link_to"]) for item in self.items}
+	def links(self) -> list[dict]:
+		return [item for item in self.items if item["type"] == "Link"]
+
+	def test_links_the_workspace_every_list_and_every_report_of_the_module(self):
+		self.assertTrue(app_reports())
+		offered = (
+			{("Workspace", read_json(WORKSPACE)["name"])}
+			| {("DocType", name) for name in lists()}
+			| {("Report", name) for name in app_reports()}
+		)
+		linked = {(item["link_type"], item["link_to"]) for item in self.links()}
 		self.assertEqual(sorted(offered - linked), [], "missing from the sidebar")
 		self.assertEqual(sorted(linked - offered), [], "not of the app")
 
-	def test_starts_with_the_workspace_and_holds_links_only(self):
+	def test_starts_with_the_workspace_and_ends_with_the_reports_in_their_section(self):
 		self.assertEqual(
 			(self.items[0]["link_type"], self.items[0]["link_to"]),
 			("Workspace", read_json(WORKSPACE)["name"]),
 		)
-		self.assertEqual({(item["type"], item.get("child")) for item in self.items}, {("Link", 0)})
+		sections = [index for index, item in enumerate(self.items) if item["type"] != "Link"]
+		self.assertEqual([self.items[index]["type"] for index in sections], ["Section Break"])
+		(section,) = sections
+		self.assertEqual(self.items[section]["label"], REPORTS)
+		before, after = self.items[:section], self.items[section + 1 :]
+		self.assertEqual({(item["link_type"], item.get("child")) for item in after}, {("Report", 1)})
+		self.assertEqual({item.get("child") for item in before}, {0})
+		self.assertNotIn("Report", {item["link_type"] for item in before})
 
 	def test_names_each_entry_once_with_its_own_icon_the_desk_has(self):
 		targets = Counter((item["link_type"], item["link_to"]) for item in self.items)
@@ -231,4 +253,36 @@ class WorkspaceMenuTest(TestCase):
 
 	def test_every_label_reads_in_german(self):
 		labels = [shortcut["label"] for shortcut in self.workspace["shortcuts"]]
+		labels += [link["label"] for link in self.workspace["links"]]
 		self.assertEqual(sorted(set(labels) - translations().keys()), [])
+
+	def test_the_card_reports_leads_to_every_report_of_the_app_with_its_icon(self):
+		(card,) = [link for link in self.workspace["links"] if link["type"] == "Card Break"]
+		reports = [link for link in self.workspace["links"] if link["type"] == "Link"]
+		self.assertEqual((card["label"], card["link_count"]), (REPORTS, len(reports)))
+		self.assertEqual(
+			sorted((link["link_type"], link["link_to"], link["is_query_report"]) for link in reports),
+			sorted(("Report", name, 1) for name in app_reports()),
+		)
+		sidebar = {
+			item["link_to"]: item for item in read_json(SIDEBAR)["items"] if item["link_type"] == "Report"
+		}
+		for link in reports:
+			with self.subTest(report=link["link_to"]):
+				self.assertEqual(
+					(link["label"], link["icon"]),
+					(sidebar[link["link_to"]]["label"], sidebar[link["link_to"]]["icon"]),
+				)
+				self.assertEqual(
+					link["report_ref_doctype"],
+					read_json(
+						MODULE
+						/ "report"
+						/ link["link_to"].lower().replace(" ", "_")
+						/ f"{link['link_to'].lower().replace(' ', '_')}.json"
+					)["ref_doctype"],
+				)
+		blocks = json.loads(self.workspace["content"])
+		self.assertIn(
+			("card", REPORTS), [(block["type"], block["data"].get("card_name")) for block in blocks]
+		)

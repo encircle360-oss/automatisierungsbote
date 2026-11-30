@@ -278,7 +278,10 @@ class Action:
 	still hold others, which the action ignores or reads on its own.
 
 	`describe(preview)`, when given, returns the `display.ProposalView` of a preview: what a person reads as the
-	proposal, its voucher and its reasons."""
+	proposal, its voucher and its reasons.
+
+	`summary`, when given, is a plain English sentence that the user interface translates: what the action produces
+	in general terms, such as the kind of voucher it posts and its lines, which the rule sheet shows."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
@@ -287,6 +290,7 @@ class Action:
 	compared: bool = True
 	parameters: tuple[Parameter, ...] = ()
 	describe: Callable[[Preview], Any] | None = None
+	summary: str | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -303,6 +307,8 @@ class Action:
 		_names(owner, "parameter keys", (item.key for item in parameters))
 		object.__setattr__(self, "parameters", parameters)
 		_check_optional_callable(Kind.ACTION, self.name, "description", self.describe)
+		if self.summary is not None and (not isinstance(self.summary, str) or not self.summary.strip()):
+			raise InvalidEntry(f"the summary of {owner} is not a text")
 
 	def parameter(self, key: str) -> Parameter | None:
 		return next((item for item in self.parameters if item.key == key), None)

@@ -456,6 +456,7 @@ class PresentationTest(TestCase):
 	def test_none_of_it_is_needed(self):
 		self.assertIsNone(TRIGGER.describe)
 		self.assertIsNone(ACTION.describe)
+		self.assertIsNone(ACTION.summary)
 		self.assertEqual((CHECK.title, CHECK.explain), (None, None))
 		self.assertIsNone(COMPARER.explain)
 
@@ -467,11 +468,13 @@ class PresentationTest(TestCase):
 			execute,
 			undo,
 			describe=describe,
+			summary="A Journal Entry on the date of the row.",
 		)
 		check = Check("amount_matches", evaluate, title="The amount matches", explain=explain)
 		comparer = Comparer("compared", "bank.booked", compare, explain=explain)
 		self.assertIs(trigger.describe, describe)
 		self.assertIs(action.describe, describe)
+		self.assertEqual(action.summary, "A Journal Entry on the date of the row.")
 		self.assertEqual((check.title, check.explain), ("The amount matches", explain))
 		self.assertIs(comparer.explain, explain)
 
@@ -479,6 +482,8 @@ class PresentationTest(TestCase):
 		for make in (
 			lambda: Trigger("bank.booked", "Bank Transaction", "on_submit", applies, describe="text"),
 			lambda: Action("journal_entry", build_preview, execute, undo, describe=1),
+			lambda: Action("journal_entry", build_preview, execute, undo, summary=" "),
+			lambda: Action("journal_entry", build_preview, execute, undo, summary=["text"]),
 			lambda: Check("amount_matches", evaluate, title=" "),
 			lambda: Check("amount_matches", evaluate, title=3),
 			lambda: Check("amount_matches", evaluate, explain="sentence"),
