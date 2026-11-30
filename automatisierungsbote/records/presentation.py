@@ -222,6 +222,11 @@ def _reasons(value: object) -> list[tuple[str, str]]:
 	]
 
 
+def _labelled_key(key: object) -> bool:
+	"""Whether a key of stored facts or of a preview can label a row: a stored value may hold an empty one."""
+	return isinstance(key, str) and bool(key.strip())
+
+
 def _attempt[T](call: Callable[[], object], kind: type[T]) -> T | None:
 	"""What a pack's description gives, or None when it fails or gives something other than `kind`."""
 	try:
@@ -288,7 +293,7 @@ class _Decision:
 		rows += tuple(
 			Row(key, _plain(value, self.formatter))
 			for key, value in self.facts.items()
-			if key not in declared
+			if key not in declared and _labelled_key(key)
 		)
 		unknown = tuple(label for key, label in declared.items() if key not in self.facts)
 		headline = Sentence(GENERIC_HEADLINE, {"doctype": Term(self.subject_type), "name": self.subject})
@@ -311,7 +316,9 @@ class _Decision:
 			if view is not None:
 				return view
 		name = self.action_name if isinstance(self.action_name, str) else None
-		rows = tuple(Row(key, _plain(value, self.formatter)) for key, value in preview.items())
+		rows = tuple(
+			Row(key, _plain(value, self.formatter)) for key, value in preview.items() if _labelled_key(key)
+		)
 		return ProposalView(
 			Sentence(GENERIC_PROPOSAL, {"action": name} if name else {}),
 			VoucherView(Term(GENERIC_VOUCHER), rows),
@@ -351,7 +358,7 @@ class _Decision:
 	def declined_reason(self, code: str, detail: str) -> str | None:
 		"""A reason a fallback action gave for declining, in the words of the first action that explains it."""
 		for entry in self.registry.entries(Kind.ACTION):
-			explain = entry.declaration.explain_decline
+			explain = getattr(entry.declaration, "explain_decline", None)
 			if explain is None:
 				continue
 			sentence = _attempt(lambda explain=explain: explain(code, detail), Sentence)

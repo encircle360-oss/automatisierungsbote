@@ -124,17 +124,23 @@ def _holds(item: LinkFilter, account: AccountInfo, company: str) -> bool:
 	return matches if item.operator in ("=", "in") else not matches
 
 
-def account_fits(account: AccountInfo | None, company: str) -> bool:
-	"""Whether an account meets the filters of one of the action's account parameters and is not disabled, so that a
-	rule could name it."""
+def parameter_fits(parameter: Parameter, account: AccountInfo | None, company: str) -> bool:
+	"""Whether an account meets the filters of an account parameter of the action and is not disabled, so that a rule
+	could name it there."""
 	return (
 		account is not None
 		and not account.disabled
-		and any(
-			all(_holds(item, account, company) for item in parameter.filters)
-			for parameter in PARAMETERS
-			if parameter.key in ACCOUNT_KEYS
-		)
+		and all(_holds(item, account, company) for item in parameter.filters)
+	)
+
+
+def account_fits(account: AccountInfo | None, company: str) -> bool:
+	"""Whether an account meets the filters of one of the action's account parameters and is not disabled, so that a
+	rule could name it."""
+	return any(
+		parameter_fits(parameter, account, company)
+		for parameter in PARAMETERS
+		if parameter.key in ACCOUNT_KEYS
 	)
 
 

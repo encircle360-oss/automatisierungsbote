@@ -8,7 +8,8 @@
 //
 // The event codes and the IBANs of the payment service show what they hold, with Choose Event Codes and Suggest IBANs,
 // which offer what the Bank Transactions show; the text stays reachable with Show as Text. The IBANs a suggestion
-// offers come masked and under a key, and the server writes the chosen ones into the value it returns.
+// offers come masked and under a key, and the server writes the chosen ones into the value it returns. The liabilities
+// offer the other IBANs of the tax office in the same way, which the server adds to the payee of the wage tax.
 const SETTINGS = "automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings";
 const EDITED = ["own_banks", "liabilities"];
 const html = (text) => frappe.utils.escape_html(text == null ? "" : String(text));
@@ -176,6 +177,7 @@ function show_summaries(frm) {
 		.then(({ message }) => {
 			render_area(frm, "own_banks", message.own_banks, own_banks_lines, edit_own_banks);
 			render_area(frm, "liabilities", message.liabilities, liability_lines, edit_liabilities);
+			add_tax_office_button(frm, message.liabilities);
 			render_picker_area(
 				frm,
 				"service_event_codes",
@@ -453,6 +455,89 @@ function suggest_ibans(frm) {
 					})
 					.then(({ message }) => {
 						frm.set_value("service_counterparty_ibans", message.value || null);
+						dialog.hide();
+					});
+			},
+		});
+		dialog.show();
+	});
+}
+
+// Suggest IBANs of the Tax Office beside Edit of the liabilities, while the form can write a value the editor reads.
+function add_tax_office_button(frm, summary) {
+	const field = frm.fields_dict.liabilities;
+	if (!field || !field.$wrapper || summary == null || !frm.doc.company || !frm.has_perm("write")) {
+		return;
+	}
+	const buttons = field.$wrapper.find(".automation-editor-area .automation-buttons");
+	const edit = buttons.find(".btn-default").first();
+	const button = $(
+		`<button type="button" class="btn btn-xs btn-default" style="margin-left: var(--margin-xs);">${html(
+			__("Suggest IBANs of the Tax Office")
+		)}</button>`
+	).on("click", () => suggest_tax_office_ibans(frm));
+	if (edit.length) {
+		button.insertAfter(edit);
+	} else {
+		button.prependTo(buttons);
+	}
+}
+
+// One line of the dialog of the tax office's IBANs: the IBAN masked, its rows by direction and the date of the latest.
+function tax_office_iban_label(item) {
+	const parts = [
+		item.masked,
+		item.rows === 1 ? __("1 row") : __("{0} rows", [item.rows]),
+		__("{0} deposits, {1} withdrawals", [item.deposits, item.withdrawals]),
+	];
+	if (item.latest) {
+		parts.push(__("latest {0}", [frappe.datetime.str_to_user(item.latest)]));
+	}
+	return parts.join(" · ");
+}
+
+function suggest_tax_office_ibans(frm) {
+	const args = { company: frm.doc.company, liabilities: frm.doc.liabilities || null };
+	frappe.call(`${SETTINGS}.tax_office_iban_choices`, args).then(({ message }) => {
+		const ibans = message.ibans;
+		if (!ibans.length) {
+			frappe.msgprint(
+				__(
+					"No row of the company reads as a text of the tax office from an IBAN that the payee of the wage tax does not have yet. Add an IBAN from which no row has come yet with Edit."
+				)
+			);
+			return;
+		}
+		const dialog = new frappe.ui.Dialog({
+			title: __("Suggest IBANs of the Tax Office"),
+			size: "large",
+			fields: [
+				{
+					fieldtype: "HTML",
+					options: `<p class="text-muted">${html(
+						__(
+							"The IBANs of rows whose text the rule of the tax office reads completely, such as a refund, and that the payee of the wage tax does not have yet. Tick those that belong to the tax office; Apply adds them to that payee, and saving the settings keeps them."
+						)
+					)}</p>`,
+				},
+				{
+					fieldtype: "MultiCheck",
+					fieldname: "ibans",
+					label: __("IBANs of the Tax Office"),
+					columns: 1,
+					options: ibans.map((item) => ({ label: html(tax_office_iban_label(item)), value: item.key })),
+				},
+			],
+			primary_action_label: __("Apply"),
+			primary_action(values) {
+				frappe
+					.call({
+						method: `${SETTINGS}.apply_tax_office_ibans`,
+						args: { ...args, keys: JSON.stringify(values.ibans || []) },
+						freeze: true,
+					})
+					.then(({ message }) => {
+						frm.set_value("liabilities", message.value || null);
 						dialog.hide();
 					});
 			},

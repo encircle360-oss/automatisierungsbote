@@ -304,6 +304,15 @@
 						"plain": false
 					},
 					{
+						"type": "boolean",
+						"key": "direct_debit_return",
+						"label": "Returned direct debit",
+						"choices": [],
+						"document_type": null,
+						"observed": false,
+						"plain": false
+					},
+					{
 						"type": "code",
 						"key": "service_bank_reference",
 						"label": "Bank reference of the payment service",
@@ -551,7 +560,8 @@
 				"title": "Posting to a fixed account",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -665,7 +675,8 @@
 				"title": "Returned direct debit, proposed only",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -783,7 +794,8 @@
 				"title": "Bank fee",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -881,7 +893,8 @@
 				"title": "Proposal from earlier bookings of the counterparty",
 				"fallback": true,
 				"declines": "declines",
-				"explain_decline": "explain_check"
+				"explain_decline": "explain_check",
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -999,7 +1012,8 @@
 				"title": "Interest",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1067,7 +1081,8 @@
 				"title": "Payment of an invoice",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1087,7 +1102,8 @@
 				"title": "Label of the row kind",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1175,7 +1191,8 @@
 				"title": "Payment of liabilities",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1293,7 +1310,8 @@
 				"title": "Payment to the party of the counterparty",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1793,7 +1811,8 @@
 				"title": "Tax office and municipality",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": "tax_account_suggestions"
 			}
 		},
 		{
@@ -1861,7 +1880,8 @@
 				"title": "Transfer between own accounts",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -2416,12 +2436,14 @@
 	"views_texts": [
 		"A bank fee goes out, but this row comes in.",
 		"A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank account, reconciled with the row.",
+		"A booking taken from the earlier rows of the counterparty is always confirmed by a person.",
 		"A debit of the tax office or the municipality, or a refund from it: a Bank Entry on the date of the row that splits the amount over the accounts of the taxes its text names, by tax and period, reconciled with the row.",
 		"A person posted the row, but the rule proposed no voucher.",
 		"A posted liability of {role} for the earlier period {period} is still open.",
 		"A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.",
 		"A refund on the account of the posted liabilities of {role} is left to a person.",
 		"A returned direct debit goes out, but this row comes in.",
+		"A returned direct debit is always confirmed by a person, because the row does not tell whether the invoice is open again.",
 		"A returned direct debit: recognised and only ever proposed, as a Bank Entry on the date of the row that debits the returned collection to the clearing account and the return fee to the fee expense account and credits the bank account, when the text names both amounts.",
 		"A setting is missing or not valid: {setting}.",
 		"A voucher is reserved for the row already.",
@@ -2481,6 +2503,7 @@
 		"Income Taxes of Earlier Years Account",
 		"Interest Income Account",
 		"Interest comes in, but this row goes out.",
+		"Interest is always confirmed by a person.",
 		"Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest income account, reconciled with the row; only ever proposed.",
 		"Invoice paid",
 		"Invoices of the voucher",
@@ -2509,6 +2532,7 @@
 		"No open liability matches the amount {amount} exactly; the nearest is {outstanding} of {period}, {difference} apart, and a person confirms the payment against it.",
 		"No open liability matches the amount {amount}, and no single one is the nearest; a person chooses what the payment settles.",
 		"No open liability matches the amount {amount}.",
+		"No open liability matches the amount {amount}; the nearest, {outstanding}, differs by {difference}: confirm the payment against it or book it by hand.",
 		"No open liability of the payee comes near the amount {amount}. Post the liability, such as the payroll journal, dated on or before the row; the row is then looked at again.",
 		"No posted liability of {role} for {period} is open with the amount {amount}.",
 		"No tax line",
@@ -2748,9 +2772,12 @@
 		"transfer between own accounts, {debit} against {credit}",
 		"wages or salary",
 		"{amount} ({direction})",
-		"{count} open invoices of the party have the amount {amount}; a person chooses.",
+		"{count} open invoices of the party have the amount {amount}: {numbers}. The rule took {number}, dated in {period}, the month of the row, because the text names no month: confirm it or choose another.",
+		"{count} open invoices of the party in the currency and direction of the row, not on hold and dated within the days the rule allows, have the amount {amount}: {numbers}; a person chooses.",
+		"{count} open liabilities of the payee are the same and the text names no period; the oldest, {period}, is paid first, which posts the same voucher as any of them.",
 		"{count} own bank accounts have the counterparty's IBAN.",
 		"{count} parties share the counterparty's account, so its earlier bookings do not tell which of them is paid.",
+		"{count} parties share the counterparty's account, so only a person confirms which one is paid.",
 		"{count} parties share the counterparty's account; only the invoice tells which one is paid, so a person confirms.",
 		"{count} rows could be the other leg of the transfer.",
 		"{count} rows that could be the other leg of the transfer have no date.",

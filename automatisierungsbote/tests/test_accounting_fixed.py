@@ -391,7 +391,7 @@ class ReturnTest(TestCase):
 			],
 		)
 		(automatic,) = [check for check in CHECKS if check.name == "bank.automatic_allowed"]
-		self.assertEqual(automatic.evaluate({}, preview).reason.code, "proposal_only")
+		self.assertEqual(automatic.evaluate({}, preview).reason.code, "proposed_return")
 		without = build_direct_debit_return(context(bank_row, linked_accounts=LINKED), PARAMETERS)
 		self.assertEqual(
 			(without["status"], without["voucher"], without["proposal_only"]), ("not certain", None, True)

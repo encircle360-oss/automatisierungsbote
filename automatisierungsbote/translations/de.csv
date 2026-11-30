@@ -944,6 +944,7 @@ Another decision about the bank transaction was recorded at the same moment: rel
 "The voucher suggests no action of a rule: open the decision and create the rule from there, choosing its action.","Der Beleg legt keine Aktion einer Regel nahe: Öffnen Sie die Entscheidung, legen Sie die Regel dort an und wählen Sie ihre Aktion."
 You may not create rules of this company: ask for the right to create its rules.,"Sie dürfen keine Regeln dieses Unternehmens anlegen: Bitten Sie um das Recht, seine Regeln anzulegen."
 The draft of the rule could not be saved: {0},Der Entwurf der Regel konnte nicht gespeichert werden: {0}
+"The proposal of decision {0} cannot be shown here: open the decision, or handle the row by hand.",Der Vorschlag der Entscheidung {0} kann hier nicht angezeigt werden: Öffnen Sie die Entscheidung oder bearbeiten Sie die Zeile von Hand.
 Made from decision {0},Aus Entscheidung {0} angelegt
 Origin,Herkunft
 Deposit from the bank,Eingang von der Bank
@@ -1059,7 +1060,7 @@ The payments to {party} are on hold.,Zahlungen an {party} sind gesperrt.
 "The text names the open invoices {numbers}, outstanding {amount}.","Der Text nennt die offenen Rechnungen {numbers}, offen {amount}."
 "payment received from {party} on account, {amount}","Zahlungseingang von {party} auf Konto, {amount}"
 "payment to {party} on account, {amount}","Zahlungsausgang an {party} auf Konto, {amount}"
-{count} open invoices of the party have the amount {amount}; a person chooses.,{count} offene Rechnungen der Partei lauten über {amount}; eine Person wählt.
+"{count} open invoices of the party in the currency and direction of the row, not on hold and dated within the days the rule allows, have the amount {amount}: {numbers}; a person chooses.","{count} offene Rechnungen der Partei in Währung und Richtung der Zeile, nicht gesperrt und innerhalb der Tage datiert, die die Regel erlaubt, lauten über {amount}: {numbers}; eine Person wählt."
 "{count} parties share the counterparty's account; only the invoice tells which one is paid, so a person confirms.","{count} Parteien teilen sich das Konto der Gegenseite; nur die Rechnung zeigt, welche bezahlt wird, daher bestätigt eine Person."
 {party} is disabled.,{party} ist deaktiviert.
 {party} is enabled and not on hold.,{party} ist aktiv und nicht gesperrt.
@@ -1242,3 +1243,25 @@ Use This Pattern,Dieses Muster übernehmen
 Phrases of the Last Month,Begriffe für den Vormonat
 "Phrases that stand for the month before the row's date, one per line, each matched as whole words, whatever the case. Where the text names no period by number or name, they tell apart open invoices of the same amount; when no such invoice is of that month, none is taken by the month of the row. Empty, none.","Begriffe, die für den Monat vor dem Datum der Zeile stehen, einer je Zeile, jeweils als ganze Wörter verglichen, ohne Rücksicht auf Groß- und Kleinschreibung. Wo der Text keinen Zeitraum mit Zahl oder Namen nennt, unterscheiden sie offene Rechnungen desselben Betrags; ist keine solche Rechnung aus diesem Monat, wird keine nach dem Monat der Zeile genommen. Leer: keine."
 "The text names the period {period}, in which no open invoice of the party with the amount is dated; the month of the row is not taken instead.","Der Text nennt den Zeitraum {period}, in dem keine offene Rechnung der Partei über den Betrag datiert ist; der Monat der Zeile wird nicht stattdessen genommen."
+Returned direct debit,Rücklastschrift
+"{count} open invoices of the party have the amount {amount}: {numbers}. The rule took {number}, dated in {period}, the month of the row, because the text names no month: confirm it or choose another.","{count} offene Rechnungen der Partei lauten über {amount}: {numbers}. Die Regel hat {number} genommen, datiert im {period}, dem Monat der Zeile, weil der Text keinen Monat nennt: Bestätigen Sie sie oder wählen Sie eine andere."
+"{count} parties share the counterparty's account, so only a person confirms which one is paid.","{count} Parteien teilen sich das Konto der Gegenseite, daher bestätigt nur eine Person, welche bezahlt wird."
+"No open liability matches the amount {amount}; the nearest, {outstanding}, differs by {difference}: confirm the payment against it or book it by hand.","Keine offene Verbindlichkeit passt zum Betrag {amount}; die nächstliegende, {outstanding}, weicht um {difference} ab: Bestätigen Sie die Zahlung gegen sie oder buchen Sie von Hand."
+"A returned direct debit is always confirmed by a person, because the row does not tell whether the invoice is open again.","Eine Rücklastschrift bestätigt immer eine Person, weil die Zeile nicht sagt, ob die Rechnung wieder offen ist."
+Interest is always confirmed by a person.,Zinsen bestätigt immer eine Person.
+A booking taken from the earlier rows of the counterparty is always confirmed by a person.,"Eine Buchung, die aus den früheren Zeilen der Gegenseite übernommen ist, bestätigt immer eine Person."
+"{count} open liabilities of the payee are the same and the text names no period; the oldest, {period}, is paid first, which posts the same voucher as any of them.","{count} offene Verbindlichkeiten des Empfängers sind gleich, und der Text nennt keinen Zeitraum; die älteste, {period}, wird zuerst bezahlt, was denselben Beleg bucht wie jede von ihnen."
+Suggest IBANs of the Tax Office,IBANs des Finanzamts vorschlagen
+"{0} deposits, {1} withdrawals","{0} Eingänge, {1} Ausgänge"
+No row of the company reads as a text of the tax office from an IBAN that the payee of the wage tax does not have yet. Add an IBAN from which no row has come yet with Edit.,"Keine Zeile des Unternehmens liest sich als Text des Finanzamts und kommt von einer IBAN, die der Empfänger der Lohnsteuer noch nicht hat. Eine IBAN, von der noch keine Zeile kam, tragen Sie mit Bearbeiten ein."
+"The IBANs of rows whose text the rule of the tax office reads completely, such as a refund, and that the payee of the wage tax does not have yet. Tick those that belong to the tax office; Apply adds them to that payee, and saving the settings keeps them.","Die IBANs von Zeilen, deren Text die Regel des Finanzamts vollständig liest, etwa einer Erstattung, und die der Empfänger der Lohnsteuer noch nicht hat. Haken Sie die an, die zum Finanzamt gehören; Übernehmen fügt sie diesem Empfänger hinzu, und Speichern der Einstellungen behält sie."
+IBANs of the Tax Office,IBANs des Finanzamts
+"Add a payee of the wage tax with the IBAN of the tax office to the liabilities first; the other IBANs of the tax office are added to that payee.","Legen Sie zuerst in den Verbindlichkeiten einen Empfänger der Lohnsteuer mit der IBAN des Finanzamts an; die weiteren IBANs des Finanzamts werden diesem Empfänger hinzugefügt."
+"Tick at least one IBAN, or close the list to add none.","Haken Sie mindestens eine IBAN an, oder schließen Sie die Liste, um keine hinzuzufügen."
+"Suggested and pre-selected, check it: {0}","Vorgeschlagen und vorausgewählt, bitte prüfen: {0}"
+Suggestion: {0},Vorschlag: {0}
+"Fields marked as suggested are pre-selected from earlier bookings, the settings and the chart of accounts. Check each one and change it where it is wrong; nothing is kept until you apply and save the rule.","Als vorgeschlagen markierte Felder sind aus früheren Buchungen, den Einstellungen und dem Kontenplan vorausgewählt. Prüfen Sie jedes und ändern Sie es, wo es nicht stimmt; erst Übernehmen und Speichern der Regel behält etwas."
+"Posted to for {0} earlier rows of the tax office or the municipality, the latest on {1}.","Bebucht für {0} frühere Zeilen des Finanzamts oder der Gemeinde, zuletzt am {1}."
+The account of the wage tax in the liabilities of the Bank Posting Settings.,Das Konto der Lohnsteuer in den Verbindlichkeiten der Einstellungen für Bankbuchungen.
+Its number {0} is that of this tax in {1}.,Seine Nummer {0} ist die dieser Steuer im {1}.
+Its name names this tax.,Sein Name nennt diese Steuer.

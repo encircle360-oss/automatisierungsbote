@@ -514,7 +514,7 @@ class NearestLiabilityPaymentTest(TestCase):
 		self.assertEqual(
 			[name for name, result in results.items() if not result.passed], ["bank.automatic_allowed"]
 		)
-		self.assertEqual(results["bank.automatic_allowed"].reason.code, "proposal_only")
+		self.assertEqual(results["bank.automatic_allowed"].reason.code, "proposed_nearest_liability")
 		canonical_json(preview)
 		for parameters in (PARAMETERS, PARAMETERS | {"propose_nearest": "yes"}):
 			with self.subTest(parameters=parameters):

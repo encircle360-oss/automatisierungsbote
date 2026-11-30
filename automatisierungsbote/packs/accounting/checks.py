@@ -60,11 +60,46 @@ def decision_certain(facts: Mapping[str, object], preview: Mapping[str, object])
 	return check_result(name, False, last.get("code"), last.get("params"))
 
 
+CAUSES = {
+	Code.SHARED_IDENTIFIER.value: Code.PROPOSED_SHARED_ACCOUNT,
+	Code.NEAREST_LIABILITY.value: Code.PROPOSED_NEAREST_LIABILITY,
+	Code.DIRECT_DEBIT_RETURN.value: Code.PROPOSED_RETURN,
+	Code.INTEREST.value: Code.PROPOSED_INTEREST,
+	Code.HISTORY_UNANIMOUS.value: Code.PROPOSED_FROM_HISTORY,
+}
+"""The reasons of a decision that make its voucher a proposal only, each with the reason the check gives for it."""
+
+
+def _params(item: Mapping[str, object]) -> dict[str, object]:
+	params = item.get("params")
+	return dict(params) if isinstance(params, Mapping) else {}
+
+
+def _why_proposed(preview: Mapping[str, object]) -> tuple[str, dict[str, object]]:
+	"""Why a voucher may only be proposed, from the reasons of the decision: the invoice taken by the month of the row
+	among several of the amount, with all of them; a shared account; the nearest liability; a return; interest; a
+	booking from history; otherwise that the action only ever proposes."""
+	reasons = preview.get("reasons")
+	found = (
+		[item for item in reasons if isinstance(item, Mapping)] if isinstance(reasons, list | tuple) else []
+	)
+	codes = {item.get("code"): _params(item) for item in found}
+	if Code.INVOICE_OF_BOOKING_MONTH.value in codes:
+		params = codes.get(Code.SEVERAL_INVOICES_FIT.value, {}) | codes[Code.INVOICE_OF_BOOKING_MONTH.value]
+		return Code.PROPOSED_INVOICE_OF_ROW_MONTH.value, params
+	for item in found:
+		if item.get("code") in CAUSES:
+			return CAUSES[item["code"]].value, _params(item)  # type: ignore[index]
+	return Code.PROPOSAL_ONLY.value, {}
+
+
 def automatic_allowed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-	"""Fails for a voucher that may only be proposed, such as interest."""
+	"""Fails for a voucher that may only be proposed, with the reason why: such as an invoice taken only by the month
+	of the row, a shared account or interest."""
 	name = "bank.automatic_allowed"
 	if preview.get("proposal_only") is not False:
-		return check_result(name, False, Code.PROPOSAL_ONLY.value)
+		code, params = _why_proposed(preview)
+		return check_result(name, False, code, params or None)
 	return check_result(name, True, Code.AUTOMATIC_ALLOWED.value)
 
 

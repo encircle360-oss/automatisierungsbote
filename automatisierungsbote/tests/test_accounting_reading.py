@@ -3,12 +3,14 @@ facts, a Bank Account into an `OwnAccount`, an invoice into an `OpenInvoice` and
 account into its open liabilities. Values come as Frappe returns them: amounts as floats, dates as dates or ISO
 strings, missing fields left out."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.registry import FactType
 from automatisierungsbote.packs.accounting import reading
+from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee, match_liability_payment
 from automatisierungsbote.packs.accounting.reading import (
 	FACTS,
 	STRUCTURED_FIELDS,
@@ -24,6 +26,8 @@ from automatisierungsbote.packs.accounting.reading import (
 	structured_fields,
 )
 from automatisierungsbote.packs.accounting.records import InvoiceKind, OpenLiability
+from automatisierungsbote.packs.accounting.settings import LiabilityAccount
+from automatisierungsbote.packs.accounting.taxes import match_tax_payment
 from automatisierungsbote.tests.accounting_data import (
 	COMPANY,
 	CUSTOMER_IBAN,
@@ -31,6 +35,7 @@ from automatisierungsbote.tests.accounting_data import (
 	SAVINGS_IBAN,
 	SERVICE_IBAN,
 	TAX_OFFICE_IBAN,
+	row,
 )
 
 
@@ -633,3 +638,142 @@ class LedgerUntilTest(TestCase):
 		self.assertIsNone(
 			ledger_until([self.entry(date(2027, 1, 1), "PAYROLL-1", debit=float("nan"))], date(2027, 1, 1))
 		)
+
+
+class OpeningEntriesTest(TestCase):
+	"""A liability carried into the books by an opening entry on the first day of the books belongs to the period
+	before that day, so that the payment of the last month before the cut-over finds it open and the months after it
+	are not held up by it."""
+
+	CUT_OVER = date(2027, 1, 1)
+
+	def entry(self, day, voucher, credit=0.0, debit=0.0, opening=False, party=None):
+		return {
+			"posting_date": day,
+			"voucher_type": "Journal Entry",
+			"voucher_no": voucher,
+			"credit": credit,
+			"debit": debit,
+			"party": party,
+			"party_type": "Employee" if party else None,
+			"is_opening": "Yes" if opening else "No",
+		}
+
+	def opening_and_january(self, credit_opening, credit_january, party=None):
+		return [
+			self.entry(self.CUT_OVER, "OPENING-1", credit=credit_opening, opening=True, party=party),
+			self.entry(date(2027, 1, 31), "PAYROLL-1", credit=credit_january, party=party),
+		]
+
+	def test_an_opening_entry_counts_for_the_month_and_the_quarter_before_the_cut_over(self):
+		netted = ledger_until(self.opening_and_january(412.5, 430.0), date(2027, 2, 10))
+		self.assertEqual(
+			open_liabilities(netted, "wage_tax", COMPANY, "month"),
+			(
+				OpenLiability("wage_tax", COMPANY, Decimal("412.5"), "2026-12"),
+				OpenLiability("wage_tax", COMPANY, Decimal("430.0"), "2027-01"),
+			),
+		)
+		self.assertEqual(
+			[item.period for item in open_liabilities(netted, "vat_prepayment", COMPANY, "quarter")],
+			["2026-Q4", "2027-Q1"],
+		)
+
+	def test_an_opening_entry_dated_on_the_last_day_before_the_cut_over_keeps_its_month(self):
+		entries = [self.entry(date(2026, 12, 31), "OPENING-1", credit=10.0, opening=True)]
+		self.assertEqual(
+			open_liabilities(ledger_until(entries, date(2027, 1, 10)), "wage_tax", COMPANY, "month"),
+			(OpenLiability("wage_tax", COMPANY, Decimal("10.0"), "2026-12"),),
+		)
+
+	def test_only_an_opening_entry_moves_and_the_flag_travels_through_the_netting(self):
+		netted = ledger_until(
+			[self.entry(self.CUT_OVER, "PAYROLL-0", credit=5.0, opening=False)], date(2027, 1, 10)
+		)
+		self.assertEqual(netted[0].get("opening"), None)
+		self.assertEqual(open_liabilities(netted, "wage_tax", COMPANY, "month")[0].period, "2027-01")
+		moved = ledger_until(
+			[
+				self.entry(self.CUT_OVER, "OPENING-1", credit=5.0, opening=True),
+				self.entry(date(2027, 3, 1), "OPENING-1", debit=2.0, opening=True),
+			],
+			date(2027, 3, 10),
+		)
+		self.assertEqual(moved[0]["opening"], True)
+		self.assertEqual(open_liabilities(moved, "wage_tax", COMPANY, "month")[0].period, "2026-12")
+
+	def test_the_wage_tax_of_december_paid_in_january_and_the_months_after_it(self):
+		account = LiabilityAccount("wage_tax", "1741 Wage tax", "month")
+		accounts = {"wage_tax_account": "1741 Wage tax"}
+		entries = self.opening_and_january(412.5, 430.0)
+		december = row(
+			amount=Decimal("-412.50"),
+			counterparty_iban=TAX_OFFICE_IBAN,
+			booking_date=date(2027, 1, 10),
+			text="StNr 000/000/00000 Lohnsteuer Dez. 26 412,50",
+		)
+		open_then = open_liabilities(
+			ledger_until(entries, december.booking_date), "wage_tax", COMPANY, "month"
+		)
+		self.assertTrue(match_tax_payment(december, accounts, (account,), open_then).certain)
+		entries.append(self.entry(date(2027, 1, 10), "PAYMENT-1", debit=412.5))
+		january = replace(
+			december,
+			amount=Decimal("-430.00"),
+			booking_date=date(2027, 2, 10),
+			text="StNr 000/000/00000 Lohnsteuer Jan. 27 430,00",
+		)
+		open_later = open_liabilities(
+			ledger_until(entries, january.booking_date), "wage_tax", COMPANY, "month"
+		)
+		result = match_tax_payment(january, accounts, (account,), open_later)
+		self.assertTrue(result.certain, result.reasons)
+
+	def test_the_vat_of_december_paid_in_january(self):
+		account = LiabilityAccount("vat_prepayment", "1780 VAT prepayment", "month")
+		entries = self.opening_and_january(1190.0, 950.0)
+		paid = row(
+			amount=Decimal("-1190.00"),
+			counterparty_iban=TAX_OFFICE_IBAN,
+			booking_date=date(2027, 1, 11),
+			text="StNr 000/000/00000 Umsatzsteuer Dez. 26 1.190,00",
+		)
+		found = open_liabilities(ledger_until(entries, paid.booking_date), "vat_prepayment", COMPANY, "month")
+		result = match_tax_payment(paid, {"vat_prior_year_account": "1780 VAT prepayment"}, (account,), found)
+		self.assertTrue(result.certain, result.reasons)
+
+	def test_social_security_of_december_paid_in_january(self):
+		entries = self.opening_and_january(980.4, 1001.2)
+		paid = row(
+			amount=Decimal("-980.40"),
+			counterparty_iban=None,
+			creditor_id="DE98ZZZ09999999999",
+			booking_date=date(2027, 1, 12),
+			text="EUR 980,40. BEITRAG 1226 - 1226",
+		)
+		found = open_liabilities(
+			ledger_until(entries, paid.booking_date), "social_security", COMPANY, "month"
+		)
+		payee = LiabilityPayee(("social_security",), creditor_ids=("DE98ZZZ09999999999",))
+		result = match_liability_payment(paid, found, (payee,))
+		self.assertTrue(result.certain, result.reasons)
+		self.assertEqual(result.value.liabilities[0].period, "2026-12")
+
+
+class DirectDebitReturnFactTest(TestCase):
+	def found(self, **fields):
+		return facts(transaction(**fields), service_account=None, own_ibans=set(), stopped_ibans=set())
+
+	def test_a_row_reads_as_a_return_by_its_transaction_type_or_its_description(self):
+		self.assertIs(
+			self.found(transaction_type="Retoure", description="Muster")["direct_debit_return"], True
+		)
+		self.assertIs(
+			self.found(transaction_type=None, description="RUECKLASTSCHRIFT MREF+M-1")["direct_debit_return"],
+			True,
+		)
+		self.assertIs(
+			self.found(transaction_type="Lastschrift", description="Kontofuehrung")["direct_debit_return"],
+			False,
+		)
+		self.assertNotIn("direct_debit_return", self.found(transaction_type=None, description=None))

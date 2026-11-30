@@ -710,9 +710,9 @@ function render_parameters(frm, form) {
 	}
 }
 
-function parameter_field(parameter, value) {
+function parameter_field(parameter, value, suggested) {
 	if (parameter.type === "link" || parameter.type === "links") {
-		return link_field(parameter, value);
+		return link_field(parameter, value, suggested || []);
 	}
 	const help = [parameter.help];
 	if (parameter.type === "number") {
@@ -741,7 +741,21 @@ function parameter_field(parameter, value) {
 // A link offers only the documents the filters of its parameter allow, which the server gives with the company of
 // the rule put in; links offer the same documents to tick several of. When the person may not read the documents,
 // the dialog says so with the roles that may, keeps the value as it is and offers no empty search.
-function link_field(parameter, value) {
+// The suggestions of a link under its help: an empty single link takes the first, marked as suggested, and every
+// suggestion says why; the person confirms them with Apply and saves the rule.
+function suggestion_text(suggested, preselected) {
+	if (!suggested.length) {
+		return "";
+	}
+	const lines = suggested.map((item, index) =>
+		index === 0 && preselected
+			? `<strong>${html(__("Suggested and pre-selected, check it: {0}", [item.value]))}</strong> – ${html(item.why)}`
+			: `${html(__("Suggestion: {0}", [item.value]))} – ${html(item.why)}`
+	);
+	return `<div class="text-warning" style="margin-top: var(--margin-xs);">${lines.join("<br>")}</div>`;
+}
+
+function link_field(parameter, value, suggested) {
 	if (parameter.unreadable) {
 		return {
 			fieldtype: "HTML",
@@ -751,11 +765,12 @@ function link_field(parameter, value) {
 			)}</label><div class="alert alert-warning" role="alert">${html(parameter.unreadable)}</div></div>`,
 		};
 	}
+	const preselected = parameter.type === "link" && !value && suggested.length > 0;
 	const field = {
 		fieldname: parameter.key,
 		label: html(parameter.label),
-		description: html(parameter.help),
-		default: value,
+		description: html(parameter.help) + suggestion_text(suggested, preselected),
+		default: preselected ? suggested[0].value : value,
 	};
 	if (parameter.type === "link") {
 		return {
@@ -772,13 +787,51 @@ function link_field(parameter, value) {
 	};
 }
 
+// The suggestions of the action for its link parameters, from the company and the conditions as the form holds them;
+// none without both.
 function edit_parameters(frm, form) {
+	if (!frm.doc.company || !frm.doc.action) {
+		open_parameters(frm, form, {});
+		return;
+	}
+	const conditions = (frm.doc.conditions || []).map((row) => ({
+		fact: row.fact,
+		operator: row.operator,
+		value: row.value,
+	}));
+	frappe
+		.call(`${RULES}.parameter_suggestions`, {
+			action: frm.doc.action,
+			company: frm.doc.company,
+			conditions: JSON.stringify(conditions),
+		})
+		.then(({ message }) => open_parameters(frm, form, message.suggestions || {}));
+}
+
+function open_parameters(frm, form, suggestions) {
+	const preselected = form.parameters.some(
+		(parameter) =>
+			parameter.type === "link" &&
+			!parameter.unreadable &&
+			!form.values[parameter.key] &&
+			(suggestions[parameter.key] || []).length
+	);
+	const intro = preselected
+		? `<div class="alert alert-warning" role="alert">${html(
+				__(
+					"Fields marked as suggested are pre-selected from earlier bookings, the settings and the chart of accounts. Check each one and change it where it is wrong; nothing is kept until you apply and save the rule."
+				)
+		  )}</div>`
+		: "";
 	const dialog = new frappe.ui.Dialog({
 		title: __("Parameters of the Action"),
 		size: "large",
 		fields: [
 			{ fieldtype: "HTML", fieldname: "problems" },
-			...form.parameters.map((parameter) => parameter_field(parameter, form.values[parameter.key])),
+			{ fieldtype: "HTML", fieldname: "suggested", options: intro },
+			...form.parameters.map((parameter) =>
+				parameter_field(parameter, form.values[parameter.key], suggestions[parameter.key])
+			),
 			{
 				fieldtype: "Section Break",
 				label: __("Other Parameters"),

@@ -15,7 +15,7 @@ import math
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from automatisierungsbote.core.registry import Fact, FactType
@@ -177,6 +177,7 @@ FACTS = (
 	Fact("purpose_code", FactType.CODE, "Purpose code", observed=True, plain=True),
 	Fact("service_event_code", FactType.CODE, "Event code of the payment service", observed=True, plain=True),
 	Fact("service_fee_row", FactType.BOOLEAN, "Fee row of the payment service"),
+	Fact("direct_debit_return", FactType.BOOLEAN, "Returned direct debit"),
 	Fact("service_bank_reference", FactType.CODE, "Bank reference of the payment service"),
 	Fact("service_related_record", FactType.CODE, "Related record of the payment service"),
 	Fact("counterparty_is_own_account", FactType.BOOLEAN, "Counterparty is an own account"),
@@ -442,6 +443,7 @@ def facts(
 		"service_bank_reference": row.source_bank_reference,
 		"service_related_record": row.related_source_record_id,
 	}
+	found["direct_debit_return"] = reads_as_return(found["transaction_type"], found["description"])
 	if row.source_event_code is not None:
 		found["service_fee_row"] = row.source_event_code.lower().endswith(FEE_SUFFIX)
 	deposit, withdrawal = row.deposit or Decimal(0), row.withdrawal or Decimal(0)
@@ -564,23 +566,45 @@ def ledger_until(entries: Iterable[Mapping[str, object]], until: date) -> list[d
 	return sorted(found, key=lambda item: item["posting_date"])  # type: ignore[arg-type,return-value]
 
 
+RETURN_PATTERN = "retoure|rücklast|ruecklast|rückbelast|rueckbelast|returned direct debit"
+"""What the transaction type or the description of a returned direct debit contains, ignoring case."""
+
+
+def reads_as_return(transaction_type: object, description: object) -> bool | None:
+	"""Whether a row reads as a returned direct debit by its transaction type or its description; None when it has
+	neither."""
+	texts = [value for value in (transaction_type, description) if isinstance(value, str) and value.strip()]
+	if not texts:
+		return None
+	return any(re.search(RETURN_PATTERN, value, re.IGNORECASE) for value in texts)
+
+
+OPENING = "Yes"
+"""How ERPNext marks a General Ledger Entry of an opening voucher (`is_opening`)."""
+
+
 def _ledger_entry(
 	day: date, credit: Decimal, debit: Decimal, entry: Mapping[str, object]
 ) -> dict[str, object]:
-	return {
+	found: dict[str, object] = {
 		"posting_date": day,
 		"credit": credit,
 		"debit": debit,
 		"party": _text(entry.get("party")),
 		"party_type": _text(entry.get("party_type")),
 	}
+	if entry.get("is_opening") == OPENING or entry.get("opening") is True:
+		found["opening"] = True
+	return found
 
 
 def open_liabilities(
 	entries: Iterable[Mapping[str, object]], role: str, company: str, granularity: str
 ) -> tuple[OpenLiability, ...] | None:
 	"""The open liabilities of one liability account from its general ledger entries: per party, the credits of each
-	period, reduced by all debits of that party, oldest period first. `None` when an entry cannot be read."""
+	period, reduced by all debits of that party, oldest period first. An entry of an opening voucher carries into the
+	books what was open before their first day, so it counts for the period of the day before its date: an opening
+	entry on 1 January is the December before it, or the fourth quarter. `None` when an entry cannot be read."""
 	if granularity not in GRANULARITIES:
 		return None
 	credits: dict[tuple[str, str], Decimal] = {}
@@ -591,6 +615,8 @@ def open_liabilities(
 		if day is None or credit is None or debit is None:
 			return None
 		party = _text(entry.get("party")) or ""
+		if entry.get("opening") is True:
+			day -= timedelta(days=1)
 		key = (party, _period(day, granularity))
 		credits[key] = credits.get(key, Decimal(0)) + credit
 		debits[party] = debits.get(party, Decimal(0)) + debit

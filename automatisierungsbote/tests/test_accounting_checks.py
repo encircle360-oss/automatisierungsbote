@@ -225,6 +225,53 @@ class AutomaticAllowedTest(TestCase):
 		self.assertEqual(outcome(automatic_allowed({}, {"proposal_only": True})), (False, "proposal_only"))
 		self.assertEqual(outcome(automatic_allowed({}, {})), (False, "proposal_only"))
 
+	def failed(self, *reasons):
+		preview = {
+			"proposal_only": True,
+			"reasons": [{"code": code, "params": params} for code, params in reasons],
+		}
+		result = automatic_allowed({}, preview)
+		self.assertFalse(result.passed)
+		detail = result.reason.detail
+		return result.reason.code, dict(item.split("=", 1) for item in detail.split("; ")) if detail else {}
+
+	def test_a_proposal_says_why_it_is_only_proposed(self):
+		several = ("several_invoices_fit", {"count": "3", "amount": "49.00", "numbers": "R-1,R-2,R-3"})
+		by_month = ("invoice_of_booking_month", {"number": "R-2", "period": "2027-01"})
+		self.assertEqual(
+			self.failed(("party_from_master_data", {}), several, by_month),
+			(
+				"proposed_invoice_of_row_month",
+				{
+					"count": "3",
+					"amount": "49.00",
+					"numbers": "R-1,R-2,R-3",
+					"number": "R-2",
+					"period": "2027-01",
+				},
+			),
+		)
+		cases = {
+			"proposed_shared_account": [("shared_identifier", {"count": "2", "party_type": "Supplier"})],
+			"proposed_nearest_liability": [
+				("nearest_liability", {"amount": "2480.00", "outstanding": "2500.00", "difference": "20.00"})
+			],
+			"proposed_return": [("direct_debit_return", {})],
+			"proposed_interest": [("interest", {})],
+			"proposed_from_history": [("history_unanimous", {"count": "3"})],
+			"proposal_only": [("tax_text_read", {})],
+		}
+		for code, reasons in cases.items():
+			with self.subTest(code=code):
+				found, detail = self.failed(*reasons)
+				self.assertEqual(found, code)
+				if code != "proposal_only":
+					self.assertEqual(detail, reasons[0][1])
+		self.assertEqual(
+			self.failed(("invoice_of_booking_month", {"number": "R-2", "period": "2027-01"}))[1]["number"],
+			"R-2",
+		)
+
 
 class VoucherBalancesTest(TestCase):
 	def test_a_journal_entry(self):

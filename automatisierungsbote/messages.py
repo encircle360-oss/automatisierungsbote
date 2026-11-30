@@ -242,6 +242,11 @@ LIABILITY_ACCOUNT_PLACE = "Liability account {0}: {1}"
 PAYEE_PLACE = "Payee {0}: {1}"
 SETTING_UNREADABLE = "{0} does not have the documented form; correct it as JSON."
 SERVICE_ACCOUNT_MISSING = "Choose the Bank Account of the Payment Service first."
+TAX_OFFICE_PAYEE_MISSING = (
+	"Add a payee of the wage tax with the IBAN of the tax office to the liabilities first; the other IBANs of the tax "
+	"office are added to that payee."
+)
+TAX_OFFICE_NONE_CHOSEN = "Tick at least one IBAN, or close the list to add none."
 SERVICE_ACCOUNT_INVALID = (
 	"The Bank Account of the Payment Service is not a company Bank Account of the company."
 )
@@ -290,6 +295,7 @@ PROVIDER_REFUSALS = {
 	"no_action": "The voucher suggests no action of a rule: open the decision and create the rule from there, choosing its action.",
 	"rule_not_permitted": "You may not create rules of this company: ask for the right to create its rules.",
 	"draft_invalid": "The draft of the rule could not be saved: {0}",
+	"proposal_not_shown": "The proposal of decision {0} cannot be shown here: open the decision, or handle the row by hand.",
 }
 RULE_DRAFT_TITLE = "Made from decision {0}"
 REVIEWER_ROLE = "Automatisierungsbote Reviewer"

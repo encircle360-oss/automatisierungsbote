@@ -25,13 +25,12 @@ from automatisierungsbote.packs.accounting.plans import (
 	journal_voucher,
 	ledger,
 )
+from automatisierungsbote.packs.accounting.reading import RETURN_PATTERN
 from automatisierungsbote.packs.accounting.results import Role
 from automatisierungsbote.packs.accounting.returns import classify_return
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 
 DIRECT_DEBIT_RETURN = "bank.direct_debit_return"
-RETURN_PATTERN = "retoure|rücklast|ruecklast|rückbelast|rueckbelast|returned direct debit"
-"""What the transaction type or the description of a returned direct debit contains."""
 PARAMETERS = (
 	Parameter(
 		"account",

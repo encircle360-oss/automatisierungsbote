@@ -98,8 +98,10 @@ def charge_starter(
 	phrases: tuple[str, ...],
 	bound: int,
 	other: tuple[str, ...] = (),
+	more: tuple[StarterCondition, ...] = (),
 ):
-	"""How the settings build the starter rule of a charge: it needs the account of the charge in `field`."""
+	"""How the settings build the starter rule of a charge: it needs the account of the charge in `field`; `more` are
+	the conditions it adds to the direction and the text."""
 
 	def build(settings: BankPostingSettings) -> Built:
 		if not getattr(settings, field):
@@ -116,6 +118,7 @@ def charge_starter(
 			(
 				StarterCondition("direction", EQUALS, direction),
 				StarterCondition("description", PATTERN, pattern),
+				*more,
 			),
 			parameters,
 		)

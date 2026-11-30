@@ -9,6 +9,11 @@ reference of a row of the service, within the transfer window, the way a transfe
 (`transfers.carries`). An IBAN leaves the server only masked and behind a key that only the server reads back
 (`iban_key`), so the browser learns in full only the IBANs a person chooses for the field.
 
+`tax_office_ibans`: the counterparty IBANs of the company's rows whose text reads completely as a text of the tax
+office (`reads_as_tax_office`), that are not yet IBANs of the payee of the wage tax, each with the number of its rows,
+deposits and withdrawals and the date of its latest row; they travel masked and under keys as above, and the chosen
+ones are added to that payee (`editors.add_payee_ibans`).
+
 `observed_values`: what the latest rows of a company show of an observed fact, for "Choose from the rows" in the
 condition of a rule (`core.observed`); an IBAN travels from there under a key as from the settings' picker.
 
@@ -20,6 +25,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 
 from automatisierungsbote.core.observed import Seen, masked, ordered, value_key
 from automatisierungsbote.packs.accounting.normalise import (
@@ -30,6 +36,8 @@ from automatisierungsbote.packs.accounting.normalise import (
 )
 from automatisierungsbote.packs.accounting.records import BankRow
 from automatisierungsbote.packs.accounting.settings import lines
+from automatisierungsbote.packs.accounting.shared import amount_of
+from automatisierungsbote.packs.accounting.taxes import TaxKind, read_tax_text
 from automatisierungsbote.packs.accounting.transfers import carries
 
 DEPOSIT, WITHDRAWAL = "deposit", "withdrawal"
@@ -220,6 +228,62 @@ def ibans_summary(stored: object) -> list[str] | None:
 	if any(normalise_iban(entry) is None for entry in entries):
 		return None
 	return [masked(iban) for iban in field_ibans(stored)]
+
+
+def reads_as_tax_office(text: object) -> bool:
+	"""Whether a text reads completely as one of the tax office, as the rule of the tax office reads it
+	(`taxes.read_tax_text`), and names a tax other than the trade tax, which the municipality collects. A tax word in a
+	text the reader does not read completely, such as an invoice that names its value added tax, is no evidence."""
+	read = read_tax_text(text)
+	return read.certain and any(part.kind is not TaxKind.TRADE_TAX for part in read.value or ())
+
+
+@dataclass(frozen=True)
+class SeenIban:
+	"""What the rows of one counterparty IBAN show: their number, how many are deposits and withdrawals, and the date
+	of the latest."""
+
+	iban: str
+	rows: int
+	deposits: int = 0
+	withdrawals: int = 0
+	latest: date | None = None
+
+
+def tax_office_ibans(rows: Iterable[BankRow], known: Iterable[str]) -> list[SeenIban]:
+	"""The counterparty IBANs of the rows whose text reads as one of the tax office (`reads_as_tax_office`), except the
+	`known` ones, each with its rows: the most rows first, then the latest first, then by IBAN."""
+	skipped = {iban for iban in (normalise_iban(item) for item in known) if iban is not None}
+	found: dict[str, SeenIban] = {}
+	for row in rows:
+		iban = normalise_iban(row.counterparty_iban)
+		if iban is None or iban in skipped or not reads_as_tax_office(row.text):
+			continue
+		seen = found.get(iban, SeenIban(iban, 0))
+		amount = amount_of(row)
+		signed = amount if isinstance(amount, Decimal) else Decimal(0)
+		latest = max((day for day in (seen.latest, row.booking_date) if day is not None), default=None)
+		found[iban] = SeenIban(
+			iban, seen.rows + 1, seen.deposits + (signed > 0), seen.withdrawals + (signed < 0), latest
+		)
+	return sorted(
+		found.values(), key=lambda item: (-item.rows, -(item.latest or date.min).toordinal(), item.iban)
+	)
+
+
+def tax_office_iban_choices(found: Iterable[SeenIban], key: Callable[[str], str]) -> list[dict[str, object]]:
+	"""The IBANs found, in their order, each masked and under its key, with what its rows show."""
+	return [
+		{
+			"key": key(item.iban),
+			"masked": masked(item.iban),
+			"rows": item.rows,
+			"deposits": item.deposits,
+			"withdrawals": item.withdrawals,
+			"latest": item.latest.isoformat() if item.latest is not None else "",
+		}
+		for item in found
+	]
 
 
 DIRECTION_LABELS: Mapping[str, str] = {DEPOSIT: "Deposit", WITHDRAWAL: "Withdrawal"}
