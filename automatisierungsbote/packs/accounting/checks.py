@@ -11,7 +11,7 @@ from automatisierungsbote.core.results import CheckResult
 from automatisierungsbote.packs.accounting.actions import ACTIONS, DECLARED
 from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
-from automatisierungsbote.packs.accounting.actions.parts import check_result, check_unknown
+from automatisierungsbote.packs.accounting.actions.parts import check_result, check_unknown, guard
 from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 from automatisierungsbote.packs.accounting.results import Code, Status
 from automatisierungsbote.packs.accounting.views import TITLES, explain_check
@@ -29,19 +29,6 @@ GUARDS = (
 )
 """The checks whose result the build has evaluated from the guards of the pack."""
 TAX = "Tax"
-
-
-def guard(name: str):
-	"""The check that reports the guard of that name from the preview."""
-
-	def evaluate(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-		checks = preview.get("checks")
-		found = checks.get(name) if isinstance(checks, Mapping) else None
-		if not isinstance(found, Mapping) or not isinstance(found.get("passed"), bool):
-			return check_unknown(name, name)
-		return check_result(name, found["passed"], found["code"], found.get("params"))
-
-	return evaluate
 
 
 def decision_certain(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:

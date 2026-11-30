@@ -200,6 +200,10 @@ MODEL_UNKNOWN = "{0} is not an enabled Flow Model of this site."
 STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
 STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 STARTER_ROLE = "{0} ({1})"
+STARTER_OPTIONAL_INVALID = (
+	"The optional starter rules chosen cannot be read: open Load Starter Rules again and choose them there."
+)
+STARTER_OPTIONAL_MISSING = "{0} needs {1}: choose it, or do not choose the rule."
 OWN_BANK_PLACE = "{0}: {1}"
 LIABILITY_ACCOUNT_PLACE = "Liability account {0}: {1}"
 PAYEE_PLACE = "Payee {0}: {1}"
