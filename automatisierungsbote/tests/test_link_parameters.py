@@ -96,6 +96,8 @@ class LinkTestCase(IntegrationTestCase):
 
 class LinkFormTest(LinkTestCase):
 	def test_the_form_offers_each_link_with_its_document_type_and_filters_and_reads_it_with_its_title(self):
+		"""The title shows only to a reader who may read the document; the manager of the tests may not read
+		employees, the Administrator may."""
 		stored = json.dumps({"employee": self.employee, "account": account("Bank fees"), "suppliers": []})
 		with as_user(user("manager")):
 			form = rules.parameter_form(pack.LINK_ACTION, stored, CHART_COMPANY)
@@ -127,15 +129,14 @@ class LinkFormTest(LinkTestCase):
 			form["values"],
 			{"supplier": "", "suppliers": [], "account": account("Bank fees"), "employee": self.employee},
 		)
-		title = frappe.db.get_value("Employee", self.employee, "employee_name")
 		self.assertEqual(
 			form["texts"],
-			{
-				"supplier": "",
-				"suppliers": "",
-				"account": account("Bank fees"),
-				"employee": f"{title} ({self.employee})",
-			},
+			{"supplier": "", "suppliers": "", "account": account("Bank fees"), "employee": self.employee},
+		)
+		title = frappe.db.get_value("Employee", self.employee, "employee_name")
+		self.assertEqual(
+			rules.parameter_form(pack.LINK_ACTION, stored, CHART_COMPANY)["texts"]["employee"],
+			self.employee if title == self.employee else f"{title} ({self.employee})",
 		)
 		self.assertEqual(form["other"], '{\n  "suppliers": []\n}')
 		json.dumps(form)
