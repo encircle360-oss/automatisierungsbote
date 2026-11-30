@@ -8,7 +8,7 @@ only lays it out. Every text is translated and every value is plain text, which 
 - **What starts it:** the trigger, as the document type and event it reacts to.
 - **Conditions in words**, group by group: the rows of a group joined by "and", one sentence per row with the label
   of the fact, the phrase of its comparison (`PHRASES`, one for every operator of the rule model) and the values as
-  written in the condition table.
+  written in the condition table; a value the fact offers, such as the direction `withdrawal`, by its label.
 - **What it does:** the action, what the pack says it produces, and the parameters the action declares by label and
   value, with the other parameters as JSON.
 - **The checks** of the action and those the rule adds, by title.
@@ -150,8 +150,20 @@ def _say(sentence: Sentence, formatter: Formatter) -> str:
 	return render(sentence, formatter)
 
 
-def _quoted(value: str) -> Sentence:
+def _quoted(value: object) -> Sentence:
 	return Sentence(QUOTED, {"value": value})
+
+
+def _compared(text: str) -> str:
+	"""A text as a code fact compares it: without whitespace and without regard to case."""
+	return "".join(text.split()).casefold()
+
+
+def _value(text: str, choices: Mapping[str, str]) -> Sentence:
+	"""A value as written, or the label of the value of the fact it is, which the reader reads translated."""
+	labels = {_compared(value): label for value, label in choices.items()}
+	label = labels.get(_compared(text))
+	return _quoted(Term(label) if label else text)
 
 
 def _fact_label(key: str, labels: Mapping[str, str], answer_as: str | None, formatter: Formatter) -> object:
@@ -163,11 +175,18 @@ def _fact_label(key: str, labels: Mapping[str, str], answer_as: str | None, form
 
 
 def condition_text(
-	row: Mapping[str, object], labels: Mapping[str, str], answer_as: str | None, formatter: Formatter
+	row: Mapping[str, object],
+	labels: Mapping[str, str],
+	answer_as: str | None,
+	formatter: Formatter,
+	choices: Mapping[str, Mapping[str, str]] | None = None,
 ) -> str:
 	"""One row of the conditions as a sentence: the fact by its label, the phrase of its comparison and its values as
-	written; a comparison the rule model does not know keeps its word."""
-	fact = _fact_label(str(row.get("fact") or ""), labels, answer_as, formatter)
+	written, a value the fact offers by its label (`choices`, by fact and value); a comparison the rule model does
+	not know keeps its word."""
+	key = str(row.get("fact") or "")
+	offered = (choices or {}).get(key, {})
+	fact = _fact_label(key, labels, answer_as, formatter)
 	option = str(row.get("operator") or "")
 	value = str(row.get("value") or "")
 	operator = _BY_OPTION.get(option)
@@ -175,10 +194,10 @@ def condition_text(
 		values = {"fact": fact, "operator": option, "value": _quoted(value)}
 		return _say(Sentence(UNKNOWN_PHRASE, values), formatter)
 	if operator == Operator.IN:
-		shown: object = tuple(_quoted(line.strip()) for line in value.splitlines() if line.strip())
+		shown: object = tuple(_value(line.strip(), offered) for line in value.splitlines() if line.strip())
 	else:
-		shown = _quoted(value)
-	values = {"fact": fact, "value": shown, "second": _quoted(str(row.get("second_value") or ""))}
+		shown = _value(value, offered)
+	values = {"fact": fact, "value": shown, "second": _value(str(row.get("second_value") or ""), offered)}
 	return _say(Sentence(PHRASES[operator], values), formatter)
 
 
@@ -187,12 +206,13 @@ def _conditions(
 	labels: Mapping[str, str],
 	answer_as: str | None,
 	formatter: Formatter,
+	choices: Mapping[str, Mapping[str, str]],
 ) -> list[dict[str, object]]:
 	groups: dict[int, list[str]] = {}
 	for row in rows:
 		number = row.get("condition_group")
 		number = number if isinstance(number, int) and not isinstance(number, bool) else 0
-		groups.setdefault(number, []).append(condition_text(row, labels, answer_as, formatter))
+		groups.setdefault(number, []).append(condition_text(row, labels, answer_as, formatter, choices))
 	joiner = f" {formatter.translate(AND)} "
 	return [
 		{"title": _say(Sentence(GROUP, {"number": number}), formatter), "text": joiner.join(texts)}
@@ -381,6 +401,7 @@ def rule_sheet(
 	people = people or {}
 	trigger = str(fields.get("rule_trigger") or "")
 	labels = {fact.key: fact.label for fact in registry.facts(trigger)}
+	choices = {fact.key: dict(fact.choices) for fact in registry.facts(trigger) if fact.choices}
 	answer_as = str(fields.get("answer_as") or "") or None
 	state, mode = str(fields.get("state") or ""), str(fields.get("mode") or "")
 	printed_line = ""
@@ -400,7 +421,7 @@ def rule_sheet(
 		"mode": formatter.translate(mode) if mode else "",
 		"hash": fields.get("content_hash") or "",
 		"trigger": {"name": trigger, "text": _trigger(trigger, registry, formatter)},
-		"conditions": _conditions(conditions, labels, answer_as, formatter),
+		"conditions": _conditions(conditions, labels, answer_as, formatter, choices),
 		"no_conditions": "" if conditions else formatter.translate(NO_CONDITIONS),
 		"groups_note": formatter.translate(GROUPS),
 		"or": formatter.translate(OR),
