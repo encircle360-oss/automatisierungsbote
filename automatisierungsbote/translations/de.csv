@@ -600,6 +600,7 @@ The model step was not asked: the values it may choose from are not known.,"Der 
 The model step was not asked: this site has no Flow module.,Der Modellschritt wurde nicht gefragt: Diese Site hat kein Flow-Modul.
 The model step was not asked: this site has no way to ask a model.,Der Modellschritt wurde nicht gefragt: Diese Site kann kein Modell fragen.
 The model's answer is none of the answers allowed.,Die Antwort des Modells ist keine der erlaubten Antworten.
+The model's answer was cut off at its length limit.,Die Antwort des Modells wurde an ihrer Längengrenze abgeschnitten.
 The other leg of the transfer is not there yet; this leg is posted on its own through the transit account.,Das Gegenstück der Umbuchung ist noch nicht da; dieser Teil wird allein über das Geldtransitkonto gebucht.
 The other leg of the transfer is the row {mirror}.,Das Gegenstück der Umbuchung ist die Zeile {mirror}.
 "The party has no IBAN, so the counterparty could not be checked against it.","Die Partei hat keine IBAN, daher ließ sich die Gegenseite nicht mit ihr abgleichen."

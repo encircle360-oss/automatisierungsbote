@@ -939,7 +939,9 @@
 					"description"
 				],
 				"redact": null,
-				"title": "Kind of a bank row"
+				"title": "Kind of a bank row",
+				"max_tokens": 512,
+				"timeout_seconds": 30
 			}
 		},
 		{

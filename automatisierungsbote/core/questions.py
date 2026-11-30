@@ -15,9 +15,11 @@ case under the name the rule gives it (`answer_as`): the value of a choice or a 
 the type code, each extracted field as the fact `<answer_as>.<field>` of its type. An answer never widens what the
 rule may do: it only selects within what the rule, its conditions and its checks allow.
 
-A `Question` is what is asked: the template and its version, the facts sent, the rendered prompt and the allowed
-answers. Its canonical form (`Question.form`) holds the kind and the allowed answers; with the template, its version
-and the facts sent it is part of the decision's canonical form, so that the record shows exactly what was asked."""
+A `Question` is what is asked: the template and its version, the facts sent, the rendered prompt, the allowed
+answers, and the limits of the call the template declares: the output tokens the model may answer with and the
+seconds it may take. Its canonical form (`Question.form`) holds the kind, the allowed answers and the limits; with the
+template, its version and the facts sent it is part of the decision's canonical form, so that the record shows
+exactly what was asked and within which limits."""
 
 import json
 import re
@@ -42,6 +44,16 @@ ANSWER_KEY = "answer"
 """The one key of the answer to a choice or a classification."""
 FIELD_NAME = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
 """The name of an extracted field: one plain word, without dots, so that `<answer_as>.<field>` is a plain name."""
+MAX_TOKENS = 512
+"""The output tokens a model may answer with, unless its template declares another limit."""
+TIMEOUT_SECONDS = 30
+"""The seconds a model may take to answer, unless its template declares another limit."""
+MAX_TOKENS_LIMIT = 32768
+"""The highest output limit a template may declare: room for a model that reasons before it answers, and still a
+bound on what one call may cost."""
+TIMEOUT_LIMIT = 120
+"""The highest time limit a template may declare, in seconds: the call runs inside the evaluation job, which the
+queue stops after a few minutes."""
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 FENCED = re.compile(r"```(?:json)?[ \t]*\n(?P<body>.*)\n[ \t]*```", re.DOTALL)
 
@@ -58,6 +70,17 @@ class QuestionKind(StrEnum):
 
 def _is_count(value: object, minimum: int) -> bool:
 	return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
+def within_limits(max_tokens: object, timeout_seconds: object) -> bool:
+	"""Whether the limits of a call are whole numbers from 1 up to `MAX_TOKENS_LIMIT` tokens and `TIMEOUT_LIMIT`
+	seconds."""
+	return (
+		_is_count(max_tokens, 1)
+		and _is_count(timeout_seconds, 1)
+		and max_tokens <= MAX_TOKENS_LIMIT  # type: ignore[operator]
+		and timeout_seconds <= TIMEOUT_LIMIT  # type: ignore[operator]
+	)
 
 
 def allowed_values(value: object) -> tuple[str, ...] | None:
@@ -206,8 +229,9 @@ def answer_fact_types(answer: Answer, answer_as: str) -> dict[str, FactType]:
 @dataclass(frozen=True)
 class Question:
 	"""What a model step asks: the template and its version, the facts sent (exactly those the template names, or
-	what its redaction made of them), the rendered prompt, and the allowed answers: the values of a choice or the
-	labels of a classification in `allowed`, the fields of an extraction in `fields`."""
+	what its redaction made of them), the rendered prompt, the allowed answers: the values of a choice or the
+	labels of a classification in `allowed`, the fields of an extraction in `fields`; and the limits of the call:
+	at most `max_tokens` output tokens within `timeout_seconds`."""
 
 	template: str
 	template_version: int
@@ -216,10 +240,14 @@ class Question:
 	prompt: str = field(repr=False)
 	allowed: tuple[str, ...] = field(default=(), repr=False)
 	fields: tuple[Field, ...] = ()
+	max_tokens: int = MAX_TOKENS
+	timeout_seconds: int = TIMEOUT_SECONDS
 
 	def __post_init__(self) -> None:
 		if not is_name(self.template) or not _is_count(self.template_version, 1):
 			raise InvalidQuestion("a question names its template and the template's version")
+		if not within_limits(self.max_tokens, self.timeout_seconds):
+			raise InvalidQuestion("the limits of a question are within the bounds of the core")
 		object.__setattr__(self, "kind", QuestionKind(self.kind))
 		if not isinstance(self.prompt, str) or not self.prompt.strip():
 			raise InvalidQuestion("a question has a prompt")
@@ -242,11 +270,12 @@ class Question:
 			object.__setattr__(self, "allowed", values)
 
 	def form(self) -> dict[str, object]:
-		"""The kind and the allowed answers as canonical values: what the decision records of the question beside the
-		template, its version and the facts sent."""
+		"""The kind, the allowed answers and the limits of the call as canonical values: what the decision records of
+		the question beside the template, its version and the facts sent."""
+		limits = {"max_tokens": self.max_tokens, "timeout_seconds": self.timeout_seconds}
 		if self.kind == QuestionKind.EXTRACTION:
-			return {"kind": str(self.kind), "fields": [item.form() for item in self.fields]}
-		return {"kind": str(self.kind), "allowed": list(self.allowed)}
+			return {"kind": str(self.kind), "fields": [item.form() for item in self.fields]} | limits
+		return {"kind": str(self.kind), "allowed": list(self.allowed)} | limits
 
 	def instructions(self) -> str:
 		"""The fixed instructions of the core that come before the prompt of the template: how to answer."""
@@ -332,7 +361,9 @@ def _schema(item: Field) -> dict[str, object]:
 @dataclass(frozen=True)
 class RawAnswer:
 	"""What the adapter got from the model: the raw text (empty when there is none), the identity of the model, the
-	duration in milliseconds, and the reason code of a failure (empty when the model answered)."""
+	duration in milliseconds, and the reason code of a failure (empty when the model answered). An answer cut at
+	the length limit or one that came after the timeout has a failure and keeps the text that came back, so that the
+	decision records it; it is never read."""
 
 	text: str = field(repr=False)
 	model: str

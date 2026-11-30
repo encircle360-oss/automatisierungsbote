@@ -72,6 +72,7 @@ CORE_REASONS: Mapping[str, str] = {
 	"model_disabled": "The model step was not asked: the model is disabled.",
 	"model_not_permitted": "The model step was not asked: the acting user may not use the model.",
 	"model_timeout": "The model did not answer in time.",
+	"model_answer_truncated": "The model's answer was cut off at its length limit.",
 	"model_provider_error": "The provider of the model reported an error.",
 	"subject_handled": "Another decision about the document was executed already, so nothing was executed.",
 	"execution_failed": "Executing the action failed, so nothing was posted and a person decides ({detail}).",
