@@ -381,11 +381,12 @@ def evaluate_case(
 		rule: Rule = released.rule  # type: ignore[assignment]
 		if result.truth == Truth.TRUE:
 			matching.append((released, len(evaluations), compiled))
-		elif (
+		waits = (
 			result.truth == Truth.UNKNOWN
 			and rule.model_step is not None
 			and result.unknown <= answer_facts(rule.model_step, registry, rule.trigger).keys()
-		):
+		)
+		if waits:
 			pending.append((released, len(evaluations), compiled))
 		evaluations.append(
 			RuleEvaluation(
@@ -394,6 +395,7 @@ def evaluate_case(
 				released.mode,
 				result.truth,
 				result.unknown | collected.unknown,
+				supported=result.supported or waits,
 			)
 		)
 	yielded: set[int] = set()
@@ -426,7 +428,9 @@ def evaluate_case(
 			evaluation = replace(evaluation, model_step=True, model_answer=asked.call.answer)
 		if evaluation.match == Truth.TRUE:
 			preview, checks = _preview_and_checks(registry, released, facts, guard, case.company)
-			evaluation = replace(evaluation, checks=checks)
+			evaluation = replace(
+				evaluation, checks=checks, confirmation_checks=registry.confirmation_checks()
+			)
 		evaluations[index] = evaluation
 	verdict = derive_outcome(
 		[item for index, item in enumerate(evaluations) if index not in yielded],

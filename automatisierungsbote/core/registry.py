@@ -296,13 +296,19 @@ class Check:
 
 	`title` is the plain English title a person reads for the check, and `explain(code, detail)`, when given, returns
 	the `display.Sentence` of a result's reason; without them the check is shown by its name and its reason by its
-	code."""
+	code.
+
+	`confirmation_only` marks a check that decides only whether a person must confirm the result, such as a limit of
+	automatic execution, and not whether the result is right. It applies in every mode like any other check, but in
+	the mode Shadow its failure does not lower the class of the decision, and the hit-rate gate counts a shadow
+	decision that failed only such checks (`outcome.py`)."""
 
 	name: str
 	evaluate: Callable[[Facts, Preview], CheckResult]
 	actions: tuple[str, ...] = ()
 	title: str | None = None
 	explain: Callable[[str, str], Any] | None = None
+	confirmation_only: bool = False
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.CHECK, self.name)
@@ -311,6 +317,8 @@ class Check:
 		if self.title is not None and (not isinstance(self.title, str) or not self.title.strip()):
 			raise InvalidEntry(f"the title of the check {self.name!r} is not a text")
 		_check_optional_callable(Kind.CHECK, self.name, "explanation", self.explain)
+		if not isinstance(self.confirmation_only, bool):
+			raise InvalidEntry(f"the check {self.name!r} does not say whether it only decides a confirmation")
 
 	def applies_to(self, action: str) -> bool:
 		return not self.actions or action in self.actions
@@ -542,6 +550,10 @@ class Registry:
 	def checks_for(self, action: str) -> tuple[Check, ...]:
 		"""The checks that apply to an action, by name."""
 		return tuple(check for check in self._declarations(Kind.CHECK) if check.applies_to(action))
+
+	def confirmation_checks(self) -> frozenset[str]:
+		"""The names of the checks that only decide whether a person must confirm (`Check.confirmation_only`)."""
+		return frozenset(check.name for check in self._declarations(Kind.CHECK) if check.confirmation_only)
 
 	def problems(self) -> tuple[str, ...]:
 		"""What the declarations name but the registry lacks: a trigger of a fact provider or of a comparer, an action
