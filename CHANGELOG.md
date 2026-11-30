@@ -4,6 +4,13 @@
 
 All notable changes to Automatisierungsbote are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The German mirror is [CHANGELOG.de.md](CHANGELOG.de.md); a change is entered in both in the same pull request.
 
+## [Unreleased]
+
+### Added
+
+- The comparisons is not one of (`not_in`) and is not (`not_equals`) for the conditions of a rule, offered where is one of and equals are, apart from is not for a boolean: true only for a value that is known and none of the values, or differs from the value; never for a value that is unknown or known to be empty. Choose from the Rows, the condition table and the rule sheet treat them as their twins. Stored conditions and the hashes of released rules do not change ([Rule model](docs/en/rules.md#conditions)).
+- The fact `counterparty_known_as` says what the company knows a row's counterparty as, read from its own Bank Accounts and its settings when the row is evaluated: an own Bank Account, the payment service, a payee of its liabilities by IBAN or creditor id, or another counterparty. The starter rules of a party (`supplier_payment`, `customer_payment`, `shared_supplier_payment`) leave the first three to the rules of their own, so that a tax office, social security fund, payment service or own account that is also recorded as a party with a Bank Account no longer makes its rows match two rules; a returned direct debit from a supplier's account still goes to a person. A site that loaded these starter rules before is offered their newer starter version ([Accounting pack](docs/en/accounting.md#the-party-of-the-counterparty)).
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

@@ -25,7 +25,9 @@ The conditions of a rule are groups of rows. The rows of a group are joined by A
 | Operator | Value | Types |
 |---|---|---|
 | `equals` | one value | all |
+| `not_equals` | one value; true only for a known value that differs, never for one known to be empty | text, code, number, date |
 | `in` | a list of values | text, code, number, date |
+| `not_in` | a list of values; true only for a known value that is none of them, never for one known to be empty | text, code, number, date |
 | `starts_with`, `ends_with`, `contains` | a string | text, code |
 | `regex` | a pattern of the safe subset | text, code |
 | `between` | the lowest and the highest value, both included | number, date |
