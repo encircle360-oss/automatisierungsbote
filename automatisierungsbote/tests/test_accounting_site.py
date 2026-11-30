@@ -1134,6 +1134,7 @@ class EditorsTest(AccountingSiteTestCase):
 					"doctype": "Bank Account",
 					"account_name": "Closed",
 					"bank": BANK,
+					"account": make_account("Closed", "Bank Accounts", "Asset", "Bank"),
 					"is_company_account": 1,
 					"company": COMPANY,
 					"disabled": 1,
