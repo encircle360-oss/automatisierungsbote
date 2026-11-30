@@ -21,6 +21,7 @@ from unittest import TestCase
 from automatisierungsbote.core.decision import Subject
 from automatisierungsbote.core.evaluation import Case, ReleasedRule, evaluate_case
 from automatisierungsbote.core.lifecycle import Mode
+from automatisierungsbote.core.recheck import differs
 from automatisierungsbote.core.registry import Action, FactProvider, Registry, Trigger
 from automatisierungsbote.core.rules import RuleRef, rule_hash
 from automatisierungsbote.packs.accounting import reading
@@ -430,3 +431,31 @@ class StarterRulesOnRealisticRowsTest(TestCase):
 		self.assertEqual(decided["account-fee"][2], ("shadow", "confirmation_needed"))
 		self.assertEqual(decided["interest"][2], ("shadow", "confirmation_needed", "confirmation_needed"))
 		self.assertEqual(set(decided["closing-with-interest"][2]), {"check_failed"})
+
+
+class RecheckTest(TestCase):
+	"""The sweep evaluates open decisions again, those with the outcome none included, and records only a change in
+	substance: a second evaluation of the same row, whatever the order of the rules, is no change."""
+
+	def test_a_second_evaluation_of_the_same_facts_is_no_change(self):
+		found_registry = registry(WITH_SERVICE)
+		rules = released(WITH_SERVICE, found_registry.fact_types(TRIGGER))
+		(trigger,) = found_registry.triggers_of("Bank Transaction")
+		for name in NAMES:
+			with self.subTest(row=name):
+				first, second = (
+					evaluate_case(
+						Case(
+							Subject("Bank Transaction", name),
+							generation,
+							(trigger,),
+							BY_NAME[name],
+							False,
+							company=COMPANY,
+						),
+						found_registry,
+						ordered,
+					).decision
+					for generation, ordered in ((1, rules), (2, tuple(reversed(rules))))
+				)
+				self.assertIs(differs(first.canonical_json(), second), False)
