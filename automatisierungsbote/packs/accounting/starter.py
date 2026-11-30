@@ -9,12 +9,25 @@ payees of a liability or the pattern of the invoice numbers, it comes from the s
 rule whose settings are missing is not built; `starter_rules` names the settings it needs instead.
 
 The titles and the templates of the remarks are English source texts that the desk translates when it loads the
-rules; the key of each rule is `bank.<case>.<company>`, with the abbreviation of the company as a plain name."""
+rules; the key of each rule is `bank.<case>.<company>`, with the abbreviation of the company as a plain name.
 
-from collections.abc import Callable, Mapping
+A newer version of the app may change a starter rule. Whether a company has a starter rule as the pack ships it now
+is decided by content, not by name (`standing`): the hash of the rule as it would be loaded now, with its remark in
+any of the wordings the desk may have loaded it in (`starter_hashes`), against the hashes of the versions of its
+key. A key without a version is new; a key with a version of the same content, in any state, is unchanged, because
+the content was there and a person has decided what became of it; a key whose versions all differ has a newer starter
+version, which a person may take as the next version of the key. A person's own changes differ as well, so that is
+an offer and never done by itself."""
+
+import json
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 
+from automatisierungsbote.core.fact_types import FactType
+from automatisierungsbote.core.lifecycle import RuleState
 from automatisierungsbote.core.names import key_suffix as key_suffix
+from automatisierungsbote.core.rules import InvalidRule, rule_hash
 from automatisierungsbote.packs.accounting.actions import DECLARED
 from automatisierungsbote.packs.accounting.actions.parts import (
 	Built,
@@ -23,6 +36,8 @@ from automatisierungsbote.packs.accounting.actions.parts import (
 	StarterEntry,
 )
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
+from automatisierungsbote.records.conditions import ConditionRow, InvalidRows, to_conditions
+from automatisierungsbote.records.rules import InvalidFields, rule_from_fields
 
 TRIGGER = "bank.transaction_submitted"
 
@@ -77,3 +92,66 @@ def starter_rules(
 		parameters = {**(built.parameters or {}), "remark": REMARKS[case]}
 		rules.append(StarterRule(case, key, TITLES[case], built.action, parameters, built.conditions))
 	return tuple(rules), tuple(missing)
+
+
+class Standing(StrEnum):
+	"""What a company has of a starter rule: no version of its key (new), a version of the same content (unchanged),
+	or only versions of another content (newer: the pack ships another content now)."""
+
+	NEW = "new"
+	UNCHANGED = "unchanged"
+	NEWER = "newer"
+
+
+@dataclass(frozen=True)
+class KnownVersion:
+	"""A version of a key on the site: its number, the hash of its content, None when it does not read as a rule,
+	and its state."""
+
+	version: int
+	content_hash: str | None
+	state: RuleState = RuleState.RELEASED
+
+
+def starter_hashes(
+	rule: StarterRule, fact_types: Mapping[str, FactType], remarks: Iterable[str]
+) -> frozenset[str]:
+	"""The hashes of the content a starter rule has when it is loaded, one for each wording of its remark, read
+	the way the site reads a rule document: the parameters as the JSON text it stores, the conditions as its rows.
+	Empty for a rule that does not read as one."""
+	rows = [ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions]
+	try:
+		conditions = to_conditions(rows, fact_types)
+	except InvalidRows:
+		return frozenset()
+	found = set()
+	for remark in remarks:
+		fields = {
+			"rule_key": rule.key,
+			"version": 1,
+			"trigger": rule.trigger,
+			"action": rule.action,
+			"parameters": json.dumps({**rule.parameters, "remark": remark}, ensure_ascii=False, sort_keys=True),
+			"checks": "\n".join(rule.checks),
+		}
+		try:
+			found.add(rule_hash(rule_from_fields(fields, conditions)))
+		except InvalidFields, InvalidRule:
+			return frozenset()
+	return frozenset(found)
+
+
+def standing(hashes: Collection[str], versions: Sequence[KnownVersion]) -> Standing:
+	"""Whether a key has the content of a starter rule: new without a version, unchanged when a version of any
+	state has one of its hashes, newer otherwise."""
+	if not versions:
+		return Standing.NEW
+	if any(version.content_hash in hashes for version in versions if version.content_hash):
+		return Standing.UNCHANGED
+	return Standing.NEWER
+
+
+def open_draft(versions: Sequence[KnownVersion]) -> int | None:
+	"""The number of the draft of a key that is not discarded, or None; a key has at most one, and no new version
+	is made beside it."""
+	return next((version.version for version in versions if version.state == RuleState.DRAFT), None)
