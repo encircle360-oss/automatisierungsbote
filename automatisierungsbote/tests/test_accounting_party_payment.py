@@ -14,8 +14,9 @@ from automatisierungsbote.packs.accounting.actions.party_payment import (
 	party_active,
 	party_of_master_data,
 	payment_window,
+	with_counterparty,
 )
-from automatisierungsbote.packs.accounting.checks import CHECKS
+from automatisierungsbote.packs.accounting.checks import CHECKS, CLASSES, CheckClass
 from automatisierungsbote.packs.accounting.parties import PaymentWindow
 from automatisierungsbote.packs.accounting.plans import SiteInvoice
 from automatisierungsbote.packs.accounting.records import InvoiceKind, KnownParty, OpenInvoice
@@ -107,7 +108,7 @@ class PartyPaymentPreviewTest(TestCase):
 			],
 		)
 		self.assertEqual(preview["window"], {"invoice_after_payment": 31, "payment_after_invoice": None})
-		frozen = freeze(preview)
+		frozen = freeze(with_counterparty(preview, FACTS))
 		for check in (*CHECKS, *ACTION.checks):
 			with self.subTest(check=check.name):
 				evaluate = check.evaluate
@@ -235,7 +236,12 @@ class PartyChecksTest(TestCase):
 		self.assertEqual(outcome(party_active({}, {})), (False, "field_unknown"))
 
 	def test_the_parties_are_those_of_the_master_data(self):
-		self.assertEqual(outcome(party_of_master_data(FACTS, self.preview)), (True, "party_of_master_data"))
+		"""The check reads the facts the preview was built on from the preview, because `execute` checks a preview
+		without facts; it then reads the master data once more on the site."""
+		self.assertEqual(
+			outcome(party_of_master_data({}, with_counterparty(self.preview, FACTS))),
+			(True, "party_of_master_data"),
+		)
 		cases = {
 			"another party": {"counterparty_party": "Supplier Two", "counterparty_party_count": 1},
 			"more parties": {"counterparty_party": None, "counterparty_party_count": Decimal(2)},
@@ -243,15 +249,19 @@ class PartyChecksTest(TestCase):
 		}
 		for name, facts in cases.items():
 			with self.subTest(name):
+				preview = with_counterparty(self.preview, facts)
 				self.assertEqual(
-					outcome(party_of_master_data(facts, self.preview)), (False, "party_not_of_master_data")
+					outcome(party_of_master_data({}, preview)), (False, "party_not_of_master_data")
 				)
-		for count in (None, True, "1"):
+		for count in (None, True, "1", Decimal("1.5")):
 			with self.subTest(count=count):
-				self.assertEqual(
-					outcome(party_of_master_data({"counterparty_party_count": count}, self.preview)),
-					(False, "field_unknown"),
-				)
+				preview = with_counterparty(self.preview, {"counterparty_party_count": count})
+				self.assertEqual(outcome(party_of_master_data({}, preview)), (False, "field_unknown"))
+		self.assertEqual(outcome(party_of_master_data(FACTS, self.preview)), (False, "field_unknown"))
+		self.assertEqual(
+			with_counterparty(self.preview, {"counterparty_party_count": Decimal(2)})["counterparty"],
+			{"party": None, "count": 2},
+		)
 
 	def test_the_invoices_lie_within_the_window(self):
 		self.assertEqual(outcome(invoice_window({}, self.preview)), (True, "invoices_within_window"))
@@ -283,11 +293,11 @@ class PartyChecksTest(TestCase):
 
 	def test_the_checks_are_declared_with_the_action(self):
 		self.assertEqual(
-			[(check.name, check.confirmation_only) for check in ACTION.checks],
+			[(check.name, CLASSES[check.name]) for check in ACTION.checks],
 			[
-				("bank.party_active", False),
-				("bank.party_of_master_data", False),
-				("bank.invoice_window", False),
+				("bank.party_active", CheckClass.BOOKS),
+				("bank.party_of_master_data", CheckClass.BOOKS),
+				("bank.invoice_window", CheckClass.BOOKS),
 			],
 		)
 

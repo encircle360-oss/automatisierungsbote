@@ -127,6 +127,9 @@ BOOKS = {
 	"bank.voucher_balances",
 	"bank.no_tax_line",
 	"bank.counterparty_not_other_party",
+	"bank.party_active",
+	"bank.party_of_master_data",
+	"bank.invoice_window",
 }
 
 
@@ -140,7 +143,7 @@ class ClassificationTest(TestCase):
 		accounting.register(registry)
 		declared = {entry.name for entry in registry.entries(Kind.CHECK)}
 		self.assertEqual(declared, set(CLASSES))
-		self.assertEqual({check.name for check in (*CHECKS, *INVOICE_CHECKS)}, set(CLASSES))
+		self.assertEqual({check.name for check in (*CHECKS, *ACTION_CHECKS)}, set(CLASSES))
 
 	def test_the_checks_that_bar_only_automation(self):
 		self.assertEqual(
@@ -151,7 +154,7 @@ class ClassificationTest(TestCase):
 		self.assertEqual({name for name, kind in CLASSES.items() if kind is CheckClass.BOOKS}, BOOKS)
 
 	def test_a_check_bars_only_automation_exactly_when_its_declaration_says_so(self):
-		for check in (*CHECKS, *INVOICE_CHECKS):
+		for check in (*CHECKS, *ACTION_CHECKS):
 			with self.subTest(check=check.name):
 				self.assertEqual(check.confirmation_only, CLASSES[check.name] is CheckClass.AUTOMATION)
 
