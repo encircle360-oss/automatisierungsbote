@@ -14,7 +14,7 @@ from automatisierungsbote.core.lifecycle import RuleState
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.core.rules import rule_hash, validate_rule
 from automatisierungsbote.packs import PACKS
-from automatisierungsbote.packs.accounting import plans, starter
+from automatisierungsbote.packs.accounting import plans, reading, starter
 from automatisierungsbote.packs.accounting.actions import (
 	account_posting,
 	direct_debit_return,
@@ -29,7 +29,11 @@ from automatisierungsbote.packs.accounting.actions import (
 from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.results import Code
-from automatisierungsbote.packs.accounting.settings import BankPostingSettings, LiabilityAccount
+from automatisierungsbote.packs.accounting.settings import (
+	BankPostingSettings,
+	LiabilityAccount,
+	named_counterparties,
+)
 from automatisierungsbote.packs.accounting.starter import (
 	CASES,
 	OPTIONAL,
@@ -51,8 +55,10 @@ from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 from automatisierungsbote.records.rules import rule_from_fields
 from automatisierungsbote.tests.accounting_data import (
 	BANK_IBAN,
+	COMPANY,
 	CUSTOMER_IBAN,
 	EMPLOYEE_IBAN,
+	GIRO_IBAN,
 	SAVINGS_IBAN,
 	SERVICE_IBAN,
 	STRANGER_IBAN,
@@ -61,6 +67,7 @@ from automatisierungsbote.tests.accounting_data import (
 	row,
 )
 from automatisierungsbote.tests.test_accounting_plans import SETTINGS
+from automatisierungsbote.tests.test_accounting_reading import transaction
 
 INSURER_IBAN = "DE38123456780000000011"
 CREDITOR_ID = "DE98ZZZ09999999999"
@@ -110,18 +117,23 @@ OF_SUPPLIER = {
 	"counterparty_party": "Example Supplies",
 	"counterparty_party_type": "Supplier",
 	"counterparty_party_count": Decimal(1),
+	"counterparty_known_as": "other",
 }
 OF_CUSTOMER = {
 	"counterparty_party": "Example Customer",
 	"counterparty_party_type": "Customer",
 	"counterparty_party_count": Decimal(1),
+	"counterparty_known_as": "other",
 }
 OF_NOBODY = {
 	"counterparty_party": None,
 	"counterparty_party_type": None,
 	"counterparty_party_count": Decimal(0),
+	"counterparty_known_as": "other",
 }
-"""The party facts of a row whose counterparty's account belongs to one supplier, one customer, or no party."""
+"""The party facts of a row whose counterparty's account belongs to one supplier, one customer, or no party, and
+which the company knows as another counterparty than its own accounts, its payment service or a payee of its
+liabilities; a row read on a site with settings has that fact whenever it has the party facts."""
 
 
 def withdrawal(**facts) -> dict:
@@ -263,6 +275,7 @@ class StarterRulesTest(TestCase):
 				description="order 302-1234567",
 				counterparty_iban=SUPPLIER_IBAN,
 				counterparty_is_own_account=False,
+				counterparty_known_as="other",
 				counterparty_party=None,
 				counterparty_party_type="Supplier",
 				counterparty_party_count=Decimal(3),
@@ -373,6 +386,7 @@ class StarterRulesTest(TestCase):
 	def test_a_shared_account_is_never_the_case_of_one_party(self):
 		shared = withdrawal(
 			description="order 302-1234567",
+			counterparty_known_as="other",
 			counterparty_party=None,
 			counterparty_party_type="Supplier",
 			counterparty_party_count=Decimal(2),
@@ -507,6 +521,182 @@ class StarterRulesTest(TestCase):
 		self.assertEqual(set(rule.parameters), {"remark"})
 		refund = deposit(description="umsatzsteuer 26 75,00", counterparty_iban=TAX_OFFICE_IBAN)
 		self.assertEqual(matching(self.rules, refund), [("tax_office", frozenset())])
+
+
+class PartiesOfOtherRulesTest(TestCase):
+	"""The counterparties that rules of their own take, also when the master data record them as a party with a Bank
+	Account: the general rules of the parties leave the company's own accounts, its payment service and the payees of
+	its liabilities, by IBAN or creditor id, to those rules, as the settings name them at the time of the row. Each
+	row is read from its fields, the Bank Accounts of the master data and the settings, as a site reads it."""
+
+	SUPPLIER = "Example Supplies"
+	PARTY_RULES = ("supplier_payment", "customer_payment", "shared_supplier_payment")
+
+	def setUp(self):
+		self.settings = replace(
+			FULL,
+			payees=(
+				*FULL.payees,
+				LiabilityPayee(("social_security",), (), (CREDITOR_ID,)),
+			),
+		)
+		self.rules, _missing = starter_rules(self.settings, "ext")
+
+	def account_of(self, iban: str, party: str = SUPPLIER, party_type: str = "Supplier") -> dict:
+		return {
+			"name": f"{party} {iban[-4:]}",
+			"party_type": party_type,
+			"party": party,
+			"iban": iban,
+			"bank_account_no": None,
+			"is_company_account": 0,
+			"disabled": 0,
+			"company": None,
+			"party_found": True,
+			"party_disabled": 0,
+			"party_internal": 0,
+			"party_companies": (),
+		}
+
+	def read(self, accounts=(), settings=None, **fields) -> dict:
+		settings = settings or self.settings
+		return reading.facts(
+			transaction(company=COMPANY, **fields),
+			service_account=None,
+			own_ibans={GIRO_IBAN, SAVINGS_IBAN},
+			stopped_ibans=settings.stopped_ibans,
+			party_accounts=list(accounts),
+			named=named_counterparties(settings),
+		)
+
+	def cases(self, facts) -> list[str]:
+		return sorted(case for case, _unknown in matching(self.rules, facts))
+
+	def test_each_rule_of_a_party_leaves_what_the_company_knows_to_the_rules_of_their_own(self):
+		for case in self.PARTY_RULES:
+			rule = next(rule for rule in self.rules if rule.case == case)
+			groups = {item.group for item in rule.conditions}
+			with self.subTest(case=case):
+				self.assertEqual(
+					[
+						(item.group, item.operator, item.value)
+						for item in rule.conditions
+						if item.fact == "counterparty_known_as"
+					],
+					[
+						(group, "is not one of", "own_account\npayment_service\nliability_payee")
+						for group in sorted(groups)
+					],
+				)
+				compiled(rule)
+
+	def test_the_tax_office_recorded_as_a_supplier(self):
+		accounts = [self.account_of(TAX_OFFICE_IBAN, "Example Tax Office")]
+		debit = self.read(
+			accounts,
+			bank_party_iban=TAX_OFFICE_IBAN,
+			description="Lohnsteuer Dez.26 412,50 Umsatzsteuer Nov.26 1.190,00",
+		)
+		self.assertEqual(debit["counterparty_party"], "Example Tax Office")
+		self.assertEqual(self.cases(debit), ["tax_office"])
+		refund = self.read(
+			accounts,
+			bank_party_iban=TAX_OFFICE_IBAN,
+			deposit=119.0,
+			withdrawal=0.0,
+			description="Erstattung Umsatzsteuer Nov.26 119,00",
+		)
+		self.assertEqual(self.cases(refund), ["tax_office"])
+
+	def test_the_social_security_fund_recorded_as_a_supplier(self):
+		facts = self.read(
+			[self.account_of(INSURER_IBAN, "Example Fund")],
+			bank_party_iban=INSURER_IBAN,
+			description="Beitrag 12/2026",
+		)
+		self.assertEqual(facts["counterparty_party_type"], "Supplier")
+		self.assertEqual(self.cases(facts), ["social_security"])
+
+	def test_the_fund_collecting_from_an_account_of_a_supplier_by_its_creditor_id(self):
+		facts = self.read(
+			[self.account_of(STRANGER_IBAN)],
+			bank_party_iban=STRANGER_IBAN,
+			description=f"Beitrag 12/2026 CRED+{CREDITOR_ID}",
+		)
+		self.assertEqual(facts["counterparty_known_as"], "liability_payee")
+		self.assertEqual(self.cases(facts), ["social_security"])
+
+	def test_the_payment_service_and_an_own_account_recorded_as_parties(self):
+		payout = self.read(
+			[self.account_of(SERVICE_IBAN, "Example Service", "Customer")],
+			bank_party_iban=SERVICE_IBAN,
+			deposit=250.0,
+			withdrawal=0.0,
+			description="Transfer",
+		)
+		self.assertEqual(self.cases(payout), ["service_transfer_bank"])
+		own = self.read(
+			[self.account_of(SAVINGS_IBAN)], bank_party_iban=SAVINGS_IBAN, description="Umbuchung"
+		)
+		self.assertEqual(self.cases(own), ["transfer"])
+
+	def test_a_change_of_the_settings_applies_to_the_next_row_without_a_new_rule_version(self):
+		accounts = [self.account_of(INSURER_IBAN, "Example Fund")]
+		before = replace(self.settings, payees=FULL.payees[:1])
+		facts = self.read(accounts, settings=before, bank_party_iban=INSURER_IBAN, description="Beitrag")
+		self.assertIn("supplier_payment", self.cases(facts))
+		facts = self.read(accounts, bank_party_iban=INSURER_IBAN, description="Beitrag")
+		self.assertEqual(self.cases(facts), ["social_security"])
+
+	def test_a_supplier_and_a_customer_are_still_paid_by_their_rules(self):
+		paid = self.read(
+			[self.account_of(SUPPLIER_IBAN)], bank_party_iban=SUPPLIER_IBAN, description="Invoice INV-2027-77"
+		)
+		self.assertEqual(self.cases(paid), ["supplier_payment"])
+		received = self.read(
+			[self.account_of(CUSTOMER_IBAN, "Example Customer", "Customer")],
+			bank_party_iban=CUSTOMER_IBAN,
+			deposit=119.0,
+			withdrawal=0.0,
+			description="Payment",
+		)
+		self.assertEqual(self.cases(received), ["customer_payment"])
+		merchant = self.read(
+			[
+				{
+					**self.account_of("", "Example Merchant"),
+					"iban": None,
+					"bank_account_no": "merchant@example.com",
+				}
+			],
+			bank_party_iban=None,
+			bank_party_account_number="merchant@example.com",
+			description="Order 1234",
+		)
+		self.assertEqual(self.cases(merchant), ["supplier_payment"])
+
+	def test_a_returned_direct_debit_from_an_account_of_a_supplier_stays_with_a_person(self):
+		facts = self.read(
+			[self.account_of(SUPPLIER_IBAN)],
+			bank_party_iban=SUPPLIER_IBAN,
+			transaction_type="Retoure",
+			description="SEPA-Lastschrift Retoure EREF+L-2027-0042 OAMT+44,63 COAM+3,00",
+		)
+		self.assertEqual(self.cases(facts), ["direct_debit_return", "supplier_payment"])
+
+	def test_without_settings_a_rule_of_a_party_is_never_true(self):
+		facts = reading.facts(
+			transaction(company=COMPANY, bank_party_iban=SUPPLIER_IBAN),
+			service_account=None,
+			own_ibans=set(),
+			stopped_ibans=None,
+			party_accounts=[self.account_of(SUPPLIER_IBAN)],
+		)
+		rule = next(rule for rule in self.rules if rule.case == "supplier_payment")
+		evaluation = compiled(rule).evaluate(facts)
+		self.assertEqual(
+			(evaluation.truth, evaluation.unknown), (Truth.UNKNOWN, frozenset({"counterparty_known_as"}))
+		)
 
 
 class SupersededTest(TestCase):

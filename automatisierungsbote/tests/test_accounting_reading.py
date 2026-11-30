@@ -24,7 +24,14 @@ from automatisierungsbote.packs.accounting.reading import (
 	structured_fields,
 )
 from automatisierungsbote.packs.accounting.records import InvoiceKind, OpenLiability
-from automatisierungsbote.tests.accounting_data import COMPANY, CUSTOMER_IBAN, GIRO_IBAN, SAVINGS_IBAN
+from automatisierungsbote.tests.accounting_data import (
+	COMPANY,
+	CUSTOMER_IBAN,
+	GIRO_IBAN,
+	SAVINGS_IBAN,
+	SERVICE_IBAN,
+	TAX_OFFICE_IBAN,
+)
 
 
 def transaction(**fields: object) -> dict:
@@ -315,6 +322,71 @@ class KnownEmptyTest(TestCase):
 		empty = {key: None for key in reading.STOCK_FIELDS if key not in ("name", "bank_account", "company")}
 		found = self.found(transaction(**empty) | dict.fromkeys(STRUCTURED_FIELDS.values(), ""), "Service")
 		self.assertEqual({key for key, value in found.items() if value is None}, set(self.SERVICE_FACTS))
+
+
+class KnownAsTest(TestCase):
+	"""What the company knows the counterparty as, live from its own Bank Accounts and its settings, so that the
+	general rules of the parties leave its rows to the rules of their own: an own Bank Account, the payment service,
+	or a payee of liabilities by IBAN or creditor id; another counterparty where the row names its counterparty's
+	account and it is none of them; unknown for a row that names neither, and for a company without settings."""
+
+	NAMED = reading.NamedCounterparties(
+		service_ibans=(SERVICE_IBAN,),
+		payee_ibans=("de76 1234 5678 0000 0000 06",),
+		payee_creditor_ids=("de98 zzz09999999999",),
+	)
+
+	def known_as(self, named=NAMED, **fields):
+		found = facts(
+			transaction(**fields),
+			service_account=None,
+			own_ibans={SAVINGS_IBAN},
+			stopped_ibans=set(),
+			named=named,
+		)
+		return found.get("counterparty_known_as", "unknown")
+
+	def test_declared_with_its_choices(self):
+		(fact,) = (fact for fact in FACTS if fact.key == "counterparty_known_as")
+		self.assertEqual(fact.type, FactType.CODE)
+		self.assertEqual(
+			[value for value, _label in fact.choices],
+			["own_account", "payment_service", "liability_payee", "other"],
+		)
+
+	def test_each_kind_of_counterparty(self):
+		self.assertEqual(self.known_as(bank_party_iban=SAVINGS_IBAN), "own_account")
+		self.assertEqual(self.known_as(bank_party_iban=SERVICE_IBAN.lower()), "payment_service")
+		self.assertEqual(self.known_as(bank_party_iban=TAX_OFFICE_IBAN), "liability_payee")
+		self.assertEqual(
+			self.known_as(bank_party_iban=CUSTOMER_IBAN, bankbote_creditor_id="DE98ZZZ09999999999"),
+			"liability_payee",
+		)
+		self.assertEqual(
+			self.known_as(bank_party_iban=CUSTOMER_IBAN, description="SEPA CRED+DE98ZZZ09999999999"),
+			"liability_payee",
+		)
+
+	def test_an_own_account_comes_first(self):
+		named = reading.NamedCounterparties((SAVINGS_IBAN,), (SAVINGS_IBAN,), ())
+		self.assertEqual(self.known_as(named, bank_party_iban=SAVINGS_IBAN), "own_account")
+		named = reading.NamedCounterparties((SERVICE_IBAN,), (SERVICE_IBAN,), ())
+		self.assertEqual(self.known_as(named, bank_party_iban=SERVICE_IBAN), "payment_service")
+
+	def test_another_counterparty_where_the_row_names_its_counterpartys_account(self):
+		self.assertEqual(self.known_as(bank_party_iban=CUSTOMER_IBAN), "other")
+		self.assertEqual(
+			self.known_as(bank_party_iban=None, bank_party_account_number="merchant-0001@example.com"),
+			"other",
+		)
+
+	def test_unknown_without_an_account_or_without_settings(self):
+		self.assertEqual(self.known_as(bank_party_iban=None), "unknown")
+		self.assertEqual(self.known_as(bank_party_iban="DE00 broken"), "unknown")
+		self.assertEqual(self.known_as(None, bank_party_iban=TAX_OFFICE_IBAN), "unknown")
+		self.assertEqual(
+			self.known_as(bank_party_iban=None, bankbote_creditor_id="DE98ZZZ09999999999"), "liability_payee"
+		)
 
 
 class OwnAccountTest(TestCase):
