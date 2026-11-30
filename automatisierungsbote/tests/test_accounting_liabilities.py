@@ -200,3 +200,122 @@ class LiabilityPaymentTest(TestCase):
 			with self.subTest(name):
 				result = self.match(paid)
 				self.assertEqual((result.status, result.reasons), (Status.NOT_CERTAIN, (expected,)))
+
+
+WAGES_PAYOUT = row(amount=Decimal("-2480.00"), counterparty_iban=EMPLOYEE_IBAN, text="Gehalt 11/2026")
+
+
+def payout(amount: str, **fields):
+	return replace(WAGES_PAYOUT, amount=Decimal(amount), **fields)
+
+
+class NearestLiabilityTest(TestCase):
+	"""With `propose_nearest`, a payment that matches no open liability exactly is proposed against the nearest one of
+	its payee, with the difference, and never posted without a person."""
+
+	def match(self, paid, liabilities=LIABILITIES, payees=PAYEES):
+		return match_liability_payment(paid, liabilities, payees, propose_nearest=True)
+
+	def test_a_payout_that_differs_from_the_posted_liability_is_proposed_against_it(self):
+		result = self.match(WAGES_PAYOUT)
+		self.assertEqual(result.status, Status.CERTAIN)
+		lines = (
+			PostingLine(
+				Role.LIABILITY, Side.DEBIT, Decimal("2480.00"), qualifier="net_wages", party="Employee One"
+			),
+			PostingLine(Role.BANK, Side.CREDIT, Decimal("2480.00"), qualifier="giro"),
+		)
+		self.assertEqual(
+			result.value, LiabilityPayment((NET_WAGES,), Posting(DAY, "EUR", lines, proposal_only=True))
+		)
+		self.assertEqual(
+			result.reasons,
+			(
+				reason(
+					Code.NEAREST_LIABILITY,
+					amount="2480.00",
+					outstanding="2500.00",
+					difference="20.00",
+					period="2026-11",
+				),
+				reason(Code.PROPOSAL_ONLY),
+				reason(Code.PERIOD_MATCHES_REFERENCE, period="2026-11"),
+			),
+		)
+
+	def test_more_than_open_is_proposed_too(self):
+		result = self.match(payout("-2600.00", text="Gehalt"))
+		self.assertTrue(result.value.posting.proposal_only)
+		self.assertEqual(result.reasons[0].param("difference"), "100.00")
+		self.assertEqual(result.reasons[-1], reason(Code.PERIOD_NOT_IN_REFERENCE))
+
+	def test_an_exact_match_stays_certain_and_automatic(self):
+		result = self.match(payout("-2500.00"))
+		self.assertEqual(result.codes()[0], Code.LIABILITY_MATCHED)
+		self.assertFalse(result.value.posting.proposal_only)
+
+	def test_without_the_parameter_nothing_is_proposed(self):
+		result = match_liability_payment(WAGES_PAYOUT, LIABILITIES, PAYEES)
+		self.assertEqual(result.codes(), (Code.NO_LIABILITY_MATCHES_AMOUNT,))
+		self.assertIsNone(result.value)
+
+	def test_the_nearest_of_several_open_months(self):
+		october = replace(NET_WAGES, amount=Decimal("20.00"), period="2026-10")
+		result = self.match(payout("-2480.00", text="Gehalt"), liabilities=(october, NET_WAGES))
+		self.assertEqual(result.value.liabilities, (NET_WAGES,))
+		self.assertTrue(result.value.posting.proposal_only)
+
+	def test_equal_months_are_not_guessed_unless_the_text_names_the_period(self):
+		october = replace(NET_WAGES, period="2026-10")
+		liabilities = (october, NET_WAGES)
+		unclear = self.match(payout("-2480.00", text="Gehalt"), liabilities=liabilities)
+		self.assertEqual(unclear.status, Status.NOT_CERTAIN)
+		self.assertEqual(unclear.reasons, (reason(Code.NEAREST_LIABILITY_UNCLEAR, amount="2480.00"),))
+		self.assertEqual([item.liabilities for item in unclear.candidates], [(october,), (NET_WAGES,)])
+		named = self.match(payout("-2480.00", text="Gehalt 10/2026"), liabilities=liabilities)
+		self.assertEqual(named.value.liabilities, (october,))
+		self.assertEqual(named.reasons[-1], reason(Code.PERIOD_MATCHES_REFERENCE, period="2026-10"))
+		exact = self.match(payout("-2500.00", text="Gehalt"), liabilities=liabilities)
+		self.assertEqual(exact.codes(), (Code.SEVERAL_LIABILITIES_MATCH,))
+
+	def test_a_period_named_in_the_text_that_has_no_open_liability(self):
+		result = self.match(payout("-2480.00", text="Gehalt 12/2026"))
+		self.assertEqual(result.codes(), (Code.PERIOD_MISMATCH,))
+		self.assertEqual(result.reasons[0].param("quoted"), "2026-12")
+		self.assertEqual([item.liabilities for item in result.candidates], [(NET_WAGES,)])
+
+	def test_a_set_of_one_period_is_never_proposed_for_another_amount(self):
+		result = self.match(payment("-440.00", text="LSt"))
+		self.assertEqual(result.reasons, (reason(Code.NEAREST_LIABILITY_UNCLEAR, amount="440.00"),))
+		self.assertEqual([item.liabilities for item in result.candidates], [(WAGE_TAX, CHURCH_TAX)])
+
+	def test_no_open_liability_of_the_payee(self):
+		"""The payroll journal is not posted yet, or not on or before the date of the row."""
+		others = (WAGE_TAX, OTHER_NET_WAGES)
+		result = self.match(WAGES_PAYOUT, liabilities=others)
+		self.assertEqual(result.status, Status.NOT_CERTAIN)
+		self.assertEqual(result.reasons, (reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount="2480.00"),))
+		self.assertEqual(result.candidates, ())
+
+	def test_a_liability_further_away_than_its_own_amount_is_not_near(self):
+		"""What is left of an earlier month is no explanation of a whole payout."""
+		rest = replace(NET_WAGES, amount=Decimal("20.00"), period="2026-10")
+		far = self.match(payout("-2480.00", text="Gehalt"), liabilities=(rest,))
+		self.assertEqual(far.reasons, (reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount="2480.00"),))
+		self.assertEqual([item.liabilities for item in far.candidates], [(rest,)])
+		edge = self.match(payout("-40.00", text="Gehalt"), liabilities=(rest,))
+		self.assertEqual(edge.codes(), (Code.NO_LIABILITY_NEAR_AMOUNT,))
+		near = self.match(payout("-39.99", text="Gehalt"), liabilities=(rest,))
+		self.assertEqual(near.value.liabilities, (rest,))
+		self.assertEqual(near.reasons[0].param("difference"), "19.99")
+
+	def test_social_security_by_creditor_id_from_another_iban(self):
+		paid = payment(
+			"-990.40",
+			counterparty_iban=STRANGER_IBAN,
+			creditor_id="DE98ZZZ09999999999",
+			text="Beitrag 11/2026",
+		)
+		result = self.match(paid)
+		self.assertEqual(result.value.liabilities, (SOCIAL,))
+		self.assertEqual(result.reasons[0].param("difference"), "10.00")
