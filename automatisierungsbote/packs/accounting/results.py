@@ -73,6 +73,19 @@ class Code(StrEnum):
 	PERIOD_MATCHES_REFERENCE = "period_matches_reference"
 	PERIOD_NOT_IN_REFERENCE = "period_not_in_reference"
 	PERIOD_MISMATCH = "period_mismatch"
+	# The tax office and the municipality
+	TAX_TEXT_READ = "tax_text_read"
+	TAX_PART = "tax_part"
+	TAX_TEXT_NOT_UNDERSTOOD = "tax_text_not_understood"
+	TAX_TYPE_UNKNOWN = "tax_type_unknown"
+	TAX_AMOUNT_NOT_ASSIGNED = "tax_amount_not_assigned"
+	TAX_PARTS_DO_NOT_ADD_UP = "tax_parts_do_not_add_up"
+	TAX_PERIOD_NOT_ALLOWED = "tax_period_not_allowed"
+	TRADE_TAX_SEVERAL_DUE_DATES = "trade_tax_several_due_dates"
+	TAX_LIABILITY_CLEARED = "tax_liability_cleared"
+	TAX_LIABILITY_NOT_OPEN = "tax_liability_not_open"
+	OLDER_TAX_LIABILITY_OPEN = "older_tax_liability_open"
+	TAX_REFUND_OF_POSTED_LIABILITY = "tax_refund_of_posted_liability"
 	# Guards
 	COUNTERPARTY_STOPPED = "counterparty_stopped"
 	COUNTERPARTY_NOT_STOPPED = "counterparty_not_stopped"
@@ -99,6 +112,7 @@ class Code(StrEnum):
 	NO_TAX_LINE = "no_tax_line"
 	TAX_LINE = "tax_line"
 	TAX_LIABILITY_DEBITED = "tax_liability_debited"
+	TAX_ACCOUNTS_OF_RULE = "tax_accounts_of_rule"
 	# The shadow comparison
 	ROW_NOT_RECONCILED = "row_not_reconciled"
 	ROW_PARTLY_RECONCILED = "row_partly_reconciled"
@@ -178,12 +192,13 @@ class Role(StrEnum):
 	FEE_EXPENSE = "fee_expense"
 	INTEREST_INCOME = "interest_income"
 	LIABILITY = "liability"
+	ACCOUNT = "account"
 
 
 @dataclass(frozen=True)
 class PostingLine:
 	"""One line of a posting. `qualifier` says which account of the role: the own account key for `bank`, the
-	account role of the liability for `liability`; `party` is the party the line belongs to, if any."""
+	account role of the liability for `liability`, the account itself for `account`, which a rule names; `party` is the party the line belongs to, if any."""
 
 	role: Role
 	side: Side
