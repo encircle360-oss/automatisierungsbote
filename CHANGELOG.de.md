@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 b5dd6744ea7ba547a716d9ae0c2402c197e0a548a173863dd641985ef2973515 -->
+<!-- translated from CHANGELOG.md sha256 6981ed0673558f0af56dcff2ca2929e877e65dfa66240cb288197fac871624f2 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,11 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Die eigenen Banken und die Verbindlichkeiten der Einstellungen für Bankbuchungen und die Parameter einer Regel werden bearbeitet, ohne JSON zu schreiben: eine Übersicht im Formular, bei den eigenen Banken mit gekürzten IBANs, und ein Editor in einem Dialog. Die eigenen Banken haben einen Abschnitt für jedes Firmenkonto des Unternehmens, die Verbindlichkeiten eine Tabelle der Konten nach Rolle mit einer Suche der Konten, die die Einstellungen annehmen, und die Liste der Zahlungsempfänger, die Parameter ein Feld für jeden Parameter, den die Aktion erklärt, exakt gelesen, und alles andere bleibt als JSON erhalten. Übernehmen nennt jedes Problem der Prüfung mit seiner Zeile in der Sprache des Benutzers und setzt nur das Feld; Als JSON anzeigen hält den gespeicherten Wert erreichbar, und sein Format bleibt unverändert.
+- Aktionen erklären ihre Parameter mit Schlüssel, Typ (Ankreuzfeld, Zahl, Zeilen oder Text), Beschriftung, Hilfe und Platzhaltern; die sechs Aktionen des Pakets Buchhaltung erklären ihre auf Englisch und Deutsch.
 
 ## [0.1.0] - 2026-11-29
 

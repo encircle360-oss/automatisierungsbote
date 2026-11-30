@@ -24,7 +24,7 @@ A manager makes one Automation Company Settings document per company:
 
 ## Rules
 
-A manager writes a rule as a draft: the key, the title, the company, the trigger, the conditions, the action with its parameters, and the mode it starts in (Off, Shadow or Proposal). Saving checks the conditions against the facts of the trigger. Submitting releases the rule after it has been checked against everything the packs declare.
+A manager writes a rule as a draft: the key, the title, the company, the trigger, the conditions, the action with its parameters, and the mode it starts in (Off, Shadow or Proposal). The parameters show as a table; **Edit Parameters** edits each parameter the action declares with a field of its own and keeps everything else as JSON ([Rule model](rules.md#parameters)). Saving checks the conditions against the facts of the trigger. Submitting releases the rule after it has been checked against everything the packs declare.
 
 A release that the rule does not pass names each problem in the language of the user. The buttons under Actions change a released rule: Suspend, Resume and Retire with a reason, Change Mode with the new mode and a reason, and Hit-Rate Gate, which shows whether its shadow decisions allow the switch to Automatic. New Version makes a draft of the next version; releasing it retires the version before it. A draft can be discarded. The reason of each change is shown on the rule as Reason for the Last Change, and its history lists every change with its reason.
 
