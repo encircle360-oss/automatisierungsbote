@@ -99,7 +99,7 @@ def scenario_settings(person: str, wage_tax: str | None = None, **changes) -> No
 	)
 
 
-def sales_invoice(amount) -> str:
+def sales_invoice(amount, *, submit: bool = True) -> str:
 	document = frappe.get_doc(
 		{
 			"doctype": "Sales Invoice",
@@ -113,7 +113,8 @@ def sales_invoice(amount) -> str:
 			"items": [{"item_code": ITEM, "qty": 1, "rate": amount, "income_account": account("Sales")}],
 		}
 	).insert()
-	document.submit()
+	if submit:
+		document.submit()
 	return document.name
 
 
@@ -762,3 +763,215 @@ class GateScenarioTest(ScenarioTestCase):
 		self.assertEqual(self.comparisons([name]), [("Disagreed", "other_accounts")])
 		last = rules.gate_verdict(rule)
 		self.assertEqual((last.counted, last.agreed), (before.counted, before.agreed - 1))
+
+
+class WaitingScenarioTest(ScenarioTestCase):
+	"""A row whose first decision waits for something that arrives later: the service's record of a transfer, the
+	submit of the invoice it pays, the posting of the liability it pays. The sweep looks at it again by itself and
+	records the next generation once the result changes; run twice, the second sweep changes nothing. What a person
+	has handled, what is past the age limit and what was undone is not looked at again. Each scenario is rolled
+	back after it, so that the open decisions of one stay out of the sweeps of the next."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.savepoint("waiting")
+		self.addCleanup(frappe.db.rollback, save_point="waiting")
+
+	def generations(self, *names: str) -> list[int]:
+		return [self.decided(name).generation for name in names]
+
+	def sweep_twice(self, *names: str) -> None:
+		"""Two sweeps; the second records nothing about the rows."""
+		engine.sweep()
+		self.drain()
+		about = {"subject_type": "Bank Transaction", "subject": ["in", list(names)]}
+		count = frappe.db.count(DECISION, about)
+		engine.sweep()
+		self.drain()
+		self.assertEqual(frappe.db.count(DECISION, about), count)
+
+	def assert_rechecked(self, name: str, generation: int = 2):
+		decision = self.decided(name)
+		self.assertEqual(decision.generation, generation, reasons(decision))
+		self.assertEqual(reasons(decision)[-1], ("sweep_result_changed", ""))
+		return decision
+
+	def bank_row_first(self, amount, reference: str) -> tuple[str, str]:
+		"""The bank row of a payment service transfer, then the service's record a day later."""
+		bank = self.row(
+			GIRO,
+			add_days(DAY, 1),
+			deposit=amount,
+			bank_party_iban=SERVICE_IBAN,
+			description=f"Transfer {reference}",
+		)
+		waiting = self.assert_not_booked(
+			bank, checks={"bank.decision_certain"}, codes={"counterpart_missing"}
+		)
+		self.assertEqual(waiting.generation, 1)
+		record = self.row(
+			SERVICE,
+			DAY,
+			withdrawal=amount,
+			transaction_type="T0400",
+			description=f"Withdrawal to the bank\nBank reference: {reference}",
+		)
+		return bank, record
+
+	def test_a_bank_row_of_a_transfer_before_the_services_record_in_shadow(self):
+		bank, record = self.bank_row_first(261, "4RT21WB")
+		self.assertEqual(self.decided(bank).generation, 1)
+		self.sweep_twice(bank, record)
+		decision = self.assert_rechecked(bank)
+		self.assertEqual((decision.outcome, decision.mode, decision.executed), ("Certain", "Shadow", 0))
+		self.assertEqual(failed_checks(decision), set())
+		self.assertEqual(json.loads(decision.preview)["voucher"]["mirror"], record)
+		self.assertEqual(transaction_state(bank)[0], "Unreconciled")
+		self.assertEqual(self.generations(record), [1])
+
+	def test_a_bank_row_of_a_transfer_before_the_services_record_as_a_proposal(self):
+		self.use("Proposal")
+		bank, record = self.bank_row_first(262, "4RT22WB")
+		self.sweep_twice(bank, record)
+		self.assert_rechecked(bank)
+		self.assertEqual(self.generations(record), [1])
+		transit = account("Money in transit")
+		before = balance(transit)
+		self.confirm(record, "service_transfer")
+		decision = self.confirm(bank, "service_transfer_bank")
+		self.assertEqual(json.loads(decision.preview)["voucher"]["mirror"], record)
+		self.assertEqual(balance(transit), before)
+
+	def test_a_bank_row_of_a_transfer_before_the_services_record_posted_by_the_sweep(self):
+		self.use("Automatic", automatic=True)
+		transit = account("Money in transit")
+		before = balance(transit)
+		bank, record = self.bank_row_first(263, "4RT23WB")
+		self.assert_executed(record, "service_transfer")
+		self.sweep_twice(bank, record)
+		self.assert_rechecked(bank)
+		decision = self.assert_executed(bank, "service_transfer_bank")
+		self.assertEqual(json.loads(decision.preview)["voucher"]["mirror"], record)
+		self.assertEqual(balance(transit), before)
+		self.assertEqual(self.generations(bank, record), [2, 1])
+
+	def test_a_transfer_whose_record_comes_first_needs_no_second_look(self):
+		self.use("Automatic", automatic=True)
+		record = self.row(
+			SERVICE,
+			DAY,
+			withdrawal=264,
+			transaction_type="T0400",
+			description="Withdrawal to the bank\nBank reference: 4RT24WB",
+		)
+		bank = self.row(
+			GIRO, add_days(DAY, 1), deposit=264, bank_party_iban=SERVICE_IBAN, description="Transfer 4RT24WB"
+		)
+		self.sweep_twice(bank, record)
+		self.assert_executed(record, "service_transfer")
+		self.assert_executed(bank, "service_transfer_bank")
+		self.assertEqual(self.generations(bank, record), [1, 1])
+
+	def test_a_payment_before_its_invoice_is_submitted(self):
+		for mode in ("Proposal", "Automatic"):
+			with self.subTest(mode=mode):
+				self.use(mode, automatic=mode == "Automatic")
+				amount = 1517 if mode == "Proposal" else 1518
+				invoice = sales_invoice(amount, submit=False)
+				name = self.row(
+					GIRO, DAY, deposit=amount, bank_party_iban=CUSTOMER_IBAN, description=f"Zahlung {invoice}"
+				)
+				self.assert_not_booked(name, checks={"bank.decision_certain"})
+				self.sweep_twice(name)
+				self.assertEqual(self.generations(name), [1])
+				frappe.get_doc("Sales Invoice", invoice).submit()
+				self.sweep_twice(name)
+				self.assert_rechecked(name)
+				if mode == "Proposal":
+					decision = self.confirm(name, "sales_invoice")
+				else:
+					decision = self.assert_executed(name, "sales_invoice", "Payment Entry")
+				self.assertEqual(
+					exact(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")), Decimal(0)
+				)
+				self.assertEqual(decision.result_type, "Payment Entry")
+
+	def test_an_invoice_submitted_before_its_payment_needs_no_second_look(self):
+		self.use("Automatic", automatic=True)
+		invoice = sales_invoice(1519)
+		name = self.row(
+			GIRO, DAY, deposit=1519, bank_party_iban=CUSTOMER_IBAN, description=f"Zahlung {invoice}"
+		)
+		self.sweep_twice(name)
+		self.assert_executed(name, "sales_invoice", "Payment Entry")
+		self.assertEqual(self.generations(name), [1])
+
+	def test_a_liability_payment_before_the_liability_is_posted(self):
+		self.use("Automatic", automatic=True)
+		liability = account("Wage tax payable")
+		name = self.row(
+			GIRO, DAY, withdrawal=518.27, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
+		)
+		self.assert_not_booked(name, checks={"bank.decision_certain"}, codes={"no_liability_matches_amount"})
+		before = balance(liability)
+		post_liability(liability, 518.27)
+		self.sweep_twice(name)
+		self.assert_rechecked(name)
+		self.assert_executed(name, "wage_tax")
+		self.assertEqual(balance(liability), before)
+
+	def test_a_waiting_proposal_keeps_its_generation_while_nothing_arrives(self):
+		self.use("Proposal")
+		name = self.row(
+			GIRO, add_days(DAY, 1), deposit=265, bank_party_iban=SERVICE_IBAN, description="Transfer 4RT25WB"
+		)
+		for _sweep in range(3):
+			engine.sweep()
+			self.drain()
+		self.assertEqual(frappe.db.count(DECISION, {"subject_type": "Bank Transaction", "subject": name}), 1)
+		self.assertEqual(self.generations(name), [1])
+
+	def test_a_rejected_a_confirmed_and_an_undone_decision_are_not_looked_at_again(self):
+		self.use("Proposal")
+		rejected = self.row(
+			GIRO, DAY, withdrawal=519.31, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
+		)
+		with as_user(user("manager")):
+			decisions.reject(self.decided(rejected).name, "Paid twice, the bank returns it")
+		confirmed = self.row(GIRO, DAY, withdrawal=6.17, description="Kontoführungsentgelt")
+		self.confirm(confirmed, "fee")
+		self.use("Automatic", automatic=True)
+		post_liability(account("Wage tax payable"), 519.32)
+		undone = self.row(
+			GIRO, DAY, withdrawal=519.32, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
+		)
+		self.undo(self.assert_executed(undone, "wage_tax"), "519.32")
+		post_liability(account("Wage tax payable"), 519.31)
+		self.sweep_twice(rejected, confirmed, undone)
+		self.assertEqual(self.generations(rejected, confirmed, undone), [1, 1, 1])
+		self.assertEqual(self.decided(rejected).review, "Rejected")
+		self.assertEqual(transaction_state(undone), ("Unreconciled", Decimal("519.32")))
+		self.assertEqual(transaction_state(rejected)[0], "Unreconciled")
+
+	def test_a_waiting_decision_past_the_age_limit_stays_for_a_person(self):
+		self.use("Proposal")
+		name = self.row(
+			GIRO, DAY, withdrawal=520.41, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
+		)
+		frappe.db.set_value(
+			DECISION,
+			self.decided(name).name,
+			"creation",
+			now_datetime() - timedelta(days=engine.RECHECK_DAYS + 1),
+			update_modified=False,
+		)
+		post_liability(account("Wage tax payable"), 520.41)
+		self.sweep_twice(name)
+		self.assertEqual(self.generations(name), [1])
+		with as_user(user("manager")):
+			self.assertGreaterEqual(engine.health(COMPANY)["left_for_person"], 1)
+			with self.assertRaises(frappe.ValidationError):
+				decisions.confirm(self.decided(name).name)
+			with mock.patch.object(engine, "_enqueue_after_commit") as scheduled:
+				engine.reevaluate("Bank Transaction", name)
+		scheduled.assert_called_once_with("Bank Transaction", name, 2)

@@ -230,6 +230,57 @@ class HandlingTest(ModelStepTestCase):
 		self.assertEqual(call.args[0]["kind"], "fee")
 		self.assertEqual(call.args[1]["rule"]["answer_as"], "kind")
 
+	def recheck(self) -> tuple[int, int]:
+		"""The second look of the sweep at every open decision of the company, so also at those of this test."""
+		return engine._recheck_company(site_registry.registry(), COMPANY, limit=100000)
+
+	def test_the_sweep_never_asks_the_model_again_and_leaves_a_decision_with_a_model_step_to_a_person(self):
+		self.model_rule("Proposal")
+		name = transaction()
+		record = self.evaluate(name)
+		asked = len(self.transport.requests)
+
+		def provide_again(document):
+			return {**pack.provide_transaction(document), pack.DESCRIPTION: f"{document.description} again"}
+
+		self.use_registry(pack.engine_registry(provide_transaction=provide_again))
+		with mock.patch.object(flow_adapter, "ask", side_effect=AssertionError("the model was asked")) as ask:
+			self.recheck()
+		self.assertEqual((ask.call_count, len(self.transport.requests)), (0, asked))
+		self.assertEqual([row.name for row in decisions_about(name)], [record])
+
+	def test_a_document_whose_rule_with_a_model_step_applies_only_now_is_left_to_a_person(self):
+		reference = f"RE-{MARKER['value']}"
+		self.model_rule(
+			"Proposal",
+			conditions=[
+				{
+					"condition_group": 1,
+					"fact": pack.DESCRIPTION,
+					"operator": "starts with",
+					"value": fee_text(),
+				},
+				{"condition_group": 1, "fact": pack.REFERENCE, "operator": "equals", "value": reference},
+			],
+		)
+		name = transaction()
+		self.evaluate(name)
+		(first,) = decisions_about(name)
+		self.assertEqual(
+			(first.outcome, self.decision(first.name).prompt_template or None), ("Candidate", None)
+		)
+		asked = len(self.transport.requests)
+		frappe.db.set_value("Bank Transaction", name, "reference_number", reference)
+		with mock.patch.object(flow_adapter, "ask", side_effect=AssertionError("the model was asked")) as ask:
+			self.recheck()
+		self.assertEqual((ask.call_count, len(self.transport.requests)), (0, asked))
+		self.assertEqual(len(decisions_about(name)), 1)
+		with as_user(user("manager")), mock.patch.object(engine, "_enqueue_after_commit") as scheduled:
+			engine.reevaluate("Bank Transaction", name)
+		scheduled.assert_called_once_with("Bank Transaction", name, 2)
+		self.evaluate(name, 2)
+		self.assertEqual(len(self.transport.requests), asked + 1)
+
 
 class GateTest(ModelStepTestCase):
 	def shadow_decisions(self, count: int) -> list[str]:

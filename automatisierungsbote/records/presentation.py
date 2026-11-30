@@ -69,6 +69,7 @@ CORE_REASONS: Mapping[str, str] = {
 	"model_provider_error": "The provider of the model reported an error.",
 	"subject_handled": "Another decision about the document was executed already, so nothing was executed.",
 	"execution_failed": "Executing the action failed, so nothing was posted and a person decides ({detail}).",
+	"sweep_result_changed": "Evaluated again by the sweep because the result changed.",
 }
 """The sentence of each reason code the core and the app give, with the detail of the reason as `{detail}`."""
 CHECKS_FAILED = "The checks {detail} did not pass, so a person decides."
@@ -315,14 +316,14 @@ def _status(decision: _Decision) -> dict[str, str]:
 		label, color = STATUS_EXECUTED, "green"
 	elif fields.get("review"):
 		label, color = str(fields["review"]), "blue"
+	elif decision.circumstances.superseded_by:
+		label, color = STATUS_SUPERSEDED, "gray"
 	elif fields.get("mode") == "Shadow":
 		label, color = STATUS_SHADOW.get(str(fields.get("shadow_agreement") or ""), STATUS_SHADOW["Unknown"])
 	elif fields.get("outcome") == "None":
 		label, color = STATUS_NONE, "gray"
 	elif fields.get("mode") == "Proposal" and fields.get("outcome") in ("Proposal", "Candidate"):
-		if decision.circumstances.superseded_by:
-			label, color = STATUS_SUPERSEDED, "gray"
-		elif fields["outcome"] == "Proposal":
+		if fields["outcome"] == "Proposal":
 			label, color = STATUS_OPEN, "orange"
 		else:
 			label, color = "Candidate", "orange"

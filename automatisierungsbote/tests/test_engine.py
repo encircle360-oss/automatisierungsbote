@@ -14,6 +14,7 @@ from unittest import mock
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_to_date, now_datetime
 
 from automatisierungsbote import decisions, engine, rules, site_registry
 from automatisierungsbote.core.evaluation import StepFailed
@@ -707,11 +708,11 @@ class SweepTest(EngineTestCase):
 		with as_user(user("manager")):
 			health = engine.health(self.company)
 			self.assertEqual((health["unevaluated"], health["failed"]), (1, 0))
-			self.assertEqual(set(health), {"unevaluated", "failed", "errors"})
+			self.assertEqual(set(health), {"unevaluated", "failed", "errors", "left_for_person"})
 			with self.scheduled() as scheduled:
 				result = engine.run_sweep(self.company)
 			self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
-			self.assertEqual(result, {"enqueued": 1, "compared": 0})
+			self.assertEqual(result, {"enqueued": 1, "rechecked": 0, "changed": 0, "compared": 0})
 			with self.assertRaises(frappe.ValidationError):
 				engine.run_sweep("No Such Company")
 
@@ -722,6 +723,339 @@ class SweepTest(EngineTestCase):
 			),
 			"*/15 * * * *",
 		)
+
+
+def waiting_rule(mode: str, company: str, reference: str):
+	"""A released rule of the company that matches a fee only once its transaction names the reference: until
+	then its decision is a candidate that waits for the reference."""
+	return transaction_rule(
+		mode,
+		company=company,
+		conditions=[
+			{"condition_group": 1, "fact": pack.DESCRIPTION, "operator": "starts with", "value": fee_text()},
+			{"condition_group": 1, "fact": pack.REFERENCE, "operator": "equals", "value": reference},
+		],
+	)
+
+
+class RecheckTestCase(EngineTestCase):
+	"""Each test has a company of its own, so that the open decisions of other tests stay out of its sweeps."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.delete("Error Log", {"method": engine.ERROR_TITLE})
+		marker = MARKER["value"]
+		self.reference = f"RE-{marker}"
+		self.company = helpers.make_company(
+			f"Automatisierungsbote Wiedervorlage {marker} GmbH", marker[:5].upper()
+		)
+		frappe.get_doc(
+			{
+				"doctype": SETTINGS,
+				"company": self.company,
+				"evaluation_enabled": 1,
+				"evaluate_from": "2026-02-01",
+				"acting_user": user("acting"),
+			}
+		).insert(ignore_permissions=True)
+
+	def waiting(self, mode: str = "Proposal", *, rule: bool = True) -> str:
+		"""A transaction of the company whose first decision waits for its reference."""
+		if rule:
+			waiting_rule(mode, self.company, self.reference)
+		with self.scheduled():
+			name = transaction(company=self.company)
+		engine.evaluate("Bank Transaction", name, 1)
+		(first,) = decisions_about(name)
+		self.assertEqual((first.outcome, codes(first)), ("Candidate", ["facts_unknown"]))
+		return name
+
+	def arrive(self, name: str) -> None:
+		"""What the decision waits for arrives: the transaction names the reference."""
+		frappe.db.set_value("Bank Transaction", name, "reference_number", self.reference)
+
+	def recheck(self, limit: int = engine.RECHECK_BATCH) -> tuple[int, int]:
+		return engine._recheck_company(site_registry.registry(), self.company, limit)
+
+
+class RecheckTest(RecheckTestCase):
+	def test_a_waiting_proposal_is_evaluated_again_once_what_it_waits_for_arrives(self):
+		name = self.waiting("Proposal")
+		self.assertEqual(self.recheck(), (1, 0))
+		self.assertEqual(len(decisions_about(name)), 1)
+		self.arrive(name)
+		self.assertEqual(self.recheck(), (1, 1))
+		first, second = decisions_about(name)
+		self.assertEqual(
+			(second.generation, second.outcome, second.mode, second.executed), (2, "Proposal", "Proposal", 0)
+		)
+		self.assertEqual(codes(second), ["mode_proposal", "sweep_result_changed"])
+		self.assertEqual(second.owner, user("acting"))
+		queue = [row.name for row in decisions.open_proposals(self.company, limit=1000)]
+		self.assertIn(second.name, queue)
+		self.assertNotIn(first.name, queue)
+		self.assertTrue(decisions.verify(second.name)["valid"])
+		self.assertEqual(self.recheck(), (1, 0))
+		self.assertEqual(len(decisions_about(name)), 2)
+		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_a_superseded_proposal_names_the_newer_decision_when_a_person_confirms_it(self):
+		transaction_rule("Proposal", company=self.company)
+		with self.scheduled():
+			name = transaction(company=self.company)
+		first = engine.evaluate("Bank Transaction", name, 1)
+
+		def provide_again(document):
+			return {**pack.provide_transaction(document), pack.DESCRIPTION: f"{document.description} again"}
+
+		self.use_registry(pack.engine_registry(provide_transaction=provide_again))
+		self.assertEqual(self.recheck(), (1, 1))
+		_first, second = decisions_about(name)
+		with as_user(user("manager")):
+			with self.assertRaises(frappe.ValidationError) as refused:
+				decisions.confirm(first)
+			self.assertIn(second.name, str(refused.exception))
+			with self.assertRaises(frappe.ValidationError):
+				decisions.change(first, '{"priority": "High"}')
+		self.assertEqual(frappe.db.get_value(DECISION, first, "executed"), 0)
+
+	def test_a_waiting_shadow_decision_becomes_certain_and_is_then_left_alone(self):
+		name = self.waiting("Shadow")
+		self.arrive(name)
+		self.assertEqual(self.recheck(), (1, 1))
+		_first, second = decisions_about(name)
+		self.assertEqual((second.outcome, second.mode, second.executed), ("Certain", "Shadow", 0))
+		self.assertEqual(codes(second), ["shadow", "sweep_result_changed"])
+		self.assertIn(second.name, [row.name for row in engine._pending_comparisons(1000, self.company)])
+		self.assertEqual(self.recheck(), (0, 0))
+
+	def test_automatic_execution_after_a_second_look_follows_the_rules_of_a_first_evaluation(self):
+		name = self.waiting("Automatic")
+		self.arrive(name)
+		self.assertEqual(self.recheck(), (1, 1))
+		_first, second = decisions_about(name)
+		self.assertEqual((second.outcome, second.mode, second.executed), ("Proposal", "Proposal", 0))
+		self.assertEqual(codes(second), ["automatic_not_allowed", "sweep_result_changed"])
+		self.settings(self.company, automatic_allowed=1)
+		other = self.waiting(rule=False)
+		self.arrive(other)
+		self.assertEqual(self.recheck(), (2, 2))
+		for subject, generation in ((name, 3), (other, 2)):
+			executed = decisions_about(subject)[-1]
+			self.assertEqual(
+				(executed.generation, executed.outcome, executed.mode, executed.executed),
+				(generation, "Certain", "Automatic", 1),
+			)
+			self.assertEqual(codes(executed), ["certain", "sweep_result_changed"])
+			self.assertEqual(frappe.db.get_value("ToDo", executed.result_document, "owner"), user("acting"))
+		self.assertEqual(self.recheck(), (0, 0))
+		self.assertEqual([len(decisions_about(subject)) for subject in (name, other)], [3, 2])
+
+	def test_handled_and_undone_decisions_are_not_looked_at_again(self):
+		self.settings(self.company, automatic_allowed=1)
+		rejected = self.waiting("Automatic")
+		with as_user(user("manager")):
+			decisions.reject(decisions_about(rejected)[0].name, "Booked by hand")
+		undone = self.waiting(rule=False)
+		self.arrive(undone)
+		self.assertEqual(self.recheck(), (1, 1))
+		with as_user(user("manager")):
+			decisions.undo(decisions_about(undone)[-1].name, "Posted by mistake")
+		self.arrive(rejected)
+		counts = [len(decisions_about(name)) for name in (rejected, undone)]
+		self.assertEqual(counts, [1, 2])
+		self.assertEqual(self.recheck(), (0, 0))
+		self.assertEqual([len(decisions_about(name)) for name in (rejected, undone)], counts)
+		with as_user(user("manager")), self.scheduled() as scheduled:
+			engine.reevaluate("Bank Transaction", undone)
+		self.assertEqual(scheduled, [("Bank Transaction", undone, 3)])
+
+	def test_a_decision_past_the_age_limit_stays_for_a_person_and_shows_in_the_health(self):
+		old = self.waiting("Proposal")
+		recent = self.waiting(rule=False)
+		frappe.db.set_value(
+			DECISION,
+			decisions_about(old)[0].name,
+			"creation",
+			add_to_date(now_datetime(), days=-(engine.RECHECK_DAYS + 1)),
+			update_modified=False,
+		)
+		for name in (old, recent):
+			self.arrive(name)
+		self.assertEqual(self.recheck(), (1, 1))
+		self.assertEqual((len(decisions_about(old)), len(decisions_about(recent))), (1, 2))
+		with as_user(user("manager")):
+			self.assertEqual(engine.health(self.company)["left_for_person"], 1)
+			with self.scheduled():
+				self.assertEqual(engine.run_sweep(self.company)["rechecked"], 1)
+
+	def test_a_document_out_of_the_scope_of_its_company_is_not_evaluated_again(self):
+		name = self.waiting("Proposal")
+		self.arrive(name)
+		self.settings(self.company, evaluate_from="2026-12-01")
+		self.assertEqual(self.recheck(), (0, 0))
+		frappe.db.set_value(SETTINGS, self.company, {"evaluate_from": "2026-02-01", "evaluation_enabled": 0})
+		self.assertEqual(self.recheck(), (0, 0))
+		self.assertEqual(len(decisions_about(name)), 1)
+
+	def test_the_same_result_again_records_and_logs_nothing_for_the_document(self):
+		name = self.waiting("Proposal")
+		self.log.lines.clear()
+		for _sweep in range(3):
+			self.assertEqual(self.recheck(), (1, 0))
+		self.assertEqual(len(decisions_about(name)), 1)
+		self.assertEqual(set(self.log.events()), {"rechecked"})
+		self.assertFalse(any(name in line for line in self.log.lines))
+
+	def test_the_sweep_looks_at_a_bounded_number_oldest_look_first_and_in_turn(self):
+		names = [self.waiting("Proposal")] + [self.waiting(rule=False) for _index in range(2)]
+		for index, name in enumerate(names):
+			frappe.db.set_value(
+				DECISION,
+				decisions_about(name)[0].name,
+				"creation",
+				add_to_date(now_datetime(), minutes=index - 10),
+				update_modified=False,
+			)
+		looked: list[str] = []
+
+		def look(registry, row):
+			looked.append(row.subject)
+			return engine.SAME
+
+		with mock.patch.object(engine, "_recheck", side_effect=look):
+			for _sweep in range(3):
+				self.assertEqual(self.recheck(limit=2), (2, 0))
+			self.assertEqual(looked, [names[0], names[1], names[2], names[0], names[1], names[2]])
+			looked.clear()
+			frappe.cache.delete_value(engine.recheck_cursor(self.company))
+			self.recheck(limit=2)
+			self.assertEqual(looked, names[:2])
+
+	def test_an_error_in_one_document_neither_stops_the_others_nor_raises_and_it_waits_a_day(self):
+		first = self.waiting("Proposal")
+		second = self.waiting(rule=False)
+		for name in (first, second):
+			self.arrive(name)
+		released = engine._released_rules
+		calls = []
+
+		def fail_once(*arguments):
+			calls.append(arguments)
+			if len(calls) == 1:
+				raise RuntimeError("broken")
+			return released(*arguments)
+
+		with mock.patch.object(engine, "_released_rules", side_effect=fail_once):
+			self.assertEqual(self.recheck(), (1, 1))
+		(failed,) = [name for name in (first, second) if len(decisions_about(name)) == 1]
+		self.assertTrue(
+			frappe.db.exists("Error Log", {"method": engine.ERROR_TITLE, "reference_name": failed})
+		)
+		self.assertIn("evaluation_failed", self.log.events())
+		self.assertEqual(self.recheck(), (1, 0))
+		self.assertEqual(len(decisions_about(failed)), 1)
+		with mock.patch.object(engine, "_open_decisions", side_effect=RuntimeError("broken")):
+			engine.sweep()
+		self.assertIn("sweep_failed", self.log.events())
+
+	def test_a_failed_execution_is_not_tried_again_by_the_sweep(self):
+		def refuse(preview):
+			frappe.throw("The test action refuses.")
+
+		self.settings(self.company, automatic_allowed=1)
+		self.use_registry(pack.engine_registry(execute=refuse))
+		name = self.waiting("Automatic")
+		self.arrive(name)
+		self.assertEqual(self.recheck(), (1, 1))
+		_first, failed = decisions_about(name)
+		self.assertEqual((failed.outcome, failed.executed), ("Proposal", 0))
+		self.assertEqual(codes(failed), ["sweep_result_changed", "execution_failed"])
+		self.assertEqual(self.recheck(), (0, 0))
+		self.assertEqual(len(decisions_about(name)), 2)
+
+	def test_without_a_valid_acting_user_nothing_is_looked_at(self):
+		name = self.waiting("Proposal")
+		self.arrive(name)
+		self.settings(self.company, acting_user=None)
+		self.assertEqual(self.recheck(), (0, 0))
+		self.assertEqual(len(decisions_about(name)), 1)
+
+
+def _recheck_in_own_connection(site: str, sites_path: str, company: str, barrier, results: list, index: int):
+	frappe.init(site, sites_path=sites_path)
+	frappe.connect()
+	try:
+		frappe.set_user("Administrator")
+		with site_registry.using(pack.engine_registry()):
+			barrier.wait(timeout=30)
+			results[index] = engine._recheck_company(site_registry.registry(), company)
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- each thread is a worker of its own
+	finally:
+		frappe.destroy()
+
+
+def _hold_in_own_connection(site: str, sites_path: str, record: str, held, release):
+	"""A person handling a decision: its row stays locked until `release` is set."""
+	frappe.init(site, sites_path=sites_path)
+	frappe.connect()
+	try:
+		frappe.db.get_value(DECISION, record, "name", for_update=True)
+		held.set()
+		release.wait(timeout=30)
+		frappe.db.rollback()
+	finally:
+		frappe.destroy()
+
+
+class RecheckConcurrencyTest(RecheckTestCase):
+	"""Workers in connections of their own, on data the test commits; the company stops evaluating at the end."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+		frappe.db.set_value(SETTINGS, self.company, "evaluation_enabled", 0)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the committed company no longer evaluates
+		super().tearDown()
+
+	def test_two_workers_sweeping_at_once_record_one_new_generation(self):
+		name = self.waiting("Proposal")
+		self.arrive(name)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the workers read the decision in their own connections
+		results: list = [None, None]
+		barrier = threading.Barrier(2)
+		threads = [
+			threading.Thread(
+				target=_recheck_in_own_connection,
+				args=(frappe.local.site, frappe.local.sites_path, self.company, barrier, results, index),
+			)
+			for index in range(2)
+		]
+		for thread in threads:
+			thread.start()
+		for thread in threads:
+			thread.join()
+		self.assertEqual(sum(changed for _looked, changed in results), 1, results)
+		self.assertEqual([row.generation for row in decisions_about(name)], [1, 2])
+
+	def test_a_decision_a_person_is_handling_is_skipped(self):
+		name = self.waiting("Proposal")
+		self.arrive(name)
+		record = decisions_about(name)[0].name
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the person holds the decision in an own connection
+		held, release = threading.Event(), threading.Event()
+		holder = threading.Thread(
+			target=_hold_in_own_connection,
+			args=(frappe.local.site, frappe.local.sites_path, record, held, release),
+		)
+		holder.start()
+		try:
+			self.assertTrue(held.wait(timeout=30))
+			self.assertEqual(self.recheck(), (0, 0))
+		finally:
+			release.set()
+			holder.join()
+		self.assertEqual(len(decisions_about(name)), 1)
+		self.assertEqual(self.recheck(), (1, 1))
 
 
 class ComparisonTest(EngineTestCase):

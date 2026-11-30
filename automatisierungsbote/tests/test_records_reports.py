@@ -131,6 +131,20 @@ class MonthlyTest(TestCase):
 		)
 		self.assertEqual([(row["model_answers"], row["model_agreed"]) for row in rows], [(None, None)] * 3)
 
+	def test_a_document_the_sweep_evaluated_again_counts_its_posting_once(self):
+		"""The waiting proposal and the generation the sweep posted are two decisions about one document; only the
+		second is executed, so the month counts one posting and its amount once."""
+		waiting = decision("dec-1", subject="row-1", generation=1)
+		posted = executed("dec-2", subject="row-1", generation=2)
+		row, total = monthly([waiting, posted], REGISTRY, translate)
+		self.assertEqual(counts(row), (2, 1, 0, 0, 0, 0))
+		self.assertEqual(
+			(row["executed_amount"], total["executed_amount"]), (Decimal("7.50"), Decimal("7.50"))
+		)
+		self.assertEqual(
+			[item["decision"] for item in postings([waiting, posted], {}, REGISTRY, translate)], ["dec-2"]
+		)
+
 	def test_nothing_is_added_across_currencies(self):
 		rows = monthly(
 			[executed("dec-1"), executed("dec-2", facts=FACTS | {"currency": "USD"})], REGISTRY, translate
