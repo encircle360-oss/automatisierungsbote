@@ -3,7 +3,9 @@
 The decisions, the previews and the checks are pure functions without Frappe; `site` reads and writes the site and
 imports Frappe only inside its functions."""
 
-from automatisierungsbote.core.registry import Action, Comparer, FactProvider, Registry, Trigger
+from dataclasses import replace
+
+from automatisierungsbote.core.registry import Action, Comparer, FactProvider, Registry, Remedy, Trigger
 from automatisierungsbote.packs.accounting import labels, site, views
 from automatisierungsbote.packs.accounting.actions import DECLARED
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
@@ -13,6 +15,9 @@ from automatisierungsbote.packs.accounting.suggestions import IDENTITY
 NAME = "accounting"
 TRIGGER = "bank.transaction_submitted"
 COMPARER = "bank.reconciliation"
+REMEDIES = {"bank.counterparty_of_party": Remedy(site.offer_iban, site.remember_iban)}
+"""What a person may do with a confirmation despite a check: a payer whose IBAN the books do not know for the party of
+the invoice is recorded as a Bank Account of the party, so that the next payment from it is recognised."""
 
 
 def is_submitted_transaction(document: object) -> bool:
@@ -55,7 +60,7 @@ def register(registry: Registry) -> None:
 			pack=NAME,
 		)
 	for check in (*CHECKS, *ACTION_CHECKS):
-		registry.declare(check, pack=NAME)
+		registry.declare(replace(check, remedy=REMEDIES.get(check.name)), pack=NAME)
 	registry.declare(
 		Comparer(
 			COMPARER,

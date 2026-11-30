@@ -5,7 +5,8 @@
 // here; markup is only what this script writes. The reviewer and the manager handle an open proposal, undo an
 // executed decision, have the document evaluated again and are offered the new decision once it exists, or make a
 // draft rule from a decision no rule matched; every reader can verify it against its canonical form and digest. Change shows a control
-// for each parameter the action declares, filled with the rule's values.
+// for each parameter the action declares, filled with the rule's values. Confirm asks the server first which checks
+// the person confirms despite, which refuse, and what the failed checks offer to remember with the confirmation.
 const DECISIONS = "automatisierungsbote.decisions";
 const RULES = "automatisierungsbote.rules";
 const COLORS = ["orange", "green", "gray", "blue", "red"];
@@ -276,6 +277,80 @@ function confirm_html(view) {
 		return question_html;
 	}
 	return `<p>${e(view.headline[1])}</p>${voucher_html(view.proposal)}${question_html}`;
+}
+
+function checks_list_html(items) {
+	return `<ul>${items.map((item) => `<li><strong>${e(item.title)}</strong>: ${e(item.text)}</li>`).join("")}</ul>`;
+}
+
+// Confirm: the proposed voucher, the checks that refuse it (then nothing can be confirmed), the checks the person
+// confirms it despite, and each remedy a failed check offers as a check box, off by default, with its own fields.
+function confirm_dialog(frm) {
+	frappe.call({ method: DECISIONS + ".confirmation", args: { decision: frm.doc.name } }).then(({ message }) => {
+		const fields = [{ fieldname: "proposal", fieldtype: "HTML", options: confirm_html(frm.automatisierungsbote_view) }];
+		if (message.refused.length) {
+			const intro_html = e(__("Checks that protect the books do not pass, so the proposal cannot be confirmed:"));
+			fields.push({
+				fieldname: "refused",
+				fieldtype: "HTML",
+				options: `<div class="alert alert-danger" role="alert">${intro_html}${checks_list_html(message.refused)}</div>`,
+			});
+		}
+		if (message.despite.length) {
+			const intro_html = e(__("These checks keep the voucher from being posted without a person. Confirming posts it despite them:"));
+			fields.push({
+				fieldname: "despite",
+				fieldtype: "HTML",
+				options: `<div class="alert alert-warning" role="alert">${intro_html}${checks_list_html(message.despite)}</div>`,
+			});
+		}
+		const remedies = message.refused.length ? [] : message.remedies;
+		remedies.forEach((remedy, index) => {
+			const key = `remedy_${index}`;
+			fields.push({
+				fieldname: key,
+				fieldtype: "Check",
+				label: e(remedy.label),
+				description: e(remedy.disabled || remedy.description || ""),
+				read_only: remedy.disabled ? 1 : 0,
+				default: 0,
+			});
+			for (const field of remedy.fields || []) {
+				fields.push({
+					...field,
+					label: e(field.label || ""),
+					fieldname: `${key}_${field.fieldname}`,
+					depends_on: `eval:doc.${key}`,
+					mandatory_depends_on: `eval:doc.${key}`,
+				});
+			}
+		});
+		const dialog = new frappe.ui.Dialog({
+			title: __("Confirm"),
+			fields,
+			primary_action_label: __("Confirm"),
+			primary_action(values) {
+				if (message.refused.length) {
+					return;
+				}
+				const chosen = {};
+				remedies.forEach((remedy, index) => {
+					const key = `remedy_${index}`;
+					if (values[key] && !remedy.disabled) {
+						chosen[remedy.check] = Object.fromEntries(
+							(remedy.fields || []).map((field) => [field.fieldname, values[`${key}_${field.fieldname}`]])
+						);
+					}
+				});
+				dialog.hide();
+				call(frm, "confirm", Object.keys(chosen).length ? { remedies: JSON.stringify(chosen) } : {});
+			},
+		});
+		if (message.refused.length) {
+			dialog.get_primary_btn().prop("disabled", true);
+		}
+		dialog.show();
+	});
 }
 
 function parameter_html(item) {
@@ -556,9 +631,7 @@ frappe.ui.form.on("Automation Decision", {
 		}
 		const open = frm.doc.mode === "Proposal" && !frm.doc.review && !frm.doc.executed;
 		if (open && frm.doc.outcome === "Proposal" && frm.doc.preview && frm.doc.rule) {
-			frm.add_custom_button(__("Confirm"), () =>
-				frappe.confirm(confirm_html(frm.automatisierungsbote_view), () => call(frm, "confirm", {}))
-			);
+			frm.add_custom_button(__("Confirm"), () => confirm_dialog(frm));
 			frm.add_custom_button(__("Change"), () => change(frm));
 		}
 		if (open && ["Proposal", "Candidate"].includes(frm.doc.outcome)) {

@@ -1,7 +1,8 @@
 """The action `bank.invoice_payment`: the payment of exactly one open invoice the row names, as a Payment Entry, and
-the check it brings, whether the payer is the party of the invoice."""
+the checks it brings: whether the payer is the party of the invoice, and whether the payer is recorded for another
+party."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from automatisierungsbote.core.results import CheckResult
 from automatisierungsbote.packs.accounting.actions.parts import (
@@ -106,7 +107,7 @@ IBAN_CODES = (
 def counterparty_of_party(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	"""Passes when the row's counterparty IBAN is an IBAN of the invoice's party; fails when the decision could not
 	check it, because the row or the party has no IBAN, or when it is another IBAN. A payer that the books do not
-	know is never taken for the party without a person."""
+	know is never taken for the party without a person; a person may confirm despite it."""
 	name = "bank.counterparty_of_party"
 	reasons = preview.get("reasons")
 	found = [
@@ -118,6 +119,63 @@ def counterparty_of_party(facts: Mapping[str, object], preview: Mapping[str, obj
 		return check_unknown(name, "counterparty_iban")
 	first = min(found, key=lambda item: IBAN_CODES.index(item["code"]))
 	return check_result(name, first["code"] == IBAN_CODES[0], first["code"], first.get("params"))
+
+
+OTHER_PARTY_FIELD = "counterparty_parties"
+"""The key of the preview of an invoice payment that names the parties whose Bank Accounts carry the row's IBAN, each
+as `[party type, party]`; the site adds it to the build (`site.Builder`)."""
+
+
+def with_counterparty_parties(
+	preview: Mapping[str, object], parties: Iterable[tuple[str, str]]
+) -> dict[str, object]:
+	"""The preview of an invoice payment with the parties whose Bank Accounts carry the row's IBAN, each once and in
+	order; the preview of another action as it is."""
+	if preview.get("action") != INVOICE_PAYMENT:
+		return dict(preview)
+	return {**preview, OTHER_PARTY_FIELD: [list(item) for item in sorted(set(parties))]}
+
+
+def _text(value: object) -> bool:
+	return isinstance(value, str) and bool(value.strip())
+
+
+def _parties(value: object) -> list[tuple[str, str]] | None:
+	if not isinstance(value, list | tuple):
+		return None
+	found = []
+	for item in value:
+		if not isinstance(item, list | tuple) or len(item) != 2 or not all(_text(part) for part in item):
+			return None
+		found.append((item[0], item[1]))
+	return found
+
+
+def counterparty_not_other_party(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Fails when the row's IBAN is recorded on a Bank Account of another party than the voucher's: the money came
+	from or goes to someone the books know as another party, so it is not posted for this one, also not after a
+	person confirmed it. An IBAN that no party has, or only the voucher's party, passes."""
+	name = "bank.counterparty_not_other_party"
+	voucher = preview.get("voucher")
+	if (
+		not isinstance(voucher, Mapping)
+		or not _text(voucher.get("party_type"))
+		or not _text(voucher.get("party"))
+	):
+		return check_unknown(name, "voucher")
+	parties = _parties(preview.get(OTHER_PARTY_FIELD))
+	if parties is None:
+		return check_unknown(name, OTHER_PARTY_FIELD)
+	others = [item for item in parties if item != (voucher["party_type"], voucher["party"])]
+	if others:
+		party_type, party = others[0]
+		return check_result(
+			name,
+			False,
+			Code.COUNTERPARTY_IBAN_OF_OTHER_PARTY.value,
+			{"party_type": party_type, "party": party},
+		)
+	return check_result(name, True, Code.COUNTERPARTY_IBAN_OF_NO_OTHER_PARTY.value)
 
 
 def _invoice(direction: str, field: str):
@@ -156,6 +214,11 @@ ACTION = PackAction(
 	checks=(
 		ActionCheck(
 			"bank.counterparty_of_party", counterparty_of_party, "Counterparty's IBAN belongs to the party"
+		),
+		ActionCheck(
+			"bank.counterparty_not_other_party",
+			counterparty_not_other_party,
+			"Counterparty's IBAN belongs to no other party",
 		),
 	),
 	starter=(

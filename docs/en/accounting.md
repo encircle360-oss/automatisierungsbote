@@ -65,9 +65,9 @@ The result is **certain** when all of these hold:
 - the amount equals the outstanding amount exactly (`amount_equals_outstanding`);
 - the currency is the invoice's currency;
 - the direction fits the kind: a deposit pays a sales invoice, a withdrawal a purchase invoice;
-- when the row names a counterparty IBAN and the party has known IBANs, it is one of them (`counterparty_iban_of_party`); when either is unknown, the IBAN is not checked and the result says so (`counterparty_iban_not_checked`).
+Whether the row's counterparty IBAN is one of the party's known IBANs is named, but it does not decide which invoice the row pays: `counterparty_iban_of_party` when it is, `counterparty_iban_not_of_party` when the party has known IBANs and the row's is none of them, and `counterparty_iban_not_checked` when the row's IBAN or the party's are unknown. Whether a payer the books do not know may be taken for the party is the part of the checks ([Checks on a site](#checks-on-a-site)): never without a person, and never for an IBAN the books know for another party.
 
-Not certain, never a forced match: several numbers named (`several_invoices_named`), less than outstanding (`partial_payment`), more (`overpayment`), the wrong direction (`direction_does_not_fit`), another currency (`currency_mismatch`), an IBAN that is not the party's (`counterparty_iban_not_of_party`), a number that names no open invoice (`named_invoice_not_open`), and an invoice whose outstanding amount is not positive (`field_invalid`). Every failing check is named. A row without a number whose amount, currency, direction and IBAN fit an invoice gives that invoice as a candidate only (`invoice_number_not_found`); a row that names and fits nothing is not applicable (`no_invoice_named`).
+Not certain, never a forced match: several numbers named (`several_invoices_named`), less than outstanding (`partial_payment`), more (`overpayment`), the wrong direction (`direction_does_not_fit`), another currency (`currency_mismatch`), a number that names no open invoice (`named_invoice_not_open`), and an invoice whose outstanding amount is not positive (`field_invalid`). Every failing check is named. A row without a number whose amount, currency, direction and IBAN fit an invoice gives that invoice as a candidate only (`invoice_number_not_found`); a row that names and fits nothing is not applicable (`no_invoice_named`).
 
 ## Fees and interest
 
@@ -114,7 +114,7 @@ The pack registers its parts in the registry of the core through `register(regis
 | prompt template | `bank.row_kind` | The example of a model step: the kind of a row from its text, counterparty name and bank transaction code ([Model steps](model-steps.md#how-a-pack-adds-a-template)). |
 | action | `bank.label` | Shows the kind of the row on its proposal and posts nothing; executing it is refused, and its shadow decisions are not compared. |
 | check | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | See [Checks on a site](#checks-on-a-site); each applies to the five actions. |
-| check | `bank.counterparty_of_party` | See [Checks on a site](#checks-on-a-site); it applies to `bank.invoice_payment` only. |
+| check | `bank.counterparty_of_party`, `bank.counterparty_not_other_party` | See [Checks on a site](#checks-on-a-site); they apply to `bank.invoice_payment` only. |
 | comparer | `bank.reconciliation` | What a person did with a row of a shadow decision, see [Shadow comparison](#shadow-comparison). |
 
 ### What the pack reads
@@ -260,9 +260,33 @@ Journal Entry and Payment Entry have the field `automation_decision` (Automation
 
 The checks read the preview. `bank.decision_certain` passes when the pack's decision is certain, with its first reason, and fails with the reason against it; `bank.automatic_allowed` fails for interest, which is only proposed; `bank.voucher_balances` fails for a Journal Entry whose debits and credits differ or are not the row's amount, and for a Payment Entry that allocates nothing, more than it pays or more than is outstanding; `bank.no_tax_line` fails for a line on a tax account, apart from the debit of a liability payment to a liability account of the settings (`tax_liability_debited`, see [Tax accounts](#tax-accounts)). The others report the guards on the row: the stop list, the amount cap, the start date, the open period, nothing allocated, the currency of the Bank Account's ledger account, a submitted row, the company of the rule (the row, its Bank Account and the settings), and no voucher linked to or reserved for the row by anything else.
 
-`bank.counterparty_of_party` applies to the payment of an invoice only. It passes when the row's counterparty IBAN is an IBAN of the invoice's party (`counterparty_iban_of_party`), and fails when the row or the party has no IBAN (`counterparty_iban_not_checked`) or when the IBAN is another one (`counterparty_iban_not_of_party`). So a payer whom the books do not know is never taken for the party without a person. As a confirmation runs every check again, such a payment is posted by hand, or the payer's IBAN is first entered as a Bank Account of the party and the row evaluated again.
+Two checks apply to the payment of an invoice only. `bank.counterparty_of_party` passes when the row's counterparty IBAN is an IBAN of the invoice's party (`counterparty_iban_of_party`), and fails when the row or the party has no IBAN (`counterparty_iban_not_checked`) or when the party's known IBANs do not include it (`counterparty_iban_not_of_party`). `bank.counterparty_not_other_party` fails when the row's IBAN is the IBAN of an enabled Bank Account of another Customer, Supplier or Employee than the invoice's party (`counterparty_iban_of_other_party`, naming that party), and passes otherwise (`counterparty_iban_of_no_other_party`). The build of an invoice payment on a site adds to the preview the parties whose Bank Accounts carry the row's IBAN (`counterparty_parties`), comparing the IBANs as the pack normalises them; a preview without them fails the check.
 
-`execute` itself refuses a preview that fails one of the checks that say whether the voucher is right: the open period, nothing allocated, the currency, a submitted row, the company, nothing reconciled elsewhere, a certain decision, a balanced voucher and no tax line. The stop list, the cap, the start date and automatic execution decide whether a person must confirm the preview first, which is the engine's part. They are declared as checks that only decide a confirmation (`confirmation_only`): in the mode Shadow a failure of one of them leaves the decision certain, names it with `confirmation_needed`, and does not keep the decision from the hit-rate gate, so that the rules of a company can prove themselves before the cap or the start date is set. In the modes Proposal and Automatic they apply as before; without a cap (`amount_cap_not_set`) nothing is posted without a person. `bank.counterparty_of_party` says whether the voucher is right and is no such check. Before posting, `execute` checks the row again on the site, and the tax lines with the account types and the settings the site holds then, not those of the preview: an account that has become a tax account since the preview, or a tax account the settings no longer name, is refused.
+#### Two classes of checks
+
+Every check of the pack is of one of two classes, named in one place (`checks.CLASSES`); a check without a class cannot be declared, and a test fails when the pack declares one.
+
+| Class | Checks | What a failure does |
+|---|---|---|
+| **Bars only automation** | `bank.stop_list`, `bank.amount_cap` (also without a cap), `bank.start_date`, `bank.automatic_allowed` (interest), `bank.counterparty_of_party` | It turns a certain result into a proposal and says why. It never refuses a person: a person who confirms the proposal confirms it despite these checks. |
+| **Protects the books** | `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.voucher_balances`, `bank.no_tax_line`, `bank.counterparty_not_other_party` | It refuses also a person's confirmation, and `execute` requires it again before posting. |
+
+The checks that bar only automation are declared as checks that only decide a confirmation (`confirmation_only`): in the mode Shadow a failure of one of them leaves the decision certain, names it with `confirmation_needed`, and does not keep the decision from the hit-rate gate, so that the rules of a company can prove themselves before the cap or the start date is set. In the modes Proposal and Automatic they make a proposal; without a cap (`amount_cap_not_set`) nothing is posted without a person. A person who confirms or changes the proposal confirms it despite them, and the decision records which, with their sentences ([Operation](operation.md#decisions)).
+
+So a payer the books do not know for the party is never taken for it without a person, but a person may confirm the payment: the confirmation shows it as a warning. A payer whose IBAN the books record for another party is never taken for the invoice's party, also not by a person; such a row is posted by hand, or the Bank Account is corrected first and the row evaluated again.
+
+`execute` itself refuses a preview that fails one of the checks that protect the books. Before posting, it checks the row again on the site; for a Payment Entry, again whether the row's IBAN is recorded for another party with the Bank Accounts the site holds then; and the tax lines with the account types and the settings the site holds then, not those of the preview: an account that has become a tax account since the preview, or a tax account the settings no longer name, is refused.
+
+#### Remembering the payer's IBAN
+
+When a person confirms the payment of an invoice despite `bank.counterparty_of_party` and the row names an IBAN that no Bank Account of any party carries, the confirmation offers **Remember this IBAN for** the party, ticked off by default. Ticked, the confirmation also creates a Bank Account of the party with that IBAN:
+
+- It is created as the person who confirms, with that person's rights: a person who may not create Bank Accounts sees the option disabled with the reason; the role Accounts User gives the right.
+- ERPNext requires a Bank Account to have an account name and a Bank. The account name is the title of the party and the last four characters of the IBAN, with a number when that name with the Bank is taken; ERPNext names the Bank Account from it and the Bank. The Bank is the person's choice from the Banks of the site, because a Bank Transaction names no BIC or bank of the counterparty that would find one: the confirmation asks for it, and a site without any Bank shows the option disabled with the reason, as only a user who may create Banks, such as a System Manager, sets one up. Nothing else is filled in: the party type and the party come from the voucher, `is_company_account` is off.
+- It is created in the same transaction as the booking: when the booking fails, it is taken back with it.
+- The decision records it as what the confirmation created, beside the checks the person confirmed despite.
+
+From the next row on, the IBAN is one of the party's, so `bank.counterparty_of_party` passes and the payment can be posted without a person, within the other checks. The option is a remedy the check declares (`Check.remedy` in the registry: an `offer` for the dialog and an `apply` the confirmation calls as the person, both in `site.py`).
 
 ### Tax accounts
 
@@ -344,7 +368,7 @@ A starter rule names no account. Its action takes every account from the Bank Po
 | `bank.social_security.<company>` | the same with `social_security` | `bank.liability_payment` | Liability Accounts and Payees: the account of `social_security` and a payee with an IBAN |
 | `bank.net_wages.<company>` | the same with `net_wages` | `bank.liability_payment`: the employee is the party of the payee | Liability Accounts and Payees: the account of `net_wages` and a payee with an IBAN and the employee as party |
 
-Every rule has the parameter `remark`, a template of the remark of its voucher such as `Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}`. A rule adds no check of its own: the checks of its action apply, the thirteen of [Checks on a site](#checks-on-a-site), and for an invoice also `bank.counterparty_of_party`. The phrases, the bounds and the patterns are parameters and conditions of a draft: a manager reviews them before the release and changes them where the bank of the company writes otherwise.
+Every rule has the parameter `remark`, a template of the remark of its voucher such as `Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}`. A rule adds no check of its own: the checks of its action apply, the thirteen of [Checks on a site](#checks-on-a-site), and for an invoice also `bank.counterparty_of_party` and `bank.counterparty_not_other_party`. The phrases, the bounds and the patterns are parameters and conditions of a draft: a manager reviews them before the release and changes them where the bank of the company writes otherwise.
 
 From a draft to automatic posting:
 
@@ -400,6 +424,8 @@ Interest is never posted automatically, whatever its mode. Not among the starter
 | `counterparty_iban_of_party` | The counterparty IBAN is an IBAN of the party. |
 | `counterparty_iban_not_of_party` | The counterparty IBAN is not an IBAN of the party. |
 | `counterparty_iban_not_checked` | The IBAN could not be checked, because it or the party's IBANs are unknown. |
+| `counterparty_iban_of_other_party` | The counterparty IBAN is recorded on a Bank Account of another party; `party_type` and `party` name it. |
+| `counterparty_iban_of_no_other_party` | The counterparty IBAN is recorded for no other party. |
 | `bank_fee` | The row is a bank fee, by code or text. |
 | `interest` | The row is interest, by code or text. |
 | `not_fee_or_interest` | Neither code nor text marks a fee or interest. |

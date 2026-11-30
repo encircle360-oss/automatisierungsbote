@@ -15,10 +15,19 @@ from decimal import Decimal
 
 from automatisierungsbote.packs.accounting import comparison, reading, suggestions, views
 from automatisierungsbote.packs.accounting.actions import BUILDERS
-from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
+from automatisierungsbote.packs.accounting.actions.invoice_payment import (
+	INVOICE_PAYMENT,
+	with_counterparty_parties,
+)
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.transfer_leg import TRANSFER_LEG
-from automatisierungsbote.packs.accounting.checks import CHECKS, REQUIRED_TO_EXECUTE, no_tax_line
+from automatisierungsbote.packs.accounting.checks import (
+	ACTION_CHECKS,
+	CHECKS,
+	REQUIRED_TO_EXECUTE,
+	no_tax_line,
+)
+from automatisierungsbote.packs.accounting.normalise import normalise_iban
 from automatisierungsbote.packs.accounting.plans import (
 	JOURNAL_ENTRY,
 	PAYMENT_ENTRY,
@@ -421,8 +430,120 @@ def load_context(name: str, action: str) -> Context:
 	)
 
 
+def iban_parties(iban: object) -> set[tuple[str, str]]:
+	"""The parties whose enabled Bank Accounts, other than the company's own, carry the IBAN, as (party type, party):
+	Customers, Suppliers and Employees, looked up by the indexed IBAN (`party_accounts`) and compared as
+	`normalise_iban` writes them, whatever their party counts for."""
+	wanted = normalise_iban(iban)
+	if wanted is None:
+		return set()
+	return {
+		(str(row["party_type"]), str(row["party"]))
+		for row in party_accounts((reading.IBAN_IDENTIFIER, wanted))
+		if row.get("party") and normalise_iban(row.get("iban")) == wanted
+	}
+
+
+def _payer(facts: Mapping[str, object], preview: Mapping[str, object]):
+	"""The party of a proposed payment and the row's IBAN, when the IBAN is known for no party yet; else None."""
+	voucher = preview.get("voucher")
+	if not isinstance(voucher, Mapping) or voucher.get("doctype") != PAYMENT_ENTRY:
+		return None
+	party_type, party = voucher.get("party_type"), voucher.get("party")
+	iban = normalise_iban(facts.get("counterparty_iban"))
+	if not isinstance(party_type, str) or not isinstance(party, str) or not party or iban is None:
+		return None
+	if iban_parties(iban):
+		return None
+	return party_type, party, iban
+
+
+def _party_label(party_type: str, party: str) -> str:
+	import frappe
+
+	field = frappe.get_meta(party_type).title_field
+	title = frappe.db.get_value(party_type, party, field) if field and field != "name" else None
+	return f"{title} ({party})" if title and title != party else party
+
+
+def _remember_problem() -> str | None:
+	"""Why the person asking cannot remember an IBAN as a Bank Account, or None."""
+	import frappe
+
+	if not frappe.has_permission(BANK_ACCOUNT, "create"):
+		return views.REMEMBER_NO_RIGHT
+	if not frappe.db.count("Bank"):
+		return views.REMEMBER_NO_BANK
+	return None
+
+
+def offer_iban(facts: Mapping[str, object], preview: Mapping[str, object]) -> dict[str, object] | None:
+	"""What the confirmation of an invoice payment offers when the books do not know the payer's IBAN: to remember
+	it as a Bank Account of the invoice's party, with the Bank to choose; disabled, with the reason, for a person who
+	may not create Bank Accounts or on a site without a Bank. None when the IBAN is unknown or recorded for a party."""
+	from frappe import _
+
+	found = _payer(facts, preview)
+	if found is None:
+		return None
+	party_type, party, iban = found
+	label = _party_label(party_type, party)
+	problem = _remember_problem()
+	return {
+		"label": _(views.REMEMBER_IBAN).format(party=label),
+		"description": _(views.REMEMBER_IBAN_HELP).format(party=label, iban=views.mask_iban(iban)),
+		"disabled": _(problem) if problem else None,
+		"fields": [
+			{"fieldname": "bank", "fieldtype": "Link", "options": "Bank", "label": _(views.REMEMBER_BANK)}
+		],
+	}
+
+
+def remember_iban(
+	facts: Mapping[str, object], preview: Mapping[str, object], values: Mapping[str, object]
+) -> dict[str, str]:
+	"""Creates, as the person who confirms, the Bank Account of the invoice's party with the row's IBAN at the Bank the
+	person chose; ERPNext's permissions and its mandatory fields apply. Its account name is the party's title with the
+	last four characters of the IBAN, with a number where that name with the Bank is taken; ERPNext adds the Bank to
+	it for the name of the Bank Account. Refuses what `offer_iban` would not offer."""
+	import frappe
+	from frappe import _
+
+	found = _payer(facts, preview)
+	if found is None:
+		voucher = preview.get("voucher")
+		party = voucher.get("party") if isinstance(voucher, Mapping) else ""
+		frappe.throw(_(views.REMEMBER_NOT_OFFERED).format(party=party or ""))
+	party_type, party, iban = found
+	problem = _remember_problem()
+	if problem:
+		frappe.throw(_(problem))
+	bank = values.get("bank")
+	if not isinstance(bank, str) or not bank or not frappe.db.exists("Bank", bank):
+		frappe.throw(_(views.REMEMBER_BANK_MISSING))
+	title = frappe.db.get_value(party_type, party, frappe.get_meta(party_type).title_field or "name") or party
+	base = f"{title} {iban[-4:]}"
+	account_name, number = base, 1
+	while frappe.db.exists(BANK_ACCOUNT, f"{account_name} - {bank}"):
+		number += 1
+		account_name = f"{base} {number}"
+	document = frappe.get_doc(
+		{
+			"doctype": BANK_ACCOUNT,
+			"account_name": account_name,
+			"bank": bank,
+			"party_type": party_type,
+			"party": party,
+			"iban": iban,
+			"is_company_account": 0,
+		}
+	).insert()
+	return {"doctype": BANK_ACCOUNT, "name": document.name}
+
+
 class Builder:
-	"""The build of one action: the context of the row named by the fact `bank_transaction`, and the pure build."""
+	"""The build of one action: the context of the row named by the fact `bank_transaction`, and the pure build; the
+	preview of an invoice payment also names the parties whose Bank Accounts carry the row's IBAN."""
 
 	def __init__(self, action: str) -> None:
 		self.action = action
@@ -431,7 +552,11 @@ class Builder:
 		name = facts.get("bank_transaction")
 		if not isinstance(name, str) or not name:
 			raise Refused("the facts name no Bank Transaction")
-		return BUILDERS[self.action](load_context(name, self.action), parameters)
+		context = load_context(name, self.action)
+		preview = BUILDERS[self.action](context, parameters)
+		if self.action != INVOICE_PAYMENT:
+			return preview
+		return with_counterparty_parties(preview, iban_parties(context.row.counterparty_iban))
 
 
 def _float(value: object) -> float:
@@ -442,7 +567,12 @@ def _float(value: object) -> float:
 
 
 def _verify_preview(preview: Mapping[str, object]) -> Mapping[str, object]:
-	required = (check for check in CHECKS if check.name in REQUIRED_TO_EXECUTE)
+	action = preview.get("action")
+	required = (
+		check
+		for check in (*CHECKS, *ACTION_CHECKS)
+		if check.name in REQUIRED_TO_EXECUTE and isinstance(action, str) and check.applies_to(action)
+	)
 	failed = [
 		result.check for result in (check.evaluate({}, preview) for check in required) if not result.passed
 	]
@@ -478,6 +608,15 @@ def _verify_tax_lines(preview: Mapping[str, object], lines) -> None:
 	}
 	if not no_tax_line({}, current).passed:
 		raise Refused("the voucher posts to a tax account that the settings do not allow")
+
+
+def _verify_payer(voucher: Mapping[str, object]) -> None:
+	"""The check `bank.counterparty_not_other_party` once more with the Bank Accounts the site holds now: a payment is
+	not posted for its party when the row's IBAN is recorded for another party."""
+	values = transaction_values(voucher["bank_transaction"])
+	parties = iban_parties(values.get("bank_party_iban"))
+	if parties - {(voucher.get("party_type"), voucher.get("party"))}:
+		raise Refused("the counterparty's IBAN is recorded for another party")
 
 
 def _verify_row(name: str, amount: Decimal) -> None:
@@ -610,6 +749,7 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 		_verify_tax_lines(preview, posted)
 		name = entry.name
 	else:
+		_verify_payer(voucher)
 		name = _execute_payment(voucher)
 	status, unallocated = frappe.db.get_value(
 		BANK_TRANSACTION, voucher["bank_transaction"], ["status", "unallocated_amount"]

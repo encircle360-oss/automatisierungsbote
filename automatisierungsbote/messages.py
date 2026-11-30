@@ -179,7 +179,12 @@ DECISION_EXISTS = "This document already has a decision for this evaluation."
 RULE_NOT_RELEASED = "The rule {0} is not released, so its proposals are not executed."
 ACTION_UNKNOWN = "No pack declares the action {0}."
 CHECK_UNKNOWN = "No pack declares the check {0}."
-CHECKS_FAILED = "The checks do not pass now: {0}"
+CHECKS_FAILED = (
+	"Not posted, because checks that protect the books do not pass: {0}. Evaluate the document again once the cause "
+	"is resolved, or post it by hand."
+)
+REMEDY_NOT_OFFERED = "Nothing of this is offered with the confirmation: {0}."
+REMEDIES_INVALID = "The choices of the confirmation are not a JSON object."
 REFERENCE_INVALID = "The action did not name the document it created."
 REASON_NEEDED = "A reason is needed."
 VALUES_INVALID = "The own values are not a JSON object whose numbers are exact."

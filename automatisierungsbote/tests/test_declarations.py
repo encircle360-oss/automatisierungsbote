@@ -26,6 +26,7 @@ from automatisierungsbote.core.registry import (
 	ParameterType,
 	PromptTemplate,
 	Registry,
+	Remedy,
 	Trigger,
 	UnknownName,
 	build,
@@ -59,6 +60,14 @@ def evaluate(facts, preview):
 
 def render(facts):
 	return "prompt"
+
+
+def offer(facts, preview):
+	return {"label": "Remember the IBAN"}
+
+
+def apply(facts, preview, values):
+	return {"doctype": "Bank Account", "name": "Party One"}
 
 
 TRIGGER = Trigger("bank_transaction.submitted", "Bank Transaction", "on_submit", applies)
@@ -183,6 +192,30 @@ class LookupTest(TestCase):
 		for value in ("yes", 1, None):
 			with self.subTest(value=value), self.assertRaises(InvalidEntry):
 				Check("amount_capped", evaluate, confirmation_only=value)
+
+
+class RemedyTest(TestCase):
+	"""A check that bars only automation may offer a person a remedy while confirming despite it, so that the next such
+	case passes the check; a check that protects the books has nothing a person could remedy by confirming."""
+
+	def test_a_check_that_bars_only_automation_offers_a_remedy(self):
+		remedy = Remedy(offer, apply)
+		check = Check("party_known", evaluate, confirmation_only=True, remedy=remedy)
+		self.assertIs(check.remedy, remedy)
+		self.assertEqual(check.remedy.offer({}, {}), {"label": "Remember the IBAN"})
+		self.assertEqual(check.remedy.apply({}, {}, {})["doctype"], "Bank Account")
+		self.assertIsNone(CHECK.remedy)
+
+	def test_a_remedy_is_two_functions(self):
+		for arguments in (("offer", apply), (offer, None)):
+			with self.subTest(arguments=arguments), self.assertRaises(InvalidEntry):
+				Remedy(*arguments)
+
+	def test_only_a_remedy_of_a_check_that_bars_only_automation(self):
+		with self.assertRaisesRegex(InvalidEntry, "is not a remedy"):
+			Check("party_known", evaluate, confirmation_only=True, remedy=offer)
+		with self.assertRaisesRegex(InvalidEntry, "only decides a confirmation"):
+			Check("party_known", evaluate, remedy=Remedy(offer, apply))
 
 
 class ProblemsTest(TestCase):

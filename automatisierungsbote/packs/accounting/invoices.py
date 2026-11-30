@@ -72,8 +72,10 @@ def match_invoice_payment(
 
 	Certain when exactly one invoice is named in the text or a reference (by the pattern of its kind, as whole
 	tokens), its outstanding amount equals the amount exactly, the currency is the same, the direction fits the kind
-	(a deposit pays a sales invoice, a withdrawal a purchase invoice), and, when the row names a counterparty IBAN and
-	the party has known IBANs, the IBAN is one of them. Several numbers named, a partial payment or an overpayment
+	(a deposit pays a sales invoice, a withdrawal a purchase invoice). Whether the row's IBAN is one of the party's is
+	named (`counterparty_iban_of_party`, `counterparty_iban_not_of_party`, or `counterparty_iban_not_checked` when it
+	or the party's IBANs are unknown) but does not decide which invoice is paid: whether a payer the books do not know
+	may be taken for the party is the part of the checks. Several numbers named, a partial payment or an overpayment
 	are not certain. Amount and party without the number make a candidate only."""
 	amount = amount_of(row)
 	if isinstance(amount, Reason):
@@ -152,10 +154,9 @@ def _check(
 		evidence.append(reason(Code.AMOUNT_EQUALS_OUTSTANDING, amount=outstanding))
 	party_ibans = _party_ibans(invoice)
 	if isinstance(iban, str) and party_ibans:
-		if iban in party_ibans:
-			evidence.append(reason(Code.COUNTERPARTY_IBAN_OF_PARTY, party=invoice.party))
-		else:
-			failed.append(reason(Code.COUNTERPARTY_IBAN_NOT_OF_PARTY, party=invoice.party))
+		known = iban in party_ibans
+		code = Code.COUNTERPARTY_IBAN_OF_PARTY if known else Code.COUNTERPARTY_IBAN_NOT_OF_PARTY
+		evidence.append(reason(code, party=invoice.party))
 	elif isinstance(iban, Reason) and iban.code == Code.FIELD_INVALID:
 		failed.append(iban)
 	else:

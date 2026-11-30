@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 8d9c2d963fe905f4bf6c9f0da7b9d64a4d0ff2b633e7308404f19426357a4f3a -->
+<!-- translated from docs/en/data-model.md sha256 b9596c73133664f05a129ca2b45b8ea817283af62f33586a754b613e29056cb1 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -77,7 +77,7 @@ Eine Entscheidung ist das Protokoll einer Auswertung eines Dokuments, so wie der
 | Typ des erzeugten Dokuments, Erzeugtes Dokument | das Dokument, das die ausgeführte Aktion erzeugt hat |
 | Verwendete Fakten, Prüfergebnisse, Vorschau, Begründungen | die Fakten, das Ergebnis jeder Prüfung mit Begründungscode und Detail, was die Aktion tun würde, und die Gründe des Ergebnisses |
 | Prompt-Vorlage, Version der Vorlage, Modell, Antwort des Modells, Dauer in Millisekunden, Gesendete Fakten, Rohantwort | der Modellaufruf, bei einer Regel mit Modellschritt: die Vorlage und ihre Version, das Modell nach Titel und Modellkennung, ob die Antwort gültig war, die Dauer, die gesendeten Fakten und die Rohantwort, wie sie kam ([Modellschritte](model-steps.md#was-festgehalten-wird)) |
-| Bearbeitung, Bearbeitet von, Bearbeitet am, Eigene Werte, Begründung der Prüfung | ob eine Person die Entscheidung bestätigt, geändert oder abgelehnt hat, wer und wann, die Werte, die die Person gewählt hat, und die Begründung einer Ablehnung |
+| Bearbeitung, Bearbeitet von, Bearbeitet am, Eigene Werte, Begründung der Prüfung | ob eine Person die Entscheidung bestätigt, geändert oder abgelehnt hat, wer und wann, die Werte, die die Person gewählt hat, und die Begründung einer Ablehnung; bei einer Bestätigung oder Änderung, trotz welcher Prüfungen die Person bestätigt hat und was die Bestätigung angelegt hat, als JSON: `{"despite": [{"check", "code", "detail", "text"}], "remedied": [{"check", "doctype", "name"}]}`, wobei der Text der Satz ist, den die Person gelesen hat |
 | Rückgängig gemacht von, Rückgängig gemacht am, Begründung der Rücknahme | wer eine ausgeführte Entscheidung zurückgenommen hat, wann und warum; bei einer Entscheidung von Hand, wer ihren Beleg dort rückgängig gemacht hat, wo er gebucht wurde |
 | Übereinstimmung im Schattenbetrieb, Verglichen am, Grundlage des Vergleichs, Typ des verglichenen Dokuments, Verglichenes Dokument | für eine Entscheidung im Schattenbetrieb, ob das, was die Regel getan hätte, mit dem übereinstimmt, was getan wurde, wann das festgestellt wurde, auf welcher Grundlage und mit welchem Dokument verglichen |
 | Kanonische Form, Prüfsumme | die Entscheidung, wie der Kern sie getroffen hat, als kanonisches JSON mit jeder Regel, auf der sie beruht, und ihr SHA-256 |

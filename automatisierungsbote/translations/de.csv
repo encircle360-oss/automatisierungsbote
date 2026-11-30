@@ -186,7 +186,6 @@ The acting user {0} is not a system user.,Der handelnde Benutzer {0} ist kein Sy
 The acting user {0} lacks the role Automatisierungsbote.,Dem handelnden Benutzer {0} fehlt die Rolle Automatisierungsbote.
 The action built no preview with exact values.,Die Aktion hat keine Vorschau mit exakten Werten erstellt.
 The action did not name the document it created.,Die Aktion hat das erzeugte Dokument nicht genannt.
-The checks do not pass now: {0},Die Prüfungen bestehen jetzt nicht: {0}
 The company {0} does not exist.,Das Unternehmen {0} existiert nicht.
 The company {0} has no settings for Automatisierungsbote.,Das Unternehmen {0} hat keine Einstellungen für Automatisierungsbote.
 The content of a released rule cannot change; amend it to make a new version.,Der Inhalt einer freigegebenen Regel kann sich nicht ändern; legen Sie eine neue Version an.
@@ -963,7 +962,7 @@ Person,Person
 "Whether the rules decided, through the engine, or a person did it by hand and the app recorded it.",Ob die Regeln über die Engine entschieden haben oder eine Person es von Hand erledigt und die App es festgehalten hat.
 "Done by Hand, Undone","Von Hand erledigt, rückgängig gemacht"
 Done by hand and undone: {doctype} {name},Von Hand erledigt und rückgängig gemacht: {doctype} {name}
-"The voucher is still reconciled with this bank transaction and not cancelled: cancel it or take it off the row first.","Der Beleg ist noch mit dieser Banktransaktion abgeglichen und nicht storniert: Stornieren Sie ihn oder lösen Sie ihn zuerst von der Zeile."
+The voucher is still reconciled with this bank transaction and not cancelled: cancel it or take it off the row first.,Der Beleg ist noch mit dieser Banktransaktion abgeglichen und nicht storniert: Stornieren Sie ihn oder lösen Sie ihn zuerst von der Zeile.
 No decision by hand records this voucher for this bank transaction: reload the row.,Keine Entscheidung von Hand hält diesen Beleg für diese Banktransaktion fest: Laden Sie die Zeile neu.
 No decision by hand about the document records this voucher.,Keine Entscheidung von Hand zu dem Dokument hält diesen Beleg fest.
 Automatisierungsbote Reviewer,Automatisierungsbote Prüfer
@@ -974,3 +973,20 @@ Automatisierungsbote Reviewer,Automatisierungsbote Prüfer
 "{0}: {1} does not fit, because the parameter takes only {2}; choose another one from the list.","{0}: {1} passt nicht, denn der Parameter nimmt nur {2}; wählen Sie ein anderes aus der Liste."
 "Nothing was executed, because a document the parameters name no longer fits; correct the rule in a new version, or use Change to execute with own values: {0}","Es wurde nichts ausgeführt, weil ein Dokument, das die Parameter nennen, nicht mehr passt; korrigieren Sie die Regel in einer neuen Version oder führen Sie mit Ändern und eigenen Werten aus: {0}"
 "You may not read {0}, so the list offers nothing to choose. Ask your administrator for one of the roles that may read {0}: {1}.","Sie dürfen {0} nicht lesen, daher bietet die Liste nichts zur Auswahl. Bitten Sie Ihre Administration um eine der Rollen, die {0} lesen dürfen: {1}."
+Counterparty's IBAN belongs to no other party,IBAN der Gegenseite gehört zu keiner anderen Partei
+"The counterparty's IBAN is recorded for another party, {party}, so the payment is not posted for this one.","Die IBAN der Gegenseite ist für eine andere Partei hinterlegt, {party}; die Zahlung wird daher nicht für diese gebucht."
+The counterparty's IBAN is recorded for no other party.,Die IBAN der Gegenseite ist für keine andere Partei hinterlegt.
+Confirmed despite the check {title}: {text},Bestätigt trotz der Prüfung {title}: {text}
+Recorded with the confirmation:,Mit der Bestätigung angelegt:
+Remember this IBAN for {party},Diese IBAN für {party} merken
+"Creates a Bank Account of {party} with the IBAN {iban} together with the posting, so that the next payment from or to this IBAN is recognised. Choose the Bank the IBAN belongs to.","Legt mit der Buchung ein Bankkonto von {party} mit der IBAN {iban} an, sodass die nächste Zahlung von oder an diese IBAN erkannt wird. Wählen Sie die Bank, zu der die IBAN gehört."
+Bank,Bank
+"You may not create Bank Accounts, so the IBAN cannot be remembered; the role Accounts User gives that right.","Sie dürfen keine Bankkonten anlegen, daher lässt sich die IBAN nicht merken; die Rolle Accounts User gibt dieses Recht."
+"No Bank is set up yet, and a Bank Account needs one; someone who may create Banks, such as a System Manager, sets it up first.","Es ist noch keine Bank angelegt, und ein Bankkonto braucht eine; wer Banken anlegen darf, etwa ein System Manager, legt sie zuerst an."
+Choose the Bank the IBAN belongs to.,"Wählen Sie die Bank, zu der die IBAN gehört."
+The IBAN of the row cannot be remembered for {party}.,Die IBAN der Zeile lässt sich für {party} nicht merken.
+"Not posted, because checks that protect the books do not pass: {0}. Evaluate the document again once the cause is resolved, or post it by hand.","Nicht gebucht, weil Prüfungen, die die Bücher schützen, nicht bestehen: {0}. Lassen Sie das Dokument erneut auswerten, sobald die Ursache behoben ist, oder buchen Sie es von Hand."
+Nothing of this is offered with the confirmation: {0}.,Nichts davon wird mit der Bestätigung angeboten: {0}.
+The choices of the confirmation are not a JSON object.,Die Auswahl der Bestätigung ist kein JSON-Objekt.
+"Checks that protect the books do not pass, so the proposal cannot be confirmed:","Prüfungen, die die Bücher schützen, bestehen nicht; der Vorschlag lässt sich daher nicht bestätigen:"
+These checks keep the voucher from being posted without a person. Confirming posts it despite them:,"Diese Prüfungen verhindern, dass der Beleg ohne einen Menschen gebucht wird. Mit der Bestätigung wird er trotz ihrer gebucht:"

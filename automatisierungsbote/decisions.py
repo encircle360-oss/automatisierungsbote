@@ -30,7 +30,11 @@ need, and what a person does with a proposal.
   (`parameter_links`), and execute the action the pack registered, as the acting user of the company;
   undo calls the action's undo, also as the acting user. Each records who did it, when, and why. A proposal is
   executed only while it is the latest evaluation of its document and no other decision about the document stands
-  executed."""
+  executed. A check that bars only automation (`Check.confirmation_only`) never refuses a person: the person confirms
+  despite it, and the decision records which checks with their sentences, beside its canonical form; a check that
+  protects the books refuses. `confirmation` tells the dialog of Confirm beforehand which checks the person confirms
+  despite, which refuse, and the remedies such a check offers, such as remembering a payer's IBAN, which `confirm`
+  applies as the person in the same transaction as the booking."""
 
 import json
 from collections.abc import Iterator, Mapping
@@ -64,6 +68,7 @@ from automatisierungsbote.records.decisions import (
 	check_rows,
 	comparison_problem,
 	confirm_problem,
+	confirmation_record,
 	decision_fields,
 	document_reference,
 	latest_after,
@@ -77,7 +82,7 @@ from automatisierungsbote.records.decisions import (
 	withdrawal_problem,
 )
 from automatisierungsbote.records.drafts import draft_rule
-from automatisierungsbote.records.presentation import Circumstances, present, summarise
+from automatisierungsbote.records.presentation import Circumstances, checks_read, present, summarise
 from automatisierungsbote.records.rules import parse_checks, rule_name
 from automatisierungsbote.records.values import (
 	AGREEMENTS,
@@ -410,12 +415,14 @@ def _rule_and_action(doc, *, released: bool):
 	return rule, action
 
 
-def _check(rule, facts, preview) -> None:
-	"""Runs the checks of the action and those the rule adds on the stored facts and the preview; a check that
-	fails, raises or answers with something that is no check result refuses."""
+def _judged(rule, facts, preview) -> tuple[list[tuple[object, CheckResult]], list[tuple[object, object]]]:
+	"""Runs the checks of the action and those the rule adds on the stored facts and the preview: the failed checks
+	that bar only automation, which a person confirms despite, each with its result; and those that refuse, each with
+	its result, or None for a check that raised or answered with something that is no check result, which refuses
+	whatever its class."""
 	registry = site_registry.registry()
 	names = set(parse_checks(rule.checks)) | {check.name for check in registry.checks_for(rule.action)}
-	failed = []
+	despite, refused = [], []
 	for name in sorted(names):
 		try:
 			check = registry.check(name)
@@ -425,19 +432,81 @@ def _check(rule, facts, preview) -> None:
 			result = check.evaluate(facts, preview)
 		except Exception:
 			result = None
-		if not isinstance(result, CheckResult) or not result.passed:
-			failed.append(name)
-	if failed:
-		frappe.throw(_(messages.CHECKS_FAILED).format(", ".join(failed)))
+		if isinstance(result, CheckResult) and result.passed:
+			continue
+		if isinstance(result, CheckResult) and check.confirmation_only:
+			despite.append((check, result))
+		else:
+			refused.append((check, result))
+	return despite, refused
 
 
-def _execute(doc, rule, action, preview, **review) -> None:
-	"""Executes a preview as the acting user and records it with the review of the person, all or nothing."""
+def _read(doc, results) -> list[dict[str, str]]:
+	"""Check results as the person reads them, in the language of the user."""
+	registry = site_registry.registry()
+	return checks_read(doc.as_dict(), results, registry, _formatter())
+
+
+def _failed(refused) -> list[CheckResult]:
+	return [
+		result if isinstance(result, CheckResult) else CheckResult(check.name, False, Reason("check_error"))
+		for check, result in refused
+	]
+
+
+def _check(doc, rule, facts, preview) -> list[tuple[object, dict[str, str]]]:
+	"""The checks a person confirms despite, each with what the decision records of it: its name, reason and the
+	sentence the person read. Refuses when a check that protects the books fails, raises or answers with something
+	that is no check result."""
+	despite, refused = _judged(rule, facts, preview)
+	if refused:
+		said = "; ".join(f"{item['title']}: {item['text']}" for item in _read(doc, _failed(refused)))
+		frappe.throw(_(messages.CHECKS_FAILED).format(said))
+	read = _read(doc, [result for _check, result in despite])
+	return [
+		(
+			check,
+			{
+				"check": result.check,
+				"code": result.reason.code,
+				"detail": result.reason.detail,
+				"text": item["text"],
+			},
+		)
+		for (check, result), item in zip(despite, read, strict=True)
+	]
+
+
+def _remedies(despite, chosen: Mapping[str, object]) -> list:
+	"""The remedies the person chose, each with its check and values; refuses one that no failed check offers."""
+	offered = {check.name: check for check, _record in despite if check.remedy is not None}
+	unknown = sorted(set(chosen) - set(offered))
+	if unknown:
+		frappe.throw(_(messages.REMEDY_NOT_OFFERED).format(", ".join(unknown)))
+	return [
+		(offered[name], values if isinstance(values, Mapping) else {})
+		for name, values in sorted(chosen.items())
+	]
+
+
+def _execute(doc, rule, action, preview, remedies: Mapping[str, object] | None = None, **review) -> None:
+	"""Executes a preview as the acting user and records it with the review of the person, the checks the person
+	confirmed it despite, and what the remedies the person chose created as the person, all or nothing."""
 	person = frappe.session.user
-	_check(rule, restore(json.loads(doc.facts or "{}")), preview)
+	facts = restore(json.loads(doc.facts or "{}"))
+	despite = _check(doc, rule, facts, preview)
+	chosen = _remedies(despite, remedies or {})
 	user = acting_user(doc.company)
 	frappe.db.savepoint(SAVEPOINT)
 	try:
+		remedied = []
+		for check, values in chosen:
+			created = check.remedy.apply(freeze(facts), freeze(preview), values)
+			try:
+				created_type, created_name = document_reference(created)
+			except ValueError:
+				frappe.throw(_(messages.REFERENCE_INVALID))
+			remedied.append({"check": check.name, "doctype": created_type, "name": created_name})
 		with _as(user):
 			reference = action.execute(freeze(preview))
 		try:
@@ -451,6 +520,7 @@ def _execute(doc, rule, action, preview, **review) -> None:
 			result_document=result_document,
 			reviewed_by=person,
 			reviewed_at=now_datetime(),
+			review_reason=confirmation_record([record for _check, record in despite], remedied),
 			**review,
 		)
 	except Exception:
@@ -458,14 +528,50 @@ def _execute(doc, rule, action, preview, **review) -> None:
 		raise
 
 
+@frappe.whitelist()
+def confirmation(decision: str) -> dict:
+	"""What confirming an open proposal means now, for the dialog of Confirm: the checks the person confirms it
+	despite and those that refuse it, each with its title and sentence in the language of the user, and the remedies
+	the failed checks offer, by the name of their check. Only reads; the remedies are offered as the person asking."""
+	access.only_reviewers()
+	doc = frappe.get_doc(DECISION, decision)
+	doc.check_permission("read")
+	_refuse(confirm_problem(doc.as_dict()))
+	rule, _action = _rule_and_action(doc, released=True)
+	facts, preview = restore(json.loads(doc.facts or "{}")), restore(json.loads(doc.preview))
+	despite, refused = _judged(rule, facts, preview)
+	remedies = []
+	for check, _result in despite:
+		if check.remedy is None:
+			continue
+		try:
+			offered = check.remedy.offer(freeze(facts), freeze(preview))
+		except Exception:
+			offered = None
+		if isinstance(offered, Mapping):
+			remedies.append({"check": check.name, **offered})
+	return {
+		"despite": _read(doc, [result for _check, result in despite]),
+		"refused": _read(doc, _failed(refused)),
+		"remedies": remedies,
+	}
+
+
 @frappe.whitelist(methods=["POST"])
-def confirm(decision: str) -> None:
-	"""Executes the proposed action of an open proposal."""
+def confirm(decision: str, remedies: str | None = None) -> None:
+	"""Executes the proposed action of an open proposal, despite the checks that bar only automation, and applies the
+	remedies the person chose, given as a JSON object of the values of each by the name of its check."""
 	doc = _locked(decision)
 	_refuse_open(doc)
+	try:
+		chosen = json.loads(remedies) if remedies else {}
+	except ValueError:
+		chosen = None
+	if not isinstance(chosen, dict):
+		frappe.throw(_(messages.REMEDIES_INVALID))
 	rule, action = _rule_and_action(doc, released=True)
 	parameter_links.refuse_execution(action.parameters, rule.name, doc.company)
-	_execute(doc, rule, action, restore(json.loads(doc.preview)), review=REVIEWS[Review.CONFIRMED])
+	_execute(doc, rule, action, restore(json.loads(doc.preview)), chosen, review=REVIEWS[Review.CONFIRMED])
 
 
 @frappe.whitelist(methods=["POST"])

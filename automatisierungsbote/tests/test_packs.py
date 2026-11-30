@@ -54,6 +54,15 @@ class AccountingDeclarationsTest(TestCase):
 		self.assertEqual(self.registry.names(Kind.COMPARER), ("bank.reconciliation",))
 		self.assertEqual(self.registry.problems(), ())
 
+	def test_a_person_who_confirms_a_payer_the_books_do_not_know_may_remember_the_iban(self):
+		remedied = {
+			entry.name for entry in self.registry.entries(Kind.CHECK) if entry.declaration.remedy is not None
+		}
+		self.assertEqual(remedied, {"bank.counterparty_of_party"})
+		check = self.registry.check("bank.counterparty_of_party")
+		self.assertTrue(check.confirmation_only)
+		self.assertEqual((check.remedy.offer, check.remedy.apply), (site.offer_iban, site.remember_iban))
+
 	def test_the_trigger_is_the_submit_of_a_bank_transaction(self):
 		(trigger,) = self.registry.triggers_for("Bank Transaction", "on_submit")
 		self.assertTrue(trigger.applies(SimpleNamespace(doctype="Bank Transaction", docstatus=1)))

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 80d9261f76a336d84995c02436d38d40e1ea99a0c2b151d3d7fa23ac2fe701ee -->
+<!-- translated from docs/en/rules.md sha256 89231d455c6e0b267e4d17ac8abcbf7afe472e10b947c3d36ab04bf6609e772d -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -137,7 +137,7 @@ Eine Regel, deren Bedingungen unbekannt und nicht gestützt sind, ist kein Kandi
 
 Eine Regel mit Modellschritt tritt hinter jede zutreffende Regel ohne Modellschritt zurück: Sie nimmt dann nicht teil, und der Grund `model_step_yields` nennt sie.
 
-Der wirksame Modus ist der Modus der zutreffenden Regel. Der Hauptschalter begrenzt automatisch auf Vorschlag, und ein Fall, der nicht sicher ist, wird auf Vorschlag begrenzt. Nur ein sicherer Fall im wirksamen Modus automatisch wird ausgeführt. Im Schattenmodus wird nichts ausgeführt oder als Vorschlag gezeigt, und die Klasse ist die, die die Regel aus sich heraus erreicht, ohne die Begrenzungen des automatischen Ausführens: den Hauptschalter und die Prüfungen, die ein Paket als solche erklärt, die nur entscheiden, ob ein Mensch bestätigt (`Check.confirmation_only`, etwa die Obergrenze eines Betrags). Eine solche Prüfung, die im Schattenmodus nicht besteht, lässt die Entscheidung sicher und wird mit `confirmation_needed` genannt, so dass Schattenentscheidungen messen, ob die Regel das richtige Ergebnis vorschlägt; in jedem anderen Modus macht sie wie jede nicht bestandene Prüfung einen Vorschlag, und nichts, was sie nicht besteht, wird ausgeführt. Jedes Urteil nennt seine Gründe mit Code.
+Der wirksame Modus ist der Modus der zutreffenden Regel. Der Hauptschalter begrenzt automatisch auf Vorschlag, und ein Fall, der nicht sicher ist, wird auf Vorschlag begrenzt. Nur ein sicherer Fall im wirksamen Modus automatisch wird ausgeführt. Im Schattenmodus wird nichts ausgeführt oder als Vorschlag gezeigt, und die Klasse ist die, die die Regel aus sich heraus erreicht, ohne die Begrenzungen des automatischen Ausführens: den Hauptschalter und die Prüfungen, die ein Paket als solche erklärt, die nur entscheiden, ob ein Mensch bestätigt (`Check.confirmation_only`, etwa die Obergrenze eines Betrags). Eine solche Prüfung, die im Schattenmodus nicht besteht, lässt die Entscheidung sicher und wird mit `confirmation_needed` genannt, so dass Schattenentscheidungen messen, ob die Regel das richtige Ergebnis vorschlägt; in jedem anderen Modus macht sie wie jede nicht bestandene Prüfung einen Vorschlag, und nichts, was sie nicht besteht, wird ohne einen Menschen ausgeführt. Wer den Vorschlag bestätigt, bestätigt ihn trotz einer solchen Prüfung, während jede andere nicht bestandene Prüfung auch den Menschen ablehnt ([Betrieb](operation.md#was-ein-mensch-immer-bestätigen-kann-und-was-nie)). Jedes Urteil nennt seine Gründe mit Code.
 
 ## Entscheidungsdatensatz
 

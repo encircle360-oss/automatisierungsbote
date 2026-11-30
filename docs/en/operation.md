@@ -46,7 +46,7 @@ The form of a decision begins with what a person needs to judge it, in the langu
 
 A pack decides how its document and its proposal read ([Architecture](architecture.md#the-registry)); for a pack that does not, the form shows the facts with their labels and the preview as a table. A manager handles a decision with a button:
 
-- **Confirm** shows the proposed voucher again and asks, then runs the checks again on the stored facts and executes the proposed action as the acting user. The decision records the document it created, who confirmed it and when.
+- **Confirm** shows the proposed voucher again with what the checks say now, and asks; then it runs the checks again on the stored facts and executes the proposed action as the acting user. The decision records the document it created, who confirmed it and when, and the checks the person confirmed it despite (see below).
 - **Change** shows a control for each parameter the action declares, by its label and help text and filled with the rule's value, and a JSON object for other values; only the values the person changes replace those of the rule. It builds the action anew, runs the checks and executes it as the acting user. The decision keeps the proposed action and records the person's values beside it. When the parameters of the rule do not read as controls, Change asks for the own values as a JSON object.
 - **Reject** asks for a reason and executes nothing; the document stays for a person to handle. A candidate, which no rule matched on known facts, can only be rejected.
 - **Evaluate Again** has the document evaluated anew in the next generation, with the rules released now; it is refused while an executed decision about the document is not undone. The form then asks a few times, a few seconds apart, whether the new decision exists; once it does, the form reloads, reads as superseded with the link to the new decision under What happened, and offers to open it; otherwise a reload shows it there. A proposal that a later evaluation supersedes can no longer be confirmed or changed, and the message names the newer decision.
@@ -57,7 +57,16 @@ A decision that waits for something, such as the bank row of a transfer whose ot
 
 Every reader of a decision can check it with the button **Verify** against its canonical form and digest; each field that differs is named.
 
-A proposal is executed only while its rule version is released with the same hash, the acting user is valid, and every check passes; otherwise nothing is executed and the reason is shown. Two people cannot handle the same decision at once: the first one locks it.
+A proposal is executed only while its rule version is released with the same hash, the acting user is valid, and every check that protects the books passes; otherwise nothing is executed and the reason is shown. Two people cannot handle the same decision at once: the first one locks it.
+
+### What a person can always confirm, and what never
+
+The checks of a pack are of two classes ([Accounting pack](accounting.md#two-classes-of-checks)):
+
+- **Checks that bar only automation** decide whether a voucher may be posted without a person: for the accounting pack the stop list, the cap of the amount (also when no cap is set), the start date of automatic posting, interest, which is only ever proposed, and a payer whose IBAN the books do not know for the party of the invoice. Their failure makes a proposal and says why. They never refuse a person: Confirm and Change post despite them. The dialog of Confirm lists them as a warning with their sentences, and the decision records, as what the person did, each of them with its name and the sentence the person read; the form shows them under What happened. The canonical form of the decision stays as the engine made it, and Verify still passes.
+- **Checks that protect the books** decide whether the voucher may be posted at all: an open period, a row that is submitted, not allocated, not reconciled elsewhere and of the company of the rule, the currency of the bank account, a certain decision, a balanced voucher without a tax line, and a payer whose IBAN the books do not record for another party. Their failure refuses also a person: the dialog of Confirm says which, and Confirm stays disabled. Such a row is posted by hand, or its cause is resolved and the row evaluated again.
+
+When the payer of an invoice is not known for its party, the dialog of Confirm offers **Remember this IBAN for** the party, off by default, with the Bank to choose. Ticked, the confirmation also creates the party's Bank Account with the IBAN, as the person and with the person's rights, in the same transaction as the booking; the decision records it, and from the next row on the payment from that IBAN is recognised. A person without the right to create Bank Accounts, or a site without any Bank, sees the option disabled with the reason ([Accounting pack](accounting.md#remembering-the-payers-iban)).
 
 ## Reports
 

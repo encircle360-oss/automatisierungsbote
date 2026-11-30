@@ -6,18 +6,26 @@ from dataclasses import replace
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.core.registry import Check
+from automatisierungsbote.core.registry import Check, Kind, Registry
+from automatisierungsbote.packs import accounting
 from automatisierungsbote.packs.accounting.actions import ACTIONS
 from automatisierungsbote.packs.accounting.actions.fee import build_fee
-from automatisierungsbote.packs.accounting.actions.invoice_payment import counterparty_of_party
+from automatisierungsbote.packs.accounting.actions.invoice_payment import (
+	counterparty_not_other_party,
+	counterparty_of_party,
+	with_counterparty_parties,
+)
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.checks import (
 	CHECKS,
+	CLASSES,
 	GUARDS,
 	INVOICE_CHECKS,
 	REQUIRED_TO_EXECUTE,
+	CheckClass,
 	automatic_allowed,
 	decision_certain,
+	declared_check,
 	guard,
 	no_tax_line,
 	tax_line_allowed,
@@ -82,19 +90,11 @@ class CheckListTest(TestCase):
 				self.assertIsInstance(check, Check)
 				self.assertEqual(check.actions, ACTIONS)
 
-	def test_the_checks_execute_requires(self):
-		self.assertLess(REQUIRED_TO_EXECUTE, {check.name for check in CHECKS})
+	def test_execute_requires_exactly_the_checks_that_protect_the_books(self):
 		self.assertEqual(
-			{check.name for check in CHECKS} - REQUIRED_TO_EXECUTE,
-			{"bank.stop_list", "bank.amount_cap", "bank.start_date", "bank.automatic_allowed"},
+			REQUIRED_TO_EXECUTE,
+			{name for name, kind in CLASSES.items() if kind is CheckClass.BOOKS},
 		)
-
-	def test_the_checks_execute_does_not_require_only_decide_whether_a_person_confirms(self):
-		"""In shadow they do not lower the class, and the gate counts a decision that failed only them; whether the
-		payer is the party of the invoice says whether the voucher is right, so it is none of them."""
-		confirming = {check.name for check in (*CHECKS, *INVOICE_CHECKS) if check.confirmation_only}
-		self.assertEqual(confirming, {check.name for check in CHECKS} - REQUIRED_TO_EXECUTE)
-		self.assertFalse(INVOICE_CHECKS[0].confirmation_only)
 
 	def test_a_built_fee_passes_every_check(self):
 		fee = row(amount=Decimal("-7.50"), bank_transaction_code="805", counterparty_iban=BANK_IBAN)
@@ -106,6 +106,57 @@ class CheckListTest(TestCase):
 		self.assertEqual([result.check for result in results if not result.passed], [])
 		self.assertEqual(results[-4].reason.code, "bank_fee")
 		self.assertEqual(results[0].reason.detail, "iban=known")
+
+
+AUTOMATION_ONLY = {
+	"bank.stop_list",
+	"bank.amount_cap",
+	"bank.start_date",
+	"bank.automatic_allowed",
+	"bank.counterparty_of_party",
+}
+BOOKS = {
+	"bank.period_open",
+	"bank.not_allocated",
+	"bank.account_currency",
+	"bank.transaction_submitted",
+	"bank.company_of_rule",
+	"bank.not_reconciled_elsewhere",
+	"bank.decision_certain",
+	"bank.voucher_balances",
+	"bank.no_tax_line",
+	"bank.counterparty_not_other_party",
+}
+
+
+class ClassificationTest(TestCase):
+	"""Every check of the pack is of one of two classes, named in one place: it bars only automation, so that its
+	failure makes a proposal that a person may confirm despite it, or it protects the books, so that its failure
+	refuses also a person's confirmation."""
+
+	def test_every_check_the_pack_declares_has_a_class(self):
+		registry = Registry()
+		accounting.register(registry)
+		declared = {entry.name for entry in registry.entries(Kind.CHECK)}
+		self.assertEqual(declared, set(CLASSES))
+		self.assertEqual({check.name for check in (*CHECKS, *INVOICE_CHECKS)}, set(CLASSES))
+
+	def test_the_checks_that_bar_only_automation(self):
+		self.assertEqual(
+			{name for name, kind in CLASSES.items() if kind is CheckClass.AUTOMATION}, AUTOMATION_ONLY
+		)
+
+	def test_the_checks_that_protect_the_books(self):
+		self.assertEqual({name for name, kind in CLASSES.items() if kind is CheckClass.BOOKS}, BOOKS)
+
+	def test_a_check_bars_only_automation_exactly_when_its_declaration_says_so(self):
+		for check in (*CHECKS, *INVOICE_CHECKS):
+			with self.subTest(check=check.name):
+				self.assertEqual(check.confirmation_only, CLASSES[check.name] is CheckClass.AUTOMATION)
+
+	def test_a_check_without_a_class_is_not_declared(self):
+		with self.assertRaisesRegex(ValueError, "bank.new_check"):
+			declared_check("bank.new_check", automatic_allowed, ACTIONS)
 
 
 class GuardCheckTest(TestCase):
@@ -311,7 +362,7 @@ class CounterpartyOfPartyCheckTest(TestCase):
 		return {"reasons": [{"code": code, "params": {"party": "Customer One"}} for code in codes]}
 
 	def test_applies_to_the_payment_of_an_invoice_only(self):
-		(check,) = INVOICE_CHECKS
+		check = INVOICE_CHECKS[0]
 		self.assertEqual(
 			(check.name, check.actions), ("bank.counterparty_of_party", ("bank.invoice_payment",))
 		)
@@ -339,3 +390,70 @@ class CounterpartyOfPartyCheckTest(TestCase):
 			with self.subTest(preview=preview):
 				result = counterparty_of_party({}, preview)
 				self.assertEqual(outcome(result), (False, "field_unknown"))
+
+
+class CounterpartyNotOtherPartyCheckTest(TestCase):
+	"""A payment is never posted for the invoice's party, also not after a person confirmed it, when the row's IBAN is
+	recorded for another party."""
+
+	def preview(self, parties, party=("Supplier", "Supplier One")) -> dict:
+		voucher = {"doctype": "Payment Entry", "party_type": party[0], "party": party[1]}
+		return {"voucher": voucher, "counterparty_parties": parties}
+
+	def test_applies_to_the_payment_of_an_invoice_only_and_protects_the_books(self):
+		check = INVOICE_CHECKS[1]
+		self.assertEqual(
+			(check.name, check.actions), ("bank.counterparty_not_other_party", ("bank.invoice_payment",))
+		)
+		self.assertIn(check.name, REQUIRED_TO_EXECUTE)
+		self.assertFalse(check.confirmation_only)
+
+	def test_passes_when_no_other_party_has_the_iban(self):
+		for parties in ([], [["Supplier", "Supplier One"]], (("Supplier", "Supplier One"),)):
+			with self.subTest(parties=parties):
+				result = counterparty_not_other_party({}, self.preview(parties))
+				self.assertEqual(outcome(result), (True, "counterparty_iban_of_no_other_party"))
+
+	def test_fails_when_another_party_has_the_iban(self):
+		for parties in (
+			[["Supplier", "Supplier Two"]],
+			[["Supplier", "Supplier One"], ["Customer", "Supplier One"]],
+			[["Supplier", "Supplier One"], ["Employee", "EMP-0001"]],
+		):
+			with self.subTest(parties=parties):
+				result = counterparty_not_other_party({}, self.preview(parties))
+				other = next(item for item in parties if list(item) != ["Supplier", "Supplier One"])
+				self.assertEqual(
+					(outcome(result), result.reason.detail),
+					(
+						(False, "counterparty_iban_of_other_party"),
+						f"party={other[1]}; party_type={other[0]}",
+					),
+				)
+
+	def test_the_parties_of_the_iban_go_into_the_preview_of_an_invoice_payment_only(self):
+		preview = {"action": "bank.invoice_payment", "voucher": None}
+		parties = [("Supplier", "Supplier Two"), ("Customer", "Customer One"), ("Supplier", "Supplier Two")]
+		self.assertEqual(
+			with_counterparty_parties(preview, parties),
+			preview | {"counterparty_parties": [["Customer", "Customer One"], ["Supplier", "Supplier Two"]]},
+		)
+		fee = {"action": "bank.fee", "voucher": None}
+		self.assertEqual(with_counterparty_parties(fee, parties), fee)
+
+	def test_fails_without_what_it_reads(self):
+		cases = {
+			"no voucher": ({"counterparty_parties": []}, "field=voucher"),
+			"a voucher without a party": (
+				{"voucher": {"doctype": "Payment Entry"}, "counterparty_parties": []},
+				"field=voucher",
+			),
+			"no parties": (self.preview(None), "field=counterparty_parties"),
+			"parties of another form": (self.preview("Supplier Two"), "field=counterparty_parties"),
+			"a party of another form": (self.preview([["Supplier"]]), "field=counterparty_parties"),
+			"a party that is no text": (self.preview([["Supplier", 7]]), "field=counterparty_parties"),
+		}
+		for name, (preview, detail) in cases.items():
+			with self.subTest(name):
+				result = counterparty_not_other_party({}, preview)
+				self.assertEqual((outcome(result), result.reason.detail), ((False, "field_unknown"), detail))

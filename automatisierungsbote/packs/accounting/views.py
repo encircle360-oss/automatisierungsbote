@@ -72,6 +72,9 @@ PHRASES: Mapping[Code, str] = {
 	Code.COUNTERPARTY_IBAN_OF_PARTY: "The counterparty's IBAN belongs to {party}.",
 	Code.COUNTERPARTY_IBAN_NOT_OF_PARTY: "The counterparty's IBAN is not an IBAN of {party}.",
 	Code.COUNTERPARTY_IBAN_NOT_CHECKED: "Whether the counterparty's IBAN belongs to the party could not be checked.",
+	Code.COUNTERPARTY_IBAN_OF_OTHER_PARTY: "The counterparty's IBAN is recorded for another party, {party}, so the "
+	"payment is not posted for this one.",
+	Code.COUNTERPARTY_IBAN_OF_NO_OTHER_PARTY: "The counterparty's IBAN is recorded for no other party.",
 	Code.BANK_FEE: "The row is a bank fee.",
 	Code.INTEREST: "The row is interest.",
 	Code.NOT_FEE_OR_INTEREST: "Neither the bank transaction code nor the text names a bank fee or interest.",
@@ -273,6 +276,7 @@ EVIDENCE = frozenset(
 		Code.INVOICE_NUMBER_FOUND,
 		Code.AMOUNT_EQUALS_OUTSTANDING,
 		Code.COUNTERPARTY_IBAN_OF_PARTY,
+		Code.COUNTERPARTY_IBAN_NOT_OF_PARTY,
 		Code.COUNTERPARTY_IBAN_NOT_CHECKED,
 		Code.BANK_FEE,
 		Code.INTEREST,
@@ -285,6 +289,30 @@ EVIDENCE = frozenset(
 )
 """The codes that speak for a posting; the first reason of a decision that is not among them is why it is not
 certain."""
+
+REMEMBER_IBAN = "Remember this IBAN for {party}"
+REMEMBER_IBAN_HELP = (
+	"Creates a Bank Account of {party} with the IBAN {iban} together with the posting, so that the next payment "
+	"from or to this IBAN is recognised. Choose the Bank the IBAN belongs to."
+)
+REMEMBER_BANK = "Bank"
+REMEMBER_NO_RIGHT = "You may not create Bank Accounts, so the IBAN cannot be remembered; the role Accounts User gives that right."
+REMEMBER_NO_BANK = (
+	"No Bank is set up yet, and a Bank Account needs one; someone who may create Banks, such as a System Manager, "
+	"sets it up first."
+)
+REMEMBER_BANK_MISSING = "Choose the Bank the IBAN belongs to."
+REMEMBER_NOT_OFFERED = "The IBAN of the row cannot be remembered for {party}."
+REMEMBER_TEXTS = (
+	REMEMBER_IBAN,
+	REMEMBER_IBAN_HELP,
+	REMEMBER_BANK,
+	REMEMBER_NO_RIGHT,
+	REMEMBER_NO_BANK,
+	REMEMBER_BANK_MISSING,
+	REMEMBER_NOT_OFFERED,
+)
+"""What the confirmation offers to remember the payer's IBAN for the party, and why it cannot."""
 
 TITLES: Mapping[str, str] = {
 	"bank.stop_list": "Counterparty not on the stop list",
@@ -304,7 +332,7 @@ TITLES: Mapping[str, str] = {
 }
 """The plain title of each check of the pack, those an action brings from its module."""
 
-VOUCHER_CHECKS = frozenset({"bank.voucher_balances", "bank.no_tax_line"})
+VOUCHER_CHECKS = frozenset({"bank.voucher_balances", "bank.no_tax_line", "bank.counterparty_not_other_party"})
 """The checks that judge the voucher, which have nothing to judge when none is proposed."""
 PARTY_CHECK = "bank.counterparty_of_party"
 IBAN_CODES = frozenset(
@@ -480,6 +508,8 @@ def sentence(code: object, params: Mapping[str, object]) -> Sentence | None:
 		return None
 	plain = {str(key): str(value) for key, value in params.items()}
 	values = {key: _value(key, value) for key, value in plain.items()}
+	if _text(plain.get("party")) and _text(plain.get("party_type")):
+		values["party"] = _party(plain["party"], plain["party_type"])
 	if member in INVOICE_CODES:
 		places = INVOICE_KINDS.get(plain.get("kind", ""), INVOICE_PLACES)
 		for key in ("numbers", "number"):
@@ -779,6 +809,7 @@ TEXTS = tuple(
 			*VARIANTS.values(),
 			*NAMES.values(),
 			*TITLES.values(),
+			*REMEMBER_TEXTS,
 			*SUMMARIES.values(),
 			PROPOSED,
 			*WHAT.values(),

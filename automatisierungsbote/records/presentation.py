@@ -37,6 +37,7 @@ from automatisierungsbote.core.display import (
 	text,
 )
 from automatisierungsbote.core.registry import Registry, RegistryError, Trigger
+from automatisierungsbote.records.decisions import read_confirmation
 from automatisierungsbote.records.values import StoredValueError, restore
 
 CORE_REASONS: Mapping[str, str] = {
@@ -140,6 +141,8 @@ REVIEWS = {
 	"Rejected": "Rejected by {person} on {moment}: {reason}",
 }
 UNDONE = "Undone by {person} on {moment}: {reason}"
+CONFIRMED_DESPITE = "Confirmed despite the check {title}: {text}"
+REMEDIED = "Recorded with the confirmation:"
 SUPERSEDED = "A later evaluation of the document supersedes this decision:"
 SUPERSEDED_BY_HAND = "A person did this by hand; the decision that records it:"
 BY_HAND_HEADLINE = "Done by hand: {doctype} {name}"
@@ -733,6 +736,7 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 			},
 		)
 		items.append(_item(render(sentence, formatter)))
+		items += _confirmed_despite(decision, fields.get("review_reason"))
 	if fields.get("undone_at"):
 		sentence = Sentence(
 			UNDONE,
@@ -760,6 +764,27 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 			formatter,
 		)
 		items.append(_item(decision.translated(RULE_LABEL), _link(RULE, rule, label)))
+	return items
+
+
+def _confirmed_despite(decision: _Decision, reason: object) -> list[dict[str, object]]:
+	"""The checks a person confirmed despite, each with its title and sentence in the language of the reader, or with
+	the sentence the person read when no pack declares the check now; and what the confirmation recorded."""
+	record = read_confirmation(reason)
+	if record is None:
+		return []
+	items = []
+	for item in record["despite"]:
+		name = item["check"]
+		said = (
+			decision.say(_check_sentence(decision, name, item["code"], item["detail"]))
+			if decision.check(name) is not None
+			else item["text"]
+		)
+		sentence = Sentence(CONFIRMED_DESPITE, {"title": decision.check_title(name), "text": said})
+		items.append(_item(render(sentence, decision.formatter)))
+	for item in record["remedied"]:
+		items.append(_item(decision.translated(REMEDIED), _link(item["doctype"], item["name"])))
 	return items
 
 
@@ -796,6 +821,24 @@ def present(
 		"comparison": _compared(decision),
 		"parameters": _parameters(decision),
 	}
+
+
+def checks_read(
+	fields: Mapping[str, object], results: Sequence[object], registry: Registry, formatter: Formatter
+) -> list[dict[str, str]]:
+	"""Check results that are not stored with the decision, such as those of a confirmation, as a person reads them:
+	each with its name, its title and the sentence of its reason, with the currency of the decision's document."""
+	decision = _Decision(fields, registry, formatter, Circumstances())
+	return [
+		{
+			"name": result.check,
+			"title": decision.check_title(result.check),
+			"text": decision.say(
+				_check_sentence(decision, result.check, result.reason.code, result.reason.detail)
+			),
+		}
+		for result in results
+	]
 
 
 def summarise(
@@ -882,6 +925,8 @@ TEXTS = tuple(
 			EXECUTED_ALONE,
 			*REVIEWS.values(),
 			UNDONE,
+			CONFIRMED_DESPITE,
+			REMEDIED,
 			SUPERSEDED,
 			SUPERSEDED_BY_HAND,
 			BY_HAND_HEADLINE,
