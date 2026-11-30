@@ -1241,6 +1241,115 @@ class EditorsTest(AccountingSiteTestCase):
 			bank_posting_settings.editor_summary(None, None)
 
 
+OTHER_COMPANY = "Example Holding GmbH"
+MANAGER_ROLE = "Automatisierungsbote Manager"
+MANAGER_OF_OTHER = "automatisierungsbote-manager-other@example.com"
+MANAGER_OF_COMPANY = "automatisierungsbote-manager-company@example.com"
+MANAGER_OF_ALL = "automatisierungsbote-manager-all@example.com"
+MANAGER_ONLY = "automatisierungsbote-manager-only@example.com"
+
+
+def other_company() -> str:
+	"""A second company without a chart of accounts and without Bank Posting Settings."""
+	if not frappe.db.exists("Company", OTHER_COMPANY):
+		company = frappe.new_doc("Company")
+		company.update(
+			{"company_name": OTHER_COMPANY, "abbr": "EXH", "default_currency": "EUR", "country": "Germany"}
+		)
+		frappe.local.flags.ignore_chart_of_accounts = True
+		try:
+			company.insert(ignore_permissions=True)
+		finally:
+			frappe.local.flags.ignore_chart_of_accounts = False
+	return OTHER_COMPANY
+
+
+def restrict(user: str, company: str) -> None:
+	"""A User Permission that limits the user to one company, as on a site with several companies."""
+	if not frappe.db.exists("User Permission", {"user": user, "allow": "Company", "for_value": company}):
+		frappe.get_doc(
+			{
+				"doctype": "User Permission",
+				"user": user,
+				"allow": "Company",
+				"for_value": company,
+				"apply_to_all_doctypes": 1,
+			}
+		).insert(ignore_permissions=True)
+
+
+class EditorCompanyTest(AccountingSiteTestCase):
+	"""The editors that read the site answer only for a company whose Bank Posting Settings the user may write,
+	with the User Permissions on Company applied as when the form is saved; a refusal says nothing of the company."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		other_company()
+		for user in (MANAGER_OF_OTHER, MANAGER_OF_COMPANY, MANAGER_OF_ALL):
+			make_user(user, [MANAGER_ROLE, "Accounts User"])
+		make_user(MANAGER_ONLY, [MANAGER_ROLE])
+		restrict(MANAGER_OF_OTHER, OTHER_COMPANY)
+		restrict(MANAGER_OF_COMPANY, COMPANY)
+
+	def calls(self, company):
+		accounts = [{"role": "wage_tax", "account": account("Wage tax payable"), "period": "month"}]
+		rows = [{"bank_account": GIRO, "names": BANK, "ibans": BANK_IBAN}]
+		return {
+			"own_banks_editor": lambda: bank_posting_settings.own_banks_editor(company, None),
+			"apply_own_banks": lambda: bank_posting_settings.apply_own_banks(company, json.dumps(rows)),
+			"apply_liabilities": lambda: bank_posting_settings.apply_liabilities(
+				company, json.dumps(accounts), "[]"
+			),
+			"liability_accounts": lambda: bank_posting_settings.liability_accounts(
+				"Account", "", "name", 0, 50, {"company": company}
+			),
+		}
+
+	def test_a_manager_of_another_company_is_refused_and_learns_nothing(self):
+		with acting_as(MANAGER_OF_OTHER):
+			for name, call in self.calls(COMPANY).items():
+				with self.subTest(method=name), self.assertRaises(frappe.PermissionError) as raised:
+					call()
+				for secret in (GIRO, SAVINGS, SERVICE, account("Wage tax payable"), "Bank Account"):
+					self.assertNotIn(secret, str(raised.exception))
+
+	def test_a_company_without_settings_is_judged_by_a_new_document_of_it(self):
+		with acting_as(MANAGER_OF_OTHER):
+			self.assertEqual(bank_posting_settings.own_banks_editor(OTHER_COMPANY, None)["rows"], [])
+		with acting_as(MANAGER_OF_COMPANY), self.assertRaises(frappe.PermissionError):
+			bank_posting_settings.own_banks_editor(OTHER_COMPANY, None)
+
+	def test_no_company_is_refused(self):
+		with acting_as(MANAGER_OF_ALL):
+			for filters in ({}, {"company": 5}, {"company": " "}):
+				with self.subTest(filters=filters), self.assertRaises(frappe.PermissionError):
+					bank_posting_settings.liability_accounts("Account", "", "name", 0, 50, filters)
+			with self.assertRaises(frappe.PermissionError):
+				bank_posting_settings.own_banks_editor("", None)
+
+	def test_the_manager_of_the_company_and_a_manager_of_every_company_edit_as_before(self):
+		for user in (MANAGER_OF_COMPANY, MANAGER_OF_ALL):
+			with self.subTest(user=user), acting_as(user):
+				calls = self.calls(COMPANY)
+				rows = calls["own_banks_editor"]()["rows"]
+				self.assertIn(GIRO, [row["bank_account"] for row in rows])
+				self.assertEqual(calls["apply_own_banks"]()["problems"], [])
+				self.assertEqual(calls["apply_liabilities"]()["problems"], [])
+				offered = [name for name, _title in calls["liability_accounts"]()]
+				self.assertIn(account("Wage tax payable"), offered)
+
+	def test_the_account_search_needs_a_role_that_reads_accounts(self):
+		"""The search lists accounts as the user may read them; the manager role alone reads no Account, so a
+		manager who should search needs a role of ERPNext that does, such as Accounts User."""
+		with acting_as(MANAGER_ONLY):
+			self.assertIn(
+				GIRO, [row["bank_account"] for row in self.calls(COMPANY)["own_banks_editor"]()["rows"]]
+			)
+			with self.assertRaises(frappe.PermissionError):
+				self.calls(COMPANY)["liability_accounts"]()
+
+
 class ComparisonTest(AccountingSiteTestCase):
 	"""The comparer reads what a person did with a row: the vouchers reconciled with it, and nothing it writes."""
 
