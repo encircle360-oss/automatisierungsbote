@@ -208,6 +208,39 @@ RULE_DRAFT_REFUSED = (
 )
 RULE_DRAFT_NO_TRIGGER = "No trigger the packs declare reads documents of the type {0}."
 
+# The refusals of interface 1 to the reconciliation workbench of Bankbote (integrations.bankbote), by reason code;
+# each says what is wrong and what to do.
+PROVIDER_REFUSALS = {
+	"invalid_input": "The call does not have the form interface 1 describes: check the arguments of the call.",
+	"too_many_rows": "At most {0} rows are asked for at once: ask for fewer rows.",
+	"role_missing": "Only the role Automatisierungsbote Manager handles the proposals of the rules: ask for the role, or leave the row to someone who has it.",
+	"decision_not_found": "The decision does not exist or you may not read it: reload the list.",
+	"not_a_proposal": "The decision is no open proposal of a rule: reload the list.",
+	"already_reviewed": "A person has handled this proposal already: reload the list.",
+	"already_executed": "The proposal is executed already: reload the list.",
+	"no_preview": "The proposal has no voucher to post: handle the row by hand.",
+	"no_single_rule": "The proposal rests on more than one rule: handle the row by hand.",
+	"superseded": "A later decision about the row supersedes this proposal: reload the list.",
+	"subject_handled": "A voucher for the row was posted already: reload the list.",
+	"preview_changed": "The proposal is not the one that was shown: reload the row and check the proposal again.",
+	"rule_not_released": "The rule of this proposal is no longer released: handle the row by hand, or release the rule again.",
+	"confirmation_failed": "The proposal could not be confirmed, and nothing was posted: {0}",
+	"reason_missing": "Rejecting a proposal needs a reason: enter one.",
+	"row_not_found": "The bank transaction does not exist or you may not read it: reload the list.",
+	"row_not_writable": "You may not change this bank transaction, so nothing can be recorded for it: ask for the right to write it.",
+	"result_invalid": "The voucher is not named by its document type and name: name the voucher that was posted or assigned.",
+	"voucher_not_found": "The voucher does not exist, is not submitted, or you may not read it: submit the voucher first.",
+	"voucher_not_on_row": "The voucher is not reconciled with this bank transaction: reconcile it with the row first.",
+	"shown_invalid": "What was shown does not have the form interface 1 describes ({0}): send the candidates, the chosen one and the digest of the preview.",
+	"recorded_meanwhile": "Another decision about the bank transaction was recorded at the same moment: reload the row and try again.",
+	"rule_draft_refused": "A rule is made only from a decision on which no rule matched, or whose row a person posted: choose such a decision.",
+	"no_trigger": "No trigger of a pack reads this kind of document, so no rule can be made from it: make the rule by hand.",
+	"no_action": "The voucher suggests no action of a rule: open the decision and create the rule from there, choosing its action.",
+	"rule_not_permitted": "You may not write rules of this company: ask for the right to write its rules.",
+	"draft_invalid": "The draft of the rule could not be saved: {0}",
+}
+RULE_DRAFT_TITLE = "Made from decision {0}"
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())

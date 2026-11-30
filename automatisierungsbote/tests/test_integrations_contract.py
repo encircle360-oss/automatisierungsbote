@@ -135,6 +135,10 @@ class ProposalViewTest(TestCase):
 		}
 		view = contract.proposal_view(presented)
 		self.assertEqual((view["voucher"], view["no_voucher"]), (None, "The row is reconciled."))
-		voucher = PRESENTED["proposal"]["voucher"] | {"totals": None, "remark": None}
+		line = {"account": cell("Giro"), "debit": None, "credit": cell("7.50"), "party": {"text": None}}
+		voucher = PRESENTED["proposal"]["voucher"] | {"totals": None, "remark": None, "lines": [line]}
 		view = contract.proposal_view(PRESENTED | {"proposal": PRESENTED["proposal"] | {"voucher": voucher}})
 		self.assertEqual((view["voucher"]["totals"], view["voucher"]["remark"]), (None, ""))
+		self.assertEqual(
+			view["voucher"]["lines"], [{"account": "Giro", "debit": "", "credit": "7.50", "party": ""}]
+		)

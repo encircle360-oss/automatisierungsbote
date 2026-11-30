@@ -1,0 +1,122 @@
+"""Interface 1 to the reconciliation workbench of Bankbote, as values: the description of the provider, a refusal, the
+names of the rows a call asks for, what a person may do with a proposal, and a proposal as the workbench reads it,
+taken from the presentation of the decision (`records.presentation.present`). Without Frappe; the provider
+(`integrations.bankbote`) reads the site and translates. The contract is described in docs/en/bankbote-interface.md:
+within interface 1 a result only ever gains keys."""
+
+from collections.abc import Mapping, Sequence
+
+APP = "automatisierungsbote"
+INTERFACE = 1
+ROW_LIMIT = 200
+"""The most rows one call of `proposals` asks for."""
+GROUPS = ("failed", "not_evaluated", "passed")
+"""The groups of the checks of a proposal."""
+REASONS = frozenset(
+	{
+		"invalid_input",
+		"too_many_rows",
+		"role_missing",
+		"decision_not_found",
+		"not_a_proposal",
+		"already_reviewed",
+		"already_executed",
+		"no_preview",
+		"no_single_rule",
+		"superseded",
+		"subject_handled",
+		"preview_changed",
+		"rule_not_released",
+		"confirmation_failed",
+		"reason_missing",
+		"row_not_found",
+		"row_not_writable",
+		"result_invalid",
+		"voucher_not_found",
+		"voucher_not_on_row",
+		"shown_invalid",
+		"recorded_meanwhile",
+		"rule_draft_refused",
+		"no_trigger",
+		"no_action",
+		"rule_not_permitted",
+		"draft_invalid",
+	}
+)
+"""Every reason code a refusal of interface 1 carries."""
+
+
+def description(version: str) -> dict[str, object]:
+	"""What `describe` answers: the app, its version and the interface it speaks."""
+	return {"app": APP, "version": version, "interface": INTERFACE}
+
+
+def refusal(reason: str, message: str) -> dict[str, object]:
+	"""A refusal: its code and the sentence that says what is wrong and what to do."""
+	return {"ok": False, "reason": reason, "message": message}
+
+
+def row_names(value: object) -> tuple[list[str], str | None]:
+	"""The names of the rows a call asks for, once each in their order, and None; or no names and the reason code
+	when the call asks for more than ROW_LIMIT or gives anything but a list of names."""
+	if not isinstance(value, list | tuple) or not all(
+		isinstance(name, str) and name.strip() for name in value
+	):
+		return [], "invalid_input"
+	if len(value) > ROW_LIMIT:
+		return [], "too_many_rows"
+	return list(dict.fromkeys(name.strip() for name in value)), None
+
+
+def permission(reason: str | None, message: str | None) -> dict[str, object]:
+	"""Whether a person may do something with a proposal, and if not, the reason code and its sentence."""
+	return {"allowed": reason is None, "reason": reason, "message": message}
+
+
+def _text(cell: object) -> str:
+	if isinstance(cell, Mapping) and isinstance(cell.get("text"), str):
+		return cell["text"]
+	return ""
+
+
+def _voucher(view: Mapping[str, object] | None) -> dict[str, object] | None:
+	if view is None:
+		return None
+	totals = view.get("totals")
+	return {
+		"title": view["title"],
+		"rows": [{"label": row["label"], "value": _text(row["value"])} for row in view["rows"]],  # type: ignore[attr-defined]
+		"lines": [
+			{part: _text(line[part]) for part in ("account", "debit", "credit", "party")}
+			for line in view["lines"]  # type: ignore[attr-defined]
+		],
+		"totals": None
+		if not isinstance(totals, Mapping)
+		else {"debit": _text(totals["debit"]), "credit": _text(totals["credit"])},
+		"remark": view.get("remark") or "",
+	}
+
+
+def _checks(groups: Mapping[str, Sequence[Mapping[str, object]]]) -> dict[str, list[dict[str, object]]]:
+	return {
+		group: [
+			{"name": item["name"], "title": item["title"], "text": item["text"]} for item in groups[group]
+		]
+		for group in GROUPS
+	}
+
+
+def proposal_view(presented: Mapping[str, object]) -> dict[str, object]:
+	"""A proposal as the workbench reads it, in the language of the person: the headline in two sentences, the
+	voucher with its rows and its lines in debit and credit or None with the sentence why there is none, the reasons
+	of the rule, the notes why a person decides, and the checks in groups."""
+	proposal: Mapping = presented["proposal"]  # type: ignore[assignment]
+	happened: Sequence[Mapping] = presented["happened"]  # type: ignore[assignment]
+	return {
+		"headline": list(presented["headline"]),  # type: ignore[call-overload]
+		"voucher": _voucher(proposal["voucher"]),
+		"no_voucher": proposal["no_voucher"],
+		"reasons": list(proposal["why"]),
+		"notes": [item["text"] for item in happened if item.get("link") is None],
+		"checks": _checks(presented["checks"]),  # type: ignore[arg-type]
+	}

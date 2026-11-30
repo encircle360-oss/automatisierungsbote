@@ -900,3 +900,34 @@ Rank {rank}: {what}. {reasons},Rang {rank}: {what}. {reasons}
 The person chose none of the candidates.,Der Mensch hat keinen der Kandidaten gewählt.
 What the person was shown,Was der Mensch gezeigt bekam
 A decision done by hand is not undone here: cancel or unreconcile its voucher where it was posted.,"Eine von Hand erledigte Entscheidung wird nicht hier rückgängig gemacht: Stornieren Sie ihren Beleg oder heben Sie seinen Abgleich dort auf, wo er gebucht wurde."
+The call does not have the form interface 1 describes: check the arguments of the call.,"Der Aufruf hat nicht die Form, die Schnittstelle 1 beschreibt: Prüfen Sie die Argumente des Aufrufs."
+At most {0} rows are asked for at once: ask for fewer rows.,Höchstens {0} Zeilen werden auf einmal abgefragt: Fragen Sie weniger Zeilen ab.
+"Only the role Automatisierungsbote Manager handles the proposals of the rules: ask for the role, or leave the row to someone who has it.","Nur die Rolle Automatisierungsbote Manager bearbeitet die Vorschläge der Regeln: Bitten Sie um die Rolle oder überlassen Sie die Zeile jemandem, der sie hat."
+The decision does not exist or you may not read it: reload the list.,"Die Entscheidung gibt es nicht, oder Sie dürfen sie nicht lesen: Laden Sie die Liste neu."
+The decision is no open proposal of a rule: reload the list.,Die Entscheidung ist kein offener Vorschlag einer Regel: Laden Sie die Liste neu.
+A person has handled this proposal already: reload the list.,Ein Mensch hat diesen Vorschlag schon bearbeitet: Laden Sie die Liste neu.
+The proposal is executed already: reload the list.,Der Vorschlag ist schon ausgeführt: Laden Sie die Liste neu.
+The proposal has no voucher to post: handle the row by hand.,Der Vorschlag hat keinen Beleg zum Buchen: Bearbeiten Sie die Zeile von Hand.
+The proposal rests on more than one rule: handle the row by hand.,Der Vorschlag beruht auf mehr als einer Regel: Bearbeiten Sie die Zeile von Hand.
+A later decision about the row supersedes this proposal: reload the list.,Eine spätere Entscheidung zur Zeile ersetzt diesen Vorschlag: Laden Sie die Liste neu.
+A voucher for the row was posted already: reload the list.,Für die Zeile wurde schon ein Beleg gebucht: Laden Sie die Liste neu.
+The proposal is not the one that was shown: reload the row and check the proposal again.,"Der Vorschlag ist nicht der, der gezeigt wurde: Laden Sie die Zeile neu und prüfen Sie den Vorschlag erneut."
+"The rule of this proposal is no longer released: handle the row by hand, or release the rule again.",Die Regel dieses Vorschlags ist nicht mehr freigegeben: Bearbeiten Sie die Zeile von Hand oder geben Sie die Regel wieder frei.
+"The proposal could not be confirmed, and nothing was posted: {0}","Der Vorschlag konnte nicht bestätigt werden, und nichts wurde gebucht: {0}"
+Rejecting a proposal needs a reason: enter one.,Ein Vorschlag wird nur mit Begründung abgelehnt: Geben Sie eine ein.
+The bank transaction does not exist or you may not read it: reload the list.,"Die Banktransaktion gibt es nicht, oder Sie dürfen sie nicht lesen: Laden Sie die Liste neu."
+"You may not change this bank transaction, so nothing can be recorded for it: ask for the right to write it.","Sie dürfen diese Banktransaktion nicht ändern, daher kann nichts zu ihr festgehalten werden: Bitten Sie um das Recht, sie zu schreiben."
+The voucher is not named by its document type and name: name the voucher that was posted or assigned.,"Der Beleg ist nicht mit Dokumenttyp und Name genannt: Nennen Sie den Beleg, der gebucht oder zugeordnet wurde."
+"The voucher does not exist, is not submitted, or you may not read it: submit the voucher first.","Den Beleg gibt es nicht, er ist nicht gebucht, oder Sie dürfen ihn nicht lesen: Buchen Sie den Beleg zuerst."
+The voucher is not reconciled with this bank transaction: reconcile it with the row first.,Der Beleg ist nicht mit dieser Banktransaktion abgeglichen: Gleichen Sie ihn zuerst mit der Zeile ab.
+"What was shown does not have the form interface 1 describes ({0}): send the candidates, the chosen one and the digest of the preview.","Das Gezeigte hat nicht die Form, die Schnittstelle 1 beschreibt ({0}): Senden Sie die Kandidaten, den gewählten und die Prüfsumme der Vorschau."
+Another decision about the bank transaction was recorded at the same moment: reload the row and try again.,Im selben Moment wurde eine andere Entscheidung zur Banktransaktion festgehalten: Laden Sie die Zeile neu und versuchen Sie es erneut.
+"A rule is made only from a decision on which no rule matched, or whose row a person posted: choose such a decision.","Eine Regel entsteht nur aus einer Entscheidung, bei der keine Regel zutraf oder deren Zeile ein Mensch gebucht hat: Wählen Sie eine solche Entscheidung."
+"No trigger of a pack reads this kind of document, so no rule can be made from it: make the rule by hand.","Kein Auslöser eines Pakets liest diese Art Dokument, daher entsteht daraus keine Regel: Legen Sie die Regel von Hand an."
+"The voucher suggests no action of a rule: open the decision and create the rule from there, choosing its action.","Der Beleg legt keine Aktion einer Regel nahe: Öffnen Sie die Entscheidung, legen Sie die Regel dort an und wählen Sie ihre Aktion."
+You may not write rules of this company: ask for the right to write its rules.,"Sie dürfen keine Regeln dieses Unternehmens schreiben: Bitten Sie um das Recht, seine Regeln zu schreiben."
+The draft of the rule could not be saved: {0},Der Entwurf der Regel konnte nicht gespeichert werden: {0}
+Made from decision {0},Aus Entscheidung {0} angelegt
+Origin,Herkunft
+Person,Mensch
+"Whether the rules decided, through the engine, or a person did it by hand and the app recorded it.",Ob die Regeln über die Engine entschieden haben oder ein Mensch es von Hand erledigt und die App es festgehalten hat.

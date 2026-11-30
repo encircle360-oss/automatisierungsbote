@@ -48,6 +48,7 @@ class AutomationDecision(Document):
 		mode: DF.Literal["Off", "Shadow", "Proposal", "Automatic"]
 		model: DF.Data | None
 		model_answer: DF.Literal["", "Valid", "No Answer"]
+		origin: DF.Literal["Rule", "Person"]
 		outcome: DF.Literal["Certain", "Proposal", "Candidate", "None"]
 		preview: DF.Code | None
 		prompt_template: DF.Data | None

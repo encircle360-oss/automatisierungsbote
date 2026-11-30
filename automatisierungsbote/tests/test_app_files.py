@@ -53,7 +53,8 @@ class HooksTest(TestCase):
 	def test_the_app_changes_nothing_a_user_sees_beyond_its_own_menu_and_doctypes(self):
 		"""No scripts on stock forms, no overrides, no permission hooks; the engine's hook on the submit of any
 		document and its sweep are the only document event and the only scheduled job; installing and migrating set
-		up the roles of the app, removing it takes away what it made."""
+		up the roles of the app, removing it takes away what it made. The provider for Bankbote is named for Bankbote
+		to call and changes nothing on its own."""
 		names = {name for name in vars(hooks) if not name.startswith("_")}
 		self.assertEqual(
 			sorted(
@@ -73,6 +74,7 @@ class HooksTest(TestCase):
 					"after_uninstall",
 					"doc_events",
 					"scheduler_events",
+					"bankbote_reconciliation_providers",
 				}
 			),
 			[],
