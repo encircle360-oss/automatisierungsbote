@@ -668,7 +668,7 @@ def _open_query(company: str, *, recent: bool):
 		.where(decision.outcome != OUTCOMES[Outcome.CERTAIN])
 		.where(decision.review.isnull() | (decision.review == ""))
 		.where(decision.prompt_template.isnull() | (decision.prompt_template == ""))
-		.where(decision.reasons.notlike('%"code":"execution_failed"%'))
+		.where(decision.reasons.not_like('%"code":"execution_failed"%'))
 		.where(later.name.isnull())
 		.where(done.name.isnull())
 		.where(errors.name.isnull())
