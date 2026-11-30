@@ -195,9 +195,7 @@ ACTION = PackAction(
 	what="posting to a fixed account, {debit} against {credit}",
 	checks=(
 		ActionCheck(ACCOUNT_ALLOWED, guard(ACCOUNT_ALLOWED), "Account the rule may post to"),
-		ActionCheck(
-			AMOUNT_BOUND, guard(AMOUNT_BOUND), "Within the largest amount of the rule", confirmation_only=True
-		),
+		ActionCheck(AMOUNT_BOUND, guard(AMOUNT_BOUND), "Within the largest amount of the rule"),
 	),
 	starter=(
 		StarterEntry(
