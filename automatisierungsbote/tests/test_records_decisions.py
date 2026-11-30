@@ -17,10 +17,12 @@ from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.records.decisions import (
 	check_rows,
 	confirm_problem,
+	confirmation_record,
 	decision_fields,
 	document_reference,
 	latest_after,
 	next_generation,
+	read_confirmation,
 	recheck_problem,
 	reevaluation_problem,
 	reject_problem,
@@ -343,3 +345,52 @@ class RecheckTest(TestCase):
 		for reasons in (other, "not json", '{"code": "execution_failed"}', '["execution_failed"]', None):
 			with self.subTest(reasons=reasons):
 				self.assertIsNone(recheck_problem(mine | {"reasons": reasons}, [mine]))
+
+
+DESPITE = {
+	"check": "bank.amount_cap",
+	"code": "amount_above_cap",
+	"detail": "amount=1200.00; cap=1000",
+	"text": "The amount 1,200.00 EUR is above the cap of 1,000.00 EUR.",
+}
+REMEDIED = {
+	"check": "bank.counterparty_of_party",
+	"doctype": "Bank Account",
+	"name": "Supplier One 0004 - Bank One",
+}
+
+
+class ConfirmationRecordTest(TestCase):
+	"""What a person confirmed despite, and what the confirmation recorded beside the booking, as the reason of the
+	review holds it: beside the decision, never in its canonical form."""
+
+	def test_the_checks_a_person_confirmed_despite_and_what_was_recorded(self):
+		text = confirmation_record([DESPITE], [REMEDIED])
+		self.assertEqual(json.loads(text), {"despite": [DESPITE], "remedied": [REMEDIED]})
+		self.assertEqual(
+			text, json.dumps(json.loads(text), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+		)
+		self.assertEqual(
+			json.loads(confirmation_record([DESPITE], [])), {"despite": [DESPITE], "remedied": []}
+		)
+
+	def test_nothing_to_record(self):
+		self.assertIsNone(confirmation_record([], []))
+
+	def test_read_back(self):
+		record = {"despite": [DESPITE], "remedied": [REMEDIED]}
+		self.assertEqual(read_confirmation(confirmation_record([DESPITE], [REMEDIED])), record)
+		for value in (
+			None,
+			"",
+			"Wrong <b>",
+			"[1]",
+			'{"despite": "x", "remedied": []}',
+			'{"despite": [], "remedied": [], "more": []}',
+			json.dumps({"despite": [{"check": "bank.amount_cap"}], "remedied": []}),
+			json.dumps({"despite": [DESPITE | {"text": 7}], "remedied": []}),
+			json.dumps({"despite": [], "remedied": ["Bank Account"]}),
+			7,
+		):
+			with self.subTest(value=value):
+				self.assertIsNone(read_confirmation(value))

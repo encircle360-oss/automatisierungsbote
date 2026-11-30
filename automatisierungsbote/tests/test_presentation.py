@@ -43,7 +43,12 @@ from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.packs import accounting
 from automatisierungsbote.packs.accounting.actions.fee import build_fee
 from automatisierungsbote.packs.accounting.actions.invoice_payment import build_invoice_payment
-from automatisierungsbote.records.decisions import by_hand_preview, check_rows, decision_fields
+from automatisierungsbote.records.decisions import (
+	by_hand_preview,
+	check_rows,
+	confirmation_record,
+	decision_fields,
+)
 from automatisierungsbote.records.presentation import (
 	CORE_CHECKS,
 	CORE_REASONS,
@@ -467,6 +472,54 @@ class OutcomeTest(TestCase):
 			},
 			superseded["happened"],
 		)
+
+	def test_what_a_person_confirmed_despite_and_recorded_with_it(self):
+		record = confirmation_record(
+			[
+				{
+					"check": "bank.amount_cap",
+					"code": "amount_above_cap",
+					"detail": "amount=1200.00; cap=1000",
+					"text": "Stored sentence",
+				},
+				{"check": "pack.gone", "code": "gone", "detail": "", "text": "A check no pack declares now."},
+			],
+			[
+				{
+					"check": "bank.counterparty_of_party",
+					"doctype": "Bank Account",
+					"name": "Party One - Bank One",
+				}
+			],
+		)
+		for review in ("Confirmed", "Changed"):
+			with self.subTest(review=review):
+				view = shown(
+					stored(
+						fee_preview(),
+						executed=1,
+						review=review,
+						reviewed_by="manager@example.com",
+						reviewed_at="2027-01-12 09:30:00",
+						review_reason=record,
+						result_type="Journal Entry",
+						result_document="JV-7",
+					)
+				)
+				texts = [item["text"] for item in view["happened"]]
+				self.assertIn(
+					"Confirmed despite the check Within the limit for automatic posting: The amount 1,200.00 EUR is "
+					"above the limit for automatic posting, 1,000.00 EUR.",
+					texts,
+				)
+				self.assertIn("Confirmed despite the check pack.gone: A check no pack declares now.", texts)
+				self.assertIn(
+					{
+						"text": "Recorded with the confirmation:",
+						"link": {"doctype": "Bank Account", "name": "Party One - Bank One", "label": None},
+					},
+					view["happened"],
+				)
 
 	def test_a_rule_without_a_title_and_a_decision_on_several_rules(self):
 		view = shown(stored(fee_preview()))
