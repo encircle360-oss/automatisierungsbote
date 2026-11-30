@@ -56,6 +56,8 @@ class Code(StrEnum):
 	COUNTERPARTY_IBAN_OF_PARTY = "counterparty_iban_of_party"
 	COUNTERPARTY_IBAN_NOT_OF_PARTY = "counterparty_iban_not_of_party"
 	COUNTERPARTY_IBAN_NOT_CHECKED = "counterparty_iban_not_checked"
+	COUNTERPARTY_IBAN_OF_OTHER_PARTY = "counterparty_iban_of_other_party"
+	COUNTERPARTY_IBAN_OF_NO_OTHER_PARTY = "counterparty_iban_of_no_other_party"
 	# Fees and interest
 	BANK_FEE = "bank_fee"
 	INTEREST = "interest"

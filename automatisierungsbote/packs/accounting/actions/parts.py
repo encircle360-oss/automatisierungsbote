@@ -57,13 +57,13 @@ class StarterEntry:
 
 @dataclass(frozen=True)
 class ActionCheck:
-	"""A check that applies to one action only, declared with the action: its name, how it reads the preview, its
-	plain title, and whether it only decides whether a person must confirm the preview."""
+	"""A check that applies to one action only, declared with the action: its name, how it reads the preview and its
+	plain title. Whether it bars only automation or protects the books is said in `checks.CLASSES`, with every
+	other check of the pack."""
 
 	name: str
 	evaluate: Callable[[Mapping[str, object], Mapping[str, object]], CheckResult]
 	title: str
-	confirmation_only: bool = False
 
 
 type Suggests = Callable[[Mapping[str, object], BankPostingSettings, frozenset[str] | None], bool]

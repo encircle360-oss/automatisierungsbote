@@ -1,10 +1,20 @@
 """The checks of the accounting pack: what must pass before an action of the pack runs without a person.
 
 Each check reads the preview: the guards on the row, which the build has evaluated (`plans.guard_results`), the
-decision of the pack, and the voucher. A check whose input is missing from the preview fails."""
+decision of the pack, and the voucher. A check whose input is missing from the preview fails.
+
+Every check is of one of two classes, named in `CLASSES` and nowhere else, those an action brings included:
+
+- **It bars only automation** (`CheckClass.AUTOMATION`): it decides whether a voucher may be posted without a person,
+  such as the cap of the amount or the stop list. Its failure turns a certain result into a proposal and says why; a
+  person who confirms the proposal confirms despite it. It is declared `confirmation_only`.
+- **It protects the books** (`CheckClass.BOOKS`): it decides whether the voucher may be posted at all, such as an open
+  period or a balanced voucher. Its failure refuses also a person's confirmation, and `execute` requires it again
+  (`REQUIRED_TO_EXECUTE`)."""
 
 from collections.abc import Collection, Mapping
 from decimal import Decimal
+from enum import StrEnum
 
 from automatisierungsbote.core.registry import Check
 from automatisierungsbote.core.results import CheckResult
@@ -160,43 +170,58 @@ def no_tax_line(facts: Mapping[str, object], preview: Mapping[str, object]) -> C
 	return check_result(name, True, Code.NO_TAX_LINE.value)
 
 
-REQUIRED_TO_EXECUTE = frozenset(
-	{
-		"bank.period_open",
-		"bank.not_allocated",
-		"bank.account_currency",
-		"bank.transaction_submitted",
-		"bank.company_of_rule",
-		"bank.not_reconciled_elsewhere",
-		"bank.decision_certain",
-		"bank.voucher_balances",
-		"bank.no_tax_line",
-	}
-)
-"""The checks `execute` itself requires, whoever confirmed the preview: they say whether the voucher is right and
-may be posted at all. The others of `CHECKS` (stop list, amount cap, start date, automatic execution) decide whether
-a person must confirm it, which is the engine's part, and are declared `confirmation_only`. Whether the payer is the
-party of the invoice is not required by `execute`, because a person may confirm a payer the books do not know, but it
-says whether the voucher is right, so it is no such check."""
+class CheckClass(StrEnum):
+	"""Whether a check bars only automation or protects the books."""
+
+	AUTOMATION = "automation"
+	BOOKS = "books"
 
 
-def _check(name: str, evaluate, actions: tuple[str, ...]) -> Check:
-	return Check(name, evaluate, actions, TITLES[name], explain_check, name not in REQUIRED_TO_EXECUTE)
+CLASSES: Mapping[str, CheckClass] = {
+	"bank.stop_list": CheckClass.AUTOMATION,
+	"bank.amount_cap": CheckClass.AUTOMATION,
+	"bank.start_date": CheckClass.AUTOMATION,
+	"bank.automatic_allowed": CheckClass.AUTOMATION,
+	"bank.counterparty_of_party": CheckClass.AUTOMATION,
+	"bank.period_open": CheckClass.BOOKS,
+	"bank.not_allocated": CheckClass.BOOKS,
+	"bank.account_currency": CheckClass.BOOKS,
+	"bank.transaction_submitted": CheckClass.BOOKS,
+	"bank.company_of_rule": CheckClass.BOOKS,
+	"bank.not_reconciled_elsewhere": CheckClass.BOOKS,
+	"bank.decision_certain": CheckClass.BOOKS,
+	"bank.voucher_balances": CheckClass.BOOKS,
+	"bank.no_tax_line": CheckClass.BOOKS,
+	"bank.counterparty_not_other_party": CheckClass.BOOKS,
+}
+"""The class of every check of the pack. A check that bars only automation: the stop list, the cap of the amount,
+the start date of automatic posting, a voucher that may only be proposed (interest), and a payer whose IBAN the books
+do not know for the party of the invoice. A check that protects the books: everything else, among it a payer whose
+IBAN is recorded for another party."""
+
+REQUIRED_TO_EXECUTE = frozenset(name for name, kind in CLASSES.items() if kind is CheckClass.BOOKS)
+"""The checks `execute` itself requires, whoever confirmed the preview: those that protect the books."""
+
+
+def declared_check(name: str, evaluate, actions: tuple[str, ...]) -> Check:
+	"""The declaration of a check of the pack with its title, its sentences and its class; a check without a class
+	in `CLASSES` is refused, so that none is declared without saying which it is."""
+	if name not in CLASSES:
+		raise ValueError(f"the check {name} has no class in CLASSES")
+	return Check(name, evaluate, actions, TITLES[name], explain_check, CLASSES[name] is CheckClass.AUTOMATION)
 
 
 CHECKS = (
-	*(_check(name, guard(name), ACTIONS) for name in GUARDS),
-	_check("bank.decision_certain", decision_certain, ACTIONS),
-	_check("bank.automatic_allowed", automatic_allowed, ACTIONS),
-	_check("bank.voucher_balances", voucher_balances, ACTIONS),
-	_check("bank.no_tax_line", no_tax_line, ACTIONS),
+	*(declared_check(name, guard(name), ACTIONS) for name in GUARDS),
+	declared_check("bank.decision_certain", decision_certain, ACTIONS),
+	declared_check("bank.automatic_allowed", automatic_allowed, ACTIONS),
+	declared_check("bank.voucher_balances", voucher_balances, ACTIONS),
+	declared_check("bank.no_tax_line", no_tax_line, ACTIONS),
 )
 """The checks of the pack that apply to every action of the pack."""
 
 ACTION_CHECKS = tuple(
-	Check(
-		check.name, check.evaluate, (action.name,), TITLES[check.name], explain_check, check.confirmation_only
-	)
+	declared_check(check.name, check.evaluate, (action.name,))
 	for action in DECLARED
 	for check in action.checks
 )

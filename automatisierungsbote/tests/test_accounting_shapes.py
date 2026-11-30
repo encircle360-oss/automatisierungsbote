@@ -26,8 +26,13 @@ from automatisierungsbote.core.registry import Action, FactProvider, Registry, T
 from automatisierungsbote.core.rules import RuleRef, rule_hash
 from automatisierungsbote.packs.accounting import reading
 from automatisierungsbote.packs.accounting.actions import ACTIONS, BUILDERS, PARAMETERS
+from automatisierungsbote.packs.accounting.actions.invoice_payment import (
+	PARTY_TYPES,
+	with_counterparty_parties,
+)
 from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
+from automatisierungsbote.packs.accounting.normalise import normalise_iban
 from automatisierungsbote.packs.accounting.plans import Context, SiteInvoice, SiteState
 from automatisierungsbote.packs.accounting.records import InvoiceKind, OpenInvoice, OpenLiability
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings, LiabilityAccount, OwnBank
@@ -291,7 +296,13 @@ def builder(settings: BankPostingSettings, name: str):
 			account_types=ACCOUNT_TYPES,
 			root_types={"Wage tax": "Liability"},
 		)
-		return BUILDERS[name](context, parameters)
+		iban = normalise_iban(row.counterparty_iban)
+		parties = {
+			(PARTY_TYPES[InvoiceKind(item.record.kind)], item.record.party)
+			for item in INVOICES
+			if iban is not None and iban in {normalise_iban(known) for known in item.record.party_ibans}
+		}
+		return with_counterparty_parties(BUILDERS[name](context, parameters), parties)
 
 	return build
 
