@@ -17,6 +17,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - Create Rule from This Decision tests the party of the counterparty and its party type where the master data name one party, so that the rule still holds when the party's IBAN changes; otherwise it tests the IBAN as before.
 - Each action of the accounting pack lives in a module of its own below `packs/accounting/actions/` and declares there its build, parameters, title, summary, the form of its Journal Entry, the checks it brings, its starter rules and the vouchers that suggest it; the shared modules read the list of these modules, so that adding an action is adding one module and listing it. Nothing changes for a user: the actions, parameters, checks, texts and starter rules are the same, and a test pins what the pack registers ([Architecture](docs/en/architecture.md#the-actions-of-the-accounting-pack)).
 
+### Fixed
+
+- A liability payment that was undone no longer counts as paid: the open liabilities of a row net a cancelled voucher and its reversal out exactly, also with ERPNext's immutable ledger, which posts the reversal on the day of the undo, after the row's date. Before, the row evaluated again found no liability that matched its amount ([Accounting pack](docs/en/accounting.md#what-the-pack-reads)).
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

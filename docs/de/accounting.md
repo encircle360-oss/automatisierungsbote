@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 2a5fcb06859867eebc8752b2e6bf436797891385a1e80451f50faa94c7dde24f -->
+<!-- translated from docs/en/accounting.md sha256 137c93ca404289aee585dc1faf7d83786bcb5550286debce3691ddd9e73db104 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -157,7 +157,7 @@ Für die Zeilen des Bankkontos des Zahlungsdienstes (`service_bank_account` der 
 
 **Bankkonten der Parteien**, die die IBAN oder Kontonummer der Gegenseite tragen, für die Partei der Gegenseite, siehe [Die Partei der Gegenseite](#die-partei-der-gegenseite).
 
-**Offene Verbindlichkeiten** aus dem Hauptbuch jedes Verbindlichkeitskontos der Einstellungen, bis zum Tag der Zeile: je Partei die Haben-Buchungen jedes Zeitraums, gemindert um alle Soll-Buchungen dieser Partei, ältester Zeitraum zuerst. Der Zeitraum ist ein Monat oder ein Quartal, wie die Einstellungen sagen.
+**Offene Verbindlichkeiten** aus dem Hauptbuch jedes Verbindlichkeitskontos der Einstellungen, bis zum Tag der Zeile: je Partei die Haben-Buchungen jedes Zeitraums, gemindert um alle Soll-Buchungen dieser Partei, ältester Zeitraum zuerst. Der Zeitraum ist ein Monat oder ein Quartal, wie die Einstellungen sagen. Ein stornierter Beleg zählt nicht, gleich wann er storniert wurde (`reading.ledger_until`): Ohne das unveränderliche Hauptbuch von ERPNext sind seine Buchungen als storniert markiert und bleiben außen vor; mit ihm bleiben seine Buchungen auf ihrem Tag, und die Gegenbuchung steht auf dem Tag der Stornierung. Daher liest das Paket das Konto ohne Datumsgrenze und fasst die Buchungen eines Belegs und einer Partei, die auf mehr als einem Tag liegen, zu einer Buchung auf dem ersten Tag des Belegs zusammen, die entfällt, wenn sie sich aufheben. So lässt eine rückgängig gemachte Zahlung ihre Verbindlichkeit für die Zeile wieder offen, auch wenn das Rückgängigmachen nach dem Tag der Zeile kam, und eine Gegenbuchung zählt nie als Verbindlichkeit eines späteren Zeitraums.
 
 **Der Zustand der Zeile:** ob sie gebucht ist, das Unternehmen ihres Bankkontos, ihr nicht zugeordneter Betrag, wie viele Belege mit ihr verknüpft sind, ob für sie ein Beleg vorgemerkt ist (wo eine andere App das Feld `reserved_voucher` hinzufügt) und ob der Buchungszeitraum offen ist: Der Tag liegt nach dem `accounts_frozen_till_date` des Unternehmens, nach dem Ende des letzten gebuchten Periodenabschlussbelegs und in keiner aktiven Buchungsperiode, die die Belegart schließt.
 
@@ -296,7 +296,7 @@ Für SKR03 mit dem angelegten Lohnsteuerkonto lauten die Verbindlichkeitskonten 
 
 ### Rückgängig machen
 
-`undo` storniert den Beleg ausdrücklich; es verlässt sich nicht darauf, den Abgleich der Zeile aufzuheben, was nichts storniert, wenn bestimmte andere Apps installiert sind. ERPNext nimmt den Beleg dann aus der Banktransaktion, und `undo` lehnt das Ergebnis ab, wenn die Zeile danach nicht wieder Unreconciled ist mit ihrem ganzen Betrag offen. Ein Rückgängigmachen braucht einen Grund. Es gibt den Beleg zurück, den Status und den offenen Betrag der Zeile, das Buchungsdatum des Belegs und das Datum seiner Gegenbuchung im Hauptbuch: Mit dem unveränderlichen Hauptbuch von ERPNext (`enable_immutable_ledger` in den Buchhaltungseinstellungen) ist die Gegenbuchung auf den Tag der Stornierung datiert, sodass ein Rückgängigmachen in einem späteren Monat in diesem Monat landet; ohne es auf den Tag des Belegs.
+`undo` storniert den Beleg ausdrücklich; es verlässt sich nicht darauf, den Abgleich der Zeile aufzuheben, was nichts storniert, wenn bestimmte andere Apps installiert sind. ERPNext nimmt den Beleg dann aus der Banktransaktion, und `undo` lehnt das Ergebnis ab, wenn die Zeile danach nicht wieder Unreconciled ist mit ihrem ganzen Betrag offen. Ein Rückgängigmachen braucht einen Grund. Es gibt den Beleg zurück, den Status und den offenen Betrag der Zeile, das Buchungsdatum des Belegs und das Datum seiner Gegenbuchung im Hauptbuch: Mit dem unveränderlichen Hauptbuch von ERPNext (`enable_immutable_ledger` in den Buchhaltungseinstellungen) ist die Gegenbuchung auf den Tag der Stornierung datiert, sodass ein Rückgängigmachen in einem späteren Monat in diesem Monat landet; ohne es auf den Tag des Belegs. Die anderen Leser des Pakets nehmen einen stornierten Beleg als solchen: Die offenen Verbindlichkeiten rechnen ihn heraus (siehe [Was das Paket liest](#was-das-paket-liest)), der Schattenvergleich liest nur gebuchte Belege, und der Bericht Geldtransit offen zeigt einen Teil als gebucht bis zu dem Tag, an dem seine Gegenbuchung gebucht ist, wie es der Saldo des Transitkontos im Hauptbuch tut.
 
 ### Schattenvergleich
 

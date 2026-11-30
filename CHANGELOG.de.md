@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 8d64bb377732a8158e0eb9d573e1ac74df416b7623ae8beb843c38442a31007c -->
+<!-- translated from CHANGELOG.md sha256 2c868805247beab5c0e524bdf4433c07550ef4682671db02ddc920d7f50e250d -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -17,6 +17,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 - Regel daraus anlegen prüft die Partei der Gegenseite und ihren Parteityp, wo die Stammdaten genau eine Partei nennen, damit die Regel weiter gilt, wenn sich die IBAN der Partei ändert; sonst prüft sie wie bisher die IBAN.
 - Jede Aktion des Pakets Buchhaltung liegt in einem eigenen Modul unter `packs/accounting/actions/` und erklärt dort ihren Aufbau, ihre Parameter, ihren Titel, ihre Zusammenfassung, die Form ihres Buchungssatzes, die Prüfungen, die sie mitbringt, ihre Startregeln und die Belege, die sie vorschlagen; die gemeinsamen Module lesen die Liste dieser Module, so dass eine Aktion hinzukommt, indem ein Modul angelegt und aufgeführt wird. Für Benutzer ändert sich nichts: Aktionen, Parameter, Prüfungen, Texte und Startregeln sind dieselben, und ein Test hält fest, was das Paket einträgt ([Architektur](docs/de/architecture.md#die-aktionen-des-pakets-buchhaltung)).
+
+### Behoben
+
+- Eine rückgängig gemachte Zahlung einer Verbindlichkeit zählt nicht mehr als bezahlt: Die offenen Verbindlichkeiten einer Zeile rechnen einen stornierten Beleg und seine Gegenbuchung genau heraus, auch mit dem unveränderlichen Hauptbuch von ERPNext, das die Gegenbuchung auf den Tag des Rückgängigmachens bucht, nach dem Tag der Zeile. Bisher fand die erneut ausgewertete Zeile keine Verbindlichkeit, die zu ihrem Betrag passte ([Paket Buchhaltung](docs/de/accounting.md#was-das-paket-liest)).
 
 ## [0.4.0] - 2026-11-30
 
