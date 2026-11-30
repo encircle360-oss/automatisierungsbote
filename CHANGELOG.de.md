@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 7a53dfd0a4e7497f9673b3797cd814d5d1306948c11f85ed6484a09e5763dbf3 -->
+<!-- translated from CHANGELOG.md sha256 0c165f404c69aa4df2920589fc5f2c4bfcabe2f207ca828bbeccf4bfc96ef478 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -12,9 +12,11 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Vier Auswertungen, um zu prüfen, was die App entschieden und gebucht hat, jeweils für ein Unternehmen und nur für den, der dessen Entscheidungen oder Regeln lesen darf: Automatische Buchungen je Monat, mit der Zählung je Monat, Regelversion und Währung und der Monatsliste jeder ausgeführten Entscheidung mit ihrem Beleg, ihrer Regelversion und wer sie ausgeführt oder rückgängig gemacht hat; Geldtransit offen, mit den Teilen von Umbuchungen, deren Gegenstück nicht gebucht ist, neben dem Saldo des Geldtransitkontos; Schattenvergleich, mit den Schattenentscheidungen jeder Regelversion nach Übereinstimmung und Grundlage und dem Urteil der Trefferquoten-Schwelle; und Regelverzeichnis, mit jeder Regelversion, ihrem Hash, ihrer Freigabe, ihrem Ende und ihren Entscheidungen. Sie stehen im Arbeitsbereich und in der Seitenleiste unter Auswertungen ([Auswertungen](docs/de/reports.md)).
 - Das Druckformat Regelblatt an Regel, geöffnet über die Schaltfläche Regelblatt: eine Regelversion für die Verfahrensdokumentation, mit ihren Bedingungen in Worten, ihrer Aktion und ihren Parametern, ihren Prüfungen, ihrem Modellschritt, ihrem Verlauf und den übrigen Versionen ihres Schlüssels.
 - Eine Aktion kann in einem Satz sagen, was sie erzeugt (`summary`); die Aktionen des Pakets Buchhaltung tun es.
+- Der Durchlauf sieht die offenen Entscheidungen der letzten 60 Tage von sich aus erneut an, etwa die Bankzeile einer Umbuchung, die vor dem Datensatz des Zahlungsdienstes kam, eine Zahlung, bevor ihre Rechnung oder ihre Verbindlichkeit gebucht ist: Er wertet sie ohne zu schreiben erneut aus, höchstens 25 je Unternehmen und Mal und der Reihe nach, und hält die nächste Generation mit dem Grund `sweep_result_changed` nur fest, wenn sich das Ergebnis in der Sache unterscheidet; in Automatisch bucht er, was sicher geworden ist, wie es eine erste Auswertung täte. Er fragt nie ein Modell und lässt Entscheidungen, die eine Person bearbeitet hat, Dokumente mit einer ausgeführten oder rückgängig gemachten Entscheidung und fehlgeschlagene Ausführungen in Ruhe. `run_sweep` meldet `rechecked` und `changed`, `health` die offenen Entscheidungen jenseits der Altersgrenze als `left_for_person` ([Engine](docs/de/engine.md#zweiter-blick-auf-offene-entscheidungen)).
 
 ### Geändert
 
+- Eine Entscheidung, die eine spätere Auswertung ersetzt, zeigt sich in jedem Modus als Ersetzt, und das Bestätigen oder Ändern eines ersetzten Vorschlags nennt die neuere Entscheidung.
 - Der Stand in README, Dokumentation und Sicherheitsrichtlinie sagt nicht mehr, dass die App nichts automatisiert und kein Release hat: Sie entscheidet gebuchte Banktransaktionen nach Regeln, ist noch nicht einsatzfähig und bisher nur auf Testsites gelaufen.
 
 ## [0.2.0] - 2026-11-30
