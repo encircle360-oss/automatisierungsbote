@@ -17,6 +17,7 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 )
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.checks import (
+	ACTION_CHECKS,
 	CHECKS,
 	CLASSES,
 	GUARDS,
@@ -253,6 +254,43 @@ class VoucherBalancesTest(TestCase):
 		):
 			with self.subTest(preview=preview):
 				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "voucher_unbalanced"))
+
+	def test_a_payment_entry_with_a_list_of_references(self):
+		def references(*allocations, paid="100", unallocated="0", amount="100"):
+			return {
+				"voucher": {
+					"doctype": "Payment Entry",
+					"amount": Decimal(amount),
+					"paid_amount": Decimal(paid),
+					"unallocated_amount": Decimal(unallocated),
+					"references": [
+						{"allocated_amount": Decimal(allocated), "outstanding": Decimal(outstanding)}
+						for allocated, outstanding in allocations
+					],
+				}
+			}
+
+		for preview in (
+			references(("60", "60"), ("40", "40")),
+			references(("20", "60"), unallocated="80"),
+			references(unallocated="100"),
+		):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(voucher_balances({}, preview)), (True, "voucher_balances"))
+		for preview in (
+			references(("60", "50"), ("40", "40")),
+			references(("0", "60"), unallocated="100"),
+			references(("60", "60"), unallocated="30"),
+			references(("60", "60"), ("40", "40"), paid="90"),
+			references(unallocated="-100", paid="-100", amount="-100"),
+		):
+			with self.subTest(preview=preview):
+				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "voucher_unbalanced"))
+		broken = references(("60", "60"))
+		for references_value in (None, [1]):
+			with self.subTest(references=references_value):
+				preview = {"voucher": broken["voucher"] | {"references": references_value}}
+				self.assertEqual(outcome(voucher_balances({}, preview)), (False, "field_unknown"))
 
 	def test_without_a_voucher(self):
 		for preview in (

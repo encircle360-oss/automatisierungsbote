@@ -20,6 +20,7 @@ from automatisierungsbote.packs.accounting.actions import (
 	interest,
 	invoice_payment,
 	liability_payment,
+	party_payment,
 	transfer_leg,
 )
 from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
@@ -96,6 +97,24 @@ def matching(rules, facts) -> list[tuple[str, frozenset]]:
 	return found
 
 
+OF_SUPPLIER = {
+	"counterparty_party": "Example Supplies",
+	"counterparty_party_type": "Supplier",
+	"counterparty_party_count": Decimal(1),
+}
+OF_CUSTOMER = {
+	"counterparty_party": "Example Customer",
+	"counterparty_party_type": "Customer",
+	"counterparty_party_count": Decimal(1),
+}
+OF_NOBODY = {
+	"counterparty_party": None,
+	"counterparty_party_type": None,
+	"counterparty_party_count": Decimal(0),
+}
+"""The party facts of a row whose counterparty's account belongs to one supplier, one customer, or no party."""
+
+
 def withdrawal(**facts) -> dict:
 	return {"direction": "withdrawal", "amount": Decimal("100.00"), "currency": "EUR", **facts}
 
@@ -116,6 +135,9 @@ class StarterRulesTest(TestCase):
 				"transfer",
 				"service_transfer",
 				"service_transfer_bank",
+				"supplier_payment",
+				"customer_payment",
+				"shared_supplier_payment",
 				"sales_invoice",
 				"purchase_invoice",
 				"fee",
@@ -138,6 +160,9 @@ class StarterRulesTest(TestCase):
 			"transfer": transfer_leg.TRANSFER_LEG,
 			"service_transfer": transfer_leg.TRANSFER_LEG,
 			"service_transfer_bank": transfer_leg.TRANSFER_LEG,
+			"supplier_payment": party_payment.PARTY_PAYMENT,
+			"customer_payment": party_payment.PARTY_PAYMENT,
+			"shared_supplier_payment": party_payment.PARTY_PAYMENT,
 			"sales_invoice": invoice_payment.INVOICE_PAYMENT,
 			"purchase_invoice": invoice_payment.INVOICE_PAYMENT,
 			"fee": fee.FEE,
@@ -189,15 +214,37 @@ class StarterRulesTest(TestCase):
 			"service_transfer_bank": deposit(
 				counterparty_iban=SERVICE_IBAN, counterparty_is_own_account=False
 			),
+			"supplier_payment": withdrawal(
+				description="invoice inv-2027-77",
+				counterparty_iban=SUPPLIER_IBAN,
+				counterparty_is_own_account=False,
+				**OF_SUPPLIER,
+			),
+			"customer_payment": deposit(
+				description="SEPA direct debit MREF+CUST-0001",
+				counterparty_iban=CUSTOMER_IBAN,
+				counterparty_is_own_account=False,
+				**OF_CUSTOMER,
+			),
+			"shared_supplier_payment": withdrawal(
+				description="order 302-1234567",
+				counterparty_iban=SUPPLIER_IBAN,
+				counterparty_is_own_account=False,
+				counterparty_party=None,
+				counterparty_party_type="Supplier",
+				counterparty_party_count=Decimal(3),
+			),
 			"sales_invoice": deposit(
 				description="payment re-2027-0042",
 				counterparty_iban=CUSTOMER_IBAN,
 				counterparty_is_own_account=False,
+				**OF_NOBODY,
 			),
 			"purchase_invoice": withdrawal(
 				description="invoice inv-2027-77",
 				counterparty_iban=SUPPLIER_IBAN,
 				counterparty_is_own_account=False,
+				**OF_NOBODY,
 			),
 			"fee": withdrawal(description="kontoführungsentgelt 12/2026"),
 			"interest": deposit(description="habenzinsen 4. quartal", counterparty_iban=BANK_IBAN),
@@ -224,6 +271,58 @@ class StarterRulesTest(TestCase):
 	def test_a_row_of_no_case_matches_no_rule(self):
 		self.assertEqual(
 			matching(self.rules, deposit(description="refund", counterparty_iban=CUSTOMER_IBAN)), []
+		)
+		self.assertEqual(
+			matching(
+				self.rules, withdrawal(description="refund", counterparty_iban=CUSTOMER_IBAN, **OF_CUSTOMER)
+			),
+			[],
+		)
+
+	def test_a_payer_of_the_master_data_is_no_case_of_the_payment_of_an_invoice(self):
+		"""A row whose counterparty's account belongs to a party is paid to that party; the payment of an invoice
+		takes only rows whose account belongs to nobody, so that no row matches two rules."""
+		named = withdrawal(description="invoice inv-2027-77", counterparty_iban=SUPPLIER_IBAN)
+		self.assertEqual(matching(self.rules, named | OF_SUPPLIER), [("supplier_payment", frozenset())])
+		self.assertEqual(matching(self.rules, named | OF_NOBODY), [("purchase_invoice", frozenset())])
+		refund = deposit(description="credit note", counterparty_iban=SUPPLIER_IBAN, **OF_SUPPLIER)
+		self.assertEqual(matching(self.rules, refund), [("supplier_payment", frozenset())])
+
+	def test_a_shared_account_is_never_the_case_of_one_party(self):
+		shared = withdrawal(
+			description="order 302-1234567",
+			counterparty_party=None,
+			counterparty_party_type="Supplier",
+			counterparty_party_count=Decimal(2),
+		)
+		self.assertEqual(matching(self.rules, shared), [("shared_supplier_payment", frozenset())])
+		self.assertEqual(matching(self.rules, shared | {"counterparty_party_type": None}), [])
+
+	def test_the_payments_to_a_party_need_no_setting_and_bound_the_dates_of_the_invoices(self):
+		empty = BankPostingSettings(company="Example Trading GmbH")
+		rules, _missing = starter_rules(empty, "ext")
+		by_case = {rule.case: rule for rule in rules}
+		self.assertEqual(
+			by_case["supplier_payment"].parameters,
+			{"max_days_invoice_after_payment": 31, "remark": REMARKS["supplier_payment"]},
+		)
+		self.assertEqual(
+			by_case["customer_payment"].parameters,
+			{
+				"max_days_invoice_after_payment": 31,
+				"period_phrases": [
+					"current month",
+					"this month",
+					"laufender Monat",
+					"lfd. Monat",
+					"aktueller Monat",
+				],
+				"remark": REMARKS["customer_payment"],
+			},
+		)
+		self.assertEqual(
+			by_case["shared_supplier_payment"].parameters,
+			{"max_days_payment_after_invoice": 31, "remark": REMARKS["shared_supplier_payment"]},
 		)
 
 	def test_the_phrases_of_a_fee_and_of_interest_are_those_the_action_reads(self):
@@ -297,8 +396,16 @@ class StarterRulesTest(TestCase):
 		values = {rule.case: [item.value for item in rule.conditions] for rule in self.rules}
 		self.assertEqual(values["service_transfer"], ["T0300\nT0400"])
 		self.assertEqual(values["service_transfer_bank"], [SERVICE_IBAN])
-		self.assertEqual(values["sales_invoice"], ["deposit", r"RE-\d{4}-\d{4}"])
-		self.assertEqual(values["purchase_invoice"], ["withdrawal", r"INV-\d{4}-\d+"])
+		self.assertEqual(values["sales_invoice"], ["deposit", "", r"RE-\d{4}-\d{4}"])
+		self.assertEqual(values["purchase_invoice"], ["withdrawal", "", r"INV-\d{4}-\d+"])
+		self.assertEqual(
+			[(item.fact, item.operator) for item in self.by_case["purchase_invoice"].conditions],
+			[
+				("direction", "equals"),
+				("counterparty_party", "is not set"),
+				("description", "matches pattern"),
+			],
+		)
 		self.assertEqual(values["wage_tax"], ["withdrawal", TAX_OFFICE_IBAN])
 		self.assertEqual(values["social_security"], ["withdrawal", INSURER_IBAN])
 		self.assertEqual(values["net_wages"], ["withdrawal", EMPLOYEE_IBAN])

@@ -26,7 +26,7 @@ from automatisierungsbote.packs.accounting import labels, views
 from automatisierungsbote.packs.accounting.actions import ACTIONS
 from automatisierungsbote.packs.accounting.actions.fee import build_fee
 from automatisierungsbote.packs.accounting.actions.invoice_payment import build_invoice_payment
-from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
+from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
 from automatisierungsbote.packs.accounting.results import Code
 from automatisierungsbote.tests.accounting_data import BANK_IBAN, CUSTOMER_IBAN, row
 from automatisierungsbote.tests.test_accounting_plans import PARAMETERS, SALES, SETTINGS, context
@@ -546,7 +546,7 @@ class RegisteredTest(TestCase):
 		self.assertIs(registry.comparer(accounting.COMPARER).explain, views.explain_comparison)
 
 	def test_every_check_has_a_title_and_explains_its_reasons(self):
-		checks = (*CHECKS, *INVOICE_CHECKS)
+		checks = (*CHECKS, *ACTION_CHECKS)
 		self.assertEqual(sorted(check.name for check in checks), sorted(views.TITLES))
 		for check in checks:
 			with self.subTest(check=check.name):
@@ -577,3 +577,82 @@ class TextsTest(TestCase):
 			with self.subTest(text=template):
 				values = {name: Term("x") for name in PLACEHOLDER.findall(template)}
 				self.assertNotIn("{", render(Sentence(template, values), FORMATTER))
+
+
+class PartyPaymentViewTest(TestCase):
+	"""A payment to the party of the counterparty: several invoices, a payment on account, and why one waits."""
+
+	def test_a_payment_of_several_invoices(self):
+		from automatisierungsbote.tests.test_accounting_party_payment import build
+
+		view = views.describe_proposal(build())
+		self.assertEqual(
+			said(view.headline),
+			"Proposed: payment to Supplier One for ACC-PINV-2027-00077, ACC-PINV-2027-00078, 100.00 EUR",
+		)
+		rows = [(item.label, item.value) for item in view.voucher.rows]
+		self.assertEqual(
+			[value for label, value in rows if label == "Invoice paid"],
+			[
+				Link("Purchase Invoice", "ACC-PINV-2027-00077"),
+				Link("Purchase Invoice", "ACC-PINV-2027-00078"),
+			],
+		)
+		self.assertNotIn("Paid on account", dict(rows))
+		self.assertEqual(
+			[said(item) for item in view.why],
+			[
+				"The counterparty's account belongs to Supplier One in the master data.",
+				"The text names the open invoices INV 77/2026, INV 78/2026, outstanding 100.00.",
+			],
+		)
+
+	def test_a_payment_on_account(self):
+		preview = {
+			"action": "bank.party_payment",
+			"voucher": {
+				"doctype": "Payment Entry",
+				"payment_type": "Receive",
+				"party_type": "Customer",
+				"party": "Example Customer",
+				"paid_amount": Decimal("80"),
+				"currency": "EUR",
+				"references": [],
+				"unallocated_amount": Decimal("80"),
+			},
+		}
+		view = views.describe_proposal(preview)
+		self.assertEqual(
+			said(view.headline), "Proposed: payment received from Example Customer on account, 80.00 EUR"
+		)
+		self.assertEqual(
+			said({item.label: item.value for item in view.voucher.rows}["Paid on account"]), "80.00 EUR"
+		)
+		pay = preview["voucher"] | {"payment_type": "Pay"}
+		self.assertEqual(
+			said(views.describe_proposal({"voucher": pay}).headline),
+			"Proposed: payment to Example Customer on account, 80.00 EUR",
+		)
+
+	def test_a_payment_that_waits_for_its_invoice_says_so(self):
+		from automatisierungsbote.tests.test_accounting_party_payment import PAYMENT, build
+
+		view = views.describe_proposal(build(replace(PAYMENT, amount=Decimal("-12.34"), text=None)))
+		self.assertIsNone(view.voucher)
+		self.assertEqual(
+			said(view.headline),
+			"No voucher is proposed, because the posting is not certain: The payment of 12.34 to or from Supplier One "
+			"goes on account, without an invoice; it waits for its invoice unless the rule allows a payment on account.",
+		)
+		self.assertEqual(
+			view.not_evaluated,
+			frozenset(
+				{
+					"bank.voucher_balances",
+					"bank.no_tax_line",
+					"bank.counterparty_of_party",
+					"bank.party_active",
+					"bank.invoice_window",
+				}
+			),
+		)
