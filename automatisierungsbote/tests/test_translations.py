@@ -199,6 +199,11 @@ class TranslationsTest(TestCase):
 			("Prüfung", "Automatisierungs-Einstellungen"),
 		)
 
+	def test_the_origin_of_a_decision_in_german(self):
+		self.assertEqual(
+			[self.german[text] for text in ("Origin", "Rule", "Person")], ["Herkunft", "Regel", "Person"]
+		)
+
 	def test_no_row_is_empty_or_twice(self):
 		with TRANSLATIONS.open(encoding="utf-8", newline="") as file:
 			rows = list(csv.reader(file))
