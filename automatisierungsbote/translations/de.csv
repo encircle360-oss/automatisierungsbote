@@ -1192,3 +1192,24 @@ Own Bank Account,Eigenes Bankkonto
 Payment service,Zahlungsdienst
 Payee of liabilities,Empfänger von Verbindlichkeiten
 Another counterparty,Andere Gegenseite
+Proposal from earlier bookings of the counterparty,Vorschlag aus früheren Buchungen der Gegenseite
+"For a row no other rule takes, the booking the latest earlier rows of the same counterparty all received, with the amount and date of this row: a payment to or from their customer or supplier, allocated to the open invoices it finds or on account, or a Bank Entry to their account. Only ever proposed.","Für eine Zeile, die keine andere Regel übernimmt, die Buchung, die die letzten früheren Zeilen derselben Gegenseite alle erhalten haben, mit Betrag und Datum dieser Zeile: eine Zahlung an oder von deren Kunden oder Lieferanten, den offenen Rechnungen zugeordnet, die sie findet, oder auf Konto, oder eine Bankbuchung auf deren Konto. Immer nur vorgeschlagen."
+"booking as before, {debit} against {credit}","Buchung wie zuvor, {debit} an {credit}"
+Least Earlier Bookings,Mindestzahl früherer Buchungen
+"How many earlier rows of the counterparty must have been booked for a proposal; empty, 2.","Wie viele frühere Zeilen der Gegenseite gebucht sein müssen, damit etwas vorgeschlagen wird; leer, 2."
+Latest Bookings That Must Agree,"Letzte Buchungen, die übereinstimmen müssen"
+"How many of the latest earlier bookings of the counterparty must all have been booked the same way; empty, 5.","Wie viele der letzten früheren Buchungen der Gegenseite alle gleich gebucht sein müssen; leer, 5."
+Oldest Booking in Days,Älteste Buchung in Tagen
+"How many days before the row an earlier booking may lie to count; empty, 400.","Wie viele Tage vor der Zeile eine frühere Buchung liegen darf, um zu zählen; leer, 400."
+Party or account of the earlier bookings may be booked,Partei oder Konto der früheren Buchungen darf gebucht werden
+IBAN of the party in the master data,IBAN der Partei in den Stammdaten
+"As booked before, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Wie zuvor gebucht, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"The latest {count} earlier rows of this counterparty were all booked this way, the latest on {date}.","Die letzten {count} früheren Zeilen dieser Gegenseite wurden alle so gebucht, die letzte am {date}."
+Booked on {date} with {voucher} for {row}.,Gebucht am {date} mit {voucher} für {row}.
+Only {count} earlier rows of this counterparty were booked; a proposal needs {needed}.,Nur {count} frühere Zeilen dieser Gegenseite wurden gebucht; ein Vorschlag braucht {needed}.
+The latest {count} earlier rows of this counterparty were not all booked the same way.,Die letzten {count} früheren Zeilen dieser Gegenseite wurden nicht alle gleich gebucht.
+"The row names no IBAN, account number or name to look up earlier bookings by.","Die Zeile nennt keine IBAN, Kontonummer oder Namen, nach denen frühere Buchungen gesucht werden."
+"The counterparty is known as {kind}, whose rows a rule of its own takes.","Die Gegenseite ist bekannt als {kind}, deren Zeilen eine eigene Regel übernimmt."
+"{count} parties share the counterparty's account, so its earlier bookings do not tell which of them is paid.","{count} Parteien teilen sich das Konto der Gegenseite, daher sagen ihre früheren Buchungen nicht, welche bezahlt wird."
+"The master data name {party} for the counterparty's account, another party than its earlier bookings.","Die Stammdaten nennen {party} für das Konto der Gegenseite, eine andere Partei als ihre früheren Buchungen."
+The voucher pays no party.,Der Beleg bezahlt keine Partei.

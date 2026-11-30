@@ -125,6 +125,16 @@ class Code(StrEnum):
 	TAX_LIABILITY_NOT_OPEN = "tax_liability_not_open"
 	OLDER_TAX_LIABILITY_OPEN = "older_tax_liability_open"
 	TAX_REFUND_OF_POSTED_LIABILITY = "tax_refund_of_posted_liability"
+	# Proposals from history
+	HISTORY_UNANIMOUS = "history_unanimous"
+	HISTORY_BOOKING = "history_booking"
+	HISTORY_TOO_SHORT = "history_too_short"
+	HISTORY_NOT_UNANIMOUS = "history_not_unanimous"
+	HISTORY_NO_COUNTERPARTY = "history_no_counterparty"
+	HISTORY_COUNTERPARTY_OF_OWN_RULE = "history_counterparty_of_own_rule"
+	HISTORY_SHARED_IDENTIFIER = "history_shared_identifier"
+	HISTORY_OTHER_PARTY = "history_other_party"
+	NO_PARTY_PAID = "no_party_paid"
 	# Guards
 	COUNTERPARTY_STOPPED = "counterparty_stopped"
 	COUNTERPARTY_NOT_STOPPED = "counterparty_not_stopped"

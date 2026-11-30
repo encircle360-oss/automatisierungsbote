@@ -30,6 +30,7 @@ from automatisierungsbote.packs.accounting import labels
 from automatisierungsbote.packs.accounting.actions import DECLARED, tax_payment
 from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
 from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
+from automatisierungsbote.packs.accounting.reading import KNOWN_AS as KNOWN_AS_CHOICES
 from automatisierungsbote.packs.accounting.results import Code, Status
 
 HEADLINE_TEXT = 80
@@ -155,6 +156,19 @@ PHRASES: Mapping[Code, str] = {
 	Code.OLDER_TAX_LIABILITY_OPEN: "A posted liability of {role} for the earlier period {period} is still open.",
 	Code.TAX_REFUND_OF_POSTED_LIABILITY: "A refund on the account of the posted liabilities of {role} is left to a "
 	"person.",
+	Code.HISTORY_UNANIMOUS: "The latest {count} earlier rows of this counterparty were all booked this way, the latest "
+	"on {date}.",
+	Code.HISTORY_BOOKING: "Booked on {date} with {voucher} for {row}.",
+	Code.HISTORY_TOO_SHORT: "Only {count} earlier rows of this counterparty were booked; a proposal needs {needed}.",
+	Code.HISTORY_NOT_UNANIMOUS: "The latest {count} earlier rows of this counterparty were not all booked the same "
+	"way.",
+	Code.HISTORY_NO_COUNTERPARTY: "The row names no IBAN, account number or name to look up earlier bookings by.",
+	Code.HISTORY_COUNTERPARTY_OF_OWN_RULE: "The counterparty is known as {kind}, whose rows a rule of its own takes.",
+	Code.HISTORY_SHARED_IDENTIFIER: "{count} parties share the counterparty's account, so its earlier bookings do "
+	"not tell which of them is paid.",
+	Code.HISTORY_OTHER_PARTY: "The master data name {party} for the counterparty's account, another party than its "
+	"earlier bookings.",
+	Code.NO_PARTY_PAID: "The voucher pays no party.",
 	Code.COUNTERPARTY_STOPPED: "The counterparty is on the stop list.",
 	Code.COUNTERPARTY_NOT_STOPPED: "The counterparty is not on the stop list.",
 	Code.AMOUNT_WITHIN_CAP: "The amount {amount} is within the limit for automatic posting, {cap}.",
@@ -323,6 +337,9 @@ VARIANTS: Mapping[tuple[Code, str, str], str] = {
 }
 """The sentence of a reason code for one value of one of its parameters, or for any value (`ANY`)."""
 
+KNOWN_AS: Mapping[str, str] = dict(KNOWN_AS_CHOICES)
+"""What the company knows a counterparty as, by its value, as the fact `counterparty_known_as` names it."""
+BANK_TRANSACTION = "Bank Transaction"
 PARTY_PLACES = (("Customer", "name"), ("Supplier", "name"))
 """Where a party of an invoice is looked up when a reason names it without its type."""
 INVOICE_PLACES = (("Sales Invoice", "name"), ("Purchase Invoice", "bill_no"))
@@ -454,6 +471,9 @@ EVIDENCE = frozenset(
 		Code.TAX_TEXT_READ,
 		Code.TAX_PART,
 		Code.TAX_LIABILITY_CLEARED,
+		Code.HISTORY_UNANIMOUS,
+		Code.HISTORY_BOOKING,
+		Code.NO_PARTY_PAID,
 	}
 )
 """The codes that speak for a posting; the first reason of a decision that is not among them is why it is not
@@ -679,6 +699,16 @@ def _value(key: str, value: object) -> object:
 	return value
 
 
+def _booking(plain: Mapping[str, str]) -> dict[str, object]:
+	"""The voucher and the row of an earlier booking a proposal from history rests on, each linked."""
+	found: dict[str, object] = {}
+	if _text(plain.get("voucher")) and _text(plain.get("voucher_type")):
+		found["voucher"] = Reference(plain["voucher"], ((plain["voucher_type"], "name"),))
+	if _text(plain.get("row")):
+		found["row"] = Reference(plain["row"], ((BANK_TRANSACTION, "name"),))
+	return found
+
+
 def sentence(code: object, params: Mapping[str, object]) -> Sentence | None:
 	"""The sentence of a reason of the pack with its parameters, or None for a code the pack does not have."""
 	member = _member(code)
@@ -688,6 +718,10 @@ def sentence(code: object, params: Mapping[str, object]) -> Sentence | None:
 	values = {key: _value(key, value) for key, value in plain.items()}
 	if _text(plain.get("party")) and _text(plain.get("party_type")):
 		values["party"] = _party(plain["party"], plain["party_type"])
+	if member is Code.HISTORY_BOOKING:
+		values |= _booking(plain)
+	if member is Code.HISTORY_COUNTERPARTY_OF_OWN_RULE and plain.get("kind") in KNOWN_AS:
+		values["kind"] = Term(KNOWN_AS[plain["kind"]])
 	if member in ACCOUNT_CODES and _text(plain.get("account")):
 		values["account"] = Reference(plain["account"], (("Account", "name"),))
 	if member in INVOICE_CODES:

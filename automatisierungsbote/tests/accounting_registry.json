@@ -677,6 +677,69 @@
 		},
 		{
 			"kind": "action",
+			"name": "bank.history_proposal",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.history_proposal",
+				"build": "Builder(bank.history_proposal)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "number",
+						"key": "min_history",
+						"label": "Least Earlier Bookings",
+						"help": "How many earlier rows of the counterparty must have been booked for a proposal; empty, 2.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "number",
+						"key": "window",
+						"label": "Latest Bookings That Must Agree",
+						"help": "How many of the latest earlier bookings of the counterparty must all have been booked the same way; empty, 5.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "number",
+						"key": "max_age_days",
+						"label": "Oldest Booking in Days",
+						"help": "How many days before the row an earlier booking may lie to count; empty, 400.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": []
+					},
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						],
+						"document_type": null,
+						"filters": []
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "For a row no other rule takes, the booking the latest earlier rows of the same counterparty all received, with the amount and date of this row: a payment to or from their customer or supplier, allocated to the open invoices it finds or on account, or a Bank Entry to their account. Only ever proposed.",
+				"title": "Proposal from earlier bookings of the counterparty",
+				"fallback": true
+			}
+		},
+		{
+			"kind": "action",
 			"name": "bank.interest",
 			"pack": "accounting",
 			"declaration": {
@@ -1464,7 +1527,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Currency of the bank account",
 				"explain": "explain_check",
@@ -1506,7 +1570,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Within the limit for automatic posting",
 				"explain": "explain_check",
@@ -1531,7 +1596,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "May be posted without a person",
 				"explain": "explain_check",
@@ -1556,7 +1622,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Company of the rule",
 				"explain": "explain_check",
@@ -1619,9 +1686,48 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Posting certain",
+				"explain": "explain_check",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.history_iban_known",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.history_iban_known",
+				"evaluate": "iban_known",
+				"actions": [
+					"bank.history_proposal"
+				],
+				"title": "IBAN of the party in the master data",
+				"explain": "explain_check",
+				"confirmation_only": true,
+				"remedy": {
+					"type": "Remedy",
+					"offer": "offer_iban",
+					"apply": "remember_iban"
+				}
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.history_target_allowed",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.history_target_allowed",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.history_proposal"
+				],
+				"title": "Party or account of the earlier bookings may be booked",
 				"explain": "explain_check",
 				"confirmation_only": false,
 				"remedy": null
@@ -1661,7 +1767,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "No tax line",
 				"explain": "explain_check",
@@ -1686,7 +1793,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Row not yet allocated",
 				"explain": "explain_check",
@@ -1711,7 +1819,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Not reconciled elsewhere",
 				"explain": "explain_check",
@@ -1770,7 +1879,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Posting period open",
 				"explain": "explain_check",
@@ -1795,7 +1905,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "On or after the start date",
 				"explain": "explain_check",
@@ -1820,7 +1931,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Counterparty not on the stop list",
 				"explain": "explain_check",
@@ -1845,7 +1957,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Bank transaction submitted",
 				"explain": "explain_check",
@@ -1870,7 +1983,8 @@
 					"bank.liability_payment",
 					"bank.account_posting",
 					"bank.direct_debit_return",
-					"bank.tax_payment"
+					"bank.tax_payment",
+					"bank.history_proposal"
 				],
 				"title": "Debit equals credit",
 				"explain": "explain_check",
@@ -1958,6 +2072,7 @@
 		"Bank reference of the payment service",
 		"Bank transaction code",
 		"Bank transaction submitted",
+		"Booked on {date} with {voucher} for {row}.",
 		"Booking date",
 		"Cannot be read: {field}.",
 		"Choose the Bank the IBAN belongs to.",
@@ -1989,6 +2104,8 @@
 		"Event code of the payment service",
 		"Every invoice paid lies within the dates the rule allows.",
 		"Fee Expense Account",
+		"For a row no other rule takes, the booking the latest earlier rows of the same counterparty all received, with the amount and date of this row: a payment to or from their customer or supplier, allocated to the open invoices it finds or on account, or a Bank Entry to their account. Only ever proposed.",
+		"IBAN of the party in the master data",
 		"IBANs of the party",
 		"Income Taxes of Earlier Years Account",
 		"Interest Income Account",
@@ -2036,6 +2153,7 @@
 		"Of these, the text names the period {period} of the invoice {number}.",
 		"On or after the start date",
 		"One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and credits the transit account.",
+		"Only {count} earlier rows of this counterparty were booked; a proposal needs {needed}.",
 		"Other accounts were posted.",
 		"Other amounts were posted.",
 		"Outstanding amount",
@@ -2047,6 +2165,7 @@
 		"Party enabled and not on hold",
 		"Party of the counterparty in the master data",
 		"Party of the payment",
+		"Party or account of the earlier bookings may be booked",
 		"Party type of a line",
 		"Pattern of Purchase Invoice Numbers",
 		"Pattern of Sales Invoice Numbers",
@@ -2104,6 +2223,7 @@
 		"The bank transaction code names interest.",
 		"The bank transaction is not submitted.",
 		"The bank transaction is submitted.",
+		"The counterparty is known as {kind}, whose rows a rule of its own takes.",
 		"The counterparty is no payee of a liability account.",
 		"The counterparty is not an own bank account of the company.",
 		"The counterparty is not on the stop list.",
@@ -2130,6 +2250,9 @@
 		"The invoice {number} of {date} lies outside the dates the rule allows for the payment.",
 		"The invoice {number} offers a cash discount until {date}, which may be taken; a person decides.",
 		"The invoice {number} that the text names is not open.",
+		"The latest {count} earlier rows of this counterparty were all booked this way, the latest on {date}.",
+		"The latest {count} earlier rows of this counterparty were not all booked the same way.",
+		"The master data name {party} for the counterparty's account, another party than its earlier bookings.",
 		"The other leg of the transfer is not there yet; this leg is posted on its own through the transit account.",
 		"The other leg of the transfer is the row {mirror}.",
 		"The party has no IBAN, so the counterparty could not be checked against it.",
@@ -2163,6 +2286,7 @@
 		"The row is posted to the account {account}.",
 		"The row is reconciled only in part.",
 		"The row names both a bank fee and interest.",
+		"The row names no IBAN, account number or name to look up earlier bookings by.",
 		"The row names no counterparty, and the rule takes such a row as one of the account's own bank.",
 		"The row of {date} is before the start date, {start}.",
 		"The row of {date} is on or after the start date, {start}.",
@@ -2203,6 +2327,7 @@
 		"The voucher does not balance: debit {debit}, credit {credit}.",
 		"The voucher has no tax line.",
 		"The voucher may be posted without a person.",
+		"The voucher pays no party.",
 		"The voucher posted agrees with the proposal.",
 		"The voucher posts to a tax account only to pay a posted liability: {accounts} in debit.",
 		"The voucher posts to a tax account.",
@@ -2232,6 +2357,7 @@
 		"a payment of tax or social security",
 		"a transfer between own accounts",
 		"bank fee, {debit} against {credit}",
+		"booking as before, {debit} against {credit}",
 		"incoming",
 		"interest",
 		"interest, {debit} against {credit}",
@@ -2251,6 +2377,7 @@
 		"{amount} ({direction})",
 		"{count} open invoices of the party have the amount {amount}; a person chooses.",
 		"{count} own bank accounts have the counterparty's IBAN.",
+		"{count} parties share the counterparty's account, so its earlier bookings do not tell which of them is paid.",
 		"{count} parties share the counterparty's account; only the invoice tells which one is paid, so a person confirms.",
 		"{count} rows could be the other leg of the transfer.",
 		"{count} rows that could be the other leg of the transfer have no date.",
@@ -2289,7 +2416,8 @@
 			"service_fees",
 			"third_party_money",
 			"direct_debit_return",
-			"tax_office"
+			"tax_office",
+			"history"
 		],
 		"titles": {
 			"transfer": "Transfer between own bank accounts",
@@ -2308,7 +2436,8 @@
 			"service_fees": "Fees of the payment service",
 			"third_party_money": "Money of others passed through the payment service",
 			"direct_debit_return": "Returned direct debits, proposed only",
-			"tax_office": "Tax office and municipality"
+			"tax_office": "Tax office and municipality",
+			"history": "Proposal from earlier bookings of the counterparty"
 		},
 		"remarks": {
 			"transfer": "Transfer between own accounts, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
@@ -2327,7 +2456,8 @@
 			"service_fees": "Fee of the payment service, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"third_party_money": "Money of others passed through, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
 			"direct_debit_return": "Returned direct debit, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
-			"tax_office": "Taxes, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+			"tax_office": "Taxes, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}",
+			"history": "As booked before, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
 		},
 		"liability_roles": {
 			"wage_tax": "wage_tax",

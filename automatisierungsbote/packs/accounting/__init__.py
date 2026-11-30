@@ -15,7 +15,10 @@ from automatisierungsbote.packs.accounting.suggestions import IDENTITY
 NAME = "accounting"
 TRIGGER = "bank.transaction_submitted"
 COMPARER = "bank.reconciliation"
-REMEDIES = {"bank.counterparty_of_party": Remedy(site.offer_iban, site.remember_iban)}
+REMEDIES = {
+	"bank.counterparty_of_party": Remedy(site.offer_iban, site.remember_iban),
+	"bank.history_iban_known": Remedy(site.offer_iban, site.remember_iban),
+}
 """What a person may do with a confirmation despite a check: a payer whose IBAN the books do not know for the party of
 the invoice is recorded as a Bank Account of the party, so that the next payment from it is recognised."""
 
@@ -58,6 +61,7 @@ def register(registry: Registry) -> None:
 				describe=views.describe_proposal,
 				summary=action.summary,
 				title=action.title,
+				fallback=action.fallback,
 			),
 			pack=NAME,
 		)
