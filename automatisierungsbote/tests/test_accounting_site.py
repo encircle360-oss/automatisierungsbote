@@ -22,6 +22,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, today
 from frappe.utils.nestedset import get_root_of
 
+from automatisierungsbote import rules as rules_module
 from automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings import bank_posting_settings
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
@@ -1619,6 +1620,12 @@ class EditorCompanyTest(AccountingSiteTestCase):
 			"apply_service_ibans": lambda: bank_posting_settings.apply_service_ibans(
 				company, SERVICE, SERVICE_IBAN, "[]"
 			),
+			"tax_office_iban_choices": lambda: bank_posting_settings.tax_office_iban_choices(
+				company, liabilities_setting()
+			),
+			"apply_tax_office_ibans": lambda: bank_posting_settings.apply_tax_office_ibans(
+				company, liabilities_setting(), "[]"
+			),
 		}
 
 	def test_a_manager_of_another_company_is_refused_and_learns_nothing(self):
@@ -2350,6 +2357,96 @@ class FixedAccountTest(AccountingSiteTestCase):
 			second_account=account("Value added tax"),
 		)
 		self.assertIsNone(site.suggest(frappe.get_doc("Bank Transaction", other)))
+
+
+REFUND_IBAN = "DE86123456780000000020"
+MUNICIPALITY_IBAN = "DE32123456780000000022"
+
+
+class TaxOfficeIbanTest(AccountingSiteTestCase):
+	"""The other IBANs of the tax office, suggested in the liabilities of the settings: the IBANs of the company's
+	rows whose text reads as one of the tax office and that the payee of the wage tax does not have yet, masked and
+	behind keys; the chosen ones are added to that payee in the value returned, and nothing is saved."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		transaction(
+			GIRO, DAY, deposit=120, bank_party_iban=REFUND_IBAN, description="Umsatzsteuer Sep.26 120,00"
+		)
+		transaction(
+			GIRO,
+			DAY,
+			withdrawal=80,
+			bank_party_iban=MUNICIPALITY_IBAN,
+			description="Gewerbesteuer 15.08.2026",
+		)
+
+	def test_an_iban_of_a_tax_office_text_is_offered_masked_and_trade_tax_alone_is_not(self):
+		answer = bank_posting_settings.tax_office_iban_choices(COMPANY, liabilities_setting())
+		offered = {item["masked"]: item for item in answer["ibans"]}
+		self.assertEqual(
+			{key: offered["DE86…0020"][key] for key in ("rows", "deposits", "withdrawals", "latest")},
+			{"rows": 1, "deposits": 1, "withdrawals": 0, "latest": str(getdate(DAY))},
+		)
+		self.assertNotIn("DE32…0022", offered)
+		self.assertNotIn("DE76…0006", offered)
+		self.assertNotIn(REFUND_IBAN, json.dumps(answer))
+
+	def test_the_chosen_iban_is_added_to_the_payee_of_the_wage_tax_and_nothing_is_saved(self):
+		before = frappe.db.get_value("Bank Posting Settings", COMPANY, "liabilities")
+		offered = bank_posting_settings.tax_office_iban_choices(COMPANY, liabilities_setting())["ibans"]
+		chosen = json.dumps([next(item["key"] for item in offered if item["masked"] == "DE86…0020")])
+		value = bank_posting_settings.apply_tax_office_ibans(COMPANY, liabilities_setting(), chosen)["value"]
+		self.assertEqual(json.loads(value)["payees"][0]["ibans"], [TAX_OFFICE_IBAN, REFUND_IBAN])
+		self.assertEqual(frappe.db.get_value("Bank Posting Settings", COMPANY, "liabilities"), before)
+		with self.assertRaises(frappe.ValidationError):
+			bank_posting_settings.apply_tax_office_ibans(
+				COMPANY, liabilities_setting(), json.dumps(["0" * 32])
+			)
+
+	def test_without_a_payee_of_the_wage_tax_the_person_is_told_what_to_add(self):
+		without = json.dumps({"accounts": [{"role": "wage_tax", "account": account("Wage tax payable")}]})
+		for liabilities in (without, "{"):
+			with self.subTest(liabilities=liabilities), self.assertRaises(frappe.ValidationError):
+				bank_posting_settings.tax_office_iban_choices(COMPANY, liabilities)
+
+
+class TaxAccountSuggestionTest(AccountingSiteTestCase):
+	"""The suggestions for the accounts of the rule of the tax office: the account earlier rows of the tax office were
+	posted to, the wage tax account of the settings, and accounts of the chart, each with why."""
+
+	def test_history_and_the_settings_suggest_accounts_with_why(self):
+		paid = getdate(DAY)
+		month = getdate(add_days(paid.replace(day=1), -1))
+		name = transaction(
+			GIRO,
+			DAY,
+			withdrawal=50,
+			bank_party_iban=TAX_OFFICE_IBAN,
+			description=f"Umsatzsteuer {month.month:02d}/{month.year} 50,00",
+		)
+		create_journal_entry_bts(
+			name,
+			reference_number=name,
+			reference_date=DAY,
+			posting_date=DAY,
+			entry_type="Bank Entry",
+			second_account=account("Value added tax"),
+		)
+		role = "vat_prepayment_account" if month.year == paid.year else "vat_prior_year_account"
+		found = site.tax_account_suggestions(COMPANY, [])
+		self.assertIn(account("Value added tax"), [item.value for item in found[role]])
+		self.assertEqual(found["wage_tax_account"][0].value, account("Wage tax payable"))
+		answer = rules_module.parameter_suggestions("bank.tax_payment", COMPANY, "[]")["suggestions"]
+		self.assertEqual(
+			answer["wage_tax_account"][0],
+			{
+				"value": account("Wage tax payable"),
+				"why": "The account of the wage tax in the liabilities of the Bank Posting Settings.",
+			},
+		)
+		self.assertEqual(rules_module.parameter_suggestions("bank.fee", COMPANY, "[]"), {"suggestions": {}})
 
 
 class IndexTest(AccountingSiteTestCase):

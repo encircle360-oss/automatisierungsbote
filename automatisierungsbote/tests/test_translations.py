@@ -1,8 +1,9 @@
 """Every text of the app a user reads has its German row in translations/de.csv: the texts of the block Über
 Automatisierungsbote, the labels of the menu, the names, labels, descriptions and options of the DocTypes, the texts
-of the forms and lists in their scripts, every message of the server, the messages of the settings of the accounting pack, the labels of the facts
-the packs declare, the labels and help texts of the parameters of their actions, and the texts a decision is
-presented with: those of the presentation and those of the views of the accounting pack.
+of the forms and lists in their scripts, every message of the server, the messages of the settings of the accounting
+pack, why an account of the rule of the tax office is suggested, the labels of the facts the packs declare, the labels
+and help texts of the parameters of their actions, and the texts a decision is presented with: those of the
+presentation and those of the views of the accounting pack.
 The app's own name reads the same in both languages."""
 
 import csv
@@ -14,7 +15,7 @@ from unittest import TestCase
 from automatisierungsbote import about, hooks, messages
 from automatisierungsbote.core.registry import Kind, build
 from automatisierungsbote.packs import PACKS
-from automatisierungsbote.packs.accounting import pickers, starter, transit
+from automatisierungsbote.packs.accounting import pickers, starter, tax_accounts, transit
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
 from automatisierungsbote.records import drafts, presentation, reports, sheet
@@ -181,6 +182,9 @@ class TranslationsTest(TestCase):
 		self.assertTrue(pickers.EVENT_CODE_MEANINGS)
 		self.assertEqual(sorted(set(pickers.EVENT_CODE_MEANINGS.values()) - self.german.keys()), [])
 
+	def test_every_reason_of_a_suggested_account_of_the_rule_of_the_tax_office(self):
+		self.assertEqual(sorted(set(tax_accounts.WHY.values()) - self.german.keys()), [])
+
 	def test_every_title_and_remark_of_a_starter_rule(self):
 		self.assertEqual(sorted(starter_texts() - self.german.keys()), [])
 
@@ -233,6 +237,7 @@ class TranslationsTest(TestCase):
 			| parameter_texts()
 			| starter_texts()
 			| set(pickers.EVENT_CODE_MEANINGS.values())
+			| set(tax_accounts.WHY.values())
 			| presentation_texts()
 			| report_texts()
 		)

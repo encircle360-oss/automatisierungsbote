@@ -4,6 +4,7 @@ row they are in. A value written by hand in the documented form still opens; one
 be corrected as JSON."""
 
 import json
+from copy import deepcopy
 from unittest import TestCase
 
 from automatisierungsbote.packs.accounting import editors, settings, starter
@@ -11,6 +12,7 @@ from automatisierungsbote.packs.accounting.editors import (
 	ACCOUNT,
 	PAYEE,
 	Located,
+	add_payee_ibans,
 	liabilities_rows,
 	liabilities_summary,
 	liabilities_value,
@@ -21,6 +23,7 @@ from automatisierungsbote.packs.accounting.editors import (
 	own_banks_rows,
 	own_banks_summary,
 	own_banks_value,
+	payee_ibans,
 )
 from automatisierungsbote.packs.accounting.settings import TEXTS, AccountInfo, Problem
 from automatisierungsbote.tests.accounting_data import (
@@ -467,3 +470,72 @@ class RoleLabelsTest(TestCase):
 			[row.get("role") for row in editors.stored_roles(rows, ROLE_LABELS)],
 			["wage_tax", "vat", "", None],
 		)
+
+
+REFUND_IBAN = "DE86123456780000000020"
+OTHER_OFFICE_IBAN = "DE59123456780000000021"
+
+
+class PayeeIbansTest(TestCase):
+	"""The IBANs of the payees of a role, and the IBANs a person chose added to the first payee of the role; nothing
+	else of the value changes, and it is written as the editor writes it."""
+
+	def test_the_ibans_of_every_payee_of_the_role_once(self):
+		value = deepcopy(LIABILITIES)
+		value["payees"].append(
+			{"roles": ["net_wages", "wage_tax"], "ibans": [REFUND_IBAN, TAX_OFFICE_IBAN.lower()]}
+		)
+		self.assertEqual(payee_ibans(json.dumps(value), "wage_tax"), (TAX_OFFICE_IBAN, REFUND_IBAN))
+		self.assertEqual(payee_ibans(json.dumps(LIABILITIES), "net_wages"), (EMPLOYEE_IBAN,))
+
+	def test_no_payee_of_the_role_and_a_value_without_the_form_give_none(self):
+		self.assertIsNone(payee_ibans(json.dumps(LIABILITIES), "social_security"))
+		for stored in (None, "", "{", "[]"):
+			with self.subTest(stored=stored):
+				self.assertIsNone(payee_ibans(stored, "wage_tax"))
+
+	def test_the_chosen_ibans_are_added_to_the_first_payee_of_the_role(self):
+		value = deepcopy(LIABILITIES)
+		value["payees"].append({"roles": ["wage_tax"], "ibans": [EMPLOYEE_IBAN]})
+		chosen = [
+			f"{REFUND_IBAN[:4]} {REFUND_IBAN[4:].lower()}",
+			TAX_OFFICE_IBAN,
+			EMPLOYEE_IBAN,
+			OTHER_OFFICE_IBAN,
+			REFUND_IBAN,
+			BROKEN_IBAN,
+		]
+		written = json.loads(add_payee_ibans(json.dumps(value), "wage_tax", chosen))
+		self.assertEqual(written["payees"][0]["ibans"], [TAX_OFFICE_IBAN, REFUND_IBAN, OTHER_OFFICE_IBAN])
+		self.assertEqual(
+			written["payees"][1:],
+			[
+				{"roles": ["net_wages"], "ibans": [EMPLOYEE_IBAN], "party": "EMP-0001"},
+				{"roles": ["wage_tax"], "ibans": [EMPLOYEE_IBAN]},
+			],
+		)
+		self.assertEqual(
+			written["accounts"],
+			[
+				account_row(account="1741 - Wage tax - EXT"),
+				account_row("net_wages", "1740 - Net wages - EXT"),
+			],
+		)
+
+	def test_the_value_is_written_as_the_editor_writes_it(self):
+		stored = json.dumps(LIABILITIES)
+		self.assertEqual(
+			add_payee_ibans(stored, "wage_tax", [REFUND_IBAN]),
+			liabilities_value(
+				liabilities_rows(stored)["accounts"],
+				[
+					payee_row(ibans=f"{TAX_OFFICE_IBAN}\n{REFUND_IBAN}"),
+					*liabilities_rows(stored)["payees"][1:],
+				],
+			),
+		)
+
+	def test_no_payee_of_the_role_and_a_value_without_the_form_give_none_when_adding(self):
+		self.assertIsNone(add_payee_ibans(json.dumps(LIABILITIES), "social_security", [REFUND_IBAN]))
+		self.assertIsNone(add_payee_ibans("{", "wage_tax", [REFUND_IBAN]))
+		self.assertIsNone(add_payee_ibans(None, "wage_tax", [REFUND_IBAN]))

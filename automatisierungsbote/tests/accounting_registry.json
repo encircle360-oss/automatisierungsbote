@@ -551,7 +551,8 @@
 				"title": "Posting to a fixed account",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -665,7 +666,8 @@
 				"title": "Returned direct debit, proposed only",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -783,7 +785,8 @@
 				"title": "Bank fee",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -881,7 +884,8 @@
 				"title": "Proposal from earlier bookings of the counterparty",
 				"fallback": true,
 				"declines": "declines",
-				"explain_decline": "explain_check"
+				"explain_decline": "explain_check",
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -999,7 +1003,8 @@
 				"title": "Interest",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1067,7 +1072,8 @@
 				"title": "Payment of an invoice",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1087,7 +1093,8 @@
 				"title": "Label of the row kind",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1175,7 +1182,8 @@
 				"title": "Payment of liabilities",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1293,7 +1301,8 @@
 				"title": "Payment to the party of the counterparty",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
@@ -1793,7 +1802,8 @@
 				"title": "Tax office and municipality",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": "tax_account_suggestions"
 			}
 		},
 		{
@@ -1861,7 +1871,8 @@
 				"title": "Transfer between own accounts",
 				"fallback": false,
 				"declines": null,
-				"explain_decline": null
+				"explain_decline": null,
+				"suggest_parameters": null
 			}
 		},
 		{
