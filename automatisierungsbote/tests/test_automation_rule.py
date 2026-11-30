@@ -445,8 +445,8 @@ class OptionsTest(RuleTestCase):
 		with site_registry.using(registry), as_user(user("manager")):
 			options = rules.rule_options(pack.TRIGGER, pack.ACTION)
 		self.assertEqual(
-			{item["value"]: item["fallback"] for item in options["actions"]},
-			{pack.ACTION: False, "todo.fallback": True},
+			{item["value"]: item.get("fallback") for item in options["actions"]},
+			{pack.ACTION: None, "todo.fallback": True},
 		)
 
 	def test_the_form_offers_what_the_packs_declare_with_the_labels_of_the_facts(self):
