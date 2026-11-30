@@ -792,9 +792,7 @@ class ReportHelpersTest(TestCase):
 		fields, _checks = stored(
 			fee_preview(), mode=Mode.SHADOW, shadow_agreement="Disagreed", comparison_basis="other_accounts"
 		)
-		self.assertEqual(
-			comparison_basis(fields, REGISTRY, FORMATTER), "Other accounts were posted."
-		)
+		self.assertEqual(comparison_basis(fields, REGISTRY, FORMATTER), "Other accounts were posted.")
 		odd = stored(None, facts={}, subject=("Note", "note-1"), comparison_basis="nothing_yet")[0]
 		self.assertEqual(comparison_basis(odd, note_pack(), FORMATTER), "nothing_yet")
 		self.assertEqual(comparison_basis(stored(None)[0], REGISTRY, FORMATTER), "")
