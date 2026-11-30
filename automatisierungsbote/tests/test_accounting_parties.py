@@ -10,6 +10,8 @@ from automatisierungsbote.packs.accounting.invoices import InvoiceSettings
 from automatisierungsbote.packs.accounting.parties import Allocation, PaymentWindow, allocate_party_payment
 from automatisierungsbote.packs.accounting.records import InvoiceKind, KnownParty, OpenInvoice
 from automatisierungsbote.packs.accounting.results import Code, Status, reason
+from automatisierungsbote.packs.accounting.settings import BankPostingSettings
+from automatisierungsbote.packs.accounting.starter import starter_rules
 from automatisierungsbote.tests.accounting_data import COMPANY, DAY, OTHER_COMPANY, SUPPLIER_IBAN, row
 
 SUPPLIER = KnownParty("Supplier", "Supplier One")
@@ -254,6 +256,38 @@ class PartyPaymentTest(TestCase):
 			period_phrases=("monthly fee",),
 		)
 		self.assertEqual(other.reasons[-1].code, Code.INVOICE_OF_BOOKING_MONTH)
+
+	def test_the_starter_phrases_read_the_current_calendar_month_of_a_collection(self):
+		phrases = next(
+			rule.parameters["period_phrases"]
+			for rule in starter_rules(BankPostingSettings(company=SALE.company), "ext")[0]
+			if rule.case == "customer_payment"
+		)
+		monthly = tuple(
+			replace(
+				SALE,
+				number=f"ACC-SINV-2027-000{day.month:02d}",
+				outstanding=Decimal("49.00"),
+				posting_date=day,
+			)
+			for day in (date(2026, 12, 1), date(2027, 1, 1))
+		)
+		for text in (
+			"Muster Beispiel / Paket inkl. Wartung den aktuellen Kalendermonat gemaess Vertrag vom 01.03.2025 / DA-01",
+			"Muster Beispiel Leistungszeitraum laufender Kalendermonat",
+			"Muster Beispiel fuer den laufenden Monat",
+		):
+			with self.subTest(text=text):
+				result = allocate_party_payment(
+					row(amount=Decimal("49.00"), text=text),
+					(CUSTOMER,),
+					monthly,
+					NO_PATTERNS,
+					WINDOW,
+					on_account=False,
+					period_phrases=phrases,
+				)
+				self.assertEqual(result.reasons[-1].code, Code.INVOICE_OF_NAMED_PERIOD)
 
 	def test_without_a_fitting_invoice_the_payment_waits_or_goes_on_account(self):
 		unknown = replace(PAYMENT, amount=Decimal("-12.34"), text=None)
