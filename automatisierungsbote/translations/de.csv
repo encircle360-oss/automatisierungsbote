@@ -79,7 +79,6 @@ Fact,Fakt
 Facts Sent,Gesendete Fakten
 Facts Used,Verwendete Fakten
 Facts and Checks,Fakten und Prüfungen
-Facts and Proposed Action,Fakten und vorgeschlagene Aktion
 For between: the highest value.,Für zwischen: der höchste Wert.
 "For is one of: one value per line. For between: the lowest value. A number with a point or a comma, a date as YYYY-MM-DD, a boolean as yes or no.","Für ist einer von: ein Wert je Zeile. Für zwischen: der niedrigste Wert. Eine Zahl mit Punkt oder Komma, ein Datum als JJJJ-MM-TT, ein Wahrheitswert als ja oder nein."
 Hit-Rate Gate,Trefferquoten-Schwelle
@@ -357,6 +356,273 @@ Another decision about the document was executed and is not undone.,Eine andere 
 The document has an executed decision that is not undone; undo it before the document is evaluated again.,"Das Dokument hat eine ausgeführte Entscheidung, die nicht rückgängig gemacht ist; machen Sie sie rückgängig, bevor das Dokument erneut ausgewertet wird."
 No trigger of a pack applies to the document {0} {1}.,Kein Auslöser eines Pakets gilt für das Dokument {0} {1}.
 Evaluate Again,Erneut auswerten
+1 check passed,1 Prüfung bestanden
+"A bank fee goes out, but this row comes in.","Eine Bankgebühr ist ein Zahlungsausgang, diese Zeile ist aber ein Zahlungseingang."
+A label posts nothing: a person handles the row and rejects the proposal.,Eine Kennzeichnung bucht nichts: Ein Mensch bearbeitet die Zeile und lehnt den Vorschlag ab.
+A later evaluation of the document supersedes this decision:,Eine spätere Auswertung des Dokuments ersetzt diese Entscheidung:
+"A person posted the row, but the rule proposed no voucher.","Ein Mensch hat die Zeile gebucht, die Regel hat aber keinen Beleg vorgeschlagen."
+"A rule could apply, but facts it reads are not known: {detail}.","Eine Regel könnte greifen, aber Fakten, die sie liest, sind nicht bekannt: {detail}."
+A setting is missing or not valid: {setting}.,Eine Einstellung fehlt oder ist ungültig: {setting}.
+A voucher is reserved for the row already.,Für die Zeile ist bereits ein Beleg vorgemerkt.
+Account,Konto
+Allocated amount,Zugeordneter Betrag
+Another amount was allocated to the invoice.,Der Rechnung wurde ein anderer Betrag zugeordnet.
+Another cost centre was posted.,Es wurde auf eine andere Kostenstelle gebucht.
+"Another decision about the document was executed already, so nothing was executed.","Eine andere Entscheidung über das Dokument wurde bereits ausgeführt, daher wurde nichts ausgeführt."
+Another invoice was allocated.,Es wurde eine andere Rechnung zugeordnet.
+Another kind of voucher was posted.,Es wurde eine andere Belegart gebucht.
+Another party was posted.,Es wurde auf eine andere Partei gebucht.
+Bank Transaction {name},Banktransaktion {name}
+Bank Transaction {name} of {date},Banktransaktion {name} vom {date}
+"Bank transaction codes that mark the row, as a list of texts.","Geschäftsvorfallcodes, die die Zeile kennzeichnen, als Liste von Texten."
+Bank transaction submitted,Banktransaktion gebucht
+Cannot be read: {field}.,Nicht lesbar: {field}.
+"Changed by {person} on {moment}, with the own values {values}.","Geändert von {person} am {moment}, mit den eigenen Werten {values}."
+Checks,Prüfungen
+Company of the rule,Unternehmen der Regel
+Confirmed by {person} on {moment}.,Bestätigt von {person} am {moment}.
+Counterparty,Gegenseite
+Counterparty not on the stop list,Gegenseite nicht auf der Sperrliste
+Counterparty's IBAN belongs to the party,IBAN der Gegenseite gehört zur Partei
+Credit,Haben
+Currency of the bank account,Währung des Bankkontos
+Date of the balance,Stichtag des Saldos
+Debit,Soll
+Debit and credit agree: {amount}.,Soll und Haben stimmen überein: {amount}.
+Debit equals credit,Soll gleich Haben
+Deposit and withdrawal,Eingang und Ausgang
+Deposit of {amount},Zahlungseingang über {amount}
+Deposit of {amount} on {date},Zahlungseingang über {amount} am {date}
+Did not pass,Nicht bestanden
+"Every check passed, and the rule runs in the mode Automatic: executed without a person.","Alle Prüfungen sind bestanden, und die Regel läuft im Modus Automatisch: ohne Menschen ausgeführt."
+"Executed without a person, and it created:","Ohne Menschen ausgeführt, erzeugt wurde:"
+"Executed, and it created:","Ausgeführt, erzeugt wurde:"
+"Executing the action failed, so nothing was posted and a person decides ({detail}).","Das Ausführen der Aktion ist fehlgeschlagen, daher wurde nichts gebucht, und ein Mensch entscheidet ({detail})."
+Facts the rules read are not known: {detail}.,"Fakten, die die Regeln lesen, sind nicht bekannt: {detail}."
+IBANs of the party,IBANs der Partei
+"Interest comes in, but this row goes out.","Zinsen sind ein Zahlungseingang, diese Zeile ist aber ein Zahlungsausgang."
+Invoice paid,Bezahlte Rechnung
+Kind of voucher,Belegart
+Largest fee,Höchste Gebühr
+Largest interest,Höchster Zinsbetrag
+Ledger account of the bank,Sachkonto der Bank
+Ledger account of the bank account,Sachkonto des Bankkontos
+Less than the outstanding amount: {amount} of {outstanding}.,Weniger als der offene Betrag: {amount} von {outstanding}.
+Lines of the voucher,Zeilen des Belegs
+May be posted without a person,Darf ohne Menschen gebucht werden
+More than the outstanding amount: {amount} of {outstanding}.,Mehr als der offene Betrag: {amount} von {outstanding}.
+Neither the bank transaction code nor the text names a bank fee or interest.,Weder Geschäftsvorfallcode noch Text nennen eine Bankgebühr oder Zinsen.
+No,Nein
+No checks were run.,Es liefen keine Prüfungen.
+No open liability matches the amount {amount}.,Keine offene Verbindlichkeit passt zum Betrag {amount}.
+No released rule matches the document.,Keine freigegebene Regel passt auf das Dokument.
+No rule applies,Keine Regel greift
+No tax line,Keine Steuerzeile
+No voucher is linked to the row yet.,Mit der Zeile ist noch kein Beleg verknüpft.
+"No voucher is proposed, because the posting is not certain: {reason}","Kein Beleg vorgeschlagen, weil die Buchung nicht sicher ist: {reason}"
+"No voucher is proposed, because the row is no case of this action: {reason}","Kein Beleg vorgeschlagen, weil die Zeile kein Fall dieser Aktion ist: {reason}"
+No voucher is proposed.,Kein Beleg vorgeschlagen.
+No voucher is proposed: {reason},Kein Beleg vorgeschlagen: {reason}
+"Not evaluated, because no voucher was proposed: {0}","Nicht ausgewertet, weil kein Beleg vorgeschlagen wurde: {0}"
+Not known: {facts},Nicht bekannt: {facts}
+Not known: {field}.,Nicht bekannt: {field}.
+Not reconciled elsewhere,Nicht anderweitig abgeglichen
+Nothing is proposed.,Es wird nichts vorgeschlagen.
+Nothing of the row is allocated yet.,Von der Zeile ist noch nichts zugeordnet.
+On or after the start date,Am oder nach dem Startdatum
+Other accounts were posted.,Es wurde auf andere Konten gebucht.
+Other amounts were posted.,Es wurden andere Beträge gebucht.
+Outstanding amount,Offener Betrag
+Own bank accounts,Eigene Bankkonten
+Paid amount,Gezahlter Betrag
+Part of the row is allocated already.,Ein Teil der Zeile ist bereits zugeordnet.
+Party,Partei
+Party of the payment,Partei der Zahlung
+Party type of a line,Parteityp einer Zeile
+Pattern of invoice numbers,Muster der Rechnungsnummern
+Payment made,Zahlungsausgang
+Payment received,Zahlungseingang
+Payment type,Zahlungsart
+"Phrases of the text that mark the row, as a list of texts.","Wendungen im Text, die die Zeile kennzeichnen, als Liste von Texten."
+Posting,Buchung
+Posting certain,Buchung sicher
+Posting date,Buchungsdatum
+Posting period,Buchungszeitraum
+Posting period open,Buchungszeitraum offen
+Proposal of the action,Vorschlag der Aktion
+Proposed action,Vorgeschlagene Aktion
+Proposed voucher,Vorgeschlagener Beleg
+"Proposed: bank fee, posted to {debit} against {credit}","Vorschlag: Bankgebühr, {debit} an {credit}"
+"Proposed: interest, posted to {debit} against {credit}","Vorschlag: Zinsen, {debit} an {credit}"
+"Proposed: only a label, but the model gave no kind that can be used","Vorschlag: nur eine Kennzeichnung, aber das Modell nannte keine verwendbare Art"
+Proposed: only a label; the model reads the row as {kind},Vorschlag: nur eine Kennzeichnung; das Modell liest die Zeile als {kind}
+"Proposed: payment of liabilities, posted to {debit} against {credit}","Vorschlag: Zahlung von Verbindlichkeiten, {debit} an {credit}"
+"Proposed: payment received from {party} for {invoice}, {amount}","Vorschlag: Zahlungseingang von {party} für {invoice}, {amount}"
+"Proposed: payment to {party} for {invoice}, {amount}","Vorschlag: Zahlungsausgang an {party} für {invoice}, {amount}"
+"Proposed: transfer between own accounts, posted to {debit} against {credit}","Vorschlag: Umbuchung zwischen eigenen Konten, {debit} an {credit}"
+Proposed: {action},Vorschlag: {action}
+Proposed: {voucher},Vorschlag: {voucher}
+"Proposed: {voucher}, posted to {debit} against {credit}","Vorschlag: {voucher}, {debit} an {credit}"
+Reason code {code}.,Begründungscode {code}.
+Rejected by {person} on {moment}: {reason},Abgelehnt von {person} am {moment}: {reason}
+Remark,Bemerkung
+Row not yet allocated,Zeile noch nicht zugeordnet
+Rule:,Regel:
+Several rules match: {detail}. A person decides which applies.,"Mehrere Regeln passen: {detail}. Ein Mensch entscheidet, welche gilt."
+"Shadow: nothing was posted, and it is not compared yet.","Schatten: Es wurde nichts gebucht, und verglichen ist noch nicht."
+"Shadow: nothing was posted, and it is not compared yet: {basis}","Schatten: Es wurde nichts gebucht, und verglichen ist noch nicht: {basis}"
+"Shadow: nothing was posted. A person posted another voucher, so the decision disagrees: {basis}","Schatten: Es wurde nichts gebucht. Ein Mensch hat einen anderen Beleg gebucht, die Entscheidung weicht also ab: {basis}"
+"Shadow: nothing was posted. A person posted the same voucher, so the decision agrees:","Schatten: Es wurde nichts gebucht. Ein Mensch hat denselben Beleg gebucht, die Entscheidung stimmt also überein:"
+Shadow: {agreement},Schatten: {agreement}
+Sum,Summe
+Summaries are given for a list of the names of at most {0} decisions.,Zusammenfassungen gibt es für eine Liste der Namen von höchstens {0} Entscheidungen.
+Superseded,Ersetzt
+Technical details,Technische Einzelheiten
+Template of the remark,Vorlage der Bemerkung
+"Template of the voucher's remark, as text; the placeholders rule_key, rule_version, bank_transaction, posting_date, amount, currency and invoice are written in curly braces.","Vorlage der Bemerkung des Belegs, als Text; die Platzhalter rule_key, rule_version, bank_transaction, posting_date, amount, currency und invoice stehen in geschweiften Klammern."
+The action built no usable proposal.,Die Aktion hat keinen verwendbaren Vorschlag gebaut.
+The action takes:,Die Aktion nimmt:
+"The amount equals the outstanding amount, {amount}.","Der Betrag entspricht dem offenen Betrag, {amount}."
+The amount is {amount}.,Der Betrag ist {amount}.
+The amount of the row is zero.,Der Betrag der Zeile ist null.
+"The amount {amount} comes in to the bank account on {date}, out of the transit account.","Der Betrag {amount} geht am {date} auf dem Bankkonto ein, gegen das Geldtransitkonto."
+The amount {amount} does not fit the deposit and withdrawal of the row.,Der Betrag {amount} passt nicht zu Eingang und Ausgang der Zeile.
+"The amount {amount} goes out of the bank account on {date}, into the transit account.","Der Betrag {amount} geht am {date} vom Bankkonto aus, auf das Geldtransitkonto."
+"The amount {amount} is above the largest amount the rule allows, {bound}.","Der Betrag {amount} liegt über dem höchsten Betrag, den die Regel zulässt, {bound}."
+"The amount {amount} is above the limit for automatic posting, {cap}.","Der Betrag {amount} liegt über der Grenze für automatisches Buchen, {cap}."
+"The amount {amount} is within the limit for automatic posting, {cap}.","Der Betrag {amount} liegt innerhalb der Grenze für automatisches Buchen, {cap}."
+The amount {amount} pays the open liabilities of {period} exactly.,Der Betrag {amount} begleicht die offenen Verbindlichkeiten aus {period} genau.
+The bank account {account} is not an own bank account of the company.,Das Bankkonto {account} ist kein eigenes Bankkonto des Unternehmens.
+The bank transaction code and the text name a bank fee.,Geschäftsvorfallcode und Text nennen eine Bankgebühr.
+The bank transaction code and the text name interest.,Geschäftsvorfallcode und Text nennen Zinsen.
+The bank transaction code names a bank fee.,Der Geschäftsvorfallcode nennt eine Bankgebühr.
+The bank transaction code names interest.,Der Geschäftsvorfallcode nennt Zinsen.
+The bank transaction is not submitted.,Die Banktransaktion ist nicht gebucht.
+The bank transaction is submitted.,Die Banktransaktion ist gebucht.
+The check could not be evaluated.,Die Prüfung ließ sich nicht auswerten.
+"The check {detail} did not pass, so a person decides.","Die Prüfung {detail} ist nicht bestanden, daher entscheidet ein Mensch."
+"The checks {detail} did not pass, so a person decides.","Die Prüfungen {detail} sind nicht bestanden, daher entscheidet ein Mensch."
+"The company does not allow automatic execution, so a person confirms.","Das Unternehmen erlaubt kein automatisches Ausführen, daher bestätigt ein Mensch."
+The counterparty is no payee of a liability account.,Die Gegenseite ist kein Zahlungsempfänger eines Verbindlichkeitskontos.
+The counterparty is not an own bank account of the company.,Die Gegenseite ist kein eigenes Bankkonto des Unternehmens.
+The counterparty is not on the stop list.,Die Gegenseite steht nicht auf der Sperrliste.
+The counterparty is not the account's own bank.,Die Gegenseite ist nicht die eigene Bank des Kontos.
+The counterparty is on the stop list.,Die Gegenseite steht auf der Sperrliste.
+The counterparty is the account's own bank (by IBAN).,Die Gegenseite ist die eigene Bank des Kontos (nach IBAN).
+The counterparty is the account's own bank (by name).,Die Gegenseite ist die eigene Bank des Kontos (nach Name).
+The counterparty is the account's own bank.,Die Gegenseite ist die eigene Bank des Kontos.
+The counterparty is the own bank account {account}.,Die Gegenseite ist das eigene Bankkonto {account}.
+"The counterparty is the same bank account, {account}.","Die Gegenseite ist dasselbe Bankkonto, {account}."
+The counterparty's IBAN belongs to {party}.,Die IBAN der Gegenseite gehört zu {party}.
+The counterparty's IBAN is not an IBAN of {party}.,Die IBAN der Gegenseite ist keine IBAN von {party}.
+"The currency of the row, {row}, does not fit.","Die Währung der Zeile, {row}, passt nicht."
+"The currency of the row, {row}, is not the currency of the bank account {account}.","Die Währung der Zeile, {row}, ist nicht die Währung des Bankkontos {account}."
+"The currency of the row, {row}, is not the currency of the invoice, {invoice}.","Die Währung der Zeile, {row}, ist nicht die Währung der Rechnung, {invoice}."
+The direction of the row does not fit what is posted.,"Die Richtung der Zeile passt nicht zu dem, was gebucht wird."
+The document,Das Dokument
+The event code {event} marks a transfer of the payment service.,Der Ereigniscode {event} kennzeichnet eine Umbuchung des Zahlungsdienstes.
+The facts of the document could not all be read ({detail}).,Die Fakten des Dokuments ließen sich nicht alle lesen ({detail}).
+The invoice {number} that the text names is not open.,"Die Rechnung {number}, die der Text nennt, ist nicht offen."
+"The largest amount the rule posts, as a number.","Der höchste Betrag, den die Regel bucht, als Zahl."
+The model could not be asked.,Das Modell ließ sich nicht fragen.
+The model did not answer in time.,Das Modell hat nicht rechtzeitig geantwortet.
+"The model step gave no answer that can be used, so a person decides.","Der Modellschritt gab keine verwendbare Antwort, daher entscheidet ein Mensch."
+The model step was not asked: facts it needs are not known ({detail}).,"Der Modellschritt wurde nicht gefragt: Fakten, die er braucht, sind nicht bekannt ({detail})."
+The model step was not asked: its question could not be put.,Der Modellschritt wurde nicht gefragt: Seine Frage ließ sich nicht stellen.
+The model step was not asked: no model is set up for it.,Der Modellschritt wurde nicht gefragt: Für ihn ist kein Modell eingerichtet.
+The model step was not asked: the acting user may not use the model.,Der Modellschritt wurde nicht gefragt: Der handelnde Benutzer darf das Modell nicht verwenden.
+The model step was not asked: the model is disabled.,Der Modellschritt wurde nicht gefragt: Das Modell ist deaktiviert.
+The model step was not asked: the settings of the company do not allow model steps.,Der Modellschritt wurde nicht gefragt: Die Einstellungen des Unternehmens erlauben keine Modellschritte.
+The model step was not asked: the values it may choose from are not known.,"Der Modellschritt wurde nicht gefragt: Die Werte, aus denen er wählen darf, sind nicht bekannt."
+The model step was not asked: this site has no Flow module.,Der Modellschritt wurde nicht gefragt: Diese Site hat kein Flow-Modul.
+The model step was not asked: this site has no way to ask a model.,Der Modellschritt wurde nicht gefragt: Diese Site kann kein Modell fragen.
+The model's answer is none of the answers allowed.,Die Antwort des Modells ist keine der erlaubten Antworten.
+The other leg of the transfer is not there yet; this leg is posted on its own through the transit account.,Das Gegenstück der Umbuchung ist noch nicht da; dieser Teil wird allein über das Geldtransitkonto gebucht.
+The other leg of the transfer is the row {mirror}.,Das Gegenstück der Umbuchung ist die Zeile {mirror}.
+"The party has no IBAN, so the counterparty could not be checked against it.","Die Partei hat keine IBAN, daher ließ sich die Gegenseite nicht mit ihr abgleichen."
+"The payment of a purchase invoice goes out, but this row comes in.","Die Zahlung einer Eingangsrechnung ist ein Zahlungsausgang, diese Zeile ist aber ein Zahlungseingang."
+"The payment of a sales invoice comes in, but this row goes out.","Die Zahlung einer Ausgangsrechnung ist ein Zahlungseingang, diese Zeile ist aber ein Zahlungsausgang."
+"The payment service shows the transfer, but its record is not there yet.","Der Zahlungsdienst zeigt die Umbuchung, sein Datensatz ist aber noch nicht da."
+The posting period is closed.,Der Buchungszeitraum ist geschlossen.
+The posting period is open.,Der Buchungszeitraum ist offen.
+The provider of the model reported an error.,Der Anbieter des Modells hat einen Fehler gemeldet.
+"The row has no counterparty IBAN, so it could not be checked against the party.","Die Zeile hat keine IBAN der Gegenseite, daher ließ sie sich nicht mit der Partei abgleichen."
+"The row has no counterparty IBAN, so the stop list does not apply.","Die Zeile hat keine IBAN der Gegenseite, daher greift die Sperrliste nicht."
+The row is a bank fee.,Die Zeile ist eine Bankgebühr.
+The row is a transfer from the payment service {account}.,Die Zeile ist eine Umbuchung vom Zahlungsdienst {account}.
+The row is a transfer of the payment service.,Die Zeile ist eine Umbuchung des Zahlungsdienstes.
+"The row is in {currency}, the currency of its bank account.","Die Zeile ist in {currency}, der Währung ihres Bankkontos."
+The row is interest.,Die Zeile sind Zinsen.
+The row is no transfer of the payment service.,Die Zeile ist keine Umbuchung des Zahlungsdienstes.
+The row is not reconciled yet.,Die Zeile ist noch nicht abgeglichen.
+The row is reconciled only in part.,Die Zeile ist erst teilweise abgeglichen.
+The row names both a bank fee and interest.,Die Zeile nennt sowohl eine Bankgebühr als auch Zinsen.
+"The row names no counterparty, and the rule takes such a row as one of the account's own bank.","Die Zeile nennt keine Gegenseite, und die Regel nimmt eine solche Zeile als eine der eigenen Bank des Kontos."
+"The row of {date} is before the start date, {start}.","Die Zeile vom {date} liegt vor dem Startdatum, {start}."
+"The row of {date} is on or after the start date, {start}.","Die Zeile vom {date} liegt am oder nach dem Startdatum, {start}."
+The row was cancelled.,Die Zeile wurde storniert.
+The row was reconciled with several vouchers.,Die Zeile wurde mit mehreren Belegen abgeglichen.
+"The row {mirror} could be the other leg of the transfer, but not with certainty.","Die Zeile {mirror} könnte das Gegenstück der Umbuchung sein, aber nicht sicher."
+"The row, its bank account and the settings belong to the company of the rule.","Zeile, Bankkonto und Einstellungen gehören zum Unternehmen der Regel."
+"The row, its bank account or the settings belong to another company than the rule.","Zeile, Bankkonto oder Einstellungen gehören zu einem anderen Unternehmen als die Regel."
+"The rule runs in the mode Proposal, so a person confirms.","Die Regel läuft im Modus Vorschlag, daher bestätigt ein Mensch."
+"The rule runs in the mode Shadow: nothing is posted, and the decision is compared with what a person posts.","Die Regel läuft im Modus Schatten: Es wird nichts gebucht, und die Entscheidung wird mit dem verglichen, was ein Mensch bucht."
+The rule {detail} asks a model and yields to a rule that does not.,"Die Regel {detail} fragt ein Modell und weicht einer Regel, die das nicht tut."
+The rule {detail} no longer fits what the packs declare and was left out.,"Die Regel {detail} passt nicht mehr zu dem, was die Pakete erklären, und blieb außen vor."
+The text names a bank fee.,Der Text nennt eine Bankgebühr.
+The text names an invoice number that no open invoice has.,"Der Text nennt eine Rechnungsnummer, die keine offene Rechnung hat."
+The text names interest.,Der Text nennt Zinsen.
+The text names no invoice number.,Der Text nennt keine Rechnungsnummer.
+The text names no period.,Der Text nennt keinen Zeitraum.
+The text names several open invoices: {numbers}.,Der Text nennt mehrere offene Rechnungen: {numbers}.
+The text names the invoice {numbers}.,Der Text nennt die Rechnung {numbers}.
+The text names the period {period}.,Der Text nennt den Zeitraum {period}.
+"The text names the period {quoted}, which no open liability has.","Der Text nennt den Zeitraum {quoted}, den keine offene Verbindlichkeit hat."
+The text names the purchase invoice {numbers}.,Der Text nennt die Eingangsrechnung {numbers}.
+The text names the sales invoice {numbers}.,Der Text nennt die Ausgangsrechnung {numbers}.
+The transit account stands at {balances}.,Das Geldtransitkonto steht bei {balances}.
+The voucher does not balance.,Soll und Haben des Belegs stimmen nicht überein.
+"The voucher does not balance: debit {debit}, credit {credit}.","Soll und Haben des Belegs stimmen nicht überein: Soll {debit}, Haben {credit}."
+The voucher has no tax line.,Der Beleg hat keine Steuerzeile.
+The voucher may be posted without a person.,Der Beleg darf ohne Menschen gebucht werden.
+The voucher posted agrees with the proposal.,Der gebuchte Beleg stimmt mit dem Vorschlag überein.
+The voucher posts to a tax account.,Der Beleg bucht auf ein Steuerkonto.
+The voucher was posted on another date.,Der Beleg wurde an einem anderen Tag gebucht.
+This leg is posted on {date} with {amount} through the transit account.,Dieser Teil wird am {date} mit {amount} über das Geldtransitkonto gebucht.
+"This posting is only ever proposed, never posted without a person.","Diese Buchung wird immer nur vorgeschlagen, nie ohne Menschen gebucht."
+Undone by {person} on {moment}: {reason},Rückgängig gemacht von {person} am {moment}: {reason}
+Voucher,Beleg
+What happened,Was geschah
+"Whether a row without a counterparty is the bank's own, true or false.","Ob eine Zeile ohne Gegenseite der eigenen Bank gehört, true oder false."
+Whether the counterparty's IBAN belongs to the party could not be checked.,"Ob die IBAN der Gegenseite zur Partei gehört, ließ sich nicht prüfen."
+Why,Warum
+Withdrawal of {amount},Zahlungsausgang über {amount}
+Withdrawal of {amount} on {date},Zahlungsausgang über {amount} am {date}
+Within the limit for automatic posting,Innerhalb der Grenze für automatisches Buchen
+Yes,Ja
+a bank fee,eine Bankgebühr
+a payment of tax or social security,eine Zahlung von Steuer oder Sozialversicherung
+a transfer between own accounts,eine Umbuchung zwischen eigenen Konten
+incoming,Eingang
+interest,Zinsen
+outgoing,Ausgang
+something else,etwas anderes
+the payment of an invoice,die Zahlung einer Rechnung
+wages or salary,Lohn oder Gehalt
+{amount} ({direction}),{amount} ({direction})
+{count} checks passed,{count} Prüfungen bestanden
+{count} own bank accounts have the counterparty's IBAN.,{count} eigene Bankkonten haben die IBAN der Gegenseite.
+{count} rows could be the other leg of the transfer.,{count} Zeilen kommen als Gegenstück der Umbuchung in Frage.
+{count} rows that could be the other leg of the transfer have no date.,"{count} Zeilen, die das Gegenstück der Umbuchung sein könnten, haben kein Datum."
+{count} sets of open liabilities match the amount.,{count} Zusammenstellungen offener Verbindlichkeiten passen zum Betrag.
+{doctype} {name},{doctype} {name}
+"{doctype}, {kind}","{doctype}, {kind}"
+"{lead}, {counterparty}","{lead}, {counterparty}"
+"{lead}, {counterparty}: {text}","{lead}, {counterparty}: {text}"
+{lead}: {text},{lead}: {text}
+"{title} ({key}, version {version})","{title} ({key}, Version {version})"
+{type}: {party},{type}: {party}
+{vouchers} vouchers are linked to the row already.,Mit der Zeile sind bereits {vouchers} Belege verknüpft.
 Evaluate the document again with the rules released now?,Das Dokument mit den jetzt freigegebenen Regeln erneut auswerten?
 The document will be evaluated again shortly.,Das Dokument wird in Kürze erneut ausgewertet.
 The company {0} has no Bank Posting Settings.,Das Unternehmen {0} hat keine Einstellungen für Bankbuchungen.

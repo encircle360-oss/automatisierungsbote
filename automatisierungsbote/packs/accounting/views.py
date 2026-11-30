@@ -252,13 +252,6 @@ NAMES: Mapping[str, str] = {
 }
 """The plain names of the fields and settings that a reason names by their key."""
 
-KINDS: Mapping[str, str] = {
-	"sales": "sales invoice",
-	"purchase": "purchase invoice",
-	"fee": "fee",
-	"interest": "interest",
-}
-
 EVIDENCE = frozenset(
 	{
 		Code.AMOUNT_KNOWN,
@@ -473,8 +466,6 @@ def _value(key: str, value: object) -> object:
 		return tuple(str(value).split(","))
 	if key in NAMED:
 		return tuple(Term(NAMES[part]) if part in NAMES else part for part in str(value).split(","))
-	if key == "kind" and value in KINDS:
-		return Term(KINDS[str(value)])
 	return value
 
 
@@ -770,7 +761,6 @@ TEXTS = tuple(
 			*PHRASES.values(),
 			*VARIANTS.values(),
 			*NAMES.values(),
-			*KINDS.values(),
 			*TITLES.values(),
 			*(parameter.description for parameters in PARAMETERS.values() for parameter in parameters),
 			*PROPOSED.values(),
