@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 940d79afa30c385790d42f3e373ff85fcfe03a38a3727b0f4204285c589dfef9 -->
+<!-- translated from CHANGELOG.md sha256 342b8883a655a1df81734b592ad06f051bb12440530b7b5b873d08295f72a832 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -28,6 +28,8 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Behoben
 
 - Finanzamt und Gemeinde werden gelesen, wie sie schreiben: ein ausgeschriebener Monat (`Juni 26`, `Oktober 2026`) und eine Steuer, die an der Nummer der Forderung davor klebt (`KAZ: 000000000Gewerbesteuer`). Texte, die der Leser schon verstand, liest er wie bisher ([Paket Buchhaltung](docs/de/accounting.md#finanzamt-und-gemeinde)).
+- Eine Rücklastschrift wird auch aufgeteilt, wenn der Text Originalbetrag und Entgelt so nennt, wie deutsche Kontoauszüge sie schreiben (`ORG.BETR.: 44,63 EUR`, `ENTG: 3,00 EUR`, auch mit einem Zeilenumbruch nach der Marke); stehen diese und die SEPA-Marken, müssen sie übereinstimmen. Sie wird weiter nur vorgeschlagen ([Paket Buchhaltung](docs/de/accounting.md#rücklastschriften)).
+
 
 ## [0.5.0] - 2026-11-30
 

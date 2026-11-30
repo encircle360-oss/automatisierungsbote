@@ -4,7 +4,8 @@ debits again, often together with its return fee in one row.
 Whether the customer's invoice is open again cannot be read from the row: the receipt of the collection may have been
 posted against the invoice, or onto a clearing account, or not at all yet, and nothing on the row names that voucher
 for certain. So a return is only ever proposed. The text of a return names the amount of the collection as the
-original amount (`OAMT`) and the fee as the compensation amount (`COAM`); only when both add up to the row's amount
+original amount (`OAMT`, or `ORG.BETR.` in German statements) and the fee as the compensation amount (`COAM`, or
+`ENTG`); only when both add up to the row's amount
 exactly is the split known, and the proposal posts the collection to the clearing account the rule names and the fee
 to the fee expense account. Otherwise the row is recognised as a return and left to a person."""
 
@@ -29,7 +30,8 @@ from automatisierungsbote.packs.accounting.results import (
 )
 from automatisierungsbote.packs.accounting.settings import AccountInfo
 
-ORIGINAL, COMPENSATION = "OAMT", "COAM"
+ORIGINAL, COMPENSATION = ("OAMT", "ORG.BETR."), ("COAM", "ENTG")
+"""The tags of the original amount and of the fee, as SEPA writes them and as German statements write them."""
 # An amount as the tags write it, with a decimal comma or point and no separator of thousands, which would be ambiguous.
 AMOUNT = r"(\d{1,12}(?:[.,]\d{1,2})?)"
 
@@ -45,7 +47,7 @@ def tagged_amount(tag: str, text: object) -> Decimal | None:
 	different amounts, or followed by something that is no plain amount."""
 	if not isinstance(text, str):
 		return None
-	pattern = re.compile(rf"(?:^|\s){tag}[+:]\s?(\S*)")
+	pattern = re.compile(rf"(?:^|\s){re.escape(tag)}[+:]\s?(\S*)")
 	values = set()
 	for match in pattern.finditer(text):
 		found = re.fullmatch(AMOUNT, match[1])
@@ -55,14 +57,24 @@ def tagged_amount(tag: str, text: object) -> Decimal | None:
 	return values.pop() if len(values) == 1 else None
 
 
+def _amount_of(tags: tuple[str, ...], text: str) -> Decimal | None:
+	"""The one amount the tags present in the text name; None when none is present, one cannot be read or two name
+	different amounts."""
+	present = [tag for tag in tags if re.search(rf"(?:^|\s){re.escape(tag)}[+:]", text)]
+	values = {tagged_amount(tag, text) for tag in present}
+	return values.pop() if len(values) == 1 else None
+
+
 def return_amounts(text: object) -> ReturnAmounts | None:
 	"""The amount of the collection and the fee as the text names them; a text without a compensation amount has no
 	fee. None without an original amount."""
-	original = tagged_amount(ORIGINAL, text)
+	if not isinstance(text, str):
+		return None
+	original = _amount_of(ORIGINAL, text)
 	if original is None:
 		return None
-	has_fee = isinstance(text, str) and re.search(rf"(?:^|\s){COMPENSATION}[+:]", text) is not None
-	fee = tagged_amount(COMPENSATION, text) if has_fee else Decimal(0)
+	has_fee = any(re.search(rf"(?:^|\s){re.escape(tag)}[+:]", text) for tag in COMPENSATION)
+	fee = _amount_of(COMPENSATION, text) if has_fee else Decimal(0)
 	return None if fee is None else ReturnAmounts(original, fee)
 
 

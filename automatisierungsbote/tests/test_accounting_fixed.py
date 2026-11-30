@@ -63,6 +63,11 @@ LINKED = {FEES: info(), PASSED: info(root_type="Liability", account_type=""), "V
 BOTH = frozenset({"deposit", "withdrawal"})
 POSTING = PARAMETERS | {"account": FEES, "deposits": True, "withdrawals": True, "max_amount": 100}
 RETURN_TEXT = "RETOURE SEPA-LASTSCHRIFT EREF+C-0042 MREF+M-0042 OAMT+44,63 COAM+3,00 SVWZ+Rueckgabe MD06"
+GERMAN_RETURN_TEXT = (
+	"Retoure SEPA Lastschrift vom 02.11.2026, Rueckgabegrund: AC04 Konto erloschen SVWZ: RETURN/REFUND, "
+	"Beitrag Muster vom 01.11.2026 ENTG: 3,00 EUR Ruecklastschrift\nORG.BETR.:\n44,63 EUR IBAN: "
+	"DE02123456780000000001\nBIC: TESTDEFFXXX"
+)
 
 
 def codes(result) -> list[str]:
@@ -291,6 +296,24 @@ class ReturnAmountsTest(TestCase):
 			return_amounts("Retoure OAMT+ 12,50 COAM+0,00"), ReturnAmounts(Decimal("12.50"), Decimal(0))
 		)
 
+	def test_the_german_tags_of_the_original_amount_and_the_fee(self):
+		self.assertEqual(return_amounts(GERMAN_RETURN_TEXT), ReturnAmounts(Decimal("44.63"), Decimal("3.00")))
+		self.assertEqual(return_amounts("ORG.BETR.: 12,50 EUR"), ReturnAmounts(Decimal("12.50"), Decimal(0)))
+		self.assertEqual(
+			return_amounts("OAMT+12,50 ORG.BETR.: 12,50 EUR COAM+1,00 ENTG: 1,00 EUR"),
+			ReturnAmounts(Decimal("12.50"), Decimal("1.00")),
+		)
+		for text in (
+			"OAMT+12,50 ORG.BETR.: 13,00 EUR",
+			"ORG.BETR.: 12,50 COAM+1,00 ENTG: 2,00 EUR",
+			"ORG.BETR.: 1.234,56 EUR",
+			"ENTG: 3,00 EUR",
+			"ORG.BETR.: 12,50 ENTG:",
+			"XORG.BETR.: 12,50",
+		):
+			with self.subTest(text=text):
+				self.assertIsNone(return_amounts(text))
+
 	def test_what_cannot_be_read_is_no_amount(self):
 		for text in (
 			None,
@@ -346,6 +369,8 @@ class ReturnTest(TestCase):
 					(result.status, codes(result)[0], codes(result)[-1]),
 					(Status.NOT_CERTAIN, "direct_debit_return", code),
 				)
+		german = self.classify(text=GERMAN_RETURN_TEXT)
+		self.assertEqual(codes(german), ["direct_debit_return", "account_allowed", "proposal_only"])
 		zero = self.classify(text="OAMT+0,00 COAM+47,63")
 		self.assertEqual(codes(zero)[-1], "return_amounts_differ")
 
