@@ -209,6 +209,7 @@ class SheetTest(TestCase):
 		self.assertEqual(
 			(action["name"], action["summary"], action["problem"]), ("bank.fee", SUMMARIES["bank.fee"], "")
 		)
+		self.assertEqual(action["title"], "Bank fee")
 		self.assertEqual(
 			action["parameters"],
 			[
