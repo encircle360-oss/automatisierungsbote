@@ -300,6 +300,10 @@ def monthly(
 	return rows
 
 
+def _text(value: object) -> str | None:
+	return value if isinstance(value, str) and value else None
+
+
 def _moment(value: object) -> datetime | None:
 	return value if isinstance(value, datetime) else None
 
@@ -425,7 +429,7 @@ def disagreements(
 	decisions: Iterable[Mapping[str, object]], registry: Registry, formatter: Formatter
 ) -> list[dict[str, object]]:
 	"""Every shadow decision that disagreed: what was proposed, the document posted instead and the first difference
-	in words, by the time of the decision and its name."""
+	in words, by the time of the decision and its name. The site may give the action of the rule as `action`."""
 	rows = [
 		{
 			"decided_at": _moment(fields.get("creation")),
@@ -434,7 +438,7 @@ def disagreements(
 			"subject": fields.get("subject"),
 			"rule_key": fields.get("rule_key"),
 			"rule_version": _version(fields),
-			"proposed": proposal_headline(fields, registry, formatter) or None,
+			"proposed": proposal_headline(fields, registry, formatter, _text(fields.get("action"))) or None,
 			"compared_type": fields.get("compared_type") or None,
 			"compared_document": fields.get("compared_document") or None,
 			"difference": comparison_basis(fields, registry, formatter) or None,

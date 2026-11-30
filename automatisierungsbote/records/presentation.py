@@ -585,9 +585,12 @@ def document_amount(fields: Mapping[str, object], registry: Registry) -> Money |
 	return None
 
 
-def proposal_headline(fields: Mapping[str, object], registry: Registry, formatter: Formatter) -> str:
-	"""What the action of a decision proposed, in one sentence; empty for a decision without a preview."""
-	proposal = _Decision(fields, registry, formatter, Circumstances()).proposal
+def proposal_headline(
+	fields: Mapping[str, object], registry: Registry, formatter: Formatter, action: str | None = None
+) -> str:
+	"""What the action of a decision proposed, in one sentence, with the action of its rule where the site knows it;
+	empty for a decision without a preview."""
+	proposal = _Decision(fields, registry, formatter, Circumstances(action=action)).proposal
 	return "" if proposal is None else render(proposal.headline, formatter)
 
 

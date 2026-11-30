@@ -214,6 +214,15 @@ def automatic_postings(filters: object = None):
 	return _result(columns, rows, cut)
 
 
+def _actions(names: set[str]) -> dict[str, str]:
+	"""The action of each rule version, by its name."""
+	if not names:
+		return {}
+	return dict(
+		frappe.get_all(RULE, filters={"name": ["in", sorted(names)]}, fields=["name", "action"], as_list=True)
+	)
+
+
 def _verdicts(names: set[str]) -> dict:
 	found = {}
 	for name in sorted(names):
@@ -236,6 +245,9 @@ def shadow_comparison(filters: object = None):
 	decisions, cut = _decisions(filters.company, first, last, mode="Shadow")
 	registry, formatter = site_registry.registry(), _formatter()
 	if listing:
+		actions = _actions({row.rule for row in decisions if row.get("rule")})
+		for row in decisions:
+			row["action"] = actions.get(row.get("rule"))
 		rows = reports.disagreements(decisions, registry, formatter)
 	else:
 		verdicts = _verdicts({row.rule for row in decisions if row.get("rule")})
