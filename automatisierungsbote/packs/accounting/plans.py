@@ -2,8 +2,8 @@
 
 Each action builds its preview in its own module below `actions/` and reads nothing and writes nothing: the adapter
 of the site gathers the `Context` of a row (the row, the state of the row on the site, the settings, the own
-accounts, the candidate rows, the open invoices and liabilities) and the build turns it into the preview with
-`build_preview`. The preview holds the decision of the pack with its reasons, the voucher the action would create
+accounts, the candidate rows, the open invoices and liabilities, the parties of the counterparty's account) and
+the build turns it into the preview with `build_preview`. The preview holds the decision of the pack with its reasons, the voucher the action would create
 with every account resolved, and the results of the guards, which the checks of the pack read. A voucher is only
 there when the decision is certain and every account is known.
 
@@ -27,7 +27,13 @@ from automatisierungsbote.packs.accounting.guards import (
 	check_stop_list,
 )
 from automatisierungsbote.packs.accounting.normalise import normalise_currency, same
-from automatisierungsbote.packs.accounting.records import BankRow, OpenInvoice, OpenLiability, OwnAccount
+from automatisierungsbote.packs.accounting.records import (
+	BankRow,
+	KnownParty,
+	OpenInvoice,
+	OpenLiability,
+	OwnAccount,
+)
 from automatisierungsbote.packs.accounting.results import (
 	Code,
 	Posting,
@@ -93,6 +99,7 @@ class Context:
 	party_types: Mapping[tuple[str, str], str] = field(default_factory=dict)
 	account_types: Mapping[str, str] = field(default_factory=dict)
 	root_types: Mapping[str, str] = field(default_factory=dict)
+	parties: tuple[KnownParty, ...] = ()
 
 
 def _reasons(result: Result) -> list[dict[str, object]]:

@@ -42,7 +42,8 @@ class InvoiceKind(StrEnum):
 @dataclass(frozen=True)
 class OpenInvoice:
 	"""An invoice with an outstanding amount. `number` is the number the counterparty quotes: the invoice name for a
-	sales invoice, the supplier's number for a purchase invoice."""
+	sales invoice, the supplier's number for a purchase invoice. `on_hold` says that a purchase invoice is held from
+	payment; `discount_until` is the last day a cash discount of its payment terms applies, None without one."""
 
 	number: str
 	kind: InvoiceKind
@@ -53,6 +54,20 @@ class OpenInvoice:
 	party_ibans: tuple[str, ...] = ()
 	posting_date: date | None = None
 	due_date: date | None = None
+	on_hold: bool = False
+	discount_until: date | None = None
+
+
+@dataclass(frozen=True)
+class KnownParty:
+	"""A Customer or Supplier whose Bank Account carries the counterparty's account: whether it is disabled or frozen,
+	and for a supplier whether its payments are on hold today."""
+
+	party_type: str
+	name: str
+	disabled: bool = False
+	frozen: bool = False
+	payments_on_hold: bool = False
 
 
 @dataclass(frozen=True)

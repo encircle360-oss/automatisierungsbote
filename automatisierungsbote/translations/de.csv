@@ -1014,3 +1014,48 @@ Propose the Nearest Liability,Nächstliegende Verbindlichkeit vorschlagen
 "A payment that matches no open liability exactly is proposed against the nearest open liability of its payee, with the difference, for a person to confirm; it is never posted automatically.","Eine Zahlung, die zu keiner offenen Verbindlichkeit genau passt, wird gegen die nächstliegende offene Verbindlichkeit ihres Empfängers vorgeschlagen, mit der Differenz, damit eine Person sie bestätigt; sie wird nie automatisch gebucht."
 Creditor ID From the Description,Gläubiger-ID aus der Beschreibung
 A row without a creditor ID of its own is matched to the payees by the creditor ID after CRED in its description.,Eine Zeile ohne eigene Gläubiger-ID wird den Zahlungsempfängern über die Gläubiger-ID nach CRED in ihrer Beschreibung zugeordnet.
+"A payment of one party that no open invoice fits is posted on account, without an invoice. Without it, such a payment waits for its invoice: it is proposed, and the sweep looks at the row again.","Eine Zahlung einer Partei, zu der keine offene Rechnung passt, wird ohne Rechnung auf das Konto der Partei gebucht. Ohne diesen Haken wartet eine solche Zahlung auf ihre Rechnung: Sie wird vorgeschlagen, und der Durchlauf sieht die Zeile erneut an."
+Allow Payment on Account,Zahlung auf Konto erlauben
+"Customer payment, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Kundenzahlung, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+Days a Payment May Follow Its Invoice,"Tage, die eine Zahlung nach ihrer Rechnung kommen darf"
+Days an Invoice May Follow Its Payment,"Tage, die eine Rechnung nach ihrer Zahlung datiert sein darf"
+Every invoice paid lies within the dates the rule allows.,"Jede bezahlte Rechnung liegt in dem Zeitraum, den die Regel erlaubt."
+"How many days after its invoice's date a payment may come at most; empty, without a limit.","Wie viele Tage nach dem Datum ihrer Rechnung eine Zahlung höchstens kommen darf; leer, ohne Grenze."
+"How many days after the payment an invoice it pays may be dated; empty, 31.","Wie viele Tage nach der Zahlung eine Rechnung, die sie bezahlt, datiert sein darf; leer, 31."
+Invoices of the voucher,Rechnungen des Belegs
+Invoices within the window of the payment,Rechnungen im Zeitraum der Zahlung
+No customer or supplier in the master data has the counterparty's account.,Kein Kunde und kein Lieferant hat in den Stammdaten das Konto der Gegenseite.
+No invoice is named; the invoice {number} is the one open invoice of the party with the amount {amount}.,Keine Rechnung ist genannt; die Rechnung {number} ist die einzige offene Rechnung der Partei über {amount}.
+No open invoice of the party fits the payment.,Keine offene Rechnung der Partei passt zur Zahlung.
+"Of these, only the invoice {number} is dated in {period}, the month of the row; as the text names no period, a person confirms.","Davon ist nur die Rechnung {number} im Monat der Zeile, {period}, datiert; da der Text keinen Zeitraum nennt, bestätigt eine Person."
+"Of these, the text names the period {period} of the invoice {number}.",Davon nennt der Text den Zeitraum {period} der Rechnung {number}.
+Paid on account,Auf Konto gezahlt
+Party enabled and not on hold,Partei aktiv und nicht gesperrt
+Party of the counterparty in the master data,Partei der Gegenseite in den Stammdaten
+Payment from a customer of the counterparty's account,Zahlung eines Kunden mit dem Konto der Gegenseite
+Payment to a supplier of the counterparty's account,Zahlung an einen Lieferanten mit dem Konto der Gegenseite
+"Payment to one of the suppliers sharing an account, proposed only","Zahlung an einen von mehreren Lieferanten mit demselben Konto, nur als Vorschlag"
+Payment to the party of the counterparty,Zahlung an die Partei der Gegenseite
+Phrases of the Current Month,Begriffe für den laufenden Monat
+"Phrases that stand for the month of the row's date, one per line, each matched as whole words, whatever the case. They tell apart open invoices of the same amount, as of a monthly fee; empty, a few common English and German phrases.","Begriffe, die für den Monat des Datums der Zeile stehen, einer je Zeile, jeweils als ganze Wörter und ohne Rücksicht auf Groß- und Kleinschreibung. Sie unterscheiden offene Rechnungen gleichen Betrags, etwa einer Monatsgebühr; leer, einige übliche englische und deutsche Begriffe."
+"Supplier payment, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Lieferantenzahlung, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+The counterparty's account belongs to a party this action does not pay: {party_type}.,"Das Konto der Gegenseite gehört zu einer Partei, die diese Aktion nicht bezahlt: {party_type}."
+The counterparty's account belongs to {party} in the master data.,Das Konto der Gegenseite gehört in den Stammdaten zu {party}.
+The invoice is paid in part: {amount} of {outstanding}.,Die Rechnung wird zum Teil bezahlt: {amount} von {outstanding}.
+The invoice {number} is on hold for payment.,Die Rechnung {number} ist für Zahlungen gesperrt.
+The invoice {number} of {date} lies outside the dates the rule allows for the payment.,"Die Rechnung {number} vom {date} liegt außerhalb des Zeitraums, den die Regel für die Zahlung erlaubt."
+"The invoice {number} offers a cash discount until {date}, which may be taken; a person decides.","Die Rechnung {number} bietet Skonto bis {date}, das abgezogen sein kann; eine Person entscheidet."
+The party is not the one the master data name for the counterparty's account now.,"Die Partei ist nicht mehr die, die die Stammdaten für das Konto der Gegenseite nennen."
+The party is the one the master data name for the counterparty's account.,"Die Partei ist die, die die Stammdaten für das Konto der Gegenseite nennen."
+"The payment of {amount} to or from {party} goes on account, without an invoice; it waits for its invoice unless the rule allows a payment on account.","Die Zahlung über {amount} an oder von {party} ginge ohne Rechnung auf das Konto der Partei; sie wartet auf ihre Rechnung, sofern die Regel keine Zahlung auf Konto erlaubt."
+"The payment to or from the supplier or customer whose Bank Account carries the counterparty's account: a Payment Entry on the date of the row between the bank account and the party, allocated to the open invoices the row names or to the one invoice of its amount, or on account where the rule allows it, and reconciled with the row.","Die Zahlung an oder von dem Lieferanten oder Kunden, dessen Bankkonto das Konto der Gegenseite trägt: eine Zahlung (Payment Entry) zum Datum der Zeile zwischen dem Bankkonto und der Partei, zugeordnet zu den offenen Rechnungen, die die Zeile nennt, oder zu der einen Rechnung über ihren Betrag, oder auf Konto, wo die Regel es erlaubt, und mit der Zeile abgeglichen."
+The payments to {party} are on hold.,Zahlungen an {party} sind gesperrt.
+"The text names the invoice {number} of {party}, another party.","Der Text nennt die Rechnung {number} von {party}, einer anderen Partei."
+"The text names the open invoices {numbers}, outstanding {amount}.","Der Text nennt die offenen Rechnungen {numbers}, offen {amount}."
+"payment received from {party} on account, {amount}","Zahlungseingang von {party} auf Konto, {amount}"
+"payment to {party} on account, {amount}","Zahlungsausgang an {party} auf Konto, {amount}"
+{count} open invoices of the party have the amount {amount}; a person chooses.,{count} offene Rechnungen der Partei lauten über {amount}; eine Person wählt.
+"{count} parties share the counterparty's account; only the invoice tells which one is paid, so a person confirms.","{count} Parteien teilen sich das Konto der Gegenseite; nur die Rechnung zeigt, welche bezahlt wird, daher bestätigt eine Person."
+{party} is disabled.,{party} ist deaktiviert.
+{party} is enabled and not on hold.,{party} ist aktiv und nicht gesperrt.
+{party} is frozen.,{party} ist eingefroren.

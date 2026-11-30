@@ -415,3 +415,66 @@ class DisagreementTest(TestCase):
 					verdict(preview, settled(fee_entry())),
 					(Agreement.DISAGREED, Code.FIELD_INVALID, ("Journal Entry", "ACC-JV-2027-00001")),
 				)
+
+
+def party_preview(*references, unallocated="0") -> dict:
+	"""A payment from the customer of the counterparty's account, allocated to the invoices given as (name, amount)."""
+	voucher = payment_preview()["voucher"]
+	for key in ("invoice_doctype", "invoice", "outstanding", "allocated_amount"):
+		del voucher[key]
+	voucher |= {
+		"references": [
+			{"invoice_doctype": "Sales Invoice", "invoice": name, "allocated_amount": Decimal(amount)}
+			for name, amount in references
+		],
+		"unallocated_amount": Decimal(unallocated),
+	}
+	return {"action": "bank.party_payment", "status": "certain", "voucher": voucher}
+
+
+class PaymentToThePartyTest(TestCase):
+	"""A payment to the party of the counterparty compares the set of invoices with their allocations, and a payment
+	on account is a case of its own."""
+
+	def test_several_invoices_agree_in_any_order(self):
+		preview = party_preview(("ACC-SINV-2027-00008", "19"), ("ACC-SINV-2027-00007", "100"))
+		voucher = payment_entry(
+			references=(
+				InvoiceReference("Sales Invoice", "ACC-SINV-2027-00007", Decimal(100)),
+				InvoiceReference("Sales Invoice", "ACC-SINV-2027-00008", Decimal(19)),
+				InvoiceReference("Sales Invoice", "ACC-SINV-2027-00009", Decimal(0)),
+			)
+		)
+		self.assertEqual(verdict(preview, settled(voucher))[1], Code.VOUCHER_AGREES)
+
+	def test_another_set_of_invoices_or_allocations_disagrees(self):
+		preview = party_preview(("ACC-SINV-2027-00007", "100"), ("ACC-SINV-2027-00008", "19"))
+		cases = {
+			Code.OTHER_INVOICE: payment_entry(),
+			Code.OTHER_ALLOCATION: payment_entry(
+				references=(
+					InvoiceReference("Sales Invoice", "ACC-SINV-2027-00007", Decimal(90)),
+					InvoiceReference("Sales Invoice", "ACC-SINV-2027-00008", Decimal(29)),
+				)
+			),
+		}
+		for code, voucher in cases.items():
+			with self.subTest(code=code):
+				self.assertEqual(verdict(preview, settled(voucher))[1], code)
+
+	def test_a_payment_on_account_agrees_only_with_one_on_account(self):
+		preview = party_preview(unallocated="119")
+		self.assertEqual(verdict(preview, settled(payment_entry(references=())))[1], Code.VOUCHER_AGREES)
+		self.assertEqual(verdict(preview, settled(payment_entry()))[1], Code.OTHER_INVOICE)
+
+	def test_references_that_cannot_be_read_disagree(self):
+		voucher = party_preview()["voucher"]
+		for references in (
+			"two",
+			["one"],
+			[{"invoice_doctype": "Sales Invoice", "invoice": 7, "allocated_amount": Decimal(1)}],
+			[{"invoice_doctype": "Sales Invoice", "invoice": "A", "allocated_amount": 1.5}],
+		):
+			with self.subTest(references=references):
+				preview = {"voucher": voucher | {"references": references}}
+				self.assertEqual(verdict(preview, settled(payment_entry()))[1:2], (Code.FIELD_INVALID,))

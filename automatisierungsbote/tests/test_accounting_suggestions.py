@@ -11,6 +11,7 @@ from automatisierungsbote.packs.accounting.actions.fee import FEE
 from automatisierungsbote.packs.accounting.actions.interest import INTEREST
 from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
+from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.transfer_leg import TRANSFER_LEG
 from automatisierungsbote.packs.accounting.reading import FACTS
 from automatisierungsbote.packs.accounting.suggestions import IDENTITY, suggested_action
@@ -53,6 +54,25 @@ class SuggestedActionTest(TestCase):
 					"invoice": "X-1",
 				}
 				self.assertEqual(suggested_action(voucher, SETTINGS, BANK), INVOICE_PAYMENT)
+
+	def test_a_payment_entry_of_the_party_of_the_counterparty_suggests_the_payment_to_the_party(self):
+		"""The site adds the party the master data name for the row's account; a payment to it, with any number of
+		invoices or none, suggests the payment to the party, so that a rule made from it holds for every row of the
+		party, also one without an invoice number."""
+		voucher = {
+			"doctype": "Payment Entry",
+			"payment_type": "Pay",
+			"party_type": "Supplier",
+			"party": "Supplier One",
+			"invoice_doctype": "Purchase Invoice",
+			"invoice": "X-1",
+		}
+		self.assertEqual(
+			suggested_action(voucher | {"counterparty_party": "Supplier One"}, SETTINGS, BANK), PARTY_PAYMENT
+		)
+		self.assertEqual(
+			suggested_action(voucher | {"counterparty_party": None}, SETTINGS, BANK), INVOICE_PAYMENT
+		)
 
 	def test_anything_else_suggests_nothing(self):
 		cases = (

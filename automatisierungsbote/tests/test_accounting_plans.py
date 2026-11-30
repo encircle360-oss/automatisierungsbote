@@ -667,6 +667,7 @@ class BuildersTest(TestCase):
 			ACTIONS,
 			(
 				"bank.transfer_leg",
+				"bank.party_payment",
 				"bank.invoice_payment",
 				"bank.fee",
 				"bank.interest",

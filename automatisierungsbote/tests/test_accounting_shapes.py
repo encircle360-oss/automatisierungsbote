@@ -30,11 +30,12 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 	PARTY_TYPES,
 	with_counterparty_parties,
 )
-from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
+from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT, with_counterparty
+from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.normalise import normalise_iban
 from automatisierungsbote.packs.accounting.plans import Context, SiteInvoice, SiteState
-from automatisierungsbote.packs.accounting.records import InvoiceKind, OpenInvoice, OpenLiability
+from automatisierungsbote.packs.accounting.records import InvoiceKind, KnownParty, OpenInvoice, OpenLiability
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings, LiabilityAccount, OwnBank
 from automatisierungsbote.packs.accounting.starter import starter_rules
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
@@ -110,6 +111,7 @@ INVOICES = (
 			Decimal("119.00"),
 			"EUR",
 			(CUSTOMER_IBAN,),
+			posting_date=date(2027, 1, 2),
 		),
 		"RE-2027-0042",
 	),
@@ -122,11 +124,31 @@ INVOICES = (
 			Decimal("238.00"),
 			"EUR",
 			(SUPPLIER_IBAN,),
+			posting_date=date(2027, 1, 4),
 		),
 		"ACC-PINV-2027-00077",
 	),
 )
 LIABILITIES = (OpenLiability("wage_tax", COMPANY, Decimal("812.40"), "2026-12"),)
+MASTER_DATA = tuple(
+	{
+		"party_type": party_type,
+		"party": party,
+		"iban": iban,
+		"is_company_account": 0,
+		"disabled": 0,
+		"company": None,
+		"party_found": True,
+		"party_disabled": 0,
+		"party_internal": 0,
+	}
+	for party_type, party, iban in (
+		("Supplier", "Example Supplies", SUPPLIER_IBAN),
+		("Supplier", "Example Telecom", TELECOM_IBAN),
+		("Customer", "Example Customer", CUSTOMER_IBAN),
+	)
+)
+"""The Bank Accounts of the company's parties: two suppliers and a customer carry their IBANs."""
 
 
 def transaction(
@@ -267,6 +289,7 @@ def provider(settings: BankPostingSettings):
 			service_account=settings.service_bank_account,
 			own_ibans=[account.iban for account in ACCOUNTS if account.iban],
 			stopped_ibans=settings.stopped_ibans,
+			party_accounts=MASTER_DATA,
 		)
 
 	return provide
@@ -285,6 +308,12 @@ def builder(settings: BankPostingSettings, name: str):
 			if item["name"] != values["name"] and item["bank_account"] != values["bank_account"]
 		)
 		amount = Decimal(str(values["deposit"] or values["withdrawal"]))
+		identifier = reading.counterparty_identifier(values)
+		parties = (
+			tuple(KnownParty(*party) for party in reading.counted_parties(identifier, MASTER_DATA, COMPANY))
+			if identifier
+			else ()
+		)
 		context = Context(
 			row,
 			SiteState(True, COMPANY, True, amount, 0),
@@ -295,6 +324,7 @@ def builder(settings: BankPostingSettings, name: str):
 			liabilities=LIABILITIES,
 			account_types=ACCOUNT_TYPES,
 			root_types={"Wage tax": "Liability"},
+			parties=parties,
 		)
 		iban = normalise_iban(row.counterparty_iban)
 		parties = {
@@ -302,7 +332,10 @@ def builder(settings: BankPostingSettings, name: str):
 			for item in INVOICES
 			if iban is not None and iban in {normalise_iban(known) for known in item.record.party_ibans}
 		}
-		return with_counterparty_parties(BUILDERS[name](context, parameters), parties)
+		preview = BUILDERS[name](context, parameters)
+		if name == PARTY_PAYMENT:
+			return with_counterparty(preview, facts)
+		return with_counterparty_parties(preview, parties)
 
 	return build
 
@@ -326,7 +359,7 @@ def registry(settings: BankPostingSettings) -> Registry:
 			),
 			pack="t",
 		)
-	for check in (*CHECKS, *INVOICE_CHECKS):
+	for check in (*CHECKS, *ACTION_CHECKS):
 		found.declare(check, pack="t")
 	return found
 
@@ -374,8 +407,8 @@ def decide(
 
 CERTAIN, PROPOSAL, NONE = "certain", "proposal", "none"
 EXPECTED_WITH_SERVICE = {
-	"direct-debit": (NONE, ()),
-	"direct-debit-invoice": (CERTAIN, ("purchase_invoice",)),
+	"direct-debit": (PROPOSAL, ("supplier_payment",)),
+	"direct-debit-invoice": (CERTAIN, ("supplier_payment",)),
 	"rent": (NONE, ()),
 	"to-savings": (CERTAIN, ("transfer",)),
 	"from-giro": (CERTAIN, ("transfer",)),
@@ -387,8 +420,8 @@ EXPECTED_WITH_SERVICE = {
 	"service-transfer-bank": (CERTAIN, ("service_transfer_bank",)),
 	"service-payment": (NONE, ()),
 	"service-fee": (NONE, ()),
-	"invoice-deposit": (CERTAIN, ("sales_invoice",)),
-	"deposit-without-invoice": (NONE, ()),
+	"invoice-deposit": (CERTAIN, ("customer_payment",)),
+	"deposit-without-invoice": (PROPOSAL, ("customer_payment",)),
 	"card-payment": (NONE, ()),
 	"cash": (NONE, ()),
 	"wage-tax": (CERTAIN, ("wage_tax",)),
@@ -396,12 +429,12 @@ EXPECTED_WITH_SERVICE = {
 }
 """Per row of the company with a payment service: the outcome in the mode Shadow and the rule that decides it."""
 EXPECTED_WITHOUT_SERVICE = EXPECTED_WITH_SERVICE | {
-	"direct-debit-invoice": (NONE, ()),
 	"service-transfer": (NONE, ()),
 	"service-transfer-bank": (NONE, ()),
 	"wage-tax": (NONE, ()),
 }
-"""The same rows in a company whose settings name no payment service, no purchase invoices and no payroll."""
+"""The same rows in a company whose settings name no payment service, no pattern of purchase invoice numbers and no
+payroll: the supplier's direct debit still pays its invoice, named by its whole number."""
 
 
 class StarterRulesOnRealisticRowsTest(TestCase):
@@ -424,13 +457,13 @@ class StarterRulesOnRealisticRowsTest(TestCase):
 
 	def test_a_row_that_no_rule_decides_names_the_rules_that_could_not_be_evaluated(self):
 		"""Net wages are not among them: a text without the word of a salary tells that the row is none."""
-		decided = decide(WITH_SERVICE, ("card-payment", "closing", "direct-debit"))
+		decided = decide(WITH_SERVICE, ("card-payment", "closing", "rent"))
 		self.assertEqual(
 			decided["card-payment"][2],
-			("no_rule_matches", *("rule_not_evaluated",) * 4),
+			("no_rule_matches", *("rule_not_evaluated",) * 6),
 		)
 		self.assertNotIn("rule_not_evaluated", decided["closing"][2])
-		self.assertEqual(decided["direct-debit"][2], ("no_rule_matches",))
+		self.assertEqual(decided["rent"][2], ("no_rule_matches",))
 
 	def test_a_shadow_decision_without_a_cap_says_that_a_person_would_confirm(self):
 		decided = decide(WITH_SERVICE, ("account-fee", "interest", "closing-with-interest"))

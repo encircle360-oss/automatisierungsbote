@@ -1,5 +1,5 @@
 """The packs of the app as the core sees them: each one registers through the registry, and the accounting pack is
-the only pack. It declares the trigger on submitted Bank Transactions, their facts, its five actions that post, its
+the only pack. It declares the trigger on submitted Bank Transactions, their facts, its six actions that post, its
 checks, and the example of a model step with the action that only shows its label; the parts that read and write
 the site are declared, not called, here."""
 
@@ -13,9 +13,9 @@ from automatisierungsbote.packs.accounting import labels, site
 from automatisierungsbote.packs.accounting.actions import ACTIONS
 from automatisierungsbote.packs.accounting.actions.fee import FEE
 from automatisierungsbote.packs.accounting.actions.interest import INTEREST
-from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
-from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
+from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
+from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
 from automatisierungsbote.packs.accounting.plans import PLACEHOLDERS
 from automatisierungsbote.packs.accounting.reading import FACTS
 
@@ -49,7 +49,7 @@ class AccountingDeclarationsTest(TestCase):
 		self.assertEqual(self.registry.names(Kind.ACTION), tuple(sorted((*ACTIONS, labels.LABEL))))
 		self.assertEqual(
 			self.registry.names(Kind.CHECK),
-			tuple(sorted(check.name for check in (*CHECKS, *INVOICE_CHECKS))),
+			tuple(sorted(check.name for check in (*CHECKS, *ACTION_CHECKS))),
 		)
 		self.assertEqual(self.registry.names(Kind.PROMPT_TEMPLATE), (labels.ROW_KIND,))
 		self.assertEqual(self.registry.names(Kind.COMPARER), ("bank.reconciliation",))
@@ -110,7 +110,7 @@ class AccountingDeclarationsTest(TestCase):
 				self.assertIs(action.execute, site.execute)
 				self.assertIs(action.undo, site.undo)
 				self.assertEqual(action.build.action, name)
-				extra = INVOICE_CHECKS if name == INVOICE_PAYMENT else ()
+				extra = tuple(check for check in ACTION_CHECKS if check.actions == (name,))
 				self.assertEqual(
 					[check.name for check in self.registry.checks_for(name)],
 					sorted(check.name for check in (*CHECKS, *extra)),
@@ -119,10 +119,18 @@ class AccountingDeclarationsTest(TestCase):
 	def test_each_action_declares_the_parameters_it_reads(self):
 		charge = ("codes", "phrases", "other_phrases", "max_amount", "accept_unknown_counterparty", "remark")
 		liability = ("propose_nearest", "creditor_id_from_description", "remark")
+		party = (
+			"allow_on_account",
+			"max_days_invoice_after_payment",
+			"period_phrases",
+			"max_days_payment_after_invoice",
+			"remark",
+		)
 		expected = dict.fromkeys(ACTIONS, ("remark",)) | {
 			FEE: charge,
 			INTEREST: charge,
 			LIABILITY_PAYMENT: liability,
+			PARTY_PAYMENT: party,
 			labels.LABEL: (),
 		}
 		for name, keys in expected.items():
@@ -138,6 +146,10 @@ class AccountingDeclarationsTest(TestCase):
 			"accept_unknown_counterparty": ParameterType.CHECK,
 			"propose_nearest": ParameterType.CHECK,
 			"creditor_id_from_description": ParameterType.CHECK,
+			"allow_on_account": ParameterType.CHECK,
+			"max_days_invoice_after_payment": ParameterType.NUMBER,
+			"max_days_payment_after_invoice": ParameterType.NUMBER,
+			"period_phrases": ParameterType.LINES,
 			"remark": ParameterType.TEXT,
 		}
 		for name in ACTIONS:
