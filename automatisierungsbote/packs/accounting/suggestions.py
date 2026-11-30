@@ -7,15 +7,8 @@ account of the row's Bank Account (`site.suggest`)."""
 from collections.abc import Mapping
 
 from automatisierungsbote.core.registry import Identity
-from automatisierungsbote.packs.accounting.plans import (
-	FEE,
-	INTEREST,
-	INVOICE_PAYMENT,
-	JOURNAL_ENTRY,
-	LIABILITY_PAYMENT,
-	PAYMENT_ENTRY,
-	TRANSFER_LEG,
-)
+from automatisierungsbote.packs.accounting.actions import DECLARED
+from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 
 IDENTITY = Identity(
@@ -36,8 +29,6 @@ IBAN, else the creditor id, else the mandate reference, else the name. The party
 parties of one type share the IBAN. Its text changes from row to row and is only a suggestion; its amount, date and
 references never identify it."""
 
-INVOICE_PAYMENTS = {("Sales Invoice", "Receive"), ("Purchase Invoice", "Pay")}
-
 
 def _accounts(voucher: Mapping[str, object]) -> list[str]:
 	lines = voucher.get("lines")
@@ -50,29 +41,30 @@ def _accounts(voucher: Mapping[str, object]) -> list[str]:
 	]
 
 
-def suggested_action(
-	voucher: object, settings: BankPostingSettings | None, bank_ledger: str | None
-) -> str | None:
-	"""The action whose voucher has the form of this one: a Payment Entry received for a sales invoice or paid for a
-	purchase invoice, or a Journal Entry between the ledger account of the bank and only the transit account, the fee
-	expense account, the interest income account or liability accounts of the settings; None for anything else."""
-	if not isinstance(voucher, Mapping) or settings is None:
-		return None
-	if voucher.get("doctype") == PAYMENT_ENTRY:
-		kind = (voucher.get("invoice_doctype"), voucher.get("payment_type"))
-		return INVOICE_PAYMENT if voucher.get("invoice") and kind in INVOICE_PAYMENTS else None
+def _others(voucher: Mapping[str, object], bank_ledger: str | None) -> frozenset[str] | None:
+	"""The accounts of a Journal Entry besides the ledger account of the bank, when it has both; None otherwise."""
 	if voucher.get("doctype") != JOURNAL_ENTRY or not bank_ledger:
 		return None
 	accounts = _accounts(voucher)
-	others = {account for account in accounts if account != bank_ledger}
-	if bank_ledger not in accounts or not others:
+	others = frozenset(account for account in accounts if account != bank_ledger)
+	return others if bank_ledger in accounts and others else None
+
+
+def suggested_action(
+	voucher: object, settings: BankPostingSettings | None, bank_ledger: str | None
+) -> str | None:
+	"""The first action, in the order of the actions, whose voucher has the form of this one: a Payment Entry received
+	for a sales invoice or paid for a purchase invoice, or a Journal Entry between the ledger account of the bank and
+	only the transit account, the fee expense account, the interest income account or liability accounts of the
+	settings; None for anything else."""
+	if not isinstance(voucher, Mapping) or settings is None:
 		return None
-	for action, account in (
-		(TRANSFER_LEG, settings.transit_account),
-		(FEE, settings.fee_expense_account),
-		(INTEREST, settings.interest_income_account),
-	):
-		if account and others == {account}:
-			return action
-	liabilities = {item.account for item in settings.liability_accounts}
-	return LIABILITY_PAYMENT if others <= liabilities else None
+	others = _others(voucher, bank_ledger)
+	return next(
+		(
+			action.name
+			for action in DECLARED
+			if action.suggests and action.suggests(voucher, settings, others)
+		),
+		None,
+	)

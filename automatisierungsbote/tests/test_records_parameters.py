@@ -6,7 +6,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.registry import Parameter, ParameterType
-from automatisierungsbote.packs.accounting.plans import PARAMETERS
+from automatisierungsbote.packs.accounting.actions import PARAMETERS
 from automatisierungsbote.packs.accounting.starter import starter_rules
 from automatisierungsbote.records.parameters import (
 	InvalidParameters,

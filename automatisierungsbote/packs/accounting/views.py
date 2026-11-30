@@ -26,16 +26,9 @@ from automatisierungsbote.core.display import (
 	VoucherView,
 	shorten,
 )
-from automatisierungsbote.packs.accounting.labels import LABEL
-from automatisierungsbote.packs.accounting.plans import (
-	FEE,
-	INTEREST,
-	INVOICE_PAYMENT,
-	JOURNAL_ENTRY,
-	LIABILITY_PAYMENT,
-	PAYMENT_ENTRY,
-	TRANSFER_LEG,
-)
+from automatisierungsbote.packs.accounting import labels
+from automatisierungsbote.packs.accounting.actions import DECLARED
+from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 from automatisierungsbote.packs.accounting.results import Code, Status
 
 HEADLINE_TEXT = 80
@@ -307,9 +300,9 @@ TITLES: Mapping[str, str] = {
 	"bank.automatic_allowed": "May be posted without a person",
 	"bank.voucher_balances": "Debit equals credit",
 	"bank.no_tax_line": "No tax line",
-	"bank.counterparty_of_party": "Counterparty's IBAN belongs to the party",
+	**{check.name: check.title for action in DECLARED for check in action.checks},
 }
-"""The plain title of each check of the pack."""
+"""The plain title of each check of the pack, those an action brings from its module."""
 
 VOUCHER_CHECKS = frozenset({"bank.voucher_balances", "bank.no_tax_line"})
 """The checks that judge the voucher, which have nothing to judge when none is proposed."""
@@ -319,39 +312,18 @@ IBAN_CODES = frozenset(
 )
 
 SUMMARIES: Mapping[str, str] = {
-	TRANSFER_LEG: "One leg of a transfer between own accounts: a Bank Entry on the date of the row, reconciled with "
-	"it; a withdrawal debits the transit account and credits the bank account, a deposit debits the bank account and "
-	"credits the transit account.",
-	INVOICE_PAYMENT: "The payment of one open invoice: a Payment Entry on the date of the row, received for a sales "
-	"invoice or paid for a purchase invoice, between the bank account and the party, allocated to that invoice and "
-	"reconciled with the row.",
-	FEE: "A bank fee: a Bank Entry on the date of the row that debits the fee expense account and credits the bank "
-	"account, reconciled with the row.",
-	INTEREST: "Interest: a Bank Entry on the date of the row that debits the bank account and credits the interest "
-	"income account, reconciled with the row; only ever proposed.",
-	LIABILITY_PAYMENT: "The payment of posted liabilities: a Bank Entry on the date of the row that debits each "
-	"liability account it pays, with its party where it has one, and credits the bank account, reconciled with the "
-	"row.",
-	LABEL: "Shows the kind of the row on its proposal and posts nothing.",
+	**{action.name: action.summary for action in DECLARED},
+	labels.LABEL: labels.SUMMARY,
 }
 """What each action of the pack produces, in general terms, for the rule sheet."""
 ACTION_TITLES: Mapping[str, str] = {
-	TRANSFER_LEG: "Transfer between own accounts",
-	INVOICE_PAYMENT: "Payment of an invoice",
-	FEE: "Bank fee",
-	INTEREST: "Interest",
-	LIABILITY_PAYMENT: "Payment of liabilities",
-	LABEL: "Label of the row kind",
+	**{action.name: action.title for action in DECLARED},
+	labels.LABEL: labels.ACTION_TITLE,
 }
 """The name a person picks each action of the pack by."""
 
 PROPOSED = "Proposed: {what}"
-WHAT: Mapping[str, str] = {
-	FEE: "bank fee, {debit} against {credit}",
-	INTEREST: "interest, {debit} against {credit}",
-	TRANSFER_LEG: "transfer between own accounts, {debit} against {credit}",
-	LIABILITY_PAYMENT: "payment of liabilities, {debit} against {credit}",
-}
+WHAT: Mapping[str, str] = {action.name: action.what for action in DECLARED if action.what}
 """What the voucher of each action is, as a bookkeeper writes it: the accounts in debit against those in credit."""
 WHAT_JOURNAL = "{voucher}, {debit} against {credit}"
 WHAT_RECEIPT = "payment received from {party} for {invoice}, {amount}"

@@ -7,13 +7,11 @@ from unittest import TestCase
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import accounting
 from automatisierungsbote.packs.accounting import site, views
-from automatisierungsbote.packs.accounting.plans import (
-	FEE,
-	INTEREST,
-	INVOICE_PAYMENT,
-	LIABILITY_PAYMENT,
-	TRANSFER_LEG,
-)
+from automatisierungsbote.packs.accounting.actions.fee import FEE
+from automatisierungsbote.packs.accounting.actions.interest import INTEREST
+from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
+from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
+from automatisierungsbote.packs.accounting.actions.transfer_leg import TRANSFER_LEG
 from automatisierungsbote.packs.accounting.reading import FACTS
 from automatisierungsbote.packs.accounting.suggestions import IDENTITY, suggested_action
 from automatisierungsbote.records.drafts import draft_rule

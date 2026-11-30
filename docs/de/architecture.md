@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 03f55e2e153c72438347b56d1037cb89def275c62c3f8ea99922eedd7374b902 -->
+<!-- translated from docs/en/architecture.md sha256 43d232b2d09442f2d45c5058fa879e8499a96f6004fd5028a89994e616f12012 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -33,6 +33,21 @@ Das Register (`automatisierungsbote/core/registry.py`) hält, was die Pakete erk
 - Das Register findet Erklärungen nach Namen und beantwortet, was die Engine und die Freigabe einer Regel brauchen: die Auslöser eines Dokumenttyps und Ereignisses, die Fakten und ihre Typen für einen Auslöser und die Prüfungen, die für eine Aktion gelten. `build` weist Erklärungen zurück, die nennen, was kein Paket erklärt: einen unbekannten Auslöser einer Faktenquelle, eine unbekannte Aktion einer Prüfung, einen unbekannten Fakt einer Prompt-Vorlage, einen unbekannten Auslöser eines Vergleichers und einen zweiten Vergleicher eines Auslösers.
 
 Das Paket Buchhaltung trägt einen Auslöser auf gebuchte Banktransaktionen, deren Fakten, fünf Aktionen und ihre Prüfungen ein. Seine Entscheidungen über Bankdaten sind reine Funktionen über einfache Datensätze, ohne Frappe; sein Anschluss an die Site (`packs/accounting/site.py`) importiert Frappe nur innerhalb seiner Funktionen. Beides beschreibt [Paket Buchhaltung](accounting.md).
+
+### Die Aktionen des Pakets Buchhaltung
+
+Jede Aktion des Pakets Buchhaltung liegt in einem eigenen Modul unter `packs/accounting/actions/` (`transfer_leg.py`, `invoice_payment.py`, `fee.py`, `interest.py`, `liability_payment.py`) und erklärt alles, was zu ihr gehört, als ein `PackAction` (`actions/parts.py`): ihren Namen, ihren reinen Aufbau, die Parameter, die sie aus ihrer Regel liest, ihren Titel und ihre Zusammenfassung, was ihr Buchungssatz ist, wie ein Buchhalter ihn schreibt, die Prüfungen, die sie neben denen jeder Aktion mitbringt (`ActionCheck`, etwa `bank.counterparty_of_party` der Zahlung einer Rechnung), ihre Startregeln (`StarterEntry`) und ob ein Beleg, den eine Person gebucht hat, sie für eine Regel aus dieser Entscheidung vorschlägt. `actions/__init__.py` führt die Module auf; ihre Reihenfolge ist die Reihenfolge der Startregeln und der Vorschläge.
+
+Die gemeinsamen Module halten nur, was geteilt ist, und lesen die Erklärungen aus dieser Liste: `plans.py` den Zusammenhang einer Zeile, die Sperren und die Teile, aus denen jede Vorschau gebaut wird; `checks.py` die Prüfungen jeder Aktion; `views.py` die Gründe, die Zeile und die Belege, wie eine Person sie liest; `starter.py` das Laden der Startregeln; `suggestions.py` die Identität einer Zeile und die Wahl der vorgeschlagenen Aktion; und `register` in `packs/accounting/__init__.py` die Schleife der Registrierung. Ein Modul einer Aktion importiert `actions/parts.py`, `plans.py` und die reinen Module der Entscheidungen, nie ein gemeinsames Modul, das die Liste liest. Der Anschluss an die Site (`site.py`) sammelt den Zusammenhang einer Zeile für jede Aktion und bleibt, wo er ist.
+
+So kommt eine Aktion hinzu:
+
+1. Ihre reine Entscheidung und deren Tests schreiben, wie für jeden Eintrag eines Pakets.
+2. Ihr Modul unter `packs/accounting/actions/` anlegen, mit ihrem Namen, ihrem Aufbau auf `plans.build_preview` und ihrem `ACTION = PackAction(...)` mit dem, was sie mitbringt.
+3. Das Modul in `MODULES` von `actions/__init__.py` aufführen (und dort importieren).
+4. Ihren neuen Texten ihre deutschen Zeilen in `translations/de.csv` geben und in `site.load_context` sammeln, was die Site für ihren Zusammenhang braucht.
+
+Der Test `test_accounting_registry.py` hält fest, was das Paket in das Register einträgt; eine neue Aktion ändert seine Datei `accounting_registry.json` im selben Pull Request.
 
 ## Regeln, Ergebnisse und Entscheidungen
 

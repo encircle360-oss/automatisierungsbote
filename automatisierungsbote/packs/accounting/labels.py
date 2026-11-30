@@ -50,6 +50,9 @@ def render(facts: Mapping[str, object]) -> str:
 
 
 TITLE = "Kind of a bank row"
+ACTION_TITLE = "Label of the row kind"
+SUMMARY = "Shows the kind of the row on its proposal and posts nothing."
+"""The name a person picks the action of the label by, and what it produces, for the rule sheet."""
 TEMPLATE = PromptTemplate(
 	ROW_KIND, 1, SENT, render, answer=Classification(KINDS), required=("description",), title=TITLE
 )

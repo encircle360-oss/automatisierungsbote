@@ -14,6 +14,13 @@ from automatisierungsbote.core.registry import build
 from automatisierungsbote.core.rules import validate_rule
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import plans
+from automatisierungsbote.packs.accounting.actions import (
+	fee,
+	interest,
+	invoice_payment,
+	liability_payment,
+	transfer_leg,
+)
 from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.results import Code
@@ -117,16 +124,16 @@ class StarterRulesTest(TestCase):
 
 	def test_each_rule_is_valid_against_the_registry_and_names_its_trigger_and_action(self):
 		actions = {
-			"transfer": plans.TRANSFER_LEG,
-			"service_transfer": plans.TRANSFER_LEG,
-			"service_transfer_bank": plans.TRANSFER_LEG,
-			"sales_invoice": plans.INVOICE_PAYMENT,
-			"purchase_invoice": plans.INVOICE_PAYMENT,
-			"fee": plans.FEE,
-			"interest": plans.INTEREST,
-			"wage_tax": plans.LIABILITY_PAYMENT,
-			"social_security": plans.LIABILITY_PAYMENT,
-			"net_wages": plans.LIABILITY_PAYMENT,
+			"transfer": transfer_leg.TRANSFER_LEG,
+			"service_transfer": transfer_leg.TRANSFER_LEG,
+			"service_transfer_bank": transfer_leg.TRANSFER_LEG,
+			"sales_invoice": invoice_payment.INVOICE_PAYMENT,
+			"purchase_invoice": invoice_payment.INVOICE_PAYMENT,
+			"fee": fee.FEE,
+			"interest": interest.INTEREST,
+			"wage_tax": liability_payment.LIABILITY_PAYMENT,
+			"social_security": liability_payment.LIABILITY_PAYMENT,
+			"net_wages": liability_payment.LIABILITY_PAYMENT,
 		}
 		for rule in self.rules:
 			with self.subTest(case=rule.case):

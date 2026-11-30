@@ -33,6 +33,21 @@ The registry (`automatisierungsbote/core/registry.py`) holds what the packs decl
 
 The accounting pack registers a trigger on submitted Bank Transactions, their facts, five actions and their checks. Its decisions on bank data are pure functions over plain records, without Frappe; its adapter to the site (`packs/accounting/site.py`) imports Frappe only inside its functions. Both are described in [Accounting pack](accounting.md).
 
+### The actions of the accounting pack
+
+Each action of the accounting pack lives in a module of its own below `packs/accounting/actions/` (`transfer_leg.py`, `invoice_payment.py`, `fee.py`, `interest.py`, `liability_payment.py`) and declares everything that belongs to it as one `PackAction` (`actions/parts.py`): its name, its pure build, the parameters it reads from its rule, its title and summary, what its Journal Entry is as a bookkeeper writes it, the checks it brings besides those of every action (`ActionCheck`, such as `bank.counterparty_of_party` of the payment of an invoice), its starter rules (`StarterEntry`) and whether a voucher a person posted suggests it for a rule made from that decision. `actions/__init__.py` lists the modules; their order is the order of the starter rules and of the suggestions.
+
+The shared modules hold only what is shared and read the declarations from that list: `plans.py` the context of a row, the guards and the parts every preview is built from; `checks.py` the checks of every action; `views.py` the reasons, the row and the vouchers as a person reads them; `starter.py` the loading of the starter rules; `suggestions.py` the identity of a row and the choice of the suggested action; and `register` in `packs/accounting/__init__.py` the registration loop. An action module imports `actions/parts.py`, `plans.py` and the pure modules of the decisions, never a shared module that reads the list. The adapter to the site (`site.py`) gathers the context of a row for each action and stays where it is.
+
+To add an action:
+
+1. Write its pure decision and its tests, as for every entry of a pack.
+2. Add its module below `packs/accounting/actions/` with its name, its build on `plans.build_preview`, and its `ACTION = PackAction(...)` with what it brings.
+3. List the module in `MODULES` of `actions/__init__.py` (and import it there).
+4. Give its new texts their German rows in `translations/de.csv`, and gather what the site needs for its context in `site.load_context`.
+
+The test `test_accounting_registry.py` pins what the pack puts into the registry; a new action changes its file `accounting_registry.json` in the same pull request.
+
 ## Rules, outcomes and decisions
 
 The core describes a rule and its evaluation as values, without storing anything; [Rule model](rules.md) describes them in detail.

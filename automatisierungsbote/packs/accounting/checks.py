@@ -6,16 +6,13 @@ decision of the pack, and the voucher. A check whose input is missing from the p
 from collections.abc import Collection, Mapping
 from decimal import Decimal
 
-from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.registry import Check
-from automatisierungsbote.core.results import CheckResult, Reason
-from automatisierungsbote.packs.accounting.plans import (
-	ACTIONS,
-	INVOICE_PAYMENT,
-	JOURNAL_ENTRY,
-	LIABILITY_PAYMENT,
-	PAYMENT_ENTRY,
-)
+from automatisierungsbote.core.results import CheckResult
+from automatisierungsbote.packs.accounting.actions import ACTIONS, DECLARED
+from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
+from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
+from automatisierungsbote.packs.accounting.actions.parts import check_result, check_unknown
+from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 from automatisierungsbote.packs.accounting.results import Code, Status
 from automatisierungsbote.packs.accounting.views import TITLES, explain_check
 
@@ -34,22 +31,6 @@ GUARDS = (
 TAX = "Tax"
 
 
-def _detail(params: object) -> str:
-	if not isinstance(params, Mapping):
-		return ""
-	return "; ".join(f"{key}={value}" for key, value in sorted(params.items()))
-
-
-def _result(name: str, passed: bool, code: object, params: object = None) -> CheckResult:
-	if not is_name(code):
-		return CheckResult(name, False, Reason(Code.FIELD_INVALID.value, _detail({"field": "code"})))
-	return CheckResult(name, passed, Reason(code, _detail(params)))
-
-
-def _unknown(name: str, field: str) -> CheckResult:
-	return _result(name, False, Code.FIELD_UNKNOWN.value, {"field": field})
-
-
 def guard(name: str):
 	"""The check that reports the guard of that name from the preview."""
 
@@ -57,8 +38,8 @@ def guard(name: str):
 		checks = preview.get("checks")
 		found = checks.get(name) if isinstance(checks, Mapping) else None
 		if not isinstance(found, Mapping) or not isinstance(found.get("passed"), bool):
-			return _unknown(name, name)
-		return _result(name, found["passed"], found["code"], found.get("params"))
+			return check_unknown(name, name)
+		return check_result(name, found["passed"], found["code"], found.get("params"))
 
 	return evaluate
 
@@ -73,20 +54,20 @@ def decision_certain(facts: Mapping[str, object], preview: Mapping[str, object])
 		or not reasons
 		or not all(isinstance(item, Mapping) for item in reasons)
 	):
-		return _unknown(name, "reasons")
+		return check_unknown(name, "reasons")
 	if preview.get("status") == Status.CERTAIN.value and isinstance(preview.get("voucher"), Mapping):
 		first = reasons[0]
-		return _result(name, True, first.get("code"), first.get("params"))
+		return check_result(name, True, first.get("code"), first.get("params"))
 	last = reasons[-1]
-	return _result(name, False, last.get("code"), last.get("params"))
+	return check_result(name, False, last.get("code"), last.get("params"))
 
 
 def automatic_allowed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	"""Fails for a voucher that may only be proposed, such as interest."""
 	name = "bank.automatic_allowed"
 	if preview.get("proposal_only") is not False:
-		return _result(name, False, Code.PROPOSAL_ONLY.value)
-	return _result(name, True, Code.AUTOMATIC_ALLOWED.value)
+		return check_result(name, False, Code.PROPOSAL_ONLY.value)
+	return check_result(name, True, Code.AUTOMATIC_ALLOWED.value)
 
 
 def _amount(value: object) -> Decimal | None:
@@ -100,7 +81,7 @@ def voucher_balances(facts: Mapping[str, object], preview: Mapping[str, object])
 	name = "bank.voucher_balances"
 	voucher = preview.get("voucher")
 	if not isinstance(voucher, Mapping):
-		return _unknown(name, "voucher")
+		return check_unknown(name, "voucher")
 	amount = _amount(voucher.get("amount"))
 	if voucher.get("doctype") == JOURNAL_ENTRY:
 		lines = voucher.get("lines")
@@ -109,15 +90,17 @@ def voucher_balances(facts: Mapping[str, object], preview: Mapping[str, object])
 			or not lines
 			or not all(isinstance(line, Mapping) for line in lines)
 		):
-			return _unknown(name, "lines")
+			return check_unknown(name, "lines")
 		sides = [(_amount(line.get("debit")), _amount(line.get("credit"))) for line in lines]
 		if any(debit is None or credit is None or bool(debit) == bool(credit) for debit, credit in sides):
-			return _result(name, False, Code.VOUCHER_UNBALANCED.value)
+			return check_result(name, False, Code.VOUCHER_UNBALANCED.value)
 		debit = sum((item[0] for item in sides), Decimal(0))
 		credit = sum((item[1] for item in sides), Decimal(0))
 		if debit != credit or amount is None or debit != amount:
-			return _result(name, False, Code.VOUCHER_UNBALANCED.value, {"debit": debit, "credit": credit})
-		return _result(name, True, Code.VOUCHER_BALANCES.value, {"amount": debit})
+			return check_result(
+				name, False, Code.VOUCHER_UNBALANCED.value, {"debit": debit, "credit": credit}
+			)
+		return check_result(name, True, Code.VOUCHER_BALANCES.value, {"amount": debit})
 	if voucher.get("doctype") == PAYMENT_ENTRY:
 		paid, allocated = _amount(voucher.get("paid_amount")), _amount(voucher.get("allocated_amount"))
 		outstanding = _amount(voucher.get("outstanding"))
@@ -128,9 +111,9 @@ def voucher_balances(facts: Mapping[str, object], preview: Mapping[str, object])
 			or outstanding is None
 			or not 0 < allocated <= min(paid, outstanding)
 		):
-			return _result(name, False, Code.VOUCHER_UNBALANCED.value)
-		return _result(name, True, Code.VOUCHER_BALANCES.value, {"amount": paid})
-	return _unknown(name, "doctype")
+			return check_result(name, False, Code.VOUCHER_UNBALANCED.value)
+		return check_result(name, True, Code.VOUCHER_BALANCES.value, {"amount": paid})
+	return check_unknown(name, "doctype")
 
 
 def tax_line_allowed(action: object, line: Mapping[str, object], liability_accounts: Collection[str]) -> bool:
@@ -165,40 +148,16 @@ def no_tax_line(facts: Mapping[str, object], preview: Mapping[str, object]) -> C
 	name = "bank.no_tax_line"
 	voucher = preview.get("voucher")
 	if not isinstance(voucher, Mapping):
-		return _unknown(name, "voucher")
+		return check_unknown(name, "voucher")
 	lines = voucher.get("lines")
 	lines = [line for line in lines if isinstance(line, Mapping)] if isinstance(lines, list | tuple) else []
 	action, named = preview.get("action"), _liability_accounts(preview)
 	if voucher.get("account_type") == TAX or not all(tax_line_allowed(action, line, named) for line in lines):
-		return _result(name, False, Code.TAX_LINE.value)
+		return check_result(name, False, Code.TAX_LINE.value)
 	debited = sorted({line["account"] for line in lines if line.get("account_type") == TAX})
 	if debited:
-		return _result(name, True, Code.TAX_LIABILITY_DEBITED.value, {"accounts": ", ".join(debited)})
-	return _result(name, True, Code.NO_TAX_LINE.value)
-
-
-IBAN_CODES = (
-	Code.COUNTERPARTY_IBAN_OF_PARTY.value,
-	Code.COUNTERPARTY_IBAN_NOT_OF_PARTY.value,
-	Code.COUNTERPARTY_IBAN_NOT_CHECKED.value,
-)
-
-
-def counterparty_of_party(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-	"""Passes when the row's counterparty IBAN is an IBAN of the invoice's party; fails when the decision could not
-	check it, because the row or the party has no IBAN, or when it is another IBAN. A payer that the books do not
-	know is never taken for the party without a person."""
-	name = "bank.counterparty_of_party"
-	reasons = preview.get("reasons")
-	found = [
-		item
-		for item in (reasons if isinstance(reasons, list | tuple) else ())
-		if isinstance(item, Mapping) and item.get("code") in IBAN_CODES
-	]
-	if not found:
-		return _unknown(name, "counterparty_iban")
-	first = min(found, key=lambda item: IBAN_CODES.index(item["code"]))
-	return _result(name, first["code"] == IBAN_CODES[0], first["code"], first.get("params"))
+		return check_result(name, True, Code.TAX_LIABILITY_DEBITED.value, {"accounts": ", ".join(debited)})
+	return check_result(name, True, Code.NO_TAX_LINE.value)
 
 
 REQUIRED_TO_EXECUTE = frozenset(
@@ -222,8 +181,7 @@ says whether the voucher is right, so it is no such check."""
 
 
 def _check(name: str, evaluate, actions: tuple[str, ...]) -> Check:
-	confirmation_only = name not in REQUIRED_TO_EXECUTE and name != "bank.counterparty_of_party"
-	return Check(name, evaluate, actions, TITLES[name], explain_check, confirmation_only)
+	return Check(name, evaluate, actions, TITLES[name], explain_check, name not in REQUIRED_TO_EXECUTE)
 
 
 CHECKS = (
@@ -235,5 +193,13 @@ CHECKS = (
 )
 """The checks of the pack that apply to every action of the pack."""
 
-INVOICE_CHECKS = (_check("bank.counterparty_of_party", counterparty_of_party, (INVOICE_PAYMENT,)),)
-"""The checks of the pack that apply to the payment of an invoice only."""
+ACTION_CHECKS = tuple(
+	Check(
+		check.name, check.evaluate, (action.name,), TITLES[check.name], explain_check, check.confirmation_only
+	)
+	for action in DECLARED
+	for check in action.checks
+)
+"""The checks an action brings in its module, each applying to that action only."""
+INVOICE_CHECKS = tuple(check for check in ACTION_CHECKS if check.actions == (INVOICE_PAYMENT,))
+"""The checks that apply to the payment of an invoice only."""

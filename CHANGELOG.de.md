@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 b3911d9c871e4e084b881d76b486606f9b3ed1cc31c64fdee962e683b48197df -->
+<!-- translated from CHANGELOG.md sha256 a4898af6ddb26339e6c6a62914ba71defbfa6239ceb233b81426db791d4eb4b6 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -15,6 +15,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Geändert
 
 - Regel daraus anlegen prüft die Partei der Gegenseite und ihren Parteityp, wo die Stammdaten genau eine Partei nennen, damit die Regel weiter gilt, wenn sich die IBAN der Partei ändert; sonst prüft sie wie bisher die IBAN.
+- Jede Aktion des Pakets Buchhaltung liegt in einem eigenen Modul unter `packs/accounting/actions/` und erklärt dort ihren Aufbau, ihre Parameter, ihren Titel, ihre Zusammenfassung, die Form ihres Buchungssatzes, die Prüfungen, die sie mitbringt, ihre Startregeln und die Belege, die sie vorschlagen; die gemeinsamen Module lesen die Liste dieser Module, so dass eine Aktion hinzukommt, indem ein Modul angelegt und aufgeführt wird. Für Benutzer ändert sich nichts: Aktionen, Parameter, Prüfungen, Texte und Startregeln sind dieselben, und ein Test hält fest, was das Paket einträgt ([Architektur](docs/de/architecture.md#die-aktionen-des-pakets-buchhaltung)).
 
 ## [0.4.0] - 2026-11-30
 

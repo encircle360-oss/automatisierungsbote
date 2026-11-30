@@ -8,7 +8,7 @@ decided here, without Frappe:
 
 - A leg is **posted** on a day when the lines of its voucher on the transit account up to that day do not add up to
   zero: a voucher that was cancelled has no lines left, or lines that take it back on the day of the cancellation.
-- A posted leg is **open** unless the pack's own pairing (`plans.pair_leg`) finds its other leg among the other legs
+- A posted leg is **open** unless the pack's own pairing (`actions.transfer_leg.pair_leg`) finds its other leg among the other legs
   posted on that day: a leg alone, a leg whose other leg was posted by hand, and a leg the pairing cannot settle stay
   open.
 - Per day and currency the rows say: the open legs (their lines added up with `transfers.open_transit_balance`), what
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from automatisierungsbote.packs.accounting.plans import pair_leg
+from automatisierungsbote.packs.accounting.actions.transfer_leg import pair_leg
 from automatisierungsbote.packs.accounting.records import BankRow, OwnAccount
 from automatisierungsbote.packs.accounting.results import Posting, PostingLine, Role, Side
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings

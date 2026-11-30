@@ -1,10 +1,11 @@
-"""The previews of the actions of the accounting pack: what a decision on a row would post, as data.
+"""The parts the previews of the actions of the accounting pack share: what a decision on a row would post, as data.
 
-`build_*` reads nothing and writes nothing: the adapter of the site gathers the `Context` of a row (the row, the
-state of the row on the site, the settings, the own accounts, the candidate rows, the open invoices and liabilities)
-and the build turns it into the preview. The preview holds the decision of the pack with its reasons, the voucher
-the action would create with every account resolved, and the results of the guards, which the checks of the pack
-read. A voucher is only there when the decision is certain and every account is known.
+Each action builds its preview in its own module below `actions/` and reads nothing and writes nothing: the adapter
+of the site gathers the `Context` of a row (the row, the state of the row on the site, the settings, the own
+accounts, the candidate rows, the open invoices and liabilities) and the build turns it into the preview with
+`build_preview`. The preview holds the decision of the pack with its reasons, the voucher the action would create
+with every account resolved, and the results of the guards, which the checks of the pack read. A voucher is only
+there when the decision is certain and every account is known.
 
 The rule the action runs for is passed in the parameters under `rule`, with its key, version and company; the
 engine adds it. `remark` is an optional template of the voucher's remark, with the placeholders of `PLACEHOLDERS`."""
@@ -17,7 +18,6 @@ from decimal import Decimal
 
 from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.registry import Parameter, ParameterType
-from automatisierungsbote.packs.accounting.charges import ChargeKind, ChargeSettings, classify_charge
 from automatisierungsbote.packs.accounting.guards import (
 	check_account_currency,
 	check_amount_cap,
@@ -26,43 +26,20 @@ from automatisierungsbote.packs.accounting.guards import (
 	check_start_date,
 	check_stop_list,
 )
-from automatisierungsbote.packs.accounting.invoices import InvoiceSettings, match_invoice_payment
-from automatisierungsbote.packs.accounting.liabilities import match_liability_payment
-from automatisierungsbote.packs.accounting.normalise import normalise_amount, normalise_currency, same
-from automatisierungsbote.packs.accounting.records import (
-	BankRow,
-	InvoiceKind,
-	OpenInvoice,
-	OpenLiability,
-	OwnAccount,
-)
+from automatisierungsbote.packs.accounting.normalise import normalise_currency, same
+from automatisierungsbote.packs.accounting.records import BankRow, OpenInvoice, OpenLiability, OwnAccount
 from automatisierungsbote.packs.accounting.results import (
 	Code,
 	Posting,
 	Result,
 	Role,
 	Side,
-	Status,
 	certain,
 	not_certain,
 	reason,
 )
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 from automatisierungsbote.packs.accounting.shared import amount_of
-from automatisierungsbote.packs.accounting.transfers import (
-	ServiceTransferSettings,
-	TransferPairing,
-	pair_own_transfer,
-	pair_service_transfer,
-	transfer_leg_posting,
-)
-
-TRANSFER_LEG = "bank.transfer_leg"
-INVOICE_PAYMENT = "bank.invoice_payment"
-FEE = "bank.fee"
-INTEREST = "bank.interest"
-LIABILITY_PAYMENT = "bank.liability_payment"
-ACTIONS = (TRANSFER_LEG, INVOICE_PAYMENT, FEE, INTEREST, LIABILITY_PAYMENT)
 
 DEFAULT_REMARK = "Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}"
 PLACEHOLDERS = frozenset(
@@ -78,55 +55,8 @@ REMARK = Parameter(
 	"A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
 	tuple(sorted(PLACEHOLDERS)),
 )
-CHARGE_PARAMETERS = (
-	Parameter(
-		"codes",
-		ParameterType.LINES,
-		"Bank Transaction Codes",
-		"The bank transaction codes that mark a row of this kind, one per line.",
-	),
-	Parameter(
-		"phrases",
-		ParameterType.LINES,
-		"Phrases of the Text",
-		"The words that mark a row of this kind in its text, one per line; each matches as whole words, "
-		"whatever the case.",
-	),
-	Parameter(
-		"other_phrases",
-		ParameterType.LINES,
-		"Phrases of the Other Kind",
-		"The words that mark a row of the other kind in its text, interest for a fee and a fee for interest, one per "
-		"line; a row that names both kinds is left to a person.",
-	),
-	Parameter(
-		"max_amount",
-		ParameterType.NUMBER,
-		"Largest Amount",
-		"The most a row of this kind may be, in the currency of the row; without it no row is certain.",
-	),
-	Parameter(
-		"accept_unknown_counterparty",
-		ParameterType.CHECK,
-		"Accept a Row Without a Counterparty",
-		"A row that names no counterparty is taken as a row of the account's own bank.",
-	),
-	REMARK,
-)
-PARAMETERS: Mapping[str, tuple[Parameter, ...]] = {
-	TRANSFER_LEG: (REMARK,),
-	INVOICE_PAYMENT: (REMARK,),
-	FEE: CHARGE_PARAMETERS,
-	INTEREST: CHARGE_PARAMETERS,
-	LIABILITY_PAYMENT: (REMARK,),
-}
-"""The parameters each action reads from its rule, as the form of a rule edits them."""
-
 JOURNAL_ENTRY = "Journal Entry"
 PAYMENT_ENTRY = "Payment Entry"
-INVOICE_DOCTYPES = {InvoiceKind.SALES: "Sales Invoice", InvoiceKind.PURCHASE: "Purchase Invoice"}
-PARTY_TYPES = {InvoiceKind.SALES: "Customer", InvoiceKind.PURCHASE: "Supplier"}
-PAYMENT_TYPES = {InvoiceKind.SALES: "Receive", InvoiceKind.PURCHASE: "Pay"}
 
 
 @dataclass(frozen=True)
@@ -246,7 +176,7 @@ def guard_results(context: Context, rule: Mapping[str, object] | None) -> dict[s
 	}
 
 
-class _Unresolved(Exception):
+class Unresolved(Exception):
 	"""An account role of a posting that the settings do not resolve; carries the setting at fault."""
 
 	def __init__(self, setting: str) -> None:
@@ -254,7 +184,9 @@ class _Unresolved(Exception):
 		self.setting = setting
 
 
-def _ledger(context: Context, role: Role, qualifier: str | None) -> str:
+def ledger(context: Context, role: Role, qualifier: str | None) -> str:
+	"""The ledger account of a role of a posting, from the own accounts and the settings; raises `Unresolved` when
+	they do not name it."""
 	settings = context.settings
 	if role is Role.BANK:
 		account = next(
@@ -279,19 +211,19 @@ def _ledger(context: Context, role: Role, qualifier: str | None) -> str:
 		}[role]
 		found = getattr(settings, setting)
 	if not found:
-		raise _Unresolved(setting)
+		raise Unresolved(setting)
 	return found
 
 
 def _lines(context: Context, posting: Posting) -> list[dict[str, object]]:
 	lines = []
 	for line in posting.lines:
-		account = _ledger(context, line.role, line.qualifier)
+		account = ledger(context, line.role, line.qualifier)
 		party_type = None
 		if line.party:
 			party_type = context.party_types.get((line.qualifier or "", line.party))
 			if not party_type:
-				raise _Unresolved("party_type")
+				raise Unresolved("party_type")
 		lines.append(
 			{
 				"role": line.role.value,
@@ -307,7 +239,10 @@ def _lines(context: Context, posting: Posting) -> list[dict[str, object]]:
 	return lines
 
 
-def _values(context: Context, rule: Mapping[str, object], posting_date: object, invoice: str | None) -> dict:
+def remark_values(
+	context: Context, rule: Mapping[str, object], posting_date: object, invoice: str | None
+) -> dict:
+	"""The values of the placeholders of a remark."""
 	amount = amount_of(context.row)
 	return {
 		"rule_key": rule["key"],
@@ -336,12 +271,15 @@ def _journal_entry(context: Context, posting: Posting, text: str) -> dict[str, o
 	}
 
 
-def _preview(
+def build_preview(
 	action: str,
 	context: Context,
 	parameters: Mapping[str, object],
 	decide: Callable[[], tuple[Result, Callable[[Mapping[str, object]], dict[str, object] | None]]],
 ) -> dict[str, object]:
+	"""The preview of an action: the rule, the guards on the row and, once the rule is valid, the decision `decide`
+	returns with the voucher it makes for the rule; a voucher whose accounts or remark cannot be resolved makes the
+	decision not certain, with the setting at fault."""
 	rule = _rule(parameters)
 	preview: dict[str, object] = {
 		"action": action,
@@ -361,7 +299,7 @@ def _preview(
 		return preview
 	try:
 		voucher = voucher_of(rule)
-	except _Unresolved as error:
+	except Unresolved as error:
 		failed = not_certain(*result.reasons, reason(Code.SETTING_INVALID, setting=error.setting))
 		return preview | {"status": failed.status.value, "reasons": _reasons(failed)}
 	if voucher is None:
@@ -370,195 +308,16 @@ def _preview(
 	return preview | {"voucher": voucher}
 
 
-def _template(parameters: Mapping[str, object]) -> object:
+def remark_template(parameters: Mapping[str, object]) -> object:
+	"""The template of the remark the rule gives, or the default."""
 	return parameters.get("remark", DEFAULT_REMARK)
 
 
-def _journal(context: Context, parameters: Mapping[str, object], posting: Posting):
+def journal_voucher(context: Context, parameters: Mapping[str, object], posting: Posting):
+	"""How the Bank Entry of a posting is made for a rule; None for a remark that is not valid."""
+
 	def voucher_of(rule: Mapping[str, object]) -> dict[str, object] | None:
-		text = remark(_template(parameters), _values(context, rule, posting.posting_date, None))
+		text = remark(remark_template(parameters), remark_values(context, rule, posting.posting_date, None))
 		return None if text is None else _journal_entry(context, posting, text)
 
 	return voucher_of
-
-
-def pair_leg(
-	row: BankRow,
-	own_accounts: tuple[OwnAccount, ...],
-	candidates: tuple[BankRow, ...],
-	settings: BankPostingSettings,
-) -> Result[TransferPairing]:
-	"""Whether a row is a leg of a transfer between own accounts, and which candidate is its other leg: a row of the
-	payment service as a transfer of the service, any other row as a transfer between two bank accounts and, where
-	that does not apply, as the bank side of a transfer of the service."""
-	service = ServiceTransferSettings(
-		settings.service_bank_account or "",
-		settings.service_event_codes,
-		settings.service_counterparty_ibans,
-		settings.window_days,
-	)
-	if settings.service_bank_account and same(row.account, settings.service_bank_account):
-		return pair_service_transfer(row, own_accounts, candidates, service)
-	result = pair_own_transfer(row, own_accounts, candidates, settings.window_days)
-	if result.status is Status.NOT_APPLICABLE and settings.service_bank_account:
-		return pair_service_transfer(row, own_accounts, candidates, service)
-	return result
-
-
-def build_transfer_leg(context: Context, parameters: Mapping[str, object]) -> dict[str, object]:
-	"""One leg of a transfer between own accounts, bank to bank or a payment service to a bank: a Bank Entry on the
-	leg's own date between the bank's ledger account and the transit account."""
-
-	def decide():
-		result = pair_leg(context.row, context.own_accounts, context.candidates, context.settings)
-		if not result.certain:
-			return result, None
-		posting = transfer_leg_posting(result.value)
-		if not posting.certain:
-			return posting, None
-		mirror = result.value.mirror
-		combined = certain(posting.value, *result.reasons, *posting.reasons)
-		voucher_of = _journal(context, parameters, posting.value)
-
-		def with_mirror(rule):
-			voucher = voucher_of(rule)
-			if voucher is not None:
-				voucher["mirror"] = mirror.key if mirror else None
-			return voucher
-
-		return combined, with_mirror
-
-	return _preview(TRANSFER_LEG, context, parameters, decide)
-
-
-def build_invoice_payment(context: Context, parameters: Mapping[str, object]) -> dict[str, object]:
-	"""The payment of exactly one open invoice: a Payment Entry against the invoice, allocated at most its
-	outstanding amount, with the row's name as its reference."""
-
-	def decide():
-		settings = context.settings
-		records = tuple(item.record for item in context.invoices)
-		result = match_invoice_payment(
-			context.row,
-			records,
-			InvoiceSettings(settings.sales_invoice_pattern, settings.purchase_invoice_pattern),
-		)
-		if not result.certain:
-			return result, None
-		invoice = next(item for item in context.invoices if item.record is result.value)
-		return result, lambda rule: _payment_entry(context, parameters, rule, invoice)
-
-	return _preview(INVOICE_PAYMENT, context, parameters, decide)
-
-
-def _payment_entry(
-	context: Context, parameters: Mapping[str, object], rule: Mapping[str, object], invoice: SiteInvoice
-) -> dict[str, object] | None:
-	row, record = context.row, invoice.record
-	amount = abs(amount_of(row))
-	ledger = _ledger(context, Role.BANK, row.account)
-	text = remark(_template(parameters), _values(context, rule, row.booking_date, invoice.name))
-	if text is None:
-		return None
-	kind = InvoiceKind(record.kind)
-	return {
-		"doctype": PAYMENT_ENTRY,
-		"payment_type": PAYMENT_TYPES[kind],
-		"company": context.settings.company,
-		"posting_date": row.booking_date,
-		"reference_no": row.key,
-		"reference_date": row.booking_date,
-		"remarks": text,
-		"bank_transaction": row.key,
-		"bank_account": row.account,
-		"bank_ledger_account": ledger,
-		"account_type": context.account_types.get(ledger, ""),
-		"party_type": PARTY_TYPES[kind],
-		"party": record.party,
-		"invoice_doctype": INVOICE_DOCTYPES[kind],
-		"invoice": invoice.name,
-		"currency": normalise_currency(row.currency),
-		"amount": amount,
-		"paid_amount": amount,
-		"outstanding": record.outstanding,
-		"allocated_amount": min(amount, record.outstanding),
-	}
-
-
-def _charge(action: str, kind: ChargeKind, context: Context, parameters: Mapping[str, object]):
-	def decide():
-		row = context.row
-		own_bank = context.settings.own_bank(row.account)
-		bound = normalise_amount(parameters.get("max_amount"))
-		codes, phrases = _strings(parameters.get("codes")), _strings(parameters.get("phrases"))
-		other = _strings(parameters.get("other_phrases"))
-		fee = kind is ChargeKind.FEE
-		settings = ChargeSettings(
-			account=row.account,
-			max_fee=bound if fee else Decimal(0),
-			max_interest=Decimal(0) if fee else bound,
-			fee_codes=codes if fee else (),
-			fee_phrases=phrases if fee else other,
-			interest_codes=() if fee else codes,
-			interest_phrases=other if fee else phrases,
-			bank_names=own_bank.names,
-			bank_ibans=own_bank.ibans,
-			accept_unknown_counterparty=parameters.get("accept_unknown_counterparty") is True,
-		)
-		result = classify_charge(row, settings)
-		if not result.certain:
-			return result, None
-		return result, _journal(context, parameters, result.value.posting)
-
-	preview = _preview(action, context, parameters, decide)
-	preview["proposal_only"] = kind is ChargeKind.INTEREST
-	return preview
-
-
-def _strings(value: object) -> tuple[str, ...]:
-	return tuple(item for item in value if isinstance(item, str)) if isinstance(value, list | tuple) else ()
-
-
-def build_fee(context: Context, parameters: Mapping[str, object]) -> dict[str, object]:
-	"""A bank fee: a Bank Entry from the bank's ledger account to the fee expense account, without tax lines. The
-	parameters give the bank transaction codes (`codes`), the phrases of the text (`phrases`), the phrases of interest
-	that leave a row to a person (`other_phrases`), the largest fee (`max_amount`) and whether a row without a
-	counterparty is the bank's own (`accept_unknown_counterparty`)."""
-	return _charge(FEE, ChargeKind.FEE, context, parameters)
-
-
-def build_interest(context: Context, parameters: Mapping[str, object]) -> dict[str, object]:
-	"""Interest: a Bank Entry from the interest income account to the bank's ledger account, without tax lines and
-	only ever proposed. The parameters are those of a fee."""
-	return _charge(INTEREST, ChargeKind.INTEREST, context, parameters)
-
-
-def build_liability_payment(context: Context, parameters: Mapping[str, object]) -> dict[str, object]:
-	"""The payment of posted liabilities: a Bank Entry that debits each liability account, with its party where it
-	has one, and credits the bank's ledger account. The preview names the liability accounts of the settings with
-	root type Liability (`liability_accounts`), the only accounts of type Tax its voucher may debit."""
-
-	def decide():
-		result = match_liability_payment(context.row, context.liabilities, context.settings.payees)
-		if not result.certain:
-			return result, None
-		return result, _journal(context, parameters, result.value.posting)
-
-	preview = _preview(LIABILITY_PAYMENT, context, parameters, decide)
-	preview["liability_accounts"] = sorted(
-		{
-			item.account
-			for item in context.settings.liability_accounts
-			if context.root_types.get(item.account) == "Liability"
-		}
-	)
-	return preview
-
-
-BUILDERS: Mapping[str, Callable[[Context, Mapping[str, object]], dict[str, object]]] = {
-	TRANSFER_LEG: build_transfer_leg,
-	INVOICE_PAYMENT: build_invoice_payment,
-	FEE: build_fee,
-	INTEREST: build_interest,
-	LIABILITY_PAYMENT: build_liability_payment,
-}
