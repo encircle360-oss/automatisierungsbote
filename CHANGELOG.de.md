@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 944795763f5190fda4a19b8f55c136aa02790846951e950029933b3cc2245055 -->
+<!-- translated from CHANGELOG.md sha256 a3dd13e43e3bd93ea6583a8d50d603a35f3e6d980d91282cb06e0bae547c5d73 -->
 # Änderungen
 
 [English](CHANGELOG.md)

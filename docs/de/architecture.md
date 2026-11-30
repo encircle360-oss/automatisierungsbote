@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 e085c939be95e8020372b0cb96f4b35646c146e6f7f16c260b9028cca7e2a292 -->
+<!-- translated from docs/en/architecture.md sha256 bbe102168c91579a344d2c8b60543dd3fa6dfd868dcb7587804ef7fec3e846c5 -->
 # Architektur
 
 [English](../en/architecture.md)

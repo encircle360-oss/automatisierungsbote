@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 cbdadb3a91757da96eda03930c6dd74002353207c1b16606dc418222a6af57b1 -->
+<!-- translated from docs/en/rules.md sha256 dc85387ce70067a90b07ebfd2596c9abba4a3bd9e0e9809e92846c9ffb6dee28 -->
 # Regelmodell
 
 [English](../en/rules.md)
