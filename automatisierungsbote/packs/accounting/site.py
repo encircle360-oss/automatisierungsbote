@@ -28,8 +28,13 @@ from automatisierungsbote.packs.accounting.plans import (
 )
 from automatisierungsbote.packs.accounting.records import InvoiceKind
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings, read_settings
+from automatisierungsbote.packs.accounting.transit import Balance, LedgerEntry, PostedLeg
 
 ENGINE_ROLE = "Automatisierungsbote"
+DECISION = "Automation Decision"
+RULE = "Automation Rule"
+CHUNK = 500
+"""How many vouchers one query of the general ledger names."""
 SETTINGS_DOCTYPE = "Bank Posting Settings"
 BANK_TRANSACTION = "Bank Transaction"
 # A field that an app may add to Bank Transaction to reserve a voucher for the row.
@@ -692,3 +697,114 @@ def undo(reference: Mapping[str, object], reason: str) -> dict[str, object]:
 		"reversal_date": max(reading.site_date(day) for day in dates),
 		"immutable_ledger": bool(is_immutable_ledger_enabled()),
 	}
+
+
+def _ledger_amount(value: object) -> Decimal:
+	amount = reading.site_amount(value)
+	if amount is None:
+		raise ValueError("an amount of the general ledger cannot be read exactly")
+	return amount
+
+
+def transit_legs(
+	company: str, settings: BankPostingSettings, until: date, limit: int
+) -> tuple[tuple[PostedLeg, ...], bool]:
+	"""The legs of transfers that executed decisions of the company posted, the latest first, at most `limit`, each
+	with its row and the lines its voucher left on the transit account up to `until`; and whether there were more."""
+	import frappe
+
+	decision, rule = frappe.qb.DocType(DECISION), frappe.qb.DocType(RULE)
+	found = (
+		frappe.qb.from_(decision)
+		.join(rule)
+		.on(rule.name == decision.rule)
+		.select(decision.name, decision.subject, decision.result_document)
+		.where(decision.company == company)
+		.where(decision.executed == 1)
+		.where(decision.subject_type == BANK_TRANSACTION)
+		.where(decision.result_type == JOURNAL_ENTRY)
+		.where(rule.action == TRANSFER_LEG)
+		.orderby(decision.creation, order=frappe.qb.desc)
+		.orderby(decision.name)
+		.limit(limit + 1)
+		.run(as_dict=True)
+	)
+	cut, found = len(found) > limit, found[:limit]
+	entries: dict[str, list[LedgerEntry]] = {}
+	vouchers = [row.result_document for row in found]
+	for start in range(0, len(vouchers), CHUNK):
+		for line in frappe.get_all(
+			"GL Entry",
+			filters={
+				"company": company,
+				"account": settings.transit_account,
+				"voucher_type": JOURNAL_ENTRY,
+				"voucher_no": ["in", vouchers[start : start + CHUNK]],
+				"is_cancelled": 0,
+				"posting_date": ["<=", until],
+			},
+			fields=[
+				"voucher_no",
+				"posting_date",
+				"account_currency",
+				"debit_in_account_currency",
+				"credit_in_account_currency",
+			],
+			order_by="posting_date asc, creation asc",
+			limit=0,
+		):
+			entries.setdefault(line.voucher_no, []).append(
+				LedgerEntry(
+					reading.site_date(line.posting_date),
+					line.account_currency,
+					_ledger_amount(line.debit_in_account_currency),
+					_ledger_amount(line.credit_in_account_currency),
+				)
+			)
+	legs = tuple(
+		PostedLeg(
+			row.name,
+			reading.bank_row(transaction_values(row.subject), service_account=settings.service_bank_account),
+			JOURNAL_ENTRY,
+			row.result_document,
+			tuple(entries.get(row.result_document, ())),
+		)
+		for row in found
+	)
+	return legs, cut
+
+
+def transit_balances(company: str, account: str, days) -> tuple[Balance, ...]:
+	"""Per day and currency the sums of the transit account up to that day, debit positive: of all its lines, and of
+	those of vouchers that an executed decision of the company made. The database adds them up exactly and gives each
+	sum as text."""
+	import frappe
+
+	found = []
+	for day in days:
+		rows = frappe.db.sql(
+			"""
+			select gle.account_currency as currency,
+				cast(sum(gle.debit_in_account_currency - gle.credit_in_account_currency) as char(64)) as ledger,
+				cast(sum(case when exists (
+					select 1 from `tabAutomation Decision` decision
+					where decision.company = %(company)s and decision.executed = 1
+						and decision.result_type = gle.voucher_type and decision.result_document = gle.voucher_no
+				) then gle.debit_in_account_currency - gle.credit_in_account_currency else 0 end) as char(64))
+					as by_decisions
+			from `tabGL Entry` gle
+			where gle.company = %(company)s and gle.account = %(account)s and gle.is_cancelled = 0
+				and gle.posting_date <= %(day)s
+			group by gle.account_currency
+			order by gle.account_currency
+			""",
+			{"company": company, "account": account, "day": day},
+			as_dict=True,
+		)
+		found += [
+			Balance(
+				day, row.currency, Decimal(str(row.ledger).strip()), Decimal(str(row.by_decisions).strip())
+			)
+			for row in rows
+		]
+	return tuple(found)
