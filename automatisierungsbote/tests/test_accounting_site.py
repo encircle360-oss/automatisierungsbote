@@ -1754,3 +1754,124 @@ class GermanChartTest(AccountingSiteTestCase):
 			with self.subTest(values=values), self.assertRaises(frappe.ValidationError) as caught:
 				self.settings(**values)
 			self.assertIn(text, str(caught.exception))
+
+
+SHARED_IBAN = "DE97123456780000000016"
+SCOPED_IBAN = "DE70123456780000000017"
+DISABLED_IBAN = "DE43123456780000000018"
+LONELY_IBAN = "DE16123456780000000019"
+MERCHANT = "EXAMPLE-MERCHANT-7"
+
+
+def supplier(name: str, **fields) -> str:
+	return make("Supplier", name, {"supplier_name": name, "supplier_group": leaf("Supplier Group"), **fields})
+
+
+def party_bank_account(party_type: str, party: str, label: str, **fields) -> str:
+	"""A Bank Account of a party; its name follows ERPNext's naming from the account name and the bank."""
+	return make(
+		"Bank Account",
+		f"{label} - {BANK}",
+		{"account_name": label, "bank": BANK, "party_type": party_type, "party": party, **fields},
+	)
+
+
+class PartyFactsTest(AccountingSiteTestCase):
+	"""The party of the counterparty from the Bank Accounts of the site's parties: found by one look-up on the
+	indexed IBAN or account number, scoped to the row's company, and empty when no party or several carry it."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		other_company()
+		supplier("Example Grouped Supplier")
+		party_bank_account(
+			"Supplier", "Example Grouped Supplier", "Grouped", iban="de97 1234 5678 0000 0000 16"
+		)
+		for name in ("Example Shared One", "Example Shared Two"):
+			supplier(name)
+			party_bank_account("Supplier", name, f"{name} shared", iban=SCOPED_IBAN)
+		supplier("Example Disabled Supplier", disabled=1)
+		party_bank_account("Supplier", "Example Disabled Supplier", "Disabled supplier", iban=DISABLED_IBAN)
+		party_bank_account(
+			"Supplier", SUPPLIER, "Disabled account", iban=DISABLED_IBAN, disabled=1
+		)
+		holding_employee = frappe.db.get_value("Employee", {"first_name": "Example", "company": OTHER_COMPANY})
+		if not holding_employee:
+			holding_employee = (
+				frappe.get_doc(
+					{
+						"doctype": "Employee",
+						"first_name": "Example",
+						"last_name": "Holding",
+						"gender": "Male",
+						"date_of_birth": "1990-01-01",
+						"date_of_joining": "2020-01-01",
+						"company": OTHER_COMPANY,
+						"status": "Active",
+					}
+				)
+				.insert()
+				.name
+			)
+		party_bank_account("Employee", holding_employee, "Holding employee", iban=LONELY_IBAN)
+		supplier("Example Merchant")
+		party_bank_account("Supplier", "Example Merchant", "Merchant", bank_account_no=MERCHANT)
+
+	def party(self, **fields) -> tuple:
+		facts = self.facts(transaction(GIRO, DAY, withdrawal=10, **fields))
+		return tuple(facts.get(key, "unknown") for key in self.KEYS)
+
+	KEYS = ("counterparty_party", "counterparty_party_type", "counterparty_party_count")
+
+	def test_the_bank_account_indexes_are_installed(self):
+		for field in ("iban", "bank_account_no"):
+			with self.subTest(field=field):
+				self.assertTrue(frappe.db.has_index("tabBank Account", f"{field}_index"))
+
+	def test_the_party_whose_bank_account_carries_the_iban(self):
+		self.assertEqual(
+			self.party(bank_party_iban="de06 1234 5678 0000 0000 05"), (SUPPLIER, "Supplier", 1)
+		)
+		self.assertEqual(
+			self.party(bank_party_iban="DE06123456780000000005", bank_party_name="Someone Else"),
+			(SUPPLIER, "Supplier", 1),
+		)
+
+	def test_an_iban_stored_in_groups_of_four(self):
+		self.assertEqual(
+			self.party(bank_party_iban=SHARED_IBAN), ("Example Grouped Supplier", "Supplier", 1)
+		)
+
+	def test_several_parties_with_the_iban_name_none(self):
+		self.assertEqual(self.party(bank_party_iban=SCOPED_IBAN), (None, "Supplier", 2))
+
+	def test_disabled_parties_and_bank_accounts_do_not_count(self):
+		self.assertEqual(self.party(bank_party_iban=DISABLED_IBAN), (None, None, 0))
+
+	def test_an_employee_of_another_company_does_not_count(self):
+		self.assertEqual(self.party(bank_party_iban=LONELY_IBAN), (None, None, 0))
+
+	def test_without_an_iban_the_account_number(self):
+		self.assertEqual(
+			self.party(bank_party_account_number="example-merchant-7"), ("Example Merchant", "Supplier", 1)
+		)
+		self.assertEqual(self.party(bank_party_account_number="EXAMPLE-MERCHANT-8"), (None, None, 0))
+
+	def test_without_an_identifier_the_party_is_unknown(self):
+		self.assertEqual(self.party(), ("unknown",) * 3)
+
+	def test_sepa_identifiers_from_the_description(self):
+		facts = self.facts(
+			transaction(
+				GIRO,
+				DAY,
+				withdrawal=10,
+				description="Rent EREF: E2E-77 MREF: M-77 CRED: DE13ZZZ00000012345",
+			)
+		)
+		self.assertEqual(
+			(facts["end_to_end_reference"], facts["mandate_reference"], facts["creditor_id"]),
+			("E2E-77", "M-77", "DE13ZZZ00000012345"),
+		)
+		self.assertEqual(facts["mandate_reference_source"], "description")
