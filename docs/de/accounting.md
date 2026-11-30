@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 137c93ca404289aee585dc1faf7d83786bcb5550286debce3691ddd9e73db104 -->
+<!-- translated from docs/en/accounting.md sha256 4a83fdde3bff8a5d0b974209cf0877bb80b8ffd2087aff23cb536c7a115200e5 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)

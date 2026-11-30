@@ -571,7 +571,6 @@ def confirm(decision: str, remedies: str | None = None) -> None:
 		frappe.throw(_(messages.REMEDIES_INVALID))
 	rule, action = _rule_and_action(doc, released=True)
 	parameter_links.refuse_execution(action.parameters, rule.name, doc.company)
-	_execute(doc, rule, action, restore(json.loads(doc.preview)), review=REVIEWS[Review.CONFIRMED])
 	_execute(doc, rule, action, restore(json.loads(doc.preview)), chosen, review=REVIEWS[Review.CONFIRMED])
 
 

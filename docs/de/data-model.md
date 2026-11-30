@@ -1,5 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 8d9c2d963fe905f4bf6c9f0da7b9d64a4d0ff2b633e7308404f19426357a4f3a -->
-<!-- translated from docs/en/data-model.md sha256 20242083b32b121393b1b12d1939d0717a1e22a9ac255a40e9561e443db5afcc -->
+<!-- translated from docs/en/data-model.md sha256 b9596c73133664f05a129ca2b45b8ea817283af62f33586a754b613e29056cb1 -->
 # Datenmodell
 
 [English](../en/data-model.md)
