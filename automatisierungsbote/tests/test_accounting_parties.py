@@ -151,7 +151,13 @@ class PartyPaymentTest(TestCase):
 		result = self.allocate(replace(PAYMENT, text=None), invoices=(older, twin))
 		self.assertEqual(
 			(result.status, result.reasons[-1], result.value),
-			(Status.NOT_CERTAIN, reason(Code.SEVERAL_INVOICES_FIT, count=2, amount="59.50"), None),
+			(
+				Status.NOT_CERTAIN,
+				reason(
+					Code.SEVERAL_INVOICES_FIT, count=2, amount="59.50", numbers=("INV 70/2026", "INV 79/2026")
+				),
+				None,
+			),
 		)
 		self.assertEqual(result.candidates, (older, twin))
 
@@ -332,7 +338,12 @@ class PartyPaymentTest(TestCase):
 			last.reasons[-2:],
 			(
 				reason(Code.NAMED_PERIOD_WITHOUT_INVOICE, period="2026-12"),
-				reason(Code.SEVERAL_INVOICES_FIT, count=2, amount="49.00"),
+				reason(
+					Code.SEVERAL_INVOICES_FIT,
+					count=2,
+					amount="49.00",
+					numbers=("ACC-SINV-2026-00011", "ACC-SINV-2027-00001"),
+				),
 			),
 		)
 		self.assertEqual(len(last.candidates), 2)
