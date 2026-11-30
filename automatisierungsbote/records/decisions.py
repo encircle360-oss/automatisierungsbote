@@ -16,6 +16,12 @@ unless the document it was compared with is gone (cancelled or deleted). What ma
 depends on the other decisions about its document: only the latest evaluation is handled, and nothing more is
 executed for a document while an executed decision about it stands.
 
+A decision a person took by hand (origin Person) records the voucher a person posted or assigned for a document
+outside the rules, with what the person was shown (`by_hand_preview`), as the next generation of the document. It is
+stored as executed with that voucher as its result, so that nothing is executed or evaluated again for the document
+while it stands, and so that it supersedes an open proposal of the document. It is not undone through the app: its
+voucher is cancelled or unreconciled where it was posted.
+
 A document is evaluated again in a new generation, one above the highest it has, and only while no executed
 decision about it stands. The sweep evaluates it again by itself only while its latest decision is open: nothing was
 ever executed for the document, no person handled the decision, it is not certain, and it has no model step."""
@@ -28,15 +34,28 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from automatisierungsbote.core.canonical import canonical_json
-from automatisierungsbote.core.decision import Decision
+from automatisierungsbote.core.decision import Decision, Origin
 from automatisierungsbote.core.gate import GateSubject, ShadowRecord
 from automatisierungsbote.core.lifecycle import Mode
+from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.outcome import Outcome
-from automatisierungsbote.records.values import AGREEMENTS, ANSWERS, MODES, OUTCOMES, to_stored
+from automatisierungsbote.records.values import AGREEMENTS, ANSWERS, MODES, ORIGINS, OUTCOMES, to_stored
 
 PROPOSAL = OUTCOMES[Outcome.PROPOSAL]
 CANDIDATE = OUTCOMES[Outcome.CANDIDATE]
 PROPOSAL_MODE = MODES[Mode.PROPOSAL]
+PERSON = ORIGINS[Origin.PERSON]
+RULE_ORIGIN = ORIGINS[Origin.RULE]
+SHOWN_CANDIDATES = 50
+"""The most candidates a decision by hand records as shown."""
+SHOWN_REASONS = 20
+"""The most reasons it records for one candidate."""
+SHOWN_TEXT = 500
+"""The most characters of one reason."""
+SHOWN_DIGEST = 128
+"""The most characters of the digest of the preview a person saw."""
+SHOWN_KEYS = frozenset({"candidates", "chosen", "preview_digest"})
+CANDIDATE_KEYS = frozenset({"rank", "kind", "reference", "reasons"})
 
 
 def decision_fields(decision: Decision) -> dict[str, object]:
@@ -44,6 +63,7 @@ def decision_fields(decision: Decision) -> dict[str, object]:
 	single = decision.rules[0] if len(decision.rules) == 1 else None
 	call = decision.model_call
 	return {
+		"origin": to_stored(ORIGINS, decision.origin),
 		"subject_type": decision.subject.document_type,
 		"subject": decision.subject.name,
 		"generation": decision.generation,
@@ -97,6 +117,85 @@ def document_reference(value: object) -> tuple[str, str]:
 	raise ValueError("reference_invalid")
 
 
+def _counted(value: object, minimum: int) -> bool:
+	return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
+def _short(value: object, limit: int) -> bool:
+	return isinstance(value, str) and bool(value.strip()) and len(value.strip()) <= limit
+
+
+def _candidate(item: object) -> dict[str, object]:
+	if not isinstance(item, Mapping) or set(item) != CANDIDATE_KEYS:
+		raise ValueError("candidates")
+	reference, reasons = item["reference"], item["reasons"]
+	if (
+		not _counted(item["rank"], 1)
+		or not is_name(item["kind"])
+		or not isinstance(reasons, list | tuple)
+		or len(reasons) > SHOWN_REASONS
+		or not all(_short(reason, SHOWN_TEXT) for reason in reasons)
+	):
+		raise ValueError("candidates")
+	try:
+		linked = None if reference is None else document_reference(reference)
+	except ValueError:
+		raise ValueError("candidates") from None
+	return {
+		"rank": item["rank"],
+		"kind": item["kind"],
+		"reference": None if linked is None else {"doctype": linked[0], "name": linked[1]},
+		"reasons": [reason.strip() for reason in reasons],
+	}
+
+
+def shown_record(shown: object) -> dict[str, object]:
+	"""What a person was shown before posting or assigning a voucher by hand, in the form a decision by hand stores:
+	the candidates, each with its rank from 1, its kind as a plain name, the document it names or None and its reasons
+	as the person read them; the index of the chosen candidate or None; and the digest of the preview the person saw.
+	Raises ValueError with the part that is wrong ("shown", "candidates", "chosen", "preview_digest")."""
+	if not isinstance(shown, Mapping) or set(shown) != SHOWN_KEYS:
+		raise ValueError("shown")
+	candidates = shown["candidates"]
+	if not isinstance(candidates, list | tuple) or len(candidates) > SHOWN_CANDIDATES:
+		raise ValueError("candidates")
+	found = [_candidate(item) for item in candidates]
+	chosen = shown["chosen"]
+	if chosen is not None and not (_counted(chosen, 0) and chosen < len(found)):
+		raise ValueError("chosen")
+	digest = shown["preview_digest"]
+	if not _short(digest, SHOWN_DIGEST):
+		raise ValueError("preview_digest")
+	return {"candidates": found, "chosen": chosen, "preview_digest": digest.strip()}  # type: ignore[union-attr]
+
+
+def by_hand_preview(result: object, shown: object) -> dict[str, object]:
+	"""The preview of a decision by hand: the voucher the person posted or assigned, and what the person was shown;
+	raises ValueError for a result that names no document or what `shown_record` refuses."""
+	doctype, name = document_reference(result)
+	return {"result": {"doctype": doctype, "name": name}, "shown": shown_record(shown)}
+
+
+def recorded_by_hand(rows: Iterable[Mapping[str, object]], result: tuple[str, str]) -> str | None:
+	"""The decision by hand among the decisions about a document that records this voucher and stands, or None."""
+	for row in rows:
+		if (
+			row.get("origin") == PERSON
+			and _standing(row)
+			and (row.get("result_type"), row.get("result_document")) == result
+		):
+			return str(row["name"])
+	return None
+
+
+def preview_digest(fields: Mapping[str, object]) -> str | None:
+	"""The SHA-256 of the stored preview of a decision, which a person confirms as it was shown; None without one."""
+	preview = fields.get("preview")
+	if not isinstance(preview, str) or not preview:
+		return None
+	return hashlib.sha256(preview.encode("utf-8")).hexdigest()
+
+
 def shadow_record(
 	row: Mapping[str, object], *, checks_passed: bool, timezone: str, agreed: bool | None = None
 ) -> ShadowRecord:
@@ -147,7 +246,10 @@ def reject_problem(fields: Mapping[str, object]) -> str | None:
 
 
 def undo_problem(fields: Mapping[str, object]) -> str | None:
-	"""Why a decision cannot be undone, or None: it must be executed, name what it created, and not be undone."""
+	"""Why a decision cannot be undone, or None: it must be executed, name what it created, and not be undone; a
+	decision by hand is undone where its voucher was posted, not through the app."""
+	if fields.get("origin") == PERSON:
+		return "done_by_hand"
 	if not fields.get("executed"):
 		return "not_executed"
 	if not fields.get("result_document"):
@@ -227,6 +329,7 @@ class IntegrityProblem:
 
 # The fields a decision is made with, in the order they are checked; what happens to it later is not among them.
 MADE_WITH = (
+	"origin",
 	"subject_type",
 	"subject",
 	"generation",
@@ -258,6 +361,7 @@ def _expected(content: Mapping) -> tuple[dict[str, object], list[dict[str, objec
 	single = rules[0] if len(rules) == 1 else None
 	call = content["model_call"]
 	fields = {
+		"origin": to_stored(ORIGINS, content.get("origin", Origin.RULE)),
 		"subject_type": content["subject"]["document_type"],
 		"subject": content["subject"]["name"],
 		"generation": content["generation"],
@@ -311,6 +415,8 @@ def verify_stored(
 		expected, expected_rows = _expected(json.loads(text))
 	except ValueError, TypeError, KeyError, IndexError:
 		return (*problems, IntegrityProblem("canonical_invalid"))
+	# A decision without a stored origin is one of a rule.
+	fields = {**fields, "origin": fields.get("origin") or RULE_ORIGIN}
 	problems += [
 		IntegrityProblem("field_differs", name)
 		for name in MADE_WITH

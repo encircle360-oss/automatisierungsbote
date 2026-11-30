@@ -886,3 +886,17 @@ Other Values,Weitere Werte
 The values of the rule are filled in. Only what you change replaces them for this document.,"Die Werte der Regel sind eingetragen. Nur was Sie ändern, ersetzt sie für dieses Dokument."
 "Values the action does not declare, as a JSON object; usually empty.","Werte, die die Aktion nicht vorsieht, als JSON-Objekt; meist leer."
 Setup,Einrichtung
+A person did this by hand; the decision that records it:,"Ein Mensch hat dies von Hand erledigt; die Entscheidung, die es festhält:"
+"Chosen, rank {rank}: {what}. {reasons}","Gewählt, Rang {rank}: {what}. {reasons}"
+Digest of the preview the person saw: {digest},"Prüfsumme der Vorschau, die der Mensch sah: {digest}"
+Done by Hand,Von Hand erledigt
+Done by hand.,Von Hand erledigt.
+Done by hand: a person posted or assigned the voucher outside the rules.,Von Hand erledigt: Ein Mensch hat den Beleg außerhalb der Regeln gebucht oder zugeordnet.
+Done by hand: {doctype} {name},Von Hand erledigt: {doctype} {name}
+No candidate was shown.,Es wurde kein Kandidat gezeigt.
+No reasons were shown.,Es wurden keine Gründe gezeigt.
+Rank {rank}: {what}. {reasons},Rang {rank}: {what}. {reasons}
+"Recorded by {person} on {moment}, with the voucher:","Festgehalten von {person} am {moment}, mit dem Beleg:"
+The person chose none of the candidates.,Der Mensch hat keinen der Kandidaten gewählt.
+What the person was shown,Was der Mensch gezeigt bekam
+A decision done by hand is not undone here: cancel or unreconcile its voucher where it was posted.,"Eine von Hand erledigte Entscheidung wird nicht hier rückgängig gemacht: Stornieren Sie ihren Beleg oder heben Sie seinen Abgleich dort auf, wo er gebucht wurde."

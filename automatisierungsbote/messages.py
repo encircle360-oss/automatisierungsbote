@@ -76,6 +76,7 @@ DECISION_PROBLEMS = {
 	"already_undone": "This decision is undone already.",
 	"superseded": "A later evaluation of the document supersedes this decision.",
 	"subject_handled": "Another decision about the document was executed and is not undone.",
+	"done_by_hand": "A decision done by hand is not undone here: cancel or unreconcile its voucher where it was posted.",
 }
 SUPERSEDED_BY = "A newer decision about the document supersedes this one: {0}. Handle that decision instead."
 

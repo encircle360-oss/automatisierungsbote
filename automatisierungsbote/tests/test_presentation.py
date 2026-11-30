@@ -761,6 +761,8 @@ class ByHandTest(TestCase):
 		)
 		self.assertEqual(broken["headline"][1], "Done by hand.")
 		self.assertEqual(broken["proposal"]["why"], ["No candidate was shown."])
+		unnamed = shown((fields | {"preview": '{"result": {"doctype": "Journal Entry"}}'}, checks))
+		self.assertEqual(unnamed["headline"][1], "Done by hand.")
 
 	def test_a_proposal_a_person_did_by_hand_says_so(self):
 		view = shown(stored(fee_preview()), superseded_by="dec-3", superseded_by_hand=True)
