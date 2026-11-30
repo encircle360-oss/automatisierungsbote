@@ -84,6 +84,7 @@ class ReviewerTest(IntegrationTestCase):
 				{
 					"doctype": RULE,
 					**draft["fields"],
+					"title": "Notes of the reviewer",
 					"action": pack.ACTION,
 					"parameters": '{"description": "Check the note", "priority": "Low"}',
 					"conditions": [

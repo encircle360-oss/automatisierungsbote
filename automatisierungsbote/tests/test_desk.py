@@ -53,6 +53,7 @@ class WorkspaceTest(IntegrationTestCase):
 				"Accounts User",
 				"Auditor",
 				"Automatisierungsbote Manager",
+				"Automatisierungsbote Reviewer",
 				"System Manager",
 			],
 		)
@@ -101,7 +102,7 @@ class WorkspaceTest(IntegrationTestCase):
 		self.assertEqual(frappe.get_all("Custom Field", filters={"module": MODULE}, pluck="name"), [])
 		self.assertEqual(
 			sorted(frappe.get_all("Role", filters={"name": ["like", "Automatisierungsbote%"]}, pluck="name")),
-			["Automatisierungsbote", "Automatisierungsbote Manager"],
+			["Automatisierungsbote", "Automatisierungsbote Manager", "Automatisierungsbote Reviewer"],
 		)
 
 	def test_the_decisions_have_a_unique_index_per_document_and_evaluation(self):
