@@ -309,6 +309,10 @@ class NearestLiabilityTest(TestCase):
 		self.assertEqual(near.value.liabilities, (rest,))
 		self.assertEqual(near.reasons[0].param("difference"), "19.99")
 
+	def test_a_set_further_away_than_its_own_amount_is_not_near_either(self):
+		result = self.match(payment("-1000.00", text="LSt"), liabilities=(WAGE_TAX, CHURCH_TAX))
+		self.assertEqual(result.reasons, (reason(Code.NO_LIABILITY_NEAR_AMOUNT, amount="1000.00"),))
+
 	def test_social_security_by_creditor_id_from_another_iban(self):
 		paid = payment(
 			"-990.40",
