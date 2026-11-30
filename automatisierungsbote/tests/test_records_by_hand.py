@@ -13,11 +13,15 @@ from automatisierungsbote.core.outcome import derive_outcome
 from automatisierungsbote.records.decisions import (
 	SHOWN_CANDIDATES,
 	SHOWN_REASONS,
+	by_hand_of,
 	by_hand_preview,
 	decision_fields,
 	preview_digest,
+	recheck_problem,
 	recorded_by_hand,
+	reevaluation_problem,
 	shown_record,
+	subject_problem,
 	undo_problem,
 	verify_stored,
 )
@@ -166,6 +170,43 @@ class RecordedTest(TestCase):
 		self.assertIsNone(recorded_by_hand([row | {"origin": "Rule"}], result))
 		self.assertIsNone(recorded_by_hand([row | {"undone_at": datetime(2027, 1, 12)}], result))
 		self.assertIsNone(recorded_by_hand([], result))
+
+	def test_the_decision_by_hand_of_a_voucher_and_whether_it_stands(self):
+		result = ("Journal Entry", "ACC-JV-2027-00001")
+		recorded = {
+			"origin": "Person",
+			"generation": 2,
+			"executed": 1,
+			"undone_at": None,
+			"result_type": "Journal Entry",
+			"result_document": "ACC-JV-2027-00001",
+		}
+		undone = {"undone_at": datetime(2027, 1, 12)}
+		first, second = recorded | {"name": "dec-2"} | undone, recorded | {"name": "dec-4", "generation": 4}
+		self.assertEqual(by_hand_of([first, second], result), ("dec-4", True))
+		self.assertEqual(by_hand_of([first, second | undone], result), ("dec-4", False))
+		self.assertEqual(by_hand_of([second | undone, first], result), ("dec-4", False))
+		self.assertEqual(by_hand_of([first], result), ("dec-2", False))
+		self.assertEqual(by_hand_of([first | {"origin": "Rule"}], result), (None, False))
+		self.assertEqual(by_hand_of([second], ("Journal Entry", "ACC-JV-2027-00002")), (None, False))
+		self.assertEqual(by_hand_of([], result), (None, False))
+
+	def test_a_decision_by_hand_that_was_undone_leaves_the_document_to_the_engine(self):
+		undone = {
+			"name": "dec-2",
+			"origin": "Person",
+			"generation": 2,
+			"executed": 1,
+			"undone_at": datetime(2027, 1, 12),
+		}
+		mine = {"name": "dec-3", "generation": 3, "outcome": "Proposal", "executed": 0, "review": None}
+		self.assertIsNone(reevaluation_problem([undone]))
+		self.assertIsNone(subject_problem(mine, [undone, mine]))
+		self.assertIsNone(recheck_problem(mine, [undone, mine]))
+		self.assertEqual(recheck_problem(mine, [undone | {"undone_at": None}, mine]), "subject_executed")
+		by_rule = undone | {"origin": "Rule"}
+		self.assertEqual(recheck_problem(mine, [by_rule, mine]), "subject_executed")
+		self.assertEqual(recheck_problem(mine, [by_rule | {"origin": None}, mine]), "subject_executed")
 
 	def test_a_decision_by_hand_is_not_undone_through_the_app(self):
 		executed = {"executed": 1, "result_document": "ACC-JV-2027-00001", "origin": "Person"}

@@ -1,7 +1,8 @@
 """The provider of interface 1 for the reconciliation workbench of Bankbote on an ERPNext site, called directly as the
 workbench calls it: without Bankbote installed, as the person logged in, in the caller's transaction. The proposals of
 bank rows, confirming exactly what was shown, rejecting, recording a voucher a person posted by hand, which closes the
-open proposal of the row, and a draft of a rule made from such a decision; with every refusal and its code.
+open proposal of the row, recording that such a voucher was undone, which returns the row to the engine, and a draft of
+a rule made from such a decision; with every refusal and its code.
 
 It uses the invented company, accounts and acting user of the accounting pack's own site tests."""
 
@@ -16,7 +17,7 @@ from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool 
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days
 
-from automatisierungsbote import __version__, decisions, reports, rules, site_registry
+from automatisierungsbote import __version__, decisions, engine, reports, rules, site_registry
 from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import Decision, Subject
@@ -417,6 +418,162 @@ class RecordManualTest(ProviderTestCase):
 		frappe.db.rollback(save_point="workbench")
 		self.assertFalse(frappe.db.exists("Journal Entry", voucher))
 		self.assertEqual(transaction_state(row)[0], "Unreconciled")
+
+
+def unlink(row: str, voucher: str) -> None:
+	"""Takes the voucher off the row without cancelling it, as ERPNext's own unreconciling of one entry does."""
+	transaction_doc = frappe.get_doc(BANK_TRANSACTION, row)
+	for entry in list(transaction_doc.payment_entries):
+		if entry.payment_entry == voucher:
+			transaction_doc.remove_payment_entry(entry)
+	transaction_doc.save()
+
+
+class RecordManualUndoneTest(ProviderTestCase):
+	def recorded(self, row: str) -> tuple[str, str]:
+		voucher = by_hand(row)
+		with as_user(CLERK):
+			done = PROVIDER.record_manual(row, journal(voucher), SHOWN)
+		return done["decision"], voucher
+
+	def swept(self, row: str) -> list[int]:
+		"""The generations of the row the sweep of the company schedules."""
+		scheduled = []
+		with mock.patch.object(
+			engine, "_enqueue_after_commit", side_effect=lambda *args: scheduled.append(args)
+		):
+			engine._sweep_company(site_registry.registry(), COMPANY, 100000)
+		return [generation for _type, name, generation in scheduled if name == row]
+
+	def test_a_cancelled_voucher_is_recorded_as_undone_and_the_row_returns_to_the_engine(self):
+		row = fee_row()
+		open_proposal = proposal(row, self.rule)
+		decision, voucher = self.recorded(row)
+		made = frappe.db.get_value(DECISION, decision, ["canonical_json", "digest"])
+		self.assertEqual(self.swept(row), [])
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			engine.reevaluate(BANK_TRANSACTION, row)
+		frappe.get_doc("Journal Entry", voucher).cancel()
+
+		with as_user(CLERK):
+			done = PROVIDER.record_manual_undone(row, journal(voucher), "  Posted to the wrong account ")
+		self.assertEqual(serialisable(done), done)
+		self.assertEqual(done, {"ok": True, "decision": decision, "recorded": True})
+		stored = frappe.get_doc(DECISION, decision)
+		self.assertEqual(
+			(stored.undone_by, stored.undo_reason, stored.executed, stored.origin),
+			(CLERK, "Posted to the wrong account", 1, "Person"),
+		)
+		self.assertIsNotNone(stored.undone_at)
+		self.assertEqual((stored.canonical_json, stored.digest), made)
+		self.assertTrue(decisions.verify(decision)["valid"])
+		self.assertEqual(
+			decisions.presentation(decision)["status"], {"label": "Done by Hand, Undone", "color": "gray"}
+		)
+
+		with as_user(RECONCILER):
+			self.assertIsNone(PROVIDER.proposals([row])["rows"][row])
+			self.assertEqual(PROVIDER.confirm(open_proposal, "0" * 64)["reason"], "superseded")
+		self.assertNotIn(open_proposal, [item.name for item in decisions.open_proposals(COMPANY, limit=1000)])
+		listed = reports.automatic_postings(
+			{"company": COMPANY, "from_date": add_days(DAY, -1), "to_date": DAY, "postings": 1}
+		)[1]
+		self.assertNotIn(decision, [line.get("decision") for line in listed])
+
+		self.assertEqual(self.swept(row), [3])
+		with as_user(user("manager")), mock.patch.object(engine, "_enqueue_after_commit") as scheduled:
+			self.assertEqual(engine.reevaluate(BANK_TRANSACTION, row), {"generation": 3})
+		scheduled.assert_called_once_with(BANK_TRANSACTION, row, 3)
+		again = engine.evaluate(BANK_TRANSACTION, row, 3)
+		self.assertEqual(frappe.db.get_value(DECISION, again, ["generation", "origin"]), (3, "Rule"))
+		self.assertIsNone(engine.evaluate(BANK_TRANSACTION, row, 3))
+		self.assertEqual(self.swept(row), [])
+
+	def test_a_proposal_after_the_undo_is_open_looked_at_again_and_executed_once(self):
+		row = fee_row()
+		decision, voucher = self.recorded(row)
+		unlink(row, voucher)
+		with as_user(CLERK):
+			self.assertTrue(PROVIDER.record_manual_undone(row, journal(voucher), "Wrong row")["recorded"])
+		later = proposal(row, self.rule)
+		self.assertEqual(frappe.db.get_value(DECISION, later, "generation"), 3)
+		table = frappe.qb.DocType(DECISION)
+		looked_at = engine._open_query(COMPANY, recent=True).select(table.name).run(pluck=True)
+		self.assertIn(later, looked_at)
+		with as_user(RECONCILER):
+			self.assertEqual(PROVIDER.proposals([row])["rows"][row]["decision"], later)
+			digest = PROVIDER.proposals([row])["rows"][row]["preview_digest"]
+			confirmed = PROVIDER.confirm(later, digest)
+		self.assertTrue(confirmed["ok"], confirmed)
+		self.assertEqual(self.swept(row), [])
+		looked_at = engine._open_query(COMPANY, recent=True).select(table.name).run(pluck=True)
+		self.assertNotIn(later, looked_at)
+		with as_user(CLERK):
+			self.assertEqual(
+				PROVIDER.record_manual_undone(row, journal(voucher), "Wrong row"),
+				{"ok": True, "decision": decision, "recorded": False},
+			)
+
+	def test_a_second_call_records_nothing(self):
+		row = fee_row()
+		decision, voucher = self.recorded(row)
+		unlink(row, voucher)
+		with as_user(CLERK):
+			first = PROVIDER.record_manual_undone(row, journal(voucher), "Wrong row")
+			moment = frappe.db.get_value(DECISION, decision, "undone_at")
+			second = PROVIDER.record_manual_undone(
+				row, (journal(voucher)["doctype"], voucher), "Other reason"
+			)
+		self.assertEqual(
+			(first["recorded"], second), (True, {"ok": True, "decision": decision, "recorded": False})
+		)
+		self.assertEqual(
+			frappe.db.get_value(DECISION, decision, ["undone_at", "undo_reason"]), (moment, "Wrong row")
+		)
+
+	def test_what_cannot_be_recorded_raises_and_changes_nothing(self):
+		row, other = fee_row(), fee_row()
+		decision, voucher = self.recorded(row)
+		foreign = by_hand(other)
+		frappe.get_doc("Journal Entry", foreign).cancel()
+		undo = PROVIDER.record_manual_undone
+		with as_user(OUTSIDER):
+			self.refused(lambda: undo(row, journal(voucher), "Wrong row"), "row_not_found")
+		with as_user(CLERK):
+			self.refused(lambda: undo(None, journal(voucher), "Wrong row"), "invalid_input")
+			self.refused(lambda: undo("ACC-BTN-NONE", journal(voucher), "Wrong row"), "row_not_found")
+			self.refused(lambda: undo(row, {"doctype": "Journal Entry"}, "Wrong row"), "result_invalid")
+			for reason in (None, "", "   ", 5):
+				with self.subTest(reason=reason):
+					self.refused(lambda reason=reason: undo(row, journal(voucher), reason), "reason_missing")
+			self.refused(
+				lambda: undo(row, {"doctype": "No Such Type", "name": voucher}, "Wrong row"),
+				"voucher_not_found",
+			)
+			self.refused(lambda: undo(row, journal(voucher), "Wrong row"), "voucher_still_on_row")
+			self.refused(lambda: undo(row, journal(foreign), "Wrong row"), "not_recorded_by_hand")
+			self.refused(lambda: undo(row, journal("ACC-JV-NONE"), "Wrong row"), "not_recorded_by_hand")
+			with mock.patch.object(
+				bankbote, "_may", side_effect=lambda ptype, doctype, name: ptype != "write"
+			):
+				self.refused(lambda: undo(row, journal(voucher), "Wrong row"), "row_not_writable")
+			with mock.patch.object(
+				bankbote, "_may", side_effect=lambda ptype, doctype, name: doctype != "Journal Entry"
+			):
+				self.refused(lambda: undo(row, journal(voucher), "Wrong row"), "voucher_not_found")
+		self.assertIsNone(frappe.db.get_value(DECISION, decision, "undone_at"))
+
+	def test_a_failure_lets_the_caller_roll_back_its_own_undo(self):
+		row = fee_row()
+		decision, voucher = self.recorded(row)
+		frappe.db.savepoint("workbench")
+		frappe.get_doc("Journal Entry", voucher).cancel()
+		with as_user(CLERK):
+			self.refused(lambda: PROVIDER.record_manual_undone(row, journal(voucher), ""), "reason_missing")
+		frappe.db.rollback(save_point="workbench")
+		self.assertEqual(frappe.db.get_value("Journal Entry", voucher, "docstatus"), 1)
+		self.assertEqual(transaction_state(row)[0], "Reconciled")
+		self.assertIsNone(frappe.db.get_value(DECISION, decision, "undone_at"))
 
 
 class RuleDraftTest(ProviderTestCase):

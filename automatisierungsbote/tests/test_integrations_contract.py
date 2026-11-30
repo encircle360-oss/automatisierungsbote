@@ -76,6 +76,10 @@ class RefusalTest(TestCase):
 				self.assertRegex(code, r"^[a-z]+(_[a-z]+)*$")
 				self.assertIn(":", text, "what is wrong, then what to do")
 
+	def test_undoing_a_booking_by_hand_has_its_own_codes(self):
+		self.assertLessEqual({"voucher_still_on_row", "not_recorded_by_hand"}, contract.REASONS)
+		self.assertIn("undo", messages.PROVIDER_REFUSALS["reason_missing"])
+
 
 class RowsTest(TestCase):
 	def test_the_names_of_the_rows_once_each_in_their_order(self):

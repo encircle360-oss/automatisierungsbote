@@ -783,6 +783,28 @@ class ByHandTest(TestCase):
 		fields, _checks = by_hand()
 		self.assertEqual(summarise(fields, REGISTRY, FORMATTER, None)["status"]["label"], "Done by Hand")
 
+	def test_a_decision_by_hand_whose_voucher_was_undone_says_so_and_who_undid_it(self):
+		undone = by_hand(
+			undone_by="clerk@example.com",
+			undone_at=datetime(2027, 1, 14, 16, 5),
+			undo_reason="Wrong account",
+		)
+		view = shown(undone, reviewed_by="Example Clerk", undone_by="Example Clerk")
+		self.assertEqual(view["status"], {"label": "Done by Hand, Undone", "color": "gray"})
+		self.assertEqual(view["headline"][1], "Done by hand and undone: Journal Entry JV-9")
+		self.assertEqual(
+			[item["text"] for item in view["happened"]][1:],
+			[
+				"Recorded by Example Clerk on 2027-01-12T09:30:00, with the voucher:",
+				"Undone by Example Clerk on 2027-01-14T16:05:00: Wrong account",
+			],
+		)
+		self.assertEqual(view["proposal"]["title"], "What the person was shown")
+		self.assertEqual(
+			summarise(undone[0], REGISTRY, FORMATTER, None)["status"],
+			{"label": "Done by Hand, Undone", "color": "gray"},
+		)
+
 
 class SummaryTest(TestCase):
 	def test_the_summary_of_a_row_of_the_list(self):
