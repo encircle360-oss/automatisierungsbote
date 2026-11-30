@@ -54,6 +54,28 @@ class InvoicePaymentTest(TestCase):
 		result = self.match(PURCHASE_PAYMENT)
 		self.assertEqual((result.status, result.value), (Status.CERTAIN, PURCHASE))
 
+	def test_a_number_glued_to_a_prefix_by_a_hyphen_is_named(self):
+		glued = OpenInvoice(
+			"RE2600123",
+			InvoiceKind.SALES,
+			COMPANY,
+			"Customer One",
+			Decimal("238.00"),
+			"EUR",
+			(CUSTOMER_IBAN,),
+		)
+		for settings in (InvoiceSettings(), InvoiceSettings(sales_pattern=r"RE\d{7}")):
+			for text, expected in (
+				("ABC-RE2600123", glued),
+				("ABC-RE2600123 thank you", glued),
+				("Payment XY-RE2600123", glued),
+				("ABCRE2600123", None),
+				("ABC-RE26001234", None),
+			):
+				with self.subTest(pattern=settings.sales_pattern, text=text):
+					result = self.match(replace(PAYMENT, text=text), invoices=(glued,), settings=settings)
+					self.assertEqual(result.value, expected, result.codes())
+
 	def test_spellings_and_places_of_the_number_and_iban(self):
 		cases = {
 			"IBAN with blanks and lower case": replace(

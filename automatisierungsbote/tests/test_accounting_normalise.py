@@ -16,6 +16,7 @@ from automatisierungsbote.packs.accounting.normalise import (
 	normalise_identifier,
 	normalise_period,
 	normalise_text,
+	number_appears,
 	periods,
 	reference_appears,
 	signed_amount,
@@ -199,6 +200,50 @@ class ReferenceTest(TestCase):
 				self.assertTrue(found.certain)
 				self.assertEqual(found.value, expected)
 				self.assertEqual(found.reasons[0].param("numbers"), ",".join(expected))
+
+	def test_an_invoice_number_is_bounded_by_anything_that_is_no_letter_or_digit(self):
+		"""The number is a run of its own tokens: before and after it stands the start or end of the text or a
+		character that is no letter or digit, a hyphen glued to a prefix included; a decimal point or comma between
+		digits does not end it."""
+		cases = [
+			("RE2600123", "ABC-RE2600123", True),
+			("RE2600123", "abc-re2600123 thank you", True),
+			("RE2600123", "RE2600123 payment", True),
+			("RE2600123", "payment RE2600123", True),
+			("RE2600123", "RE2600123", True),
+			("RE2600123", "X_RE2600123_Y", True),
+			("RE2600123", "KD4711-RE2600123-01", True),
+			("RE-2026-0015", "SVWZ+RE-2026-0015 EREF+X", True),
+			("RE-2026-0015", "invoice RE-2026-0015.", True),
+			("2026-0015", "RE-2026-0015", True),
+			("4711 0815", "ref 4711   0815 end", True),
+			("RE2600123", "ABCRE2600123", False),
+			("RE2600123", "RE26001234", False),
+			("RE2600123", "XRE2600123Y", False),
+			("RE2600123", "ABC-RE2600123X", False),
+			("RE-2026-001", "RE-2026-0015", False),
+			("RE-2026-0015", "RE-2026-0015.1", False),
+			("4711", "amount 4711.50", False),
+			("4711", "amount 1,4711", False),
+			("RE2600123", None, False),
+			(None, "RE2600123", False),
+			("  ", "RE2600123", False),
+		]
+		for number, text, expected in cases:
+			with self.subTest(number=number, text=text):
+				self.assertEqual(number_appears(number, text), expected)
+
+	def test_invoice_numbers_by_a_pattern_glued_to_a_prefix(self):
+		cases = [
+			(("ABC-RE2600123",), ("re2600123",)),
+			(("RE2600123 and ABC-RE2600124",), ("re2600123", "re2600124")),
+			(("Payment KD-77-RE2600125",), ("re2600125",)),
+			(("ABCRE2600123", "RE26001234", "RE2600123X"), ()),
+		]
+		for texts, expected in cases:
+			with self.subTest(texts=texts):
+				found = invoice_numbers(r"RE\d{7}", *texts)
+				self.assertEqual(found.value, expected)
 
 	def test_an_invalid_pattern_is_not_certain(self):
 		for pattern in ("RE-(", "", None, 5):

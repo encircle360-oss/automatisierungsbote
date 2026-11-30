@@ -11,7 +11,7 @@ from automatisierungsbote.packs.accounting.normalise import (
 	normalise_currency,
 	normalise_iban,
 	normalise_text,
-	reference_appears,
+	number_appears,
 	same,
 )
 from automatisierungsbote.packs.accounting.records import BankRow, InvoiceKind, OpenInvoice
@@ -130,7 +130,7 @@ def _named(
 		return False
 	if patterns[kind] is not None:
 		return number in found[kind]
-	return any(reference_appears(number, value) for value in texts)
+	return any(number_appears(number, value) for value in texts)
 
 
 def _check(

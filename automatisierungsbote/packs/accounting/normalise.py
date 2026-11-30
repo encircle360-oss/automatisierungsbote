@@ -26,6 +26,11 @@ SEPARATORS = " \t\n\r\f\v/,;:+()\\[\\]{}<>\"'|*#!?=&"
 BEFORE = rf"(?:^|(?<=[{SEPARATORS}]))"
 AFTER = rf"(?=$|[{SEPARATORS}]|\.(?:$|\s))"
 WHITESPACE = re.compile(r"\s+")
+# An invoice number stands as a run of its own tokens: before and after it the start or end of the text or a character
+# that is no letter or digit, such as a hyphen that glues it to a prefix. A decimal point or comma between digits does
+# not end it, so that a number is never found inside an amount.
+NUMBER_BEFORE = r"(?<![^\W_])(?<!\d[.,])"
+NUMBER_AFTER = r"(?![^\W_])(?![.,]\d)"
 # A period quoted in a text: a month as MM/YYYY, MM.YYYY, MM-YYYY or YYYY-MM, a quarter as Qn/YYYY or YYYY-Qn.
 # The look-behinds keep the month and year of a full date such as 01/11/2026 from counting as a period.
 NOT_IN_A_DATE = r"(?<!\d/)(?<!\d\.)(?<!\d-)"
@@ -115,13 +120,24 @@ def reference_appears(reference: object, text: object) -> bool:
 	return re.search(BEFORE + re.escape(needle) + AFTER, haystack, re.IGNORECASE) is not None
 
 
+def number_appears(number: object, text: object) -> bool:
+	"""Whether an invoice number appears in the text as a run of its own tokens, ignoring case and runs of blanks:
+	bounded by the start or end of the text or by a character that is no letter or digit (`NUMBER_BEFORE`,
+	`NUMBER_AFTER`). So `RE2600123` appears in `ABC-RE2600123` but not in `ABCRE2600123` or `RE26001234`, and
+	`4711` not in `4711.50`."""
+	needle, haystack = normalise_text(number), normalise_text(text)
+	if needle is None or haystack is None:
+		return False
+	return re.search(NUMBER_BEFORE + re.escape(needle) + NUMBER_AFTER, haystack, re.IGNORECASE) is not None
+
+
 def invoice_numbers(pattern: object, *texts: object) -> Result[tuple[str, ...]]:
-	"""The distinct invoice numbers the texts name: each match of the pattern that is a whole token or a run of
-	whole tokens, ignoring case, in the order found and in lower case."""
+	"""The distinct invoice numbers the texts name: each match of the pattern that stands as a run of its own tokens
+	(`number_appears`), ignoring case, in the order found and in lower case."""
 	if not isinstance(pattern, str) or not pattern:
 		return not_certain(reason(Code.SETTING_INVALID, setting="invoice_pattern"))
 	try:
-		compiled = re.compile(BEFORE + "(?:" + pattern + ")" + AFTER, re.IGNORECASE)
+		compiled = re.compile(NUMBER_BEFORE + "(?:" + pattern + ")" + NUMBER_AFTER, re.IGNORECASE)
 	except re.error:
 		return not_certain(reason(Code.SETTING_INVALID, setting="invoice_pattern"))
 	found: list[str] = []
