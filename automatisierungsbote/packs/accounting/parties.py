@@ -74,6 +74,21 @@ CUSTOMER_PERIOD_PHRASES = (
 )
 """The phrases of the starter rule of customer payments: those of the defaults and the forms of the current calendar
 month that the texts of collections and standing orders write."""
+CUSTOMER_LAST_MONTH_PHRASES = (
+	"letzten Monat",
+	"letzten Kalendermonat",
+	"letzter Monat",
+	"letzter Kalendermonat",
+	"vergangenen Monat",
+	"vergangenen Kalendermonat",
+	"vergangener Monat",
+	"vergangener Kalendermonat",
+	"Vormonat",
+	"last month",
+	"previous month",
+)
+"""The phrases of the month before the payment in the starter rule of customer payments; a rule without the parameter
+lists none."""
 
 
 @dataclass(frozen=True)
@@ -129,16 +144,31 @@ def _month(day: date) -> str:
 	return f"{day.year}-{day.month:02d}"
 
 
-def named_months(row: BankRow, day: date, phrases: Iterable[str]) -> frozenset[str]:
+def _month_before(day: date) -> str:
+	return _month(day.replace(day=1) - timedelta(days=1))
+
+
+def _says(texts: Iterable[object], phrases: Iterable[str]) -> bool:
+	return any(
+		reference_appears(phrase, normalise_text(value) or "") for phrase in phrases for value in texts
+	)
+
+
+def named_months(
+	row: BankRow, day: date, phrases: Iterable[str], last_month_phrases: Iterable[str] = ()
+) -> frozenset[str]:
 	"""The periods that the row's texts name: months as `YYYY-MM`, by number and year, by name and year, or by one
 	of the phrases of the current month, which stands for the month of the row's date; and quarters as `YYYY-Qn`,
-	which name no month, so that a text naming one decides no invoice by its month."""
+	which name no month, so that a text naming one decides no invoice by its month. A phrase of the last month
+	stands for the month before the row's date, only where the texts name no period by number or name, which wins
+	over it."""
 	texts = [getattr(row, name) for name in TEXT_FIELDS]
-	found = set(periods(*texts)) | months_by_name(*texts)
-	for value in texts:
-		haystack = normalise_text(value) or ""
-		if any(reference_appears(phrase, haystack) for phrase in phrases):
-			found.add(_month(day))
+	written = set(periods(*texts)) | months_by_name(*texts)
+	found = set(written)
+	if _says(texts, phrases):
+		found.add(_month(day))
+	if not written and _says(texts, last_month_phrases):
+		found.add(_month_before(day))
 	return frozenset(found)
 
 
@@ -156,6 +186,7 @@ def allocate_party_payment(
 	*,
 	on_account: bool,
 	period_phrases: Iterable[str] = DEFAULT_PERIOD_PHRASES,
+	last_month_phrases: Iterable[str] = (),
 ) -> Result[Allocation]:
 	"""Which open invoices of the parties the row pays, by the stages of the module; `on_account` says whether the
 	rule allows a payment of one party without an invoice to be certain, `period_phrases` which phrases name the
@@ -186,7 +217,7 @@ def allocate_party_payment(
 	named = named_invoices(row, company, kind, pattern)
 	if isinstance(named, Reason):
 		return not_certain(*evidence, named)
-	months = named_months(row, day, period_phrases)
+	months = named_months(row, day, period_phrases, last_month_phrases)
 	stage = _Stage(party_type, frozenset(names), kind, amount, currency, day, window, evidence, months)
 	invoices_named, numbers = named
 	if invoices_named or numbers:
@@ -298,6 +329,10 @@ class _Stage:
 			if (day := normalise_date(item.posting_date)) is not None and _month(day) == month
 		]
 		if len(dated) != 1:
+			if named and month is not None and not dated:
+				return self._failed(
+					reason(Code.NAMED_PERIOD_WITHOUT_INVOICE, period=month), several, candidates=exact
+				)
 			return self._failed(several, candidates=exact)
 		code = Code.INVOICE_OF_NAMED_PERIOD if named else Code.INVOICE_OF_BOOKING_MONTH
 		return self._paid(

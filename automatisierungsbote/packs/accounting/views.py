@@ -89,6 +89,8 @@ PHRASES: Mapping[Code, str] = {
 	Code.INVOICE_OF_NAMED_PERIOD: "Of these, the text names the period {period} of the invoice {number}.",
 	Code.INVOICE_OF_BOOKING_MONTH: "Of these, only the invoice {number} is dated in {period}, the month of the row; "
 	"as the text names no period, a person confirms.",
+	Code.NAMED_PERIOD_WITHOUT_INVOICE: "The text names the period {period}, in which no open invoice of the party "
+	"with the amount is dated; the month of the row is not taken instead.",
 	Code.NO_OPEN_INVOICE: "No open invoice of the party fits the payment.",
 	Code.PAYMENT_ON_ACCOUNT: "The payment of {amount} to or from {party} goes on account, without an invoice; it "
 	"waits for its invoice unless the rule allows a payment on account.",
@@ -341,6 +343,7 @@ INVOICE_CODES = frozenset(
 		Code.INVOICE_AMOUNT_UNIQUE,
 		Code.INVOICE_OF_NAMED_PERIOD,
 		Code.INVOICE_OF_BOOKING_MONTH,
+		Code.NAMED_PERIOD_WITHOUT_INVOICE,
 		Code.CASH_DISCOUNT_POSSIBLE,
 		Code.INVOICE_OF_OTHER_PARTY,
 		Code.INVOICE_ON_HOLD,
@@ -407,6 +410,7 @@ NAMES: Mapping[str, str] = {
 	"references": "Invoices of the voucher",
 	"counterparty_party_count": "Parties with the counterparty's account",
 	"period_phrases": "Phrases of the Current Month",
+	"last_month_phrases": "Phrases of the Last Month",
 	"fixed_account": "Account of the rule",
 	"directions": "Post Deposits or Post Withdrawals of the rule",
 	"max_amount": "Largest amount of the rule",
