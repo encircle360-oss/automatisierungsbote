@@ -93,6 +93,13 @@ CHARGE_PARAMETERS = (
 		"whatever the case.",
 	),
 	Parameter(
+		"other_phrases",
+		ParameterType.LINES,
+		"Phrases of the Other Kind",
+		"The words that mark a row of the other kind in its text, interest for a fee and a fee for interest, one per "
+		"line; a row that names both kinds is left to a person.",
+	),
+	Parameter(
 		"max_amount",
 		ParameterType.NUMBER,
 		"Largest Amount",
@@ -484,15 +491,16 @@ def _charge(action: str, kind: ChargeKind, context: Context, parameters: Mapping
 		own_bank = context.settings.own_bank(row.account)
 		bound = normalise_amount(parameters.get("max_amount"))
 		codes, phrases = _strings(parameters.get("codes")), _strings(parameters.get("phrases"))
+		other = _strings(parameters.get("other_phrases"))
 		fee = kind is ChargeKind.FEE
 		settings = ChargeSettings(
 			account=row.account,
 			max_fee=bound if fee else Decimal(0),
 			max_interest=Decimal(0) if fee else bound,
 			fee_codes=codes if fee else (),
-			fee_phrases=phrases if fee else (),
+			fee_phrases=phrases if fee else other,
 			interest_codes=() if fee else codes,
-			interest_phrases=() if fee else phrases,
+			interest_phrases=other if fee else phrases,
 			bank_names=own_bank.names,
 			bank_ibans=own_bank.ibans,
 			accept_unknown_counterparty=parameters.get("accept_unknown_counterparty") is True,
@@ -513,8 +521,9 @@ def _strings(value: object) -> tuple[str, ...]:
 
 def build_fee(context: Context, parameters: Mapping[str, object]) -> dict[str, object]:
 	"""A bank fee: a Bank Entry from the bank's ledger account to the fee expense account, without tax lines. The
-	parameters give the bank transaction codes (`codes`), the phrases of the text (`phrases`), the largest fee
-	(`max_amount`) and whether a row without a counterparty is the bank's own (`accept_unknown_counterparty`)."""
+	parameters give the bank transaction codes (`codes`), the phrases of the text (`phrases`), the phrases of interest
+	that leave a row to a person (`other_phrases`), the largest fee (`max_amount`) and whether a row without a
+	counterparty is the bank's own (`accept_unknown_counterparty`)."""
 	return _charge(FEE, ChargeKind.FEE, context, parameters)
 
 
