@@ -49,6 +49,7 @@ def register(registry: Registry) -> None:
 				parameters=PARAMETERS[name],
 				describe=views.describe_proposal,
 				summary=views.SUMMARIES[name],
+				title=views.ACTION_TITLES[name],
 			),
 			pack=NAME,
 		)
@@ -75,6 +76,7 @@ def register(registry: Registry) -> None:
 			compared=False,
 			describe=views.describe_label,
 			summary=views.SUMMARIES[labels.LABEL],
+			title=views.ACTION_TITLES[labels.LABEL],
 		),
 		pack=NAME,
 	)

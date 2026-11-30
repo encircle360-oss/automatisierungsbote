@@ -69,12 +69,17 @@ FEE_SUFFIX = "-fee"
 GRANULARITIES = ("month", "quarter")
 
 FACTS = (
-	Fact("bank_transaction", FactType.CODE, "Bank Transaction"),
-	Fact("bank_account", FactType.TEXT, "Bank Account"),
-	Fact("company", FactType.TEXT, "Company"),
-	Fact("direction", FactType.CODE, "Direction (deposit or withdrawal)"),
+	Fact("bank_transaction", FactType.CODE, "Bank Transaction", document_type="Bank Transaction"),
+	Fact("bank_account", FactType.TEXT, "Bank Account", document_type="Bank Account"),
+	Fact("company", FactType.TEXT, "Company", document_type="Company"),
+	Fact(
+		"direction",
+		FactType.CODE,
+		"Direction (deposit or withdrawal)",
+		choices=(("deposit", "Deposit"), ("withdrawal", "Withdrawal")),
+	),
 	Fact("amount", FactType.NUMBER, "Amount"),
-	Fact("currency", FactType.CODE, "Currency"),
+	Fact("currency", FactType.CODE, "Currency", document_type="Currency"),
 	Fact("booking_date", FactType.DATE, "Booking date"),
 	Fact("counterparty_name", FactType.TEXT, "Counterparty name"),
 	Fact("counterparty_iban", FactType.CODE, "Counterparty IBAN"),
@@ -95,7 +100,8 @@ FACTS = (
 	Fact("counterparty_is_own_account", FactType.BOOLEAN, "Counterparty is an own account"),
 	Fact("counterparty_stopped", FactType.BOOLEAN, "Counterparty is on the stop list"),
 )
-"""The facts of a Bank Transaction that a rule may test."""
+"""The facts of a Bank Transaction that a rule may test; a form offers the two directions as a choice and links the
+facts that name a document."""
 
 
 def structured_fields(site_fields: Iterable[str]) -> dict[str, str]:
