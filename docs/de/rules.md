@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 47c8930fe3a1116fd6a3b61f366b0522800753796f8cbff101583ca981a443c0 -->
+<!-- translated from docs/en/rules.md sha256 83cd609ef51a67f5f289204634570645eee7c0f59a6d00ecc26cccd8656c5f7a -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -101,7 +101,7 @@ Der Text, den das Formular schreibt, ist das JSON, das ein Mensch schreiben wür
 
 ## Eine Regel aus einer Entscheidung
 
-Eine Entscheidung, auf die keine Regel zutraf, ist der Ort, an dem eine Regel beginnt. Auf einer solchen Entscheidung und auf einer, zu deren Dokument ein Mensch von Hand einen Beleg gebucht hat, öffnet der Manager mit **Regel daraus anlegen** einen neuen Entwurf einer Regel des Unternehmens der Entscheidung. Nichts wird gespeichert, bis der Manager den Entwurf speichert, und nichts wird freigegeben. Der Entwurf ist aus den Fakten vorbelegt, die die Entscheidung gespeichert hat:
+Eine Entscheidung, auf die keine Regel zutraf, ist der Ort, an dem eine Regel beginnt. Auf einer solchen Entscheidung, auf einer, zu deren Dokument ein Mensch von Hand einen Beleg gebucht hat, und auf einer einer Regel, deren Aktion ein Rückfall ist, etwa ein Vorschlag aus der Historie, öffnet der Manager mit **Regel daraus anlegen** einen neuen Entwurf einer Regel des Unternehmens der Entscheidung. Nichts wird gespeichert, bis der Manager den Entwurf speichert, und nichts wird freigegeben. Der Entwurf ist aus den Fakten vorbelegt, die die Entscheidung gespeichert hat:
 
 - der Auslöser der Entscheidung und der Modus Schatten;
 - Bedingungen mit Gleichheit auf den Fakten, die den Fall erkennen und für ihn bekannt sind, wie das Paket sie für seinen Auslöser erklärt (`Identity`): bei einer Bankzeile die Richtung und der Parteityp der Gegenseite, und die Partei, deren Bankkonto die IBAN oder Kontonummer der Gegenseite trägt ([Die Partei der Gegenseite](accounting.md#die-partei-der-gegenseite)), sonst die IBAN der Gegenseite, sonst ihre Gläubiger-ID, sonst die Mandatsreferenz, sonst ihr Name. Eine Regel, die die Partei prüft, gilt weiter, wenn sich die IBAN der Partei ändert. Betrag, Datum und eine Referenz, die sich je Dokument ändert, sind nie eine Bedingung. Der Text der Zeile wird nur in einem Hinweis über dem Formular genannt, damit der Manager entscheidet, ob Wörter daraus jeden solchen Fall erkennen;

@@ -100,7 +100,7 @@ The text the form writes is the JSON a person would write: keys sorted, two spac
 
 ## A rule from a decision
 
-A decision on which no rule matched is where a rule begins. On such a decision, and on one whose document a person posted by hand, the manager opens with **Create Rule from This Decision** a new draft of an Automation Rule of the decision's company. Nothing is saved until the manager saves the draft, and nothing is released. The draft is prefilled from the facts the decision stored:
+A decision on which no rule matched is where a rule begins. On such a decision, on one whose document a person posted by hand, and on one of a rule whose action is a fallback, such as a proposal from history, the manager opens with **Create Rule from This Decision** a new draft of an Automation Rule of the decision's company. Nothing is saved until the manager saves the draft, and nothing is released. The draft is prefilled from the facts the decision stored:
 
 - the trigger of the decision, and the mode Shadow;
 - conditions with equality on the facts that identify the case and are known for it, as the pack declares them for its trigger (`Identity`): for a bank row the direction and the party type of the counterparty, and the party whose Bank Account carries the counterparty's IBAN or account number ([The party of the counterparty](accounting.md#the-party-of-the-counterparty)), else the counterparty's IBAN, else its creditor id, else the mandate reference, else its name. A rule that tests the party still holds when the party's IBAN changes. The amount, the date and a reference that changes per document are never a condition. The text of the row is only named in a note above the form, for the manager to decide whether words of it identify every such case;

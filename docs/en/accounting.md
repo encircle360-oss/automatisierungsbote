@@ -159,6 +159,22 @@ At the change of the year, the value added tax of December paid in January goes 
 
 **Posted liabilities.** Where the account of a part is one the liabilities of the settings name, the company posts that liability before it pays it, such as the wage tax from the payroll journal. The parts of each period on that account must then clear exactly the open liabilities of that period, as the general ledger counts them by month or quarter, and no liability of an older period of the account may be open, because the reader of the general ledger counts a payment against the oldest open period first (`tax_liability_cleared`; otherwise `tax_liability_not_open` or `older_tax_liability_open`). The posting debits these liabilities, each with its party, by the role `liability`. A part whose period the settings do not count in, such as a quarter on an account counted by month, finds nothing open. A refund to such an account is left to a person (`tax_refund_of_posted_liability`). A part on an account the settings do not name is posted directly to it.
 
+## Proposals from history
+
+`history.py` and the action `bank.history_proposal` propose, for a row no other rule takes, the booking the earlier rows of the same counterparty received. The action is a **fallback** ([Rule model](rules.md#outcomes)): a rule with it yields to every other rule that matches or could match the row, and its best outcome is a proposal in every mode, also in Shadow, so it never posts by itself.
+
+**The same counterparty** is the same direction on the same Bank Account of the same company, with the first known of the row's IBAN, its account number and its name, without regard to case and runs of blanks (`history_key`), never a mix: a row with an IBAN is compared only with rows of that IBAN. A row whose IBAN cannot be read has no key. The site reads at most `window` of the latest earlier rows of the key that are reconciled, dated before the row and at most `max_age_days` before it, by the indexed fields `bank_party_iban`, `bank_party_account_number` and `bank_party_name` of Bank Transaction, which installing and migrating index, and their submitted vouchers. A row with a voucher that is no longer submitted, as a booking that was undone, does not count, and rows of another company or Bank Account are never read.
+
+**The shape of an earlier booking** (`shape_of`) is a payment to or from one customer or supplier (a Payment Entry, or a Bank Entry whose other line names the party), or a Bank Entry between the bank and one other account without a party. A split over several accounts, several vouchers or anything else has no shape.
+
+**What it proposes:** when at least `min_history` (2) of the latest `window` (5) earlier bookings were found and all have the same shape (`history_unanimous`, with how many and the latest date, then one `history_booking` per booking with its voucher and its row, each linked), the shape with the amount and date of this row: a payment to the party through the allocation of [Payment to the party of an IBAN](#payment-to-the-party-of-an-iban), allocated to the open invoices it finds or on account, or a posting to the account within what [Posting to a fixed account](#posting-to-a-fixed-account) may post to. Too few bookings is `history_too_short`, another shape among them `history_not_unanimous`. The thresholds are parameters of the rule (**Least Earlier Bookings**, **Latest Bookings That Must Agree**, **Oldest Booking in Days**); empty, they are 2, 5 and 400.
+
+**What it leaves alone:** a row that names no counterparty (`history_no_counterparty`); a counterparty the company knows as an own Bank Account, the payment service or a payee of its liabilities (`history_counterparty_of_own_rule`, see [What the company knows the counterparty as](#the-party-of-the-counterparty)); one on the stop list (`counterparty_stopped`); an account several parties share in the master data (`history_shared_identifier`); and one the master data give another party than its earlier bookings (`history_other_party`). Rows of the kinds the other rules take are left to them by the fallback.
+
+**Checks.** `bank.history_target_allowed` protects the books: the party must be enabled, not frozen and, for a supplier, not on hold, and the account must be one a posting to a fixed account may post to. `bank.history_iban_known` bars only automation, which the action never has anyway: it fails for a payment whose party the master data do not know the row's IBAN for, and so a person who confirms may remember the IBAN for the party ([Remembering the payer's IBAN](#remembering-the-payers-iban)); the general rule of the suppliers or customers then takes the next rows of that IBAN. `execute` reads the Bank Accounts once more and refuses a payment when they name another party for the IBAN now.
+
+**From a proposal to a rule.** For a posting to an account, **Create Rule from This Decision** is offered on every decision of the rule, and on a confirmed one suggests the posting to a fixed account with that account ([Rule model](rules.md#a-rule-from-a-decision)). For a payment, the remedy above records the IBAN in the master data instead of making a rule.
+
 ## Guards
 
 `guards.py` holds predicates that must pass before a row may be posted automatically. Each is certain when it passes and not certain when it fails or cannot tell:
@@ -493,6 +509,7 @@ A starter rule names no account in its conditions. Its action takes every accoun
 | `bank.third_party_money.<company>`, **optional** | `service_event_code` equals `T0006` and `direction` equals deposit; or `service_event_code` equals `T1107` and `direction` equals withdrawal | `bank.account_posting` to the account the manager chooses, both directions, at most 1000 | Bank Account of the Payment Service; loaded only when chosen |
 | `bank.direct_debit_return.<company>` | `direction` equals withdrawal and `transaction_type` matches `retoure\|rücklast\|ruecklast\|rückbelast\|rueckbelast\|returned direct debit`; or `direction` equals withdrawal and `description` matches the same | `bank.direct_debit_return` without a clearing account; always a proposal | none |
 | `bank.tax_office.<company>` | `counterparty_iban` is one of the IBANs of the payees of `wage_tax`, in both directions | `bank.tax_payment` without accounts: the manager chooses them before the release | Liability Accounts and Payees: the account of `wage_tax` and a payee with an IBAN |
+| `bank.history.<company>` | `direction` is set and one of `counterparty_iban`, `counterparty_account_number` and `counterparty_name` is set, one group each | `bank.history_proposal` with `min_history` 2, `window` 5 and `max_age_days` 400; a fallback, only ever proposed, see [Proposals from history](#proposals-from-history) | none |
 
 Every rule has the parameter `remark`, a template of the remark of its voucher such as `Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}`. A rule adds no check of its own: the checks of its action apply, the thirteen of [Checks on a site](#checks-on-a-site), for an invoice also `bank.counterparty_of_party` and `bank.counterparty_not_other_party`, and for a posting to a fixed account also `bank.account_allowed` and `bank.amount_bound`. The phrases, the bounds and the patterns are parameters and conditions of a draft: a manager reviews them before the release and changes them where the bank of the company writes otherwise.
 
@@ -630,6 +647,15 @@ Interest is never posted automatically, whatever its mode. The VAT prepayment is
 | `tax_liability_not_open` | No posted liability of the part's period is open with its amount. |
 | `older_tax_liability_open` | A posted liability of an older period of the same account is still open. |
 | `tax_refund_of_posted_liability` | A refund to an account of posted liabilities is left to a person. |
+| `history_unanimous` | The latest earlier rows of the counterparty were all booked the same way; `count` and `date` of the latest. |
+| `history_booking` | One earlier booking a proposal from history rests on: `date`, `voucher` with `voucher_type`, and `row`. |
+| `history_too_short` | Fewer earlier bookings than the rule needs; `count` and `needed`. |
+| `history_not_unanimous` | The latest `count` earlier bookings were not all booked the same way. |
+| `history_no_counterparty` | The row names no IBAN, account number or name to look up its history by. |
+| `history_counterparty_of_own_rule` | The counterparty is one whose rows a rule of its own takes; `kind` as `counterparty_known_as` names it. |
+| `history_shared_identifier` | `count` parties share the counterparty's account in the master data. |
+| `history_other_party` | The master data name `party` for the counterparty's account, not the party of its history. |
+| `no_party_paid` | The voucher pays no party. |
 | `counterparty_stopped` | The counterparty IBAN is on the stop list. |
 | `counterparty_not_stopped` | The counterparty IBAN is not on the stop list, or unknown. |
 | `amount_within_cap` | The amount is at most the cap. |
