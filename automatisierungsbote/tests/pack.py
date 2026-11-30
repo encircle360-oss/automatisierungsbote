@@ -5,21 +5,28 @@ It declares a trigger on Note, three facts of a note, the action that makes a To
 that action and a prompt template, so that a rule can be saved, released and confirmed on a real site and its ToDo
 undone by an explicit cancel. For the engine it declares a trigger on the submit of a Bank Transaction with three
 facts of the transaction, a comparer that agrees with a ToDo a person made about the transaction when it says
-what the action would have said, and a prompt template that classifies the transaction by its description. Nothing of it touches the books: the transactions have no bank account and are
-never reconciled."""
+what the action would have said, and a prompt template that classifies the transaction by its description. For the
+link parameters it declares, on request, an action that takes a supplier, a list of suppliers, an account of the
+rule's company and an active employee of it. Nothing of it touches the books: the transactions have no bank account
+and are never reconciled."""
 
 from decimal import Decimal
 
 import frappe
 
+from automatisierungsbote.core.display import ProposalView, Sentence
 from automatisierungsbote.core.questions import Classification
 from automatisierungsbote.core.registry import (
+	RULE_COMPANY,
 	Action,
 	Check,
 	Comparer,
 	Fact,
 	FactProvider,
 	FactType,
+	LinkFilter,
+	Parameter,
+	ParameterType,
 	PromptTemplate,
 	Registry,
 	Trigger,
@@ -45,6 +52,39 @@ TRANSACTION_TEMPLATE = "transaction.kind"
 NOTE_ACTION = "todo.note"
 """An action whose shadow decisions are not compared, as one that posts nothing declares it."""
 KINDS = ("fee", "other")
+LINK_ACTION = "todo.linked"
+"""An action whose parameters name documents: no pack of the app declares one yet."""
+SUPPLIER = Parameter("supplier", ParameterType.LINK, "Supplier of the ToDo", document_type="Supplier")
+LINK_PARAMETERS = (
+	SUPPLIER,
+	Parameter("suppliers", ParameterType.LINKS, "Suppliers of the ToDo", document_type="Supplier"),
+	Parameter(
+		"account",
+		ParameterType.LINK,
+		"Account of the ToDo",
+		document_type="Account",
+		filters=(
+			LinkFilter("company", "=", RULE_COMPANY, "accounts of the company of the rule"),
+			LinkFilter("is_group", "=", 0, "accounts that are no group"),
+			LinkFilter(
+				"account_type",
+				"not in",
+				("Bank", "Cash", "Receivable", "Payable"),
+				"accounts whose type is not Bank, Cash, Receivable or Payable",
+			),
+		),
+	),
+	Parameter(
+		"employee",
+		ParameterType.LINK,
+		"Employee of the ToDo",
+		document_type="Employee",
+		filters=(
+			LinkFilter("company", "=", RULE_COMPANY, "employees of the company of the rule"),
+			LinkFilter("status", "=", "Active", "active employees"),
+		),
+	),
+)
 
 
 def applies(document) -> bool:
@@ -85,6 +125,22 @@ def build(facts, parameters) -> dict:
 	if answer_as:
 		preview["kind"] = str(facts.get(answer_as) or "")
 	return preview
+
+
+def build_linked(facts, parameters) -> dict:
+	"""The ToDo to make, with the documents the rule names."""
+	return build(facts, parameters) | {
+		key: parameters.get(key) or "" for key in ("supplier", "account", "employee")
+	}
+
+
+def describe_linked(preview) -> ProposalView:
+	"""The ToDo for the supplier, which reads with its title."""
+	if not preview.get("supplier"):
+		return ProposalView(Sentence("A ToDo"))
+	return ProposalView(
+		Sentence("A ToDo for {supplier}", {"supplier": SUPPLIER.reference(preview["supplier"])})
+	)
 
 
 def execute(preview) -> dict:
@@ -204,6 +260,16 @@ def register_transactions(
 	)
 
 
+def register_links(registry: Registry) -> None:
+	"""The action with link parameters, beside the declarations of `register`."""
+	registry.declare(
+		Action(
+			LINK_ACTION, build_linked, execute, undo, parameters=LINK_PARAMETERS, describe=describe_linked
+		),
+		pack=NAME,
+	)
+
+
 def registry(**replacements) -> Registry:
 	"""The registry of the test pack; a test may replace the execute function of its action."""
 	built = Registry()
@@ -216,4 +282,11 @@ def engine_registry(*, execute=execute, **replacements) -> Registry:
 	of the action, the facts and the filter of the transactions, and the comparer."""
 	built = registry(execute=execute)
 	register_transactions(built, **replacements)
+	return built
+
+
+def linked_registry() -> Registry:
+	"""The registry of the test pack with the trigger on bank transactions and the action with link parameters."""
+	built = engine_registry()
+	register_links(built)
 	return built

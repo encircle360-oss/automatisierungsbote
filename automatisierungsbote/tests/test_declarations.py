@@ -6,8 +6,10 @@ from dataclasses import replace
 from types import ModuleType
 from unittest import TestCase
 
+from automatisierungsbote.core.display import Formatter, Found, InvalidView, Reference, text
 from automatisierungsbote.core.questions import Choice, Classification, Extraction, Field
 from automatisierungsbote.core.registry import (
+	RULE_COMPANY,
 	Action,
 	Check,
 	Comparer,
@@ -19,6 +21,7 @@ from automatisierungsbote.core.registry import (
 	Identity,
 	InvalidEntry,
 	Kind,
+	LinkFilter,
 	Parameter,
 	ParameterType,
 	PromptTemplate,
@@ -338,7 +341,9 @@ class ValidationTest(TestCase):
 		)
 		self.assertEqual(action.parameter("phrases"), parameters[1])
 		self.assertIsNone(action.parameter("codes"))
-		self.assertEqual([item.value for item in ParameterType], ["check", "number", "lines", "text"])
+		self.assertEqual(
+			[item.value for item in ParameterType], ["check", "number", "lines", "text", "link", "links"]
+		)
 
 	def test_a_parameter_has_a_plain_key_a_known_type_a_label_and_placeholders_only_for_a_text(self):
 		self.assertRefused(Parameter, "Max Amount", "number", "Largest amount")
@@ -350,6 +355,90 @@ class ValidationTest(TestCase):
 		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders="amount")
 		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders=("Amount",))
 		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders=("amount", "amount"))
+
+	def test_a_link_names_its_document_type_and_may_declare_filters(self):
+		group = LinkFilter("is_group", "=", False, "accounts that are no group")
+		types = LinkFilter(
+			"account_type", "not in", ["Bank", "Cash"], "accounts that are no bank and no cash"
+		)
+		account = Parameter("account", "link", "Account", document_type="Account", filters=[group, types])
+		suppliers = Parameter("suppliers", ParameterType.LINKS, "Suppliers", document_type="Supplier")
+		self.assertEqual(
+			(account.type, account.document_type, account.filters), ("link", "Account", (group, types))
+		)
+		self.assertEqual((suppliers.type, suppliers.filters), (ParameterType.LINKS, ()))
+		self.assertEqual((group.value, types.value), (0, ("Bank", "Cash")))
+		for kind in ("link", "links"):
+			with self.subTest(kind=kind):
+				self.assertRefused(Parameter, "account", kind, "Account")
+				self.assertRefused(Parameter, "account", kind, "Account", document_type=" ")
+				self.assertRefused(Parameter, "account", kind, "Account", document_type="Account:1")
+				self.assertRefused(Parameter, "account", kind, "Account", document_type=1)
+				self.assertRefused(
+					Parameter, "account", kind, "Account", document_type="Account", filters=group
+				)
+				self.assertRefused(
+					Parameter, "account", kind, "Account", document_type="Account", filters=("is_group",)
+				)
+				self.assertRefused(
+					Parameter, "account", kind, "Account", document_type="Account", placeholders=("amount",)
+				)
+		for kind in ("check", "number", "lines", "text"):
+			with self.subTest(kind=kind):
+				self.assertRefused(Parameter, "account", kind, "Account", document_type="Account")
+				self.assertRefused(Parameter, "account", kind, "Account", filters=(group,))
+
+	def test_a_filter_of_a_link_has_a_field_a_comparison_a_value_and_says_what_it_requires(self):
+		self.assertEqual(LinkFilter("company", "=", RULE_COMPANY, "of the company").value, RULE_COMPANY)
+		self.assertEqual(LinkFilter("status", "!=", "Left", "employees who have not left").value, "Left")
+		self.assertEqual(LinkFilter("lft", "!=", 3, "not the third").value, 3)
+		self.assertEqual(repr(RULE_COMPANY), "RULE_COMPANY")
+		self.assertRefused(LinkFilter, "Company", "=", "A", "of the company")
+		self.assertRefused(LinkFilter, None, "=", "A", "of the company")
+		self.assertRefused(LinkFilter, "company", "like", "A%", "of the company")
+		self.assertRefused(LinkFilter, "company", "=", None, "of the company")
+		self.assertRefused(LinkFilter, "company", "=", ["A"], "of the company")
+		self.assertRefused(LinkFilter, "company", "=", "A", " ")
+		self.assertRefused(LinkFilter, "company", "=", "A", None)
+		for operator in ("in", "not in"):
+			with self.subTest(operator=operator):
+				self.assertRefused(LinkFilter, "account_type", operator, "Bank", "no bank")
+				self.assertRefused(LinkFilter, "account_type", operator, [], "no bank")
+				self.assertRefused(LinkFilter, "account_type", operator, ["Bank", 1], "no bank")
+				self.assertRefused(LinkFilter, "account_type", operator, 1, "no bank")
+				self.assertRefused(LinkFilter, "account_type", operator, [RULE_COMPANY], "no bank")
+
+	def test_a_filter_holds_for_the_value_of_the_field_of_a_document(self):
+		company = LinkFilter("company", "=", RULE_COMPANY, "of the company")
+		self.assertTrue(company.holds("Example GmbH", "Example GmbH"))
+		self.assertFalse(company.holds("Other GmbH", "Example GmbH"))
+		self.assertFalse(company.holds("Example GmbH", None))
+		self.assertFalse(LinkFilter("company", "!=", RULE_COMPANY, "of another company").holds("A", None))
+		self.assertTrue(LinkFilter("company", "!=", RULE_COMPANY, "of another company").holds("A", "B"))
+		group = LinkFilter("is_group", "=", 0, "no group")
+		self.assertTrue(group.holds(0, None))
+		self.assertTrue(group.holds(False, None))
+		self.assertFalse(group.holds(1, None))
+		self.assertFalse(group.holds(None, None))
+		self.assertTrue(LinkFilter("is_group", "=", True, "a group").holds(1, None))
+		self.assertFalse(LinkFilter("status", "!=", "Left", "not left").holds("Left", None))
+		self.assertTrue(LinkFilter("status", "!=", "Left", "not left").holds(None, None))
+		banks = ("Bank", "Cash")
+		self.assertTrue(LinkFilter("account_type", "in", banks, "a bank").holds("Cash", None))
+		self.assertFalse(LinkFilter("account_type", "in", banks, "a bank").holds(None, None))
+		self.assertTrue(LinkFilter("account_type", "not in", banks, "no bank").holds(None, None))
+		self.assertTrue(LinkFilter("account_type", "not in", banks, "no bank").holds("Expense Account", None))
+		self.assertFalse(LinkFilter("account_type", "not in", banks, "no bank").holds("Bank", None))
+
+	def test_a_document_a_link_names_reads_with_its_title_and_links_to_it(self):
+		employee = Parameter("employee", "link", "Employee", document_type="Employee")
+		reference = employee.reference("HR-EMP-00001")
+		self.assertEqual(reference, Reference("HR-EMP-00001", (("Employee", "name"),), titled=True))
+		formatter = Formatter(find=lambda found: Found("Employee", found.value, found.value, "Erika Example"))
+		self.assertEqual(text(reference, formatter), "Erika Example (HR-EMP-00001)")
+		self.assertEqual(text(reference, Formatter()), "HR-EMP-00001")
+		with self.assertRaises(InvalidView):
+			Parameter("remark", "text", "Remark").reference("HR-EMP-00001")
 
 	def test_the_engine_reserves_the_parameter_rule(self):
 		"""The engine passes the rule an action runs for under `rule`, so no action declares a parameter of that name."""

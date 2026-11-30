@@ -4,8 +4,9 @@ read back exactly, and everything else kept as JSON beside them, so that nothing
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.core.canonical import canonical_json
-from automatisierungsbote.core.registry import Parameter, ParameterType
+from automatisierungsbote.core.canonical import canonical_json, freeze
+from automatisierungsbote.core.display import Formatter, Found
+from automatisierungsbote.core.registry import RULE_COMPANY, LinkFilter, Parameter, ParameterType
 from automatisierungsbote.packs.accounting.actions import PARAMETERS
 from automatisierungsbote.packs.accounting.starter import starter_rules
 from automatisierungsbote.records.parameters import (
@@ -13,6 +14,9 @@ from automatisierungsbote.records.parameters import (
 	ParameterProblem,
 	build_parameters,
 	editor_values,
+	link_problems,
+	linked_names,
+	linked_text,
 	parameters_text,
 )
 from automatisierungsbote.records.values import StoredValueError, parse_object
@@ -245,3 +249,232 @@ class ParametersTextTest(TestCase):
 				self.assertEqual(other, {})
 				built = build_parameters(declared, values, other)
 				self.assertEqual(canonical_json(built), canonical_json(parse_object(stored)))
+
+
+COMPANY = "Example GmbH"
+ACCOUNT = Parameter(
+	"account",
+	ParameterType.LINK,
+	"Account",
+	document_type="Account",
+	filters=(
+		LinkFilter("company", "=", RULE_COMPANY, "accounts of the company of the rule"),
+		LinkFilter("is_group", "=", 0, "accounts that are no group"),
+		LinkFilter("account_type", "not in", ("Bank", "Cash"), "accounts that are no bank and no cash"),
+	),
+)
+SUPPLIERS = Parameter("suppliers", ParameterType.LINKS, "Suppliers", document_type="Supplier")
+LINKED = (ACCOUNT, SUPPLIERS, Parameter("note", ParameterType.TEXT, "Note"))
+DOCUMENTS = {
+	("Account", "4900 - Fees - EXG"): {
+		"company": COMPANY,
+		"is_group": 0,
+		"account_type": None,
+		"disabled": 0,
+	},
+	("Account", "1200 - Bank - EXG"): {
+		"company": COMPANY,
+		"is_group": 0,
+		"account_type": "Bank",
+		"disabled": 0,
+	},
+	("Account", "4000 - Expenses - EXG"): {
+		"company": COMPANY,
+		"is_group": 1,
+		"account_type": "",
+		"disabled": 0,
+	},
+	("Account", "4900 - Fees - OTH"): {"company": "Other GmbH", "is_group": 0, "disabled": 0},
+	("Account", "4910 - Old fees - EXG"): {"company": COMPANY, "is_group": 0, "disabled": 1},
+	("Account", "4920 - Fees - EXG"): {"disabled": 0},
+	("Supplier", "Example Supplies Ltd"): {"disabled": 0},
+	("Supplier", "Example Paper Ltd"): {},
+	("Supplier", "Example Closed Ltd"): {"disabled": 1},
+}
+
+
+def lookup(asked: list):
+	def find(doctype: str, name: str, fields: tuple[str, ...]):
+		asked.append((doctype, name, fields))
+		row = DOCUMENTS.get((doctype, name))
+		return None if row is None else {field: row[field] for field in fields if field in row}
+
+	return find
+
+
+def link_problems_of(parameters: dict, company: str | None = COMPANY) -> list[ParameterProblem]:
+	return list(link_problems(LINKED, parameters, company, lookup([])))
+
+
+class LinkEditorTest(TestCase):
+	def test_a_link_shows_its_name_and_links_their_list_and_both_are_stored_as_they_are(self):
+		stored = (
+			'{"account": "4900 - Fees - EXG", "suppliers": ["Example Supplies Ltd", "Example Paper Ltd"]}'
+		)
+		values, other = editor_values(LINKED, stored)
+		self.assertEqual(
+			values,
+			{
+				"account": "4900 - Fees - EXG",
+				"suppliers": ["Example Supplies Ltd", "Example Paper Ltd"],
+				"note": "",
+			},
+		)
+		self.assertEqual(other, {})
+		self.assertEqual(build_parameters(LINKED, values, other), parse_object(stored))
+		self.assertEqual(
+			canonical_json(build_parameters(LINKED, values, other)), canonical_json(parse_object(stored))
+		)
+		self.assertEqual(editor_values(LINKED, "")[0], {"account": "", "suppliers": [], "note": ""})
+
+	def test_a_stored_value_that_is_no_name_or_list_of_names_stays_beside_the_controls(self):
+		misfits = {
+			"account": (5, " 4900 - Fees - EXG", "", ["4900 - Fees - EXG"], "a\nb"),
+			"suppliers": ("Example Supplies Ltd", [], [5], [" A"], ["A", "A"], [""]),
+		}
+		for key, wrong in misfits.items():
+			for value in wrong:
+				with self.subTest(key=key, value=value):
+					values, other = editor_values(LINKED, canonical_json({key: value}))
+					self.assertEqual(other, {key: value})
+					self.assertIn(values[key], ("", []))
+
+	def test_the_controls_give_a_name_and_a_list_of_distinct_names(self):
+		self.assertEqual(
+			build_parameters(
+				LINKED,
+				{
+					"account": " 4900 - Fees - EXG ",
+					"suppliers": ["Example Supplies Ltd", " Example Paper Ltd ", "", "Example Supplies Ltd"],
+				},
+			),
+			{"account": "4900 - Fees - EXG", "suppliers": ["Example Supplies Ltd", "Example Paper Ltd"]},
+		)
+		self.assertEqual(
+			build_parameters(LINKED, {"suppliers": "Example Supplies Ltd\nExample Paper Ltd\n"}),
+			{"suppliers": ["Example Supplies Ltd", "Example Paper Ltd"]},
+		)
+		self.assertEqual(build_parameters(LINKED, {"account": "", "suppliers": [], "note": None}), {})
+		self.assertEqual(build_parameters(LINKED, {"account": None, "suppliers": None}), {})
+
+	def test_a_control_that_gives_no_name_or_no_list_of_names_is_refused(self):
+		for values, expected in (
+			({"account": 5}, [ParameterProblem("account", "link_invalid", "5")]),
+			({"account": "a\nb"}, [ParameterProblem("account", "link_invalid", "a\nb")]),
+			({"account": ["A"]}, [ParameterProblem("account", "link_invalid", "['A']")]),
+			({"suppliers": 5}, [ParameterProblem("suppliers", "links_invalid", "5")]),
+			({"suppliers": ["A", 5]}, [ParameterProblem("suppliers", "links_invalid", "['A', 5]")]),
+			({"suppliers": ["a\nb"]}, [ParameterProblem("suppliers", "links_invalid", "['a\\nb']")]),
+		):
+			with self.subTest(values=values), self.assertRaises(InvalidParameters) as raised:
+				build_parameters(LINKED, values)
+			self.assertEqual(list(raised.exception.problems), expected)
+
+	def test_the_names_a_stored_value_holds(self):
+		self.assertEqual(linked_names(ACCOUNT, "4900 - Fees - EXG"), ("4900 - Fees - EXG",))
+		self.assertEqual(linked_names(SUPPLIERS, ["A", "B"]), ("A", "B"))
+		self.assertEqual(linked_names(SUPPLIERS, ("A", "B")), ("A", "B"))
+		for parameter, value in ((ACCOUNT, ""), (ACCOUNT, None), (SUPPLIERS, ["A", "A"]), (SUPPLIERS, "A")):
+			with self.subTest(value=value):
+				self.assertIsNone(linked_names(parameter, value))
+		self.assertIsNone(linked_names(LINKED[2], "Note"))
+
+
+class LinkProblemsTest(TestCase):
+	def test_documents_that_exist_are_enabled_and_meet_the_filters_have_no_problem(self):
+		asked: list = []
+		parameters = freeze(
+			{
+				"account": "4900 - Fees - EXG",
+				"suppliers": ["Example Supplies Ltd", "Example Paper Ltd"],
+				"note": "x",
+				"other": 1,
+			}
+		)
+		self.assertEqual(link_problems(LINKED, parameters, COMPANY, lookup(asked)), ())
+		self.assertEqual(
+			asked,
+			[
+				("Account", "4900 - Fees - EXG", ("disabled", "company", "is_group", "account_type")),
+				("Supplier", "Example Supplies Ltd", ("disabled",)),
+				("Supplier", "Example Paper Ltd", ("disabled",)),
+			],
+		)
+
+	def test_a_parameter_that_is_not_set_is_not_looked_up(self):
+		asked: list = []
+		self.assertEqual(link_problems(LINKED, {}, COMPANY, lookup(asked)), ())
+		self.assertEqual(asked, [])
+
+	def test_a_document_that_does_not_exist_or_is_disabled(self):
+		self.assertEqual(
+			link_problems_of(
+				{"account": "4999 - Gone - EXG", "suppliers": ["Example Closed Ltd", "Nobody Ltd"]}
+			),
+			[
+				ParameterProblem("account", "link_missing", "4999 - Gone - EXG"),
+				ParameterProblem("suppliers", "link_disabled", "Example Closed Ltd"),
+				ParameterProblem("suppliers", "link_missing", "Nobody Ltd"),
+			],
+		)
+		self.assertEqual(
+			link_problems_of({"account": "4910 - Old fees - EXG"}),
+			[ParameterProblem("account", "link_disabled", "4910 - Old fees - EXG")],
+		)
+
+	def test_a_document_that_does_not_meet_a_filter_names_what_the_parameter_takes(self):
+		cases = {
+			"1200 - Bank - EXG": ["accounts that are no bank and no cash"],
+			"4000 - Expenses - EXG": ["accounts that are no group"],
+			"4900 - Fees - OTH": ["accounts of the company of the rule"],
+			"4920 - Fees - EXG": [
+				"accounts of the company of the rule",
+				"accounts that are no group",
+				"accounts that are no bank and no cash",
+			],
+		}
+		for name, requirements in cases.items():
+			with self.subTest(name=name):
+				self.assertEqual(
+					link_problems_of({"account": name}),
+					[
+						ParameterProblem("account", "link_unfit", name, requirement)
+						for requirement in requirements
+					],
+				)
+
+	def test_without_the_company_of_the_rule_no_document_meets_a_filter_on_it(self):
+		self.assertEqual(
+			link_problems_of({"account": "4900 - Fees - EXG"}, None),
+			[
+				ParameterProblem(
+					"account", "link_unfit", "4900 - Fees - EXG", "accounts of the company of the rule"
+				)
+			],
+		)
+
+	def test_a_stored_value_that_is_no_name_or_list_of_names(self):
+		self.assertEqual(
+			link_problems_of({"account": 5, "suppliers": ["A", "A"]}),
+			[
+				ParameterProblem("account", "link_invalid", "5"),
+				ParameterProblem("suppliers", "links_invalid", "['A', 'A']"),
+			],
+		)
+
+
+class LinkTextTest(TestCase):
+	def test_each_document_reads_with_its_title_where_the_site_finds_one(self):
+		titles = {"SUP-0001": "Example Supplies Ltd"}
+
+		def find(reference):
+			return Found("Supplier", reference.value, reference.value, titles.get(reference.value))
+
+		formatter = Formatter(find=find)
+		self.assertEqual(
+			linked_text(SUPPLIERS, ["SUP-0001", "SUP-0002"], formatter),
+			"Example Supplies Ltd (SUP-0001); SUP-0002",
+		)
+		self.assertEqual(linked_text(ACCOUNT, "4900 - Fees - EXG", Formatter()), "4900 - Fees - EXG")
+		self.assertEqual(linked_text(ACCOUNT, "", formatter), "")
+		self.assertEqual(linked_text(SUPPLIERS, [], formatter), "")
