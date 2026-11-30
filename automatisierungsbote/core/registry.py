@@ -146,19 +146,21 @@ class Identity:
 	"""Which facts identify a case of a trigger, for a rule a person makes from a decision: `always` the facts a
 	condition tests whenever they are known, such as the direction of a payment; `first_of` the facts of which the
 	first known one is tested, such as the counterparty's IBAN, else its creditor id, else its name; `suggested` the
-	facts that are only named to the person as a suggestion, such as a text that changes from case to case. None of
-	them is a fact that changes per document, such as an amount or a date."""
+	facts that are only named to the person as a suggestion, such as a text that changes from case to case; and
+	`name_from` the facts whose first known value names the rule's key, such as the counterparty's name. None of them
+	is a fact that changes per document, such as an amount or a date."""
 
 	always: tuple[str, ...] = ()
 	first_of: tuple[str, ...] = ()
 	suggested: tuple[str, ...] = ()
+	name_from: tuple[str, ...] = ()
 
 	def __post_init__(self) -> None:
-		for label in ("always", "first_of", "suggested"):
+		for label in ("always", "first_of", "suggested", "name_from"):
 			object.__setattr__(self, label, _names("the identity of a case", label, getattr(self, label)))
 
 	def facts(self) -> tuple[str, ...]:
-		return tuple(dict.fromkeys((*self.always, *self.first_of, *self.suggested)))
+		return tuple(dict.fromkeys((*self.always, *self.first_of, *self.suggested, *self.name_from)))
 
 
 @dataclass(frozen=True)

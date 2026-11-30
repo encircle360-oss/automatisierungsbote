@@ -191,3 +191,10 @@ class DraftTest(TestCase):
 		notes = draft(facts_declared=())["notes"]
 		self.assertIn("description reads", render(notes[0], Formatter()))
 		self.assertIsInstance(notes[0], Sentence)
+
+	def test_a_suggested_fact_that_is_not_known_is_not_named(self):
+		facts = {key: value for key, value in STORED.items() if key != "description"}
+		self.assertEqual(said(draft(facts)["notes"]), [NO_ACTION_TEXT])
+
+
+NO_ACTION_TEXT = "No action is chosen: choose the action the rule takes, and its parameters."
