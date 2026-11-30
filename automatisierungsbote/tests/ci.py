@@ -23,6 +23,12 @@ DOCTYPES = (
 CUSTOM_FIELDS = ("Journal Entry-automation_decision", "Payment Entry-automation_decision")
 # The indexes the party of a counterparty is looked up by, made without a Property Setter.
 BANK_ACCOUNT_INDEXES = ("iban_index", "bank_account_no_index")
+# The indexes the earlier rows of a counterparty are looked up by.
+BANK_TRANSACTION_INDEXES = (
+	"bank_party_iban_index",
+	"bank_party_account_number_index",
+	"bank_party_name_index",
+)
 ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote Reviewer", "Automatisierungsbote")
 REPORTS = ("Automatic Postings by Month", "Open Money in Transit", "Rule Register", "Shadow Comparison")
 PRINT_FORMAT = "Rule Sheet"
@@ -56,6 +62,8 @@ def check_the_site_with_the_app():
 		assert frappe.db.count("Custom Field", {"name": field}) == 1, field
 	for index in BANK_ACCOUNT_INDEXES:
 		assert frappe.db.has_index("tabBank Account", index), index
+	for index in BANK_TRANSACTION_INDEXES:
+		assert frappe.db.has_index("tabBank Transaction", index), index
 	assert not frappe.db.exists("Property Setter", {"doc_type": "Bank Account", "property": "search_index"})
 
 
@@ -105,6 +113,8 @@ def check_the_site_without_the_app():
 		assert not frappe.db.exists("Custom Field", field), field
 	for index in BANK_ACCOUNT_INDEXES:
 		assert not frappe.db.has_index("tabBank Account", index), index
+	for index in BANK_TRANSACTION_INDEXES:
+		assert not frappe.db.has_index("tabBank Transaction", index), index
 	for role in ROLES:
 		assert not frappe.db.exists("Role", role), role
 		assert not frappe.db.exists("Has Role", {"role": role}), role
