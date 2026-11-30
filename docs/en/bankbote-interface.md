@@ -194,7 +194,7 @@ Records in the decision log that the person undid, where it was posted, a vouche
 
 ## rule_draft(decision)
 
-Saves a draft of a rule made from a decision, through the app's own drafting (Create Rule from This Decision): a rule of the decision's company in the mode Shadow, on the trigger of the row, with conditions on the facts that identify the row (its direction, and the first known of the counterparty's IBAN, creditor id, mandate reference and name), the action the voucher suggests and a key. Its parameters stay empty, and its title is "Made from decision" with the name of the decision. Nothing is released.
+Saves a draft of a rule made from a decision, through the app's own drafting (Create Rule from This Decision): a rule of the decision's company in the mode Shadow, on the trigger of the row, with conditions on the facts that identify the row (its direction and the party type of the counterparty, and the first known of the counterparty's party, IBAN, creditor id, mandate reference and name), the action the voucher suggests and a key. Its parameters stay empty, and its title is "Made from decision" with the name of the decision. Nothing is released.
 
 **Argument.** `decision`: the name of a decision on which no rule matched, or whose row a person posted, such as the decision returned by `record_manual`.
 

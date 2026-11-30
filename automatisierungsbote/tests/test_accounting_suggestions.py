@@ -14,7 +14,9 @@ from automatisierungsbote.packs.accounting.plans import (
 	LIABILITY_PAYMENT,
 	TRANSFER_LEG,
 )
+from automatisierungsbote.packs.accounting.reading import FACTS
 from automatisierungsbote.packs.accounting.suggestions import IDENTITY, suggested_action
+from automatisierungsbote.records.drafts import draft_rule
 from automatisierungsbote.tests.test_accounting_plans import SETTINGS
 
 BANK = "Giro account"
@@ -90,12 +92,75 @@ class RegisteredTest(TestCase):
 		registry = build([accounting])
 		trigger = registry.trigger(accounting.TRIGGER)
 		self.assertIs(trigger.identity, IDENTITY)
-		self.assertEqual(IDENTITY.always, ("direction",))
+		self.assertEqual(IDENTITY.always, ("direction", "counterparty_party_type"))
 		self.assertEqual(
-			IDENTITY.first_of, ("counterparty_iban", "creditor_id", "mandate_reference", "counterparty_name")
+			IDENTITY.first_of,
+			(
+				"counterparty_party",
+				"counterparty_iban",
+				"creditor_id",
+				"mandate_reference",
+				"counterparty_name",
+			),
 		)
 		self.assertEqual((IDENTITY.suggested, IDENTITY.name_from), (("description",), ("counterparty_name",)))
 		comparer = registry.comparer(accounting.COMPARER)
 		self.assertIs(comparer.describe, site.describe_compared)
 		self.assertIs(comparer.suggest, site.suggest)
 		self.assertTrue(callable(views.describe_voucher))
+
+
+class IdentityTest(TestCase):
+	"""A rule made from a decision tests the party of the counterparty where its master data name one, so that it
+	still holds when the party's IBAN changes; without a party it tests the IBAN as before."""
+
+	def conditions(self, **facts) -> list[tuple[str, object]]:
+		trigger = build([accounting]).trigger(accounting.TRIGGER)
+		draft = draft_rule(
+			company="Example Trading GmbH",
+			trigger=trigger,
+			facts={"direction": "withdrawal", "counterparty_iban": "DE06123456780000000005", **facts},
+			facts_declared=FACTS,
+			action=None,
+			suffix=None,
+			taken=(),
+		)
+		return [(row["fact"], row["value"]) for row in draft["conditions"]]
+
+	def test_one_party_identifies_the_row(self):
+		self.assertEqual(
+			self.conditions(
+				counterparty_party="Example Supplies Ltd",
+				counterparty_party_type="Supplier",
+				counterparty_party_count=1,
+			),
+			[
+				("direction", "withdrawal"),
+				("counterparty_party_type", "Supplier"),
+				("counterparty_party", "Example Supplies Ltd"),
+			],
+		)
+
+	def test_without_one_party_the_iban_identifies_the_row(self):
+		cases = (
+			{},
+			{"counterparty_party": None, "counterparty_party_type": None, "counterparty_party_count": 0},
+		)
+		for facts in cases:
+			with self.subTest(facts=facts):
+				self.assertEqual(
+					self.conditions(**facts),
+					[("direction", "withdrawal"), ("counterparty_iban", "DE06123456780000000005")],
+				)
+
+	def test_a_shared_iban_keeps_the_iban_and_names_the_party_type(self):
+		self.assertEqual(
+			self.conditions(
+				counterparty_party=None, counterparty_party_type="Supplier", counterparty_party_count=2
+			),
+			[
+				("direction", "withdrawal"),
+				("counterparty_party_type", "Supplier"),
+				("counterparty_iban", "DE06123456780000000005"),
+			],
+		)

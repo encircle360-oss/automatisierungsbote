@@ -330,6 +330,16 @@ Counterparty account number,Kontonummer der Gegenseite
 Counterparty is an own account,Gegenseite ist ein eigenes Konto
 Counterparty is on the stop list,Gegenseite ist gesperrt
 Counterparty name,Name der Gegenseite
+Party of the counterparty,Partei der Gegenseite
+Party type of the counterparty,Parteityp der Gegenseite
+Parties with the counterparty's account,Parteien mit dem Konto der Gegenseite
+Customer,Kunde
+Supplier,Lieferant
+Employee,Mitarbeiter
+Source of the end-to-end reference,Herkunft der Ende-zu-Ende-Referenz
+Source of the mandate reference,Herkunft der Mandatsreferenz
+Source of the creditor id,Herkunft der Gläubiger-ID
+Structured field,Strukturiertes Feld
 Creditor id,Gläubiger-ID
 Direction (deposit or withdrawal),Richtung (Eingang oder Ausgang)
 End-to-end reference,Ende-zu-Ende-Referenz

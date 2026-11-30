@@ -19,14 +19,22 @@ from automatisierungsbote.packs.accounting.plans import (
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 
 IDENTITY = Identity(
-	always=("direction",),
-	first_of=("counterparty_iban", "creditor_id", "mandate_reference", "counterparty_name"),
+	always=("direction", "counterparty_party_type"),
+	first_of=(
+		"counterparty_party",
+		"counterparty_iban",
+		"creditor_id",
+		"mandate_reference",
+		"counterparty_name",
+	),
 	suggested=("description",),
 	name_from=("counterparty_name",),
 )
-"""A row is identified by its direction and its counterparty: the IBAN, else the creditor id, else the mandate
-reference, else the name. Its text changes from row to row and is only a suggestion; its amount, date and references
-never identify it."""
+"""A row is identified by its direction and its counterparty: the party whose Bank Account carries the counterparty's
+IBAN or account number, with its party type, so that the rule still holds when the party's IBAN changes; else the
+IBAN, else the creditor id, else the mandate reference, else the name. The party type is also tested where several
+parties of one type share the IBAN. Its text changes from row to row and is only a suggestion; its amount, date and
+references never identify it."""
 
 INVOICE_PAYMENTS = {("Sales Invoice", "Receive"), ("Purchase Invoice", "Pay")}
 

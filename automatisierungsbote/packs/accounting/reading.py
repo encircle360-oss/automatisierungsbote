@@ -5,9 +5,14 @@ The transport of the bank data may add structured fields to Bank Transaction (`S
 only where the site has it, and a missing field or an empty value is unknown. For the rows of a payment service the
 event code is the stock field `transaction_type`, and as long as the structured field for the bank reference is
 missing or empty, the reference is read from the line `Bank reference: <value>` that the transport writes into the
-description."""
+description. Likewise the end-to-end reference, the mandate reference and the creditor id are read from the SEPA tags
+of the description where their fields are missing or empty, as on the rows delivered before the bank sent them.
+
+The party of the counterparty comes from the Bank Accounts of the site's parties that the site has looked up for the
+row's IBAN or account number (`counterparty_identifier`); which of them count is decided here (`party_facts`)."""
 
 import math
+import re
 from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
@@ -68,6 +73,42 @@ BANK_REFERENCE_LABEL = "Bank reference: "
 FEE_SUFFIX = "-fee"
 GRANULARITIES = ("month", "quarter")
 
+IBAN_IDENTIFIER, ACCOUNT_NUMBER_IDENTIFIER = "iban", "account_number"
+PARTY_TYPES = ("Customer", "Supplier", "Employee")
+"""The party types whose Bank Accounts name the party of a counterparty."""
+ACTIVE_EMPLOYEE = "Active"
+
+FROM_FIELD, FROM_DESCRIPTION = "field", "description"
+SEPA_TAGS: Mapping[str, str] = {
+	"end_to_end_reference": "EREF",
+	"mandate_reference": "MREF",
+	"creditor_id": "CRED",
+}
+"""The tag of each SEPA identifier in a description, by the name of its fact."""
+# The tags of the German SEPA purpose text; a value ends before the next of them.
+NEXT_TAGS = (
+	"EREF",
+	"KREF",
+	"MREF",
+	"CRED",
+	"DEBT",
+	"DBET",
+	"COAM",
+	"OAMT",
+	"SVWZ",
+	"ABWA",
+	"ABWE",
+	"IBAN",
+	"BIC",
+)
+NEXT_TAG = re.compile(rf"\s+(?:{'|'.join(NEXT_TAGS)})(?:\+|:)")
+# The characters SEPA allows in a reference, without the blank and without `+`, which would glue two tags together.
+SEPA_REFERENCE = re.compile(r"[A-Za-z0-9/?:().,'-]{1,35}")
+CREDITOR_ID = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{3}[A-Z0-9]{1,28}")
+NOT_PROVIDED = "NOTPROVIDED"
+
+SOURCES = ((FROM_FIELD, "Structured field"), (FROM_DESCRIPTION, "Description"))
+
 FACTS = (
 	Fact("bank_transaction", FactType.CODE, "Bank Transaction", document_type="Bank Transaction"),
 	Fact("bank_account", FactType.TEXT, "Bank Account", document_type="Bank Account"),
@@ -90,6 +131,14 @@ FACTS = (
 	Fact("end_to_end_reference", FactType.CODE, "End-to-end reference"),
 	Fact("mandate_reference", FactType.CODE, "Mandate reference"),
 	Fact("creditor_id", FactType.CODE, "Creditor id"),
+	*(
+		Fact(f"{key}_source", FactType.CODE, label, choices=SOURCES)
+		for key, label in (
+			("end_to_end_reference", "Source of the end-to-end reference"),
+			("mandate_reference", "Source of the mandate reference"),
+			("creditor_id", "Source of the creditor id"),
+		)
+	),
 	Fact("bank_transaction_code", FactType.CODE, "Bank transaction code"),
 	Fact("bank_transaction_code_addition", FactType.CODE, "Addition to the bank transaction code"),
 	Fact("purpose_code", FactType.CODE, "Purpose code"),
@@ -99,6 +148,14 @@ FACTS = (
 	Fact("service_related_record", FactType.CODE, "Related record of the payment service"),
 	Fact("counterparty_is_own_account", FactType.BOOLEAN, "Counterparty is an own account"),
 	Fact("counterparty_stopped", FactType.BOOLEAN, "Counterparty is on the stop list"),
+	Fact("counterparty_party", FactType.CODE, "Party of the counterparty"),
+	Fact(
+		"counterparty_party_type",
+		FactType.CODE,
+		"Party type of the counterparty",
+		choices=tuple((party_type, party_type) for party_type in PARTY_TYPES),
+	),
+	Fact("counterparty_party_count", FactType.NUMBER, "Parties with the counterparty's account"),
 )
 """The facts of a Bank Transaction that a rule may test; a form offers the two directions as a choice and links the
 facts that name a document."""
@@ -149,6 +206,115 @@ def bank_reference_in_description(description: object) -> str | None:
 	return found.pop() if len(found) == 1 else None
 
 
+def creditor_id_is_valid(value: object) -> bool:
+	"""Whether a SEPA creditor id has its form and right check digits: the check digits are computed, as for an IBAN,
+	over the national identifier and the country code, without the business code (ISO 7064, modulo 97)."""
+	if not isinstance(value, str):
+		return False
+	identifier = value.upper()
+	if not CREDITOR_ID.fullmatch(identifier):
+		return False
+	digits = "".join(str(int(character, 36)) for character in identifier[7:] + identifier[:4])
+	return int(digits) % 97 == 1
+
+
+def _well_formed(tag: str, value: str) -> bool:
+	return creditor_id_is_valid(value) if tag == "CRED" else SEPA_REFERENCE.fullmatch(value) is not None
+
+
+def sepa_identifier(tag: str, description: object) -> str | None:
+	"""The value of a SEPA tag in a description: `TAG+value` or `TAG: value`, the tag a whole token in upper case
+	and the value one token that ends the text or is followed by the next tag. A value that is malformed (a creditor
+	id with wrong check digits, a token followed by anything but a tag, as when a line break splits it), two
+	different values, or `NOTPROVIDED` give nothing."""
+	if not isinstance(description, str):
+		return None
+	found = set()
+	for match in re.finditer(rf"(?<!\S){tag}(?:\+|: *)(\S*)", description):
+		value, rest = match.group(1), description[match.end() :]
+		if not _well_formed(tag, value) or (rest.strip() and not NEXT_TAG.match(rest)):
+			return None
+		found.add(value)
+	if len(found) != 1:
+		return None
+	value = found.pop()
+	return None if value.upper() == NOT_PROVIDED else value
+
+
+def counterparty_identifier(values: Mapping[str, object]) -> tuple[str, str] | None:
+	"""What identifies the counterparty's account in the master data: the IBAN, normalised, or, for a row without an
+	IBAN, the account number, as `normalise_identifier` gives it. None for a row with neither, and for a row whose
+	IBAN cannot be read, because its account number then does not stand for the account the row names."""
+	iban = values.get("bank_party_iban")
+	if not is_unknown(iban):
+		normalised = normalise_iban(iban)
+		return None if normalised is None else (IBAN_IDENTIFIER, normalised)
+	number = normalise_identifier(values.get("bank_party_account_number"))
+	return None if number is None else (ACCOUNT_NUMBER_IDENTIFIER, number)
+
+
+def iban_forms(iban: str) -> tuple[str, ...]:
+	"""The forms in which ERPNext's forms store a normalised IBAN: as one word and in groups of four, in upper and in
+	lower case."""
+	grouped = " ".join(iban[start : start + 4] for start in range(0, len(iban), 4))
+	return tuple(dict.fromkeys((iban, grouped, iban.lower(), grouped.lower())))
+
+
+def lookup_values(identifier: tuple[str, str]) -> tuple[str, tuple[str, ...]]:
+	"""The field of Bank Account and the values the site looks the identifier up by. The look-up only narrows the
+	Bank Accounts down by an index; `party_facts` compares what it finds normalised."""
+	kind, value = identifier
+	if kind == IBAN_IDENTIFIER:
+		return "iban", iban_forms(value)
+	return "bank_account_no", tuple(dict.fromkeys((value, value.lower())))
+
+
+def _carries(account: Mapping[str, object], identifier: tuple[str, str]) -> bool:
+	kind, value = identifier
+	if kind == IBAN_IDENTIFIER:
+		return normalise_iban(account.get("iban")) == value
+	return is_unknown(account.get("iban")) and normalise_identifier(account.get("bank_account_no")) == value
+
+
+def _counts(account: Mapping[str, object], company: str) -> bool:
+	"""Whether a party's Bank Account names its party for a row of the company: an enabled Bank Account that is no
+	company account and belongs to no other company, of an enabled Customer or Supplier, which, if it is internal,
+	is allowed to transact with the company, or of an active Employee of the company."""
+	party_type = account.get("party_type")
+	if party_type not in PARTY_TYPES or _text(account.get("party")) is None or not company:
+		return False
+	if account.get("is_company_account") or account.get("disabled") or account.get("party_found") is not True:
+		return False
+	if not is_unknown(account.get("company")) and account.get("company") != company:
+		return False
+	if party_type == "Employee":
+		return account.get("party_status") == ACTIVE_EMPLOYEE and account.get("party_company") == company
+	if account.get("party_disabled"):
+		return False
+	return not account.get("party_internal") or company in (account.get("party_companies") or ())
+
+
+def party_facts(
+	identifier: tuple[str, str] | None, accounts: Iterable[Mapping[str, object]], company: str
+) -> dict[str, object]:
+	"""The party facts of a row from the Bank Accounts of parties: none without an identifier, so they are unknown;
+	otherwise the number of distinct parties whose Bank Account carries the identifier, the party when there is
+	exactly one, and the party type when all of them have the same; empty (`None`) where there is no such value."""
+	if identifier is None:
+		return {}
+	parties = {
+		(str(account["party_type"]), str(_text(account["party"])))
+		for account in accounts
+		if _carries(account, identifier) and _counts(account, company)
+	}
+	types = {party_type for party_type, _party in parties}
+	return {
+		"counterparty_party": next(iter(parties))[1] if len(parties) == 1 else None,
+		"counterparty_party_type": types.pop() if len(types) == 1 else None,
+		"counterparty_party_count": len(parties),
+	}
+
+
 def bank_row(values: Mapping[str, object], *, service_account: str | None) -> BankRow:
 	"""The row of a Bank Transaction. The event code and the bank reference of a payment service are read only for
 	the rows of the service's Bank Account."""
@@ -186,9 +352,15 @@ def facts(
 	service_account: str | None,
 	own_ibans: Iterable[str],
 	stopped_ibans: Iterable[str] | None,
+	party_accounts: Iterable[Mapping[str, object]] | None = None,
 ) -> dict[str, object]:
 	"""The facts of a Bank Transaction. A fact whose field is empty or cannot be read is left out, so it is unknown;
 	without a stop list (`None`, for a company without settings) whether the counterparty is stopped is unknown.
+
+	An end-to-end reference, mandate reference or creditor id whose field is missing or empty is read from the tags
+	of the description, and the fact `<name>_source` says where each known one came from. The party facts follow
+	`party_facts` from the Bank Accounts the site looked up for the row (`party_accounts`); without them the party
+	is unknown.
 
 	The facts of a payment service (`SERVICE_FACTS`) are passed as known to be empty (`None`) for a row on another
 	Bank Account than the one the settings name for the service: such a row is no record of the service, so it has
@@ -231,7 +403,14 @@ def facts(
 		found["counterparty_is_own_account"] = iban in {normalise_iban(item) for item in own_ibans}
 		if stopped_ibans is not None:
 			found["counterparty_stopped"] = iban in {normalise_iban(item) for item in stopped_ibans}
+	for key, tag in SEPA_TAGS.items():
+		if found[key] is not None:
+			found[f"{key}_source"] = FROM_FIELD
+		elif (in_text := sepa_identifier(tag, values.get("description"))) is not None:
+			found |= {key: in_text, f"{key}_source": FROM_DESCRIPTION}
 	known = {key: value for key, value in found.items() if value is not None and value != ""}
+	if party_accounts is not None:
+		known |= party_facts(counterparty_identifier(values), party_accounts, row.company)
 	if service_account is not None and row.account and row.account != service_account:
 		known |= dict.fromkeys(SERVICE_FACTS)
 	return known

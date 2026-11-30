@@ -6,6 +6,15 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- The party of the counterparty from ERPNext's master data: the facts `counterparty_party`, `counterparty_party_type` and `counterparty_party_count` name the Customer, Supplier or Employee whose own Bank Account carries exactly the row's IBAN or, for a row without an IBAN, its account number, compared without blanks and case and never by name. They are unknown for a row without either, known and empty when no party carries it, and when several do the count says so and the party stays empty, so that no rule picks one by accident. Disabled Bank Accounts and parties do not count, an internal Customer or Supplier counts only for the companies it may transact with, and an Employee only for its company while active. Each evaluated row needs one look-up on the IBAN or account number of Bank Account, which installing and migrating index ([Accounting pack](docs/en/accounting.md#the-party-of-the-counterparty)).
+- The end-to-end reference, the mandate reference and the creditor id of a row whose field is missing or empty are read from the SEPA tags `EREF`, `MREF` and `CRED` of its description, strictly: a malformed tag, two values or `NOTPROVIDED` give no value. The facts `end_to_end_reference_source`, `mandate_reference_source` and `creditor_id_source` say whether a value came from the field or the description; a filled field is used as before.
+
+### Changed
+
+- Create Rule from This Decision tests the party of the counterparty and its party type where the master data name one party, so that the rule still holds when the party's IBAN changes; otherwise it tests the IBAN as before.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

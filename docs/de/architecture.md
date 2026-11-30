@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 724135465998a6672a0efc4c3a2d44e3a512bfe2bff987a3c80c3ec210d5a01e -->
+<!-- translated from docs/en/architecture.md sha256 03f55e2e153c72438347b56d1037cb89def275c62c3f8ea99922eedd7374b902 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -66,6 +66,6 @@ Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doct
 - **`messages.py`** hält die Meldungen des Servers als englische Quelltexte.
 - **`integrations/`** hält, was die App anderen Apps über einen Hook anbietet, der es nennt, und sonst importiert es nichts in der App, was ein Test festhält: `integrations/bankbote.py` ist der Anbieter von Schnittstelle 1 für das Abgleichwerkzeug von Bankbote, und `integrations/contract.py`, ohne Frappe, dessen Werte ([Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md)). Eine Integration importiert nichts von der anderen App.
 
-Das Paket Buchhaltung bringt die DocTypes seiner Einstellungen je Unternehmen, Bank Posting Settings, und ihrer Sperrliste mit sowie das Feld `automation_decision` an Buchungssatz und Zahlung, das `install.py` anlegt und entfernt; ein Hook am Entscheidungsprotokoll verknüpft einen Beleg mit der Entscheidung, für die er gebucht wurde.
+Das Paket Buchhaltung bringt die DocTypes seiner Einstellungen je Unternehmen, Bank Posting Settings, und ihrer Sperrliste mit sowie das Feld `automation_decision` an Buchungssatz und Zahlung, das `install.py` anlegt und entfernt, wie es auch die Indizes auf IBAN und Kontonummer des Bankkontos anlegt und entfernt, über die die Partei einer Gegenseite nachgeschlagen wird; ein Hook am Entscheidungsprotokoll verknüpft einen Beleg mit der Entscheidung, für die er gebucht wurde.
 
 Die Engine reagiert über einen Platzhalter-Hook auf das Buchen jedes Dokuments, wertet in einem Hintergrundauftrag aus und geht alle 15 Minuten nach; [Engine](engine.md) beschreibt sie.
