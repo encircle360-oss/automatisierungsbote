@@ -217,7 +217,7 @@ RULE_DRAFT_NO_TRIGGER = "No trigger the packs declare reads documents of the typ
 PROVIDER_REFUSALS = {
 	"invalid_input": "The call does not have the form interface 1 describes: check the arguments of the call.",
 	"too_many_rows": "At most {0} rows are asked for at once: ask for fewer rows.",
-	"role_missing": "Only the role Automatisierungsbote Manager handles the proposals of the rules: ask for the role, or leave the row to someone who has it.",
+	"role_missing": "Only the roles Automatisierungsbote Reviewer and Automatisierungsbote Manager handle the proposals of the rules: ask for one of them, or leave the row to someone who has it.",
 	"decision_not_found": "The decision does not exist or you may not read it: reload the list.",
 	"not_a_proposal": "The decision is no open proposal of a rule: reload the list.",
 	"already_reviewed": "A person has handled this proposal already: reload the list.",
@@ -242,10 +242,13 @@ PROVIDER_REFUSALS = {
 	"rule_draft_refused": "A rule is made only from a decision on which no rule matched, or whose row a person posted: choose such a decision.",
 	"no_trigger": "No trigger of a pack reads this kind of document, so no rule can be made from it: make the rule by hand.",
 	"no_action": "The voucher suggests no action of a rule: open the decision and create the rule from there, choosing its action.",
-	"rule_not_permitted": "You may not write rules of this company: ask for the right to write its rules.",
+	"rule_not_permitted": "You may not create rules of this company: ask for the right to create its rules.",
 	"draft_invalid": "The draft of the rule could not be saved: {0}",
 }
 RULE_DRAFT_TITLE = "Made from decision {0}"
+REVIEWER_ROLE = "Automatisierungsbote Reviewer"
+"""The name of the role that handles decisions, which a refusal of Frappe names translated
+(`core.lifecycle.REVIEWER`)."""
 NOT_RECORDED_BY_HAND = "No decision by hand about the document records this voucher."
 
 TEXTS = tuple(

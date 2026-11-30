@@ -8,13 +8,36 @@ from automatisierungsbote.core.lifecycle import (
 	ENGINE,
 	MANAGER,
 	MODE_TRANSITIONS,
+	REVIEWER,
 	STATE_TRANSITIONS,
 	Mode,
 	RuleState,
 	TransitionRefused,
+	may_manage,
+	may_review,
 	mode_transition,
 	state_transition,
 )
+
+
+class RolesTest(TestCase):
+	def test_the_reviewer_handles_decisions_and_the_manager_everything(self):
+		self.assertEqual(REVIEWER, "Automatisierungsbote Reviewer")
+		self.assertTrue(may_review([REVIEWER]))
+		self.assertTrue(may_review(["Accounts User", MANAGER]))
+		self.assertTrue(may_manage([MANAGER, REVIEWER]))
+		self.assertFalse(may_manage([REVIEWER, "Accounts Manager", "System Manager"]))
+		for roles in ([], [ENGINE], ["Accounts Manager", "Auditor", "System Manager"]):
+			with self.subTest(roles=roles):
+				self.assertFalse(may_review(roles))
+				self.assertFalse(may_manage(roles))
+
+	def test_the_reviewer_changes_no_state_and_no_mode_of_a_rule(self):
+		for transition in (*STATE_TRANSITIONS, *MODE_TRANSITIONS):
+			self.assertNotIn(REVIEWER, transition.roles)
+		with self.assertRaises(TransitionRefused) as caught:
+			state_transition("draft", "released", role=REVIEWER)
+		self.assertEqual(caught.exception.code, "role_not_allowed")
 
 
 class StateTest(TestCase):

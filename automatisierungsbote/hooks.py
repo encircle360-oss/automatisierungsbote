@@ -17,8 +17,8 @@ app_include_icons = ["/assets/automatisierungsbote/icons/module-icons.svg"]
 # bench migrate imports it anew each time, and removing the app removes it (install.after_uninstall).
 fixtures = [{"dt": "Custom HTML Block", "filters": [["name", "=", "Über Automatisierungsbote"]]}]
 
-# The roles Automatisierungsbote Manager and Automatisierungsbote exist after every install and migrate; removing the
-# app takes them away with what else it made (install.py).
+# The roles Automatisierungsbote Manager, Automatisierungsbote Reviewer and Automatisierungsbote exist after every
+# install and migrate; removing the app takes them away with what else it made (install.py).
 after_install = ["automatisierungsbote.install.after_install"]
 after_migrate = ["automatisierungsbote.install.after_migrate"]
 after_uninstall = ["automatisierungsbote.install.after_uninstall"]

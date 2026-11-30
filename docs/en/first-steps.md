@@ -2,7 +2,7 @@
 
 [Deutsch](../de/first-steps.md)
 
-This page leads a bookkeeper from an empty company to the first rows that Automatisierungsbote posts on its own, and back when something was wrong. Every step is done by a person with the role Automatisierungsbote Manager; nothing is posted until the last steps. The details are in [Operation](operation.md) and [Accounting pack](accounting.md).
+This page leads a bookkeeper from an empty company to the first rows that Automatisierungsbote posts on its own, and back when something was wrong. Every step is done by a person with the role Automatisierungsbote Manager; nothing is posted until the last steps. Working through the proposals afterwards needs only the role Automatisierungsbote Reviewer ([Operation](operation.md#roles)). The details are in [Operation](operation.md) and [Accounting pack](accounting.md).
 
 ## 1. Settings
 

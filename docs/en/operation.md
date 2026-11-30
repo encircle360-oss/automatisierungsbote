@@ -6,12 +6,13 @@ This page describes how the app is set up and used on a site: its roles, the set
 
 ## Roles
 
-Installing the app makes two roles, and every migrate makes them again if they are missing:
+Installing the app makes three roles, and every migrate makes them again if they are missing, so a site that had only the first and the last gets the reviewer at its next migrate:
 
-- **Automatisierungsbote Manager** writes and releases rules, changes their state and mode, keeps the settings of the companies, and confirms, changes, rejects and undoes decisions.
+- **Automatisierungsbote Manager** writes and releases rules, changes their state and mode, makes new versions, keeps the settings of the companies, runs the sweep of a company and reads the health of the engine, and does everything the reviewer does.
+- **Automatisierungsbote Reviewer** (German: Automatisierungsbote Prüfer) is for a bookkeeper who works through the proposals. It reads decisions, rules, the settings and the reports; confirms a proposal, also with own values through Change; rejects a proposal; undoes an executed decision; has a document evaluated again; and saves a draft of a rule from a decision (Create Rule from This Decision), which it cannot change afterwards and which only a manager releases. It does nothing else: it writes no saved rule, releases, suspends, resumes, retires or discards none, changes no mode, makes no new version, changes no settings and runs no sweep. Each refusal of the app names the role that is needed; what Frappe refuses on its own, such as saving a rule, says that the right is missing.
 - **Automatisierungsbote** is the role of the acting user, under whose name the app creates documents. It reads rules, decisions and settings and may suspend a rule; it may not release one or change a mode.
 
-Accounts Manager, Accounts User and Auditor read rules and decisions; the System Manager reads them and the settings. The full matrix is in [Data model](data-model.md#who-may-do-what). Removing the app removes both roles with every assignment of them.
+Accounts Manager, Accounts User and Auditor read rules and decisions; the System Manager reads them and the settings. The full matrix is in [Data model](data-model.md#who-may-do-what). Removing the app removes all three roles with every assignment of them.
 
 ## The settings of a company
 

@@ -15,7 +15,7 @@ import frappe
 from frappe import _
 from frappe.utils import escape_html
 
-from automatisierungsbote import flow_adapter, messages, site_registry
+from automatisierungsbote import access, flow_adapter, messages, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	model_of,
 	model_steps_allowed,
@@ -26,7 +26,6 @@ from automatisierungsbote.core.conditions import Operator
 from automatisierungsbote.core.display import Formatter
 from automatisierungsbote.core.gate import GateSubject, GateVerdict, hit_rate_gate
 from automatisierungsbote.core.lifecycle import (
-	MANAGER,
 	Mode,
 	RuleState,
 	TransitionRefused,
@@ -90,6 +89,13 @@ CONTENT_FIELDS = (
 # The fields of the core's rule that the document names otherwise.
 FIELD_NAMES = {"trigger": "rule_trigger"}
 CONDITION_FIELDS = ("condition_group", "fact", "operator", "value", "second_value")
+
+
+def _only_acting_roles() -> None:
+	"""Refuses a person who acts in no role of the core's transitions, such as a reviewer, with a sentence that names
+	the manager; the core's tables decide what the manager and the engine may change."""
+	if not acting_role(frappe.get_roles()):
+		access.only_managers()
 
 
 def _refuse(refused: TransitionRefused) -> None:
@@ -238,6 +244,7 @@ def _locked(rule: str):
 def change_state(rule: str, change: str, reason: str = "") -> str:
 	"""Suspend, resume or retire a released version, or discard a draft; returns the new state."""
 	doc = _locked(rule)
+	_only_acting_roles()
 	try:
 		target = state_target(change)
 	except ValueError:
@@ -258,6 +265,7 @@ def change_state(rule: str, change: str, reason: str = "") -> str:
 def change_mode(rule: str, mode: str, reason: str = "") -> str:
 	"""Change the mode of a version with a reason; to automatic only from shadow when the gate passes."""
 	doc = _locked(rule)
+	_only_acting_roles()
 	try:
 		target = from_stored(MODES, mode)
 	except StoredValueError:
@@ -325,8 +333,7 @@ def amend(rule: str) -> str:
 	its name. The version amended stays as it is until the new one is released."""
 	source = _locked(rule)
 	frappe.has_permission(RULE, "create", throw=True)
-	if acting_role(frappe.get_roles()) != MANAGER:
-		frappe.throw(_(messages.TRANSITION_REFUSALS["role_not_allowed"]), frappe.PermissionError)
+	access.only_managers()
 	if source.docstatus == 0:
 		frappe.throw(_(messages.AMEND_DRAFT))
 	versions = frappe.db.sql(
@@ -512,8 +519,9 @@ def _parameter_problem(declared: tuple, problem: ParameterProblem) -> str:
 def parameters_from_form(action: str | None, values: str | dict, other: str | None = None) -> dict:
 	"""The text of the field Parameters from the controls of the form and the other parameters, or the problems in
 	the language of the user. The rule itself is not changed: the form sets the field, and saving validates it. Like
-	`parameter_form` it reads no rule and no company."""
-	frappe.has_permission(RULE, "write", throw=True)
+	`parameter_form` it reads no rule and no company. For whoever may write rules or create drafts."""
+	if not frappe.has_permission(RULE, "write"):
+		frappe.has_permission(RULE, "create", throw=True)
 	declared = _declared(action)
 	parsed = frappe.parse_json(values) if isinstance(values, str) else values
 	if not isinstance(parsed, dict):

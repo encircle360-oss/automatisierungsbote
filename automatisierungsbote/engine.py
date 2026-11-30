@@ -18,7 +18,7 @@ and automatic, an executed action.
   whose latest decision is open (`_recheck`), without writing, and records the next generation only when the result
   differs in substance (`core.recheck`); and it asks the comparers of the packs about shadow decisions that are not
   compared yet, and again about those whose compared document is gone.
-- `reevaluate`, `run_sweep` and `health` are for the manager in the desk.
+- `reevaluate` is for the reviewer and the manager in the desk, `run_sweep` and `health` for the manager.
 
 A generation is the count of the evaluations of one document. The hook and the sweep ask for generation 1 of a
 document without a decision, and the sweep for the generation after the highest one of a document handed back to the
@@ -41,7 +41,7 @@ from frappe import _
 from frappe.query_builder.functions import Max
 from frappe.utils import add_to_date, getdate, now_datetime, strip_html
 
-from automatisierungsbote import decisions, flow_adapter, messages, site_registry
+from automatisierungsbote import access, decisions, flow_adapter, messages, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	acting_user,
 	model_of,
@@ -61,7 +61,7 @@ from automatisierungsbote.core.evaluation import (
 	log_line,
 	withheld,
 )
-from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
+from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.recheck import differs, rechecked
 from automatisierungsbote.core.registry import Kind, Registry, Trigger
@@ -1016,8 +1016,8 @@ def _compare(registry: Registry, row, *, again: bool = False) -> bool:
 @frappe.whitelist(methods=["POST"])
 def reevaluate(subject_type: str, subject: str) -> dict:
 	"""Evaluates a document again in a new generation, after the commit; refused while an executed decision about
-	it is not undone."""
-	frappe.only_for(MANAGER)
+	it is not undone. For the reviewer and the manager."""
+	access.only_reviewers()
 	if not (frappe.db.exists("DocType", subject_type) and frappe.db.exists(subject_type, subject)):
 		frappe.throw(_(messages.SUBJECT_MISSING).format(_(subject_type), subject))
 	frappe.db.get_value(subject_type, subject, "name", for_update=True)
@@ -1036,8 +1036,8 @@ def reevaluate(subject_type: str, subject: str) -> dict:
 @frappe.whitelist(methods=["POST"])
 def run_sweep(company: str) -> dict:
 	"""Runs the sweep of one company now: schedules its missed documents, evaluates its open decisions again and
-	compares its shadow decisions."""
-	frappe.only_for(MANAGER)
+	compares its shadow decisions. For the manager."""
+	access.only_managers()
 	if not frappe.db.exists(SETTINGS, company):
 		frappe.throw(_(messages.NO_SETTINGS).format(company))
 	registry = site_registry.registry()
@@ -1056,8 +1056,9 @@ def run_sweep(company: str) -> dict:
 def health(company: str | None = None) -> dict:
 	"""For the workspace: the documents in scope still without a decision (before the triggers' own filters), the
 	decisions of the last day that name a failure, the evaluations of the last day that failed outright, and the
-	open decisions the sweep no longer looks at because they are past the age limit, which wait for a person."""
-	frappe.only_for(MANAGER)
+	open decisions the sweep no longer looks at because they are past the age limit, which wait for a person. For the
+	manager."""
+	access.only_managers()
 	registry = site_registry.registry()
 	companies = (
 		[company]

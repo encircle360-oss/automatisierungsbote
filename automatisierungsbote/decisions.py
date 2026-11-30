@@ -20,12 +20,12 @@ need, and what a person does with a proposal.
   are shown, only where the user may read them, and the voucher a person posted for a shadow decision is shown next to
   its proposal for a user who may read it. `later_decision` names the latest evaluation after a decision, for the form
   after Evaluate Again.
-- `rule_draft` gives the manager the fields of a new draft of a rule made from a decision on which no rule matched,
+- `rule_draft` gives the reviewer or the manager the fields of a new draft of a rule made from a decision on which no rule matched,
   or whose document a person posted (`records.drafts`); it saves nothing.
 - `record_shadow_comparison` records, for the engine and the packs, whether a shadow decision agreed with what was
   done, and `withdraw_shadow_comparison` takes such a result back once the document it was compared with is gone;
   neither is a method of the desk or of REST.
-- `confirm`, `change`, `reject` and `undo` are what the manager does with a decision. Confirm and change run the
+- `confirm`, `change`, `reject` and `undo` are what the reviewer or the manager does with a decision. Confirm and change run the
   checks again on the stored facts and execute the action the pack registered, as the acting user of the company;
   undo calls the action's undo, also as the acting user. Each records who did it, when, and why. A proposal is
   executed only while it is the latest evaluation of its document and no other decision about the document stands
@@ -40,7 +40,7 @@ from frappe import _
 from frappe.utils import format_datetime, formatdate, get_fullname, get_system_timezone, now_datetime
 from frappe.utils.number_format import NUMBER_FORMAT_MAP
 
-from automatisierungsbote import messages, site_registry
+from automatisierungsbote import access, messages, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	acting_user,
 )
@@ -49,7 +49,7 @@ from automatisierungsbote.core.decision import Decision, Subject
 from automatisierungsbote.core.display import Formatter, Found, Reference, number_text, render
 from automatisierungsbote.core.evaluation import collect_facts, with_rule
 from automatisierungsbote.core.gate import ShadowRecord
-from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
+from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.names import key_suffix
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.registry import RegistryError
@@ -354,8 +354,9 @@ def _as(user: str) -> Iterator[None]:
 
 
 def _locked(decision: str):
-	"""The decision, locked for the length of the request so that two people cannot handle it at once."""
-	frappe.only_for(MANAGER)
+	"""The decision, locked for the length of the request so that two people cannot handle it at once; for whoever
+	handles decisions."""
+	access.only_reviewers()
 	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
 		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
 	return frappe.get_doc(DECISION, decision)
@@ -763,14 +764,14 @@ def _suggested_action(doc) -> str | None:
 def rule_draft(decision: str) -> dict:
 	"""The fields of a new draft of a rule of the decision's company made from a decision on which no rule matched, or
 	whose document a person posted: its trigger, the conditions that identify the case, the action a posted voucher
-	suggests, the mode Shadow and a key, with notes for the person in the language of the user. For the manager, with
-	the right to read the decision and to write rules of the company; it reads and saves nothing else."""
-	frappe.only_for(MANAGER)
+	suggests, the mode Shadow and a key, with notes for the person in the language of the user. For the reviewer and the
+	manager, with the right to read the decision and to create rules of the company; it reads and saves nothing else."""
+	access.only_reviewers()
 	doc = frappe.get_doc(DECISION, decision)
 	doc.check_permission("read")
 	rule = frappe.new_doc(RULE)
 	rule.company = doc.company
-	if not frappe.has_permission(RULE, "write", doc=rule):
+	if not frappe.has_permission(RULE, "create", doc=rule):
 		raise frappe.PermissionError
 	if doc.outcome not in (OUTCOMES[Outcome.NONE], OUTCOMES[Outcome.CANDIDATE]) and not doc.compared_document:
 		frappe.throw(_(messages.RULE_DRAFT_REFUSED))

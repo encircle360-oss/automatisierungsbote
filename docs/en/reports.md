@@ -8,7 +8,7 @@ The figures are computed by pure functions over plain records (`records/reports.
 
 ## Who sees what
 
-- A report opens for the roles that may report on its DocType: Automatisierungsbote Manager, Accounts Manager, Auditor and System Manager. Accounts User and the acting user's role Automatisierungsbote read decisions and rules but report on neither, so the reports do not open for them.
+- A report opens for the roles that may report on its DocType: Automatisierungsbote Manager, Automatisierungsbote Reviewer, Accounts Manager, Auditor and System Manager. Accounts User and the acting user's role Automatisierungsbote read decisions and rules but report on neither, so the reports do not open for them.
 - Every report asks for a company. It shows that company only when the user may read its decisions (the Rule Register: its rules), with the User Permissions on Company applied as Frappe applies them to a document of that company. A user restricted to another company, or a company that does not exist, gets an empty report and no message. Open Money in Transit also needs the right to read the general ledger (GL Entry) of the company.
 - Amounts are exact decimals, added up as `Decimal`, and the desk formats each in its own currency. Nothing is ever added across currencies: a total is one row per currency.
 - Texts, labels and the words of states, modes and executions are in the language of the user.

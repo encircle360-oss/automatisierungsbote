@@ -1,4 +1,4 @@
-<!-- translated from docs/en/bankbote-interface.md sha256 ace497286cc6fc365323e3ca9f0dce6744b239e660e5faba3a31449395640f7c -->
+<!-- translated from docs/en/bankbote-interface.md sha256 6c40e1620bec71624986a4cbe3b8645afbf1a68506ffaa6a8be52760106f55fb -->
 # Schnittstelle für das Abgleichwerkzeug von Bankbote
 
 [English](../en/bankbote-interface.md)
@@ -77,7 +77,7 @@ Eine Zeile, die es nicht gibt oder die die Person nicht lesen darf, steht nicht 
 | `totals` | dict or None | `debit` und `credit` (je str) oder `None` |
 | `remark` | str | seine Bemerkung oder `""` |
 
-`actions.confirm.allowed` ist `False` mit `role_missing` für eine Person ohne die Rolle Automatisierungsbote Manager und mit `rule_not_released`, wenn die Regel inzwischen ausgesetzt, stillgelegt oder ersetzt wurde. `actions.reject.allowed` ist `False` mit `role_missing` für eine Person ohne die Rolle. Prüfungen, die erst im Moment des Bestätigens scheitern, sind erst dann bekannt: `confirm` kann einen erlaubten Vorschlag noch ablehnen.
+`actions.confirm.allowed` ist `False` mit `role_missing` für eine Person, die weder die Rolle Automatisierungsbote Prüfer noch Automatisierungsbote Manager hat, und mit `rule_not_released`, wenn die Regel inzwischen ausgesetzt, stillgelegt oder ersetzt wurde. `actions.reject.allowed` ist `False` mit `role_missing` für eine Person ohne eine der beiden Rollen. Prüfungen, die erst im Moment des Bestätigens scheitern, sind erst dann bekannt: `confirm` kann einen erlaubten Vorschlag noch ablehnen.
 
 **Ablehnungen.** `invalid_input`, wenn das Argument keine Liste nicht leerer Zeichenketten ist; `too_many_rows`, wenn es mehr als 200 Einträge hat.
 
@@ -101,7 +101,7 @@ Bucht den Beleg eines offenen Vorschlags über das eigene Bestätigen der App (d
 
 **Ablehnungen,** in dieser Reihenfolge geprüft: `invalid_input` (`decision` ist keine nicht leere Zeichenkette oder `preview_digest` keine Zeichenkette), `role_missing`, `decision_not_found`, `not_a_proposal`, `already_reviewed`, `already_executed`, `no_preview`, `no_single_rule`, `superseded`, `subject_handled`, `preview_changed`, `rule_not_released`, `confirmation_failed`. Bei `confirmation_failed` wurde die Buchung bis zum Sicherungspunkt des Anbieters zurückgerollt, und nichts ist gebucht; die Meldung endet mit dem Satz der Ablehnung der App, etwa einer Prüfung, die jetzt scheitert, oder einem handelnden Benutzer, der nicht gültig ist.
 
-**Rechte.** Die Rolle Automatisierungsbote Manager und Lesen auf der Entscheidung. Die Person braucht kein Recht auf Belegen: Der handelnde Benutzer bucht.
+**Rechte.** Die Rolle Automatisierungsbote Prüfer oder Automatisierungsbote Manager und Lesen auf der Entscheidung. Die Person braucht kein Recht auf Belegen: Der handelnde Benutzer bucht.
 
 ## reject(decision, reason)
 
@@ -113,7 +113,7 @@ Lehnt einen offenen Vorschlag oder Kandidaten über das eigene Ablehnen der App 
 
 **Ablehnungen,** in dieser Reihenfolge: `invalid_input`, `role_missing`, `decision_not_found`, `not_a_proposal`, `already_reviewed`, `already_executed`, `reason_missing`.
 
-**Rechte.** Die Rolle Automatisierungsbote Manager und Lesen auf der Entscheidung.
+**Rechte.** Die Rolle Automatisierungsbote Prüfer oder Automatisierungsbote Manager und Lesen auf der Entscheidung.
 
 ## record_manual(bank_transaction, result, shown)
 
@@ -209,7 +209,7 @@ Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwe
 
 **Ablehnungen,** in dieser Reihenfolge: `invalid_input`, `role_missing`, `decision_not_found`, `rule_not_permitted`, `rule_draft_refused`, `no_trigger`, `no_action` (der Beleg legt keine Aktion des Pakets nahe; die Person legt die Regel aus dem Formular der Entscheidung an und wählt die Aktion dort), `draft_invalid` (die Regel konnte nicht gespeichert werden; die Meldung endet mit dem Grund).
 
-**Rechte.** Die Rolle Automatisierungsbote Manager, Lesen auf der Entscheidung und Schreiben auf Regeln des Unternehmens.
+**Rechte.** Die Rolle Automatisierungsbote Prüfer oder Automatisierungsbote Manager, Lesen auf der Entscheidung und Anlegen von Regeln des Unternehmens. Nur ein Manager gibt den Entwurf frei.
 
 ## Grundcodes
 
@@ -217,7 +217,7 @@ Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwe
 |---|---|---|
 | `invalid_input` | alle außer `describe` | ein Argument hat nicht die hier beschriebene Form |
 | `too_many_rows` | `proposals` | mehr als 200 Namen |
-| `role_missing` | `confirm`, `reject`, `rule_draft`; `actions` eines Vorschlags | der Person fehlt die Rolle Automatisierungsbote Manager |
+| `role_missing` | `confirm`, `reject`, `rule_draft`; `actions` eines Vorschlags | die Person hat weder die Rolle Automatisierungsbote Prüfer noch Automatisierungsbote Manager |
 | `decision_not_found` | `confirm`, `reject`, `rule_draft` | die Entscheidung gibt es nicht, oder die Person darf sie nicht lesen |
 | `not_a_proposal` | `confirm`, `reject` | die Entscheidung ist kein offener Vorschlag (bei `reject`: kein Vorschlag und kein Kandidat) |
 | `already_reviewed` | `confirm`, `reject` | eine Person hat sie schon bestätigt, geändert oder abgelehnt |
@@ -242,14 +242,14 @@ Speichert den Entwurf einer Regel aus einer Entscheidung, über das eigene Entwe
 | `rule_draft_refused` | `rule_draft` | eine Regel traf auf die Entscheidung zu, und keine Person hat ihre Zeile gebucht |
 | `no_trigger` | `rule_draft` | kein Auslöser eines Pakets liest Dokumente vom Typ der Entscheidung |
 | `no_action` | `rule_draft` | der Beleg legt keine Aktion nahe |
-| `rule_not_permitted` | `rule_draft` | die Person darf keine Regeln des Unternehmens schreiben |
+| `rule_not_permitted` | `rule_draft` | die Person darf keine Regeln des Unternehmens anlegen |
 | `draft_invalid` | `rule_draft` | der Entwurf konnte nicht gespeichert werden |
 
 Die Sätze sind die englischen Quelltexte in `automatisierungsbote/messages.py` (`PROVIDER_REFUSALS`) mit ihren deutschen Zeilen in `translations/de.csv`.
 
 ## Was Bestätigen braucht
 
-Bestätigen und Ablehnen brauchen die Rolle Automatisierungsbote Manager, wie im Desk. Diese Rolle schreibt, gibt frei, setzt aus und legt still auch Regeln, ändert ihre Modi und macht ausgeführte Entscheidungen rückgängig ([Datenmodell](data-model.md#wer-was-tun-darf)). Ein Buchhalter, der im Werkzeug nur Vorschläge bestätigen oder ablehnen soll, bekommt all das also mit, oder er überlässt die Vorschläge jemandem, der die Rolle hat; ohne sie zeigt das Werkzeug den Vorschlag mit gesperrten Tasten und dem Satz von `role_missing`. Buchen von Hand, `record_manual` und `record_undo` brauchen keine Rolle von Automatisierungsbote. Ob eine eigene Rolle gewünscht ist, die nur bestätigt und ablehnt, ist offen.
+Bestätigen und Ablehnen brauchen die Rolle Automatisierungsbote Prüfer oder Automatisierungsbote Manager, wie im Desk. Der Prüfer ist für eine Buchhalterin oder einen Buchhalter gedacht, die Vorschläge abarbeiten: Die Rolle bestätigt, ändert, lehnt ab und macht Entscheidungen rückgängig, lässt Zeilen erneut auswerten und speichert Entwürfe von Regeln, schreibt aber keine Regel, gibt keine frei, legt keine still und ändert keinen Modus und keine Einstellungen ([Betrieb](operation.md#rollen), [Datenmodell](data-model.md#wer-was-tun-darf)). Der Manager kann all das ebenso. Ohne eine der beiden Rollen zeigt das Werkzeug den Vorschlag mit gesperrten Tasten und dem Satz von `role_missing`, der beide Rollen nennt. Buchen von Hand, `record_manual` und `record_undo` brauchen keine Rolle von Automatisierungsbote.
 
 ## Versionen
 

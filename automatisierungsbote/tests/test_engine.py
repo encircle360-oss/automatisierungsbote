@@ -651,6 +651,20 @@ class PermissionTest(EngineTestCase):
 					engine.health()
 		self.assertEqual(self.enqueued, [])
 
+	def test_a_reviewer_evaluates_again_but_neither_sweeps_nor_reads_the_health(self):
+		name = transaction()
+		with as_user(user("reviewer")):
+			with self.scheduled() as scheduled:
+				self.assertEqual(engine.reevaluate("Bank Transaction", name), {"generation": 1})
+			self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
+			for method, args in ((engine.run_sweep, (COMPANY,)), (engine.health, ())):
+				with (
+					self.subTest(method=method.__name__),
+					self.assertRaises(frappe.PermissionError) as caught,
+				):
+					method(*args)
+				self.assertIn("Automatisierungsbote Manager", str(caught.exception))
+
 	def test_the_methods_of_the_desk_take_only_post_where_they_change_something(self):
 		for method in (engine.reevaluate, engine.run_sweep):
 			with self.subTest(method=method.__name__):

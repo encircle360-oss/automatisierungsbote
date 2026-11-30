@@ -1,8 +1,9 @@
 """What installing, migrating and removing the app do beyond what Frappe does with the module.
 
-Installing and migrating make the two roles of the app when they are missing: Automatisierungsbote Manager, who
-releases rules, changes their modes, keeps the settings and handles proposals, and Automatisierungsbote, the role of
-the acting user. Frappe also makes them while it syncs the DocTypes that name them; an existing role is left as it
+Installing and migrating make the three roles of the app when they are missing: Automatisierungsbote Manager, who
+releases rules, changes their modes, keeps the settings and handles proposals; Automatisierungsbote Reviewer, who
+handles proposals and decisions without managing rules or settings; and Automatisierungsbote, the role of the acting
+user. A site that had only the first and the last gets the reviewer at its next migrate. Frappe also makes them while it syncs the DocTypes that name them; an existing role is left as it
 is, so a second migrate changes nothing. They also make the custom field `automation_decision` of the accounting
 pack on Journal Entry and Payment Entry.
 
@@ -15,14 +16,15 @@ entries in the Error Log."""
 import frappe
 
 from automatisierungsbote.about import BLOCK
-from automatisierungsbote.core.lifecycle import ENGINE, MANAGER
+from automatisierungsbote.core.lifecycle import ENGINE, MANAGER, REVIEWER
 from automatisierungsbote.packs.accounting import site as accounting_site
 
 APP = "automatisierungsbote"
 SIDEBAR = "Automatisierungsbote"
 MANAGER_ROLE = MANAGER
+REVIEWER_ROLE = REVIEWER
 ENGINE_ROLE = ENGINE
-ROLES = (MANAGER_ROLE, ENGINE_ROLE)
+ROLES = (MANAGER_ROLE, REVIEWER_ROLE, ENGINE_ROLE)
 ENGINE_ERRORS = "Automatisierungsbote evaluation"
 DOCTYPES = (
 	"Automation Rule",

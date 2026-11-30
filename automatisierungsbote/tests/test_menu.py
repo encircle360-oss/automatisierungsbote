@@ -29,13 +29,14 @@ SVG = "{http://www.w3.org/2000/svg}"
 # The desk cuts a label after about 22 characters, in the sidebar as on a shortcut card.
 LONGEST_LABEL = 20
 # The roles of ERPNext that work with what the first pack will automate, the auditor who reads the rules and
-# decisions, and the manager of the app.
+# decisions, and the manager and the reviewer of the app.
 WORKSPACE_ROLES = {
 	"Accounts Manager",
 	"Accounts User",
 	"Auditor",
 	"System Manager",
 	"Automatisierungsbote Manager",
+	"Automatisierungsbote Reviewer",
 }
 # The card of the proposals that wait for a person: a filter of the list cannot leave out a proposal that a later
 # evaluation of its document supersedes, so the count comes from the query of the review queue.

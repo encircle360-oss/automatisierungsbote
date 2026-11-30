@@ -199,6 +199,9 @@ class TranslationsTest(TestCase):
 			("Prüfung", "Automatisierungs-Einstellungen"),
 		)
 
+	def test_the_reviewer_in_german(self):
+		self.assertEqual(self.german["Automatisierungsbote Reviewer"], "Automatisierungsbote Prüfer")
+
 	def test_the_origin_of_a_decision_in_german(self):
 		self.assertEqual(
 			[self.german[text] for text in ("Origin", "Rule", "Person")], ["Herkunft", "Regel", "Person"]

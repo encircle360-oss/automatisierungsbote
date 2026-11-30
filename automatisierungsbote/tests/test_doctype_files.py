@@ -7,6 +7,7 @@ from unittest import TestCase
 
 DOCTYPES = Path(__file__).resolve().parents[1] / "automatisierungsbote" / "doctype"
 MANAGER = "Automatisierungsbote Manager"
+REVIEWER = "Automatisierungsbote Reviewer"
 ENGINE = "Automatisierungsbote"
 LAYOUT = {"Section Break", "Column Break"}
 RIGHTS = (
@@ -121,6 +122,7 @@ FIELDS = {
 PERMISSIONS = {
 	"Automation Rule": {
 		MANAGER: {"read", "write", "create", "delete", "submit", "report", "export", "print"},
+		REVIEWER: READER | {"create"},
 		ENGINE: {"read"},
 		"Accounts Manager": READER,
 		"Accounts User": {"read", "print"},
@@ -129,6 +131,7 @@ PERMISSIONS = {
 	},
 	"Automation Decision": {
 		MANAGER: READER,
+		REVIEWER: READER,
 		ENGINE: {"read"},
 		"Accounts Manager": READER,
 		"Accounts User": {"read", "print"},
@@ -137,6 +140,7 @@ PERMISSIONS = {
 	},
 	"Automation Company Settings": {
 		MANAGER: {"read", "write", "create", "report", "print"},
+		REVIEWER: {"read", "report", "print"},
 		ENGINE: {"read"},
 		"System Manager": {"read", "report", "print"},
 	},
@@ -230,6 +234,10 @@ class PermissionsTest(TestCase):
 					self.assertNotIn(row["role"], found, "one rule per role")
 					found[row["role"]] = {right for right in RIGHTS if row.get(right)}
 				self.assertEqual(found, expected)
+
+	def test_the_reviewer_reads_the_settings_of_the_bank_postings_and_changes_nothing(self):
+		rows = [row for row in definition("Bank Posting Settings")["permissions"] if row["role"] == REVIEWER]
+		self.assertEqual([{right for right in RIGHTS if row.get(right)} for row in rows], [READER])
 
 	def test_nobody_may_create_write_or_delete_a_decision_or_cancel_or_amend_a_rule(self):
 		for row in definition("Automation Decision")["permissions"]:

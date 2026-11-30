@@ -22,7 +22,7 @@ from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import Decision, Subject
 from automatisierungsbote.core.evaluation import with_rule
-from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
+from automatisierungsbote.core.lifecycle import MANAGER, REVIEWER, Mode, RuleState
 from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.integrations import bankbote
@@ -54,6 +54,8 @@ SETTINGS = "Automation Company Settings"
 PATH = "automatisierungsbote.integrations.bankbote.PROVIDER"
 RECONCILER = "automatisierungsbote-reconciler@example.com"
 """A bookkeeper who also handles the proposals of the app."""
+REVIEWING_CLERK = "automatisierungsbote-reviewing-clerk@example.com"
+"""A bookkeeper who works through the proposals of the app with the role Automatisierungsbote Reviewer only."""
 SHOWN = {
 	"candidates": [
 		{
@@ -123,6 +125,7 @@ class ProviderTestCase(IntegrationTestCase):
 		set_up_the_company()
 		save_settings()
 		make_user(RECONCILER, ["Accounts User", MANAGER])
+		make_user(REVIEWING_CLERK, ["Accounts User", REVIEWER])
 		if not frappe.db.exists(SETTINGS, COMPANY):
 			frappe.get_doc(
 				{
@@ -230,7 +233,27 @@ class ProposalsTest(ProviderTestCase):
 			self.assertEqual(
 				(actions[action]["allowed"], actions[action]["reason"]), (False, "role_missing"), action
 			)
-			self.assertTrue(actions[action]["message"])
+			self.assertIn("Automatisierungsbote Reviewer", actions[action]["message"])
+
+	def test_a_reviewer_confirms_rejects_and_drafts_a_rule(self):
+		row, other, by_hand_row = fee_row(), fee_row(), fee_row()
+		decision, rejected = proposal(row, self.rule), proposal(other, self.rule)
+		with as_user(REVIEWING_CLERK):
+			shown = PROVIDER.proposals([row])["rows"][row]
+			self.assertEqual(
+				{action: shown["actions"][action]["allowed"] for action in ("confirm", "reject")},
+				{"confirm": True, "reject": True},
+			)
+			self.assertTrue(PROVIDER.confirm(decision, shown["preview_digest"])["ok"])
+			self.assertTrue(PROVIDER.reject(rejected, "Not a fee")["ok"])
+			done = PROVIDER.record_manual(by_hand_row, journal(by_hand(by_hand_row)), SHOWN)
+			drafted = PROVIDER.rule_draft(done["decision"])
+		self.assertTrue(drafted["ok"], drafted)
+		self.assertEqual(
+			frappe.db.get_value("Automation Rule", drafted["rule"], ["state", "owner"]),
+			("Draft", REVIEWING_CLERK),
+		)
+		self.assertEqual(frappe.db.get_value(DECISION, decision, "reviewed_by"), REVIEWING_CLERK)
 
 	def test_a_row_the_person_may_not_read_is_left_out(self):
 		row = fee_row()

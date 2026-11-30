@@ -13,13 +13,14 @@ import frappe
 from frappe.utils import get_test_client
 
 from automatisierungsbote import site_registry
-from automatisierungsbote.core.lifecycle import ENGINE, MANAGER
+from automatisierungsbote.core.lifecycle import ENGINE, MANAGER, REVIEWER
 from automatisierungsbote.tests import pack
 
 COMPANY = "Automatisierungsbote Test GmbH"
 OTHER_COMPANY = "Automatisierungsbote Zweite GmbH"
 USERS = {
 	"manager": ("automatisierungsbote-manager@example.com", [MANAGER]),
+	"reviewer": ("automatisierungsbote-reviewer@example.com", [REVIEWER]),
 	"engine": ("automatisierungsbote-engine@example.com", [ENGINE]),
 	"acting": ("automatisierungsbote-acting@example.com", [ENGINE]),
 	"accounts_manager": ("automatisierungsbote-accounts-manager@example.com", ["Accounts Manager"]),
