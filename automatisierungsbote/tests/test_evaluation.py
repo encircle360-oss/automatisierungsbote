@@ -308,12 +308,40 @@ class OutcomeTest(TestCase):
 		self.assertEqual((decision.outcome, decision.mode, decision.execute), (Outcome.NONE, Mode.OFF, False))
 		self.assertEqual(decision.facts[DESCRIPTION], "Account fee November")
 
-	def test_a_rule_on_an_unknown_fact_is_a_candidate(self):
-		made = rule(rows=(Row(REFERENCE, "equals", "RE-1001"),))
-		decision = run([released(made, Mode.PROPOSAL)]).decision
+	def test_a_rule_on_an_unknown_fact_supported_by_what_is_known_is_a_candidate(self):
+		rows = (
+			Row(DESCRIPTION, "starts_with", "Account fee"),
+			Row(AMOUNT, "equals", Decimal("7.50")),
+			Row(REFERENCE, "equals", "RE-1001"),
+		)
+		decision = run([released(rule(rows=rows), Mode.PROPOSAL)]).decision
 		self.assertEqual((decision.outcome, decision.mode), (Outcome.CANDIDATE, Mode.PROPOSAL))
 		self.assertEqual(decision.reasons, (Reason("facts_unknown", REFERENCE),))
 		self.assertEqual((decision.preview, decision.checks), (None, ()))
+
+	def test_a_rule_on_an_unknown_fact_that_nothing_known_supports_is_named_but_no_candidate(self):
+		for rows in (
+			(Row(REFERENCE, "equals", "RE-1001"),),
+			(Row(DESCRIPTION, "starts_with", "Account fee"), Row(REFERENCE, "equals", "RE-1001")),
+		):
+			with self.subTest(rows=rows):
+				decision = run([released(rule(rows=rows), Mode.PROPOSAL)]).decision
+				self.assertEqual(
+					(decision.outcome, decision.rules, decision.execute), (Outcome.NONE, (), False)
+				)
+				self.assertEqual(
+					decision.reasons,
+					(Reason("no_rule_matches"), Reason("rule_not_evaluated", f"bank.fees v1: {REFERENCE}")),
+				)
+
+	def test_a_known_empty_fact_makes_a_rule_false_not_unknown(self):
+		def empty_reference(document):
+			return {**bank_facts(document), REFERENCE: None}
+
+		made = rule(rows=(Row(REFERENCE, "equals", "RE-1001"),))
+		decision = run([released(made)], registry=make_registry(bank=empty_reference)).decision
+		self.assertEqual(decision.reasons, (Reason("no_rule_matches"),))
+		self.assertIsNone(decision.facts[REFERENCE])
 
 	def test_a_matching_rule_while_a_provider_failed_is_a_proposal_whatever_it_reads(self):
 		decision = run([released(rule())], registry=make_registry(party=failing)).decision
@@ -445,6 +473,33 @@ class InvalidRuleTest(TestCase):
 			(decision.outcome, decision.mode, decision.execute), (Outcome.CERTAIN, Mode.SHADOW, False)
 		)
 		self.assertEqual(codes(decision), ["shadow", "rule_invalid"])
+
+
+class ConfirmationCheckTest(TestCase):
+	"""A check that only decides whether a person confirms: in shadow its failure leaves the decision certain and is
+	named, in any other mode it makes a proposal as every failed check does."""
+
+	def registry(self):
+		registry = make_registry()
+
+		def capped(facts, preview):
+			return CheckResult("amount.capped", False, Reason("cap_not_set"))
+
+		registry.declare(Check("amount.capped", capped, (ACTION,), confirmation_only=True), pack="test")
+		return registry
+
+	def test_in_shadow_the_decision_stays_certain_and_says_a_person_would_confirm(self):
+		decision = run([released(rule(), Mode.SHADOW)], registry=self.registry()).decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, False))
+		self.assertEqual(decision.reasons, (Reason("shadow"), Reason("confirmation_needed", "amount.capped")))
+		self.assertEqual(
+			[(item.check, item.passed) for item in decision.checks], [("amount.capped", False), (CHECK, True)]
+		)
+
+	def test_in_automatic_nothing_is_executed(self):
+		decision = run([released(rule())], registry=self.registry()).decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(decision.reasons, (Reason("check_failed", "amount.capped"),))
 
 
 class ModelStepTest(TestCase):
@@ -750,6 +805,14 @@ class ModelQuestionTest(TestCase):
 			{key: evaluated.decision.facts[key] for key in ("party_kind.number", "party_kind.amount")},
 			{"party_kind.number": "RE-7", "party_kind.amount": Decimal("12.50")},
 		)
+
+	def test_a_rule_that_tests_only_its_answer_stays_a_candidate_without_one(self):
+		made = rule(rows=(Row("party_kind", "equals", "supplier"),), model_step=STEP)
+		evaluated, stub = ask([released(made)], Stub("I think it is a supplier."))
+		self.assertEqual(len(stub.questions), 1)
+		decision = evaluated.decision
+		self.assertEqual((decision.outcome, decision.rules), (Outcome.CANDIDATE, (made.ref,)))
+		self.assertEqual(codes(decision), ["facts_unknown", "model_answer_invalid"])
 
 	def test_conditions_on_the_answer_are_tested_once_it_is_given(self):
 		rows = (Row(DESCRIPTION, "starts_with", "Account fee"), Row("party_kind", "equals", "supplier"))
