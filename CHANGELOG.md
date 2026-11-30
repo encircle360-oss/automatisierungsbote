@@ -24,6 +24,9 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - Sentences a person reads of a decision name a rule by its title and version, never by its key; the form marks each reason of a proposal as for or against it, and a label says that confirming it posts nothing.
 - The patterns of invoice numbers sit in a collapsed section Advanced: Patterns of Invoice Numbers with a plain explanation of when one is still needed.
 
+### Fixed
+
+- The tax office and the municipality are read as they write: a month written out (`Juni 26`, `Oktober 2026`) and a tax glued to the number of the demand before it (`KAZ: 000000000Gewerbesteuer`). Texts the reader understood before read as before ([Accounting pack](docs/en/accounting.md#tax-office-and-municipality)).
 ## [0.5.0] - 2026-11-30
 
 ### Added
