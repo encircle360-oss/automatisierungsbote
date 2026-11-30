@@ -1164,12 +1164,13 @@ class ModeChangeTest(RecheckTestCase):
 	def test_a_change_of_mode_schedules_a_pass_after_the_commit(self):
 		rule, _names = self.shadow_decisions(1)
 		self.change(rule, "Proposal")
+		# Callbacks of earlier tests may stay queued, as no test commits; this test looks for its own company.
 		queued = [
-			function
+			function.args
 			for function in frappe.db.after_commit._functions
 			if getattr(function, "func", None) is rules.evaluate_again_later
 		]
-		self.assertEqual([function.args for function in queued], [(self.company,)])
+		self.assertEqual(queued.count((self.company,)), 1)
 		rules.evaluate_again_later(self.company)
 		(job,) = [call for call in self.calls if call["method"] == engine.MODE_CHANGE_JOB]
 		self.assertEqual(
