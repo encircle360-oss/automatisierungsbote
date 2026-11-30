@@ -566,5 +566,6 @@ class BuildersTest(TestCase):
 				"bank.fee",
 				"bank.interest",
 				"bank.liability_payment",
+				"bank.tax_payment",
 			),
 		)

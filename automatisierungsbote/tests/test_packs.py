@@ -14,9 +14,11 @@ from automatisierungsbote.packs.accounting.actions import ACTIONS
 from automatisierungsbote.packs.accounting.actions.fee import FEE
 from automatisierungsbote.packs.accounting.actions.interest import INTEREST
 from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOICE_PAYMENT
+from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.checks import CHECKS, INVOICE_CHECKS
 from automatisierungsbote.packs.accounting.plans import PLACEHOLDERS
 from automatisierungsbote.packs.accounting.reading import FACTS
+from automatisierungsbote.packs.accounting.taxes import TaxAccountRole
 
 
 class PacksTest(TestCase):
@@ -108,7 +110,13 @@ class AccountingDeclarationsTest(TestCase):
 
 	def test_each_action_declares_the_parameters_it_reads(self):
 		charge = ("codes", "phrases", "other_phrases", "max_amount", "accept_unknown_counterparty", "remark")
-		expected = dict.fromkeys(ACTIONS, ("remark",)) | {FEE: charge, INTEREST: charge, labels.LABEL: ()}
+		taxes = (*(role.value for role in TaxAccountRole), "remark")
+		expected = dict.fromkeys(ACTIONS, ("remark",)) | {
+			FEE: charge,
+			INTEREST: charge,
+			TAX_PAYMENT: taxes,
+			labels.LABEL: (),
+		}
 		for name, keys in expected.items():
 			with self.subTest(action=name):
 				self.assertEqual(tuple(item.key for item in self.registry.action(name).parameters), keys)
@@ -121,6 +129,7 @@ class AccountingDeclarationsTest(TestCase):
 			"max_amount": ParameterType.NUMBER,
 			"accept_unknown_counterparty": ParameterType.CHECK,
 			"remark": ParameterType.TEXT,
+			**{role.value: ParameterType.LINK for role in TaxAccountRole},
 		}
 		for name in ACTIONS:
 			for parameter in self.registry.action(name).parameters:
