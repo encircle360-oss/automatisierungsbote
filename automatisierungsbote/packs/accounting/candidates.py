@@ -523,24 +523,31 @@ def facts(candidates: Sequence[Mapping[str, object]]) -> dict[str, object]:
 	}
 
 
+def entries_of(provided: Mapping[str, object]) -> list[Mapping[str, object]]:
+	"""All entries of the context of a case's facts, in the order of their numbers; none for facts without a
+	readable context."""
+	text = provided.get("candidate_context")
+	if not isinstance(text, str):
+		return []
+	try:
+		pieces = json.loads(text)
+	except ValueError:
+		return []
+	if not isinstance(pieces, dict):
+		return []
+	return [
+		entry
+		for entries in pieces.values()
+		for entry in (entries if isinstance(entries, list) else ())
+		if isinstance(entry, dict)
+	]
+
+
 def candidate_of(provided: Mapping[str, object], option: object) -> Mapping[str, object] | None:
 	"""The entry behind an option of a case, from its facts: None for `none`, for an option the list does not have
 	and for facts without a readable context. The entry holds what an action needs to book it: for an invoice its
 	`document` and `party`, for a party its `party_type` and `party`, for an earlier booking its `shape`."""
-	text = provided.get("candidate_context")
-	if not isinstance(text, str) or not isinstance(option, str):
-		return None
-	try:
-		pieces = json.loads(text)
-	except ValueError:
-		return None
-	if not isinstance(pieces, dict):
-		return None
-	for entries in pieces.values():
-		for entry in entries if isinstance(entries, list) else ():
-			if isinstance(entry, dict) and str(entry.get("n")) == option:
-				return entry
-	return None
+	return next((entry for entry in entries_of(provided) if str(entry.get("n")) == option), None)
 
 
 CANDIDATE_FACTS = (
