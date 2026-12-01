@@ -22,15 +22,22 @@ outside its lists as the facts `<answer_as>.<path>` of their types and each list
 `<answer_as>.<path>` without a type, which conditions cannot test. An answer never widens what the
 rule may do: it only selects within what the rule, its conditions and its checks allow.
 
+A choice may declare `Evidence`: the answer then also names, as `evidence`, one of the facts the template sends as its
+`source` and a `quote` of at most 200 characters, which the core finds literally in that fact as it was sent, or the
+answer is no valid answer (`evidence_not_found`). A question may also send images, the pages of a document, along with
+its text; it records of each its page, type and SHA-256, never the bytes.
+
 A `Question` is what is asked: the template and its version, the facts sent, the rendered prompt, the allowed
 answers, and the limits of the call the template declares: the output tokens the model may answer with and the
 seconds it may take. Its canonical form (`Question.form`) holds the kind, the allowed answers and the limits; with the
 template, its version and the facts sent it is part of the decision's canonical form, so that the record shows
 exactly what was asked and within which limits."""
 
+import base64
+import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -74,6 +81,25 @@ PLACEHOLDERS = frozenset({"null", "n/a", "-", "--", "not given", "not printed", 
 case. Words that can be a real value, such as "none", "unknown" or "na", are not among them."""
 REPAIRS_KEY = "repairs"
 REPAIRED_KEY = "repaired"
+EVIDENCE_KEY = "evidence"
+SOURCE_KEY = "source"
+QUOTE_KEY = "quote"
+EVIDENCE_SOURCE = "evidence_source"
+EVIDENCE_QUOTE = "evidence_quote"
+EVIDENCE_QUOTE_LIMIT = 200
+"""The most characters a quote of evidence has, counted after the whitespace of the quote is collapsed. Real quotes
+of a model run to about this length when they are literal."""
+EVIDENCE_QUOTE_MINIMUM = 3
+"""The fewest characters a quote has, counted the same way: a shorter one proves nothing."""
+EVIDENCE_SOURCES_LIMIT = 20
+"""The most facts a choice may name as sources of evidence."""
+IMAGES_LIMIT = 40
+"""The most images one question sends."""
+IMAGE_BYTES_LIMIT = 10 * 1024 * 1024
+"""The most bytes one image has."""
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp")
+"""The media types of the images a question may send."""
+WHITESPACE = re.compile(r"\s+")
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 FENCED = re.compile(r"```(?:json)?[ \t]*\n(?P<body>.*)\n[ \t]*```", re.DOTALL)
 
@@ -119,18 +145,58 @@ def allowed_values(value: object) -> tuple[str, ...] | None:
 
 
 @dataclass(frozen=True)
+class Evidence:
+	"""What a choice declares to have its answer proved from the text that was sent: `sources`, the names of the facts
+	the template sends whose text the answer may quote, and `none`, the values of the choice that mean "none of them"
+	and need no evidence. The answer then carries, besides the chosen value, the name of one of the sources and a quote
+	of at most `EVIDENCE_QUOTE_LIMIT` characters, which the core finds literally in that fact as it was sent (see
+	`read_answer`)."""
+
+	sources: tuple[str, ...]
+	none: tuple[str, ...] = ()
+
+	def __post_init__(self) -> None:
+		sources, none = self.sources, self.none
+		if (
+			isinstance(sources, str)
+			or not isinstance(sources, list | tuple)
+			or not 0 < len(sources) <= EVIDENCE_SOURCES_LIMIT
+			or not all(is_name(item) for item in sources)
+			or len(set(sources)) != len(sources)
+		):
+			raise InvalidQuestion(
+				f"evidence names from 1 to {EVIDENCE_SOURCES_LIMIT} distinct facts as its sources"
+			)
+		if isinstance(none, str) or not isinstance(none, list | tuple):
+			raise InvalidQuestion("the values of a choice that need no evidence are a list")
+		if none and allowed_values(none) is None:
+			raise InvalidQuestion(
+				"the values that need no evidence are distinct texts without surrounding spaces"
+			)
+		object.__setattr__(self, "sources", tuple(sources))
+		object.__setattr__(self, "none", tuple(none))
+
+	def form(self) -> dict[str, object]:
+		return {"sources": list(self.sources), "none": list(self.none), "quote_limit": EVIDENCE_QUOTE_LIMIT}
+
+
+@dataclass(frozen=True)
 class Choice:
 	"""One value out of the allowed values, which a parameter of the rule or a fact of the case gives; exactly one
-	of the two is named. A fact named here is one the template sends."""
+	of the two is named. A fact named here is one the template sends. `evidence`, when given, makes the answer carry
+	the source and the quote that prove it, see `Evidence`."""
 
 	parameter: str | None = None
 	fact: str | None = None
+	evidence: Evidence | None = None
 	kind: ClassVar[QuestionKind] = QuestionKind.CHOICE
 
 	def __post_init__(self) -> None:
 		named = [name for name in (self.parameter, self.fact) if name is not None]
 		if len(named) != 1 or not is_name(named[0]):
 			raise InvalidQuestion("a choice takes its allowed values from one parameter or one fact, by name")
+		if self.evidence is not None and not isinstance(self.evidence, Evidence):
+			raise InvalidQuestion("the evidence of a choice is declared as Evidence")
 
 
 @dataclass(frozen=True)
@@ -390,7 +456,13 @@ def answer_fact_types(answer: Answer, answer_as: str) -> dict[str, FactType]:
 	if isinstance(answer, Record):
 		types = _scalar_types(answer.fields, answer_as)
 		return types | {f"{answer_as}.{REPAIRS_KEY}": FactType.NUMBER} if answer.tolerant else types
-	return {answer_as: FactType.CODE}
+	types = {answer_as: FactType.CODE}
+	if isinstance(answer, Choice) and answer.evidence is not None:
+		types |= {
+			f"{answer_as}.{EVIDENCE_SOURCE}": FactType.CODE,
+			f"{answer_as}.{EVIDENCE_QUOTE}": FactType.TEXT,
+		}
+	return types
 
 
 def _scalar_types(members: tuple[Member, ...], prefix: str) -> dict[str, FactType]:
@@ -401,6 +473,56 @@ def _scalar_types(members: tuple[Member, ...], prefix: str) -> dict[str, FactTyp
 		elif isinstance(item, Group):
 			types |= _scalar_types(item.fields, f"{prefix}.{item.name}")
 	return types
+
+
+@dataclass(frozen=True)
+class Image:
+	"""One page of a document as an image a question sends along with its text: the number of the page (from 1), the
+	media type, and the bytes. The question records of an image its page, its type and the SHA-256 of its bytes, never
+	the bytes."""
+
+	page: int
+	media_type: str
+	data: bytes = field(repr=False)
+	sha256: str = field(init=False)
+
+	def __post_init__(self) -> None:
+		if not _is_count(self.page, 1):
+			raise InvalidQuestion("the page of an image is a whole number from 1 up")
+		if self.media_type not in IMAGE_TYPES:
+			raise InvalidQuestion(f"an image is one of {', '.join(IMAGE_TYPES)}")
+		if not isinstance(self.data, bytes) or not 0 < len(self.data) <= IMAGE_BYTES_LIMIT:
+			raise InvalidQuestion(f"the bytes of an image are from 1 to {IMAGE_BYTES_LIMIT} of them")
+		object.__setattr__(self, "sha256", hashlib.sha256(self.data).hexdigest())
+
+	def form(self) -> dict[str, object]:
+		return {"page": self.page, "media_type": self.media_type, "sha256": self.sha256}
+
+	def data_url(self) -> str:
+		return f"data:{self.media_type};base64,{base64.b64encode(self.data).decode('ascii')}"
+
+
+def _images(value: object) -> tuple[Image, ...] | None:
+	"""The images as a tuple when they are at most `IMAGES_LIMIT` images of distinct pages; None otherwise."""
+	if not isinstance(value, tuple) or not all(isinstance(item, Image) for item in value):
+		return None
+	if len(value) > IMAGES_LIMIT or len({item.page for item in value}) != len(value):
+		return None
+	return value
+
+
+def images_of(
+	source: Callable[[Mapping[str, object]], object] | None, sent: Mapping[str, object]
+) -> tuple[Image, ...] | None:
+	"""The images a template sends for the facts it sends: none without a declaration; None when the declaration
+	fails or gives anything but at most `IMAGES_LIMIT` images of distinct pages. Never raises."""
+	if source is None:
+		return ()
+	try:
+		given = source(sent)
+		return _images(tuple(given)) if isinstance(given, list | tuple) else None
+	except Exception:
+		return None
 
 
 @dataclass(frozen=True)
@@ -420,6 +542,8 @@ class Question:
 	max_tokens: int = MAX_TOKENS
 	timeout_seconds: int = TIMEOUT_SECONDS
 	tolerant: bool = False
+	evidence: Evidence | None = None
+	images: tuple[Image, ...] = field(default=(), repr=False)
 
 	def __post_init__(self) -> None:
 		if not is_name(self.template) or not _is_count(self.template_version, 1):
@@ -427,6 +551,14 @@ class Question:
 		if not within_limits(self.max_tokens, self.timeout_seconds):
 			raise InvalidQuestion("the limits of a question are within the bounds of the core")
 		object.__setattr__(self, "kind", QuestionKind(self.kind))
+		if self.evidence is not None and (
+			self.kind != QuestionKind.CHOICE or not isinstance(self.evidence, Evidence)
+		):
+			raise InvalidQuestion("only a choice has evidence")
+		images = _images(self.images)
+		if images is None:
+			raise InvalidQuestion(f"a question sends at most {IMAGES_LIMIT} images, each page once")
+		object.__setattr__(self, "images", images)
 		if not isinstance(self.prompt, str) or not self.prompt.strip():
 			raise InvalidQuestion("a question has a prompt")
 		if not isinstance(self.facts_sent, Mapping):
@@ -455,12 +587,15 @@ class Question:
 		"""The kind, the allowed answers and the limits of the call as canonical values: what the decision records of
 		the question beside the template, its version and the facts sent."""
 		limits = {"max_tokens": self.max_tokens, "timeout_seconds": self.timeout_seconds}
+		if self.images:
+			limits = {"images": [item.form() for item in self.images]} | limits
 		if self.kind in (QuestionKind.EXTRACTION, QuestionKind.RECORD):
 			tolerant = {"tolerant": True} if self.tolerant else {}
 			return (
 				{"kind": str(self.kind), "fields": [item.form() for item in self.fields]} | tolerant | limits
 			)
-		return {"kind": str(self.kind), "allowed": list(self.allowed)} | limits
+		evidence = {"evidence": self.evidence.form()} if self.evidence is not None else {}
+		return {"kind": str(self.kind), "allowed": list(self.allowed)} | evidence | limits
 
 	@property
 	def grammar(self) -> bool:
@@ -468,7 +603,33 @@ class Question:
 		return self.kind != QuestionKind.RECORD
 
 	def instructions(self) -> str:
-		"""The fixed instructions of the core that come before the prompt of the template: how to answer."""
+		"""The fixed instructions of the core that come before the prompt of the template: how to answer, and what the
+		images that follow the prompt are."""
+		return "\n".join((self._answer_instructions(), *self._image_instructions()))
+
+	def _image_instructions(self) -> tuple[str, ...]:
+		if not self.images:
+			return ()
+		pages = ", ".join(str(item.page) for item in self.images)
+		return (
+			f"The user message ends with {len(self.images)} images, in this order: pages {pages} of one document.",
+		)
+
+	def _evidence_instructions(self, evidence: Evidence) -> str:
+		sources = json.dumps(list(evidence.sources), ensure_ascii=False)
+		text = (
+			f'\nThe object has the second key "{EVIDENCE_KEY}": an object with the keys "{SOURCE_KEY}", one of '
+			f'{sources}, and "{QUOTE_KEY}", a quote of at most {EVIDENCE_QUOTE_LIMIT} characters copied exactly, '
+			"character for character, from the text of that source, which proves the value you chose."
+		)
+		if evidence.none:
+			text += (
+				f" For {json.dumps(list(evidence.none), ensure_ascii=False)} the value needs no evidence: "
+				f'write null for "{EVIDENCE_KEY}".'
+			)
+		return text
+
+	def _answer_instructions(self) -> str:
 		start = "Answer the question below with exactly one JSON object and nothing else: no text before or after it."
 		if self.kind == QuestionKind.RECORD:
 			return "\n".join(
@@ -500,17 +661,23 @@ class Question:
 				)
 			)
 		what = "values" if self.kind == QuestionKind.CHOICE else "labels"
-		return (
-			f'{start}\nThe object has the one key "{ANSWER_KEY}", whose value is exactly one of these {what}, '
+		keys = "one key" if self.evidence is None else "key"
+		text = (
+			f'{start}\nThe object has the {keys} "{ANSWER_KEY}", whose value is exactly one of these {what}, '
 			f"written as it is given: {json.dumps(list(self.allowed), ensure_ascii=False)}"
 		)
+		return text + self._evidence_instructions(self.evidence) if self.evidence is not None else text
 
-	def messages(self) -> list[dict[str, str]]:
-		"""The messages of the request in the common chat format: the instructions, then the prompt."""
-		return [
-			{"role": "system", "content": self.instructions()},
-			{"role": "user", "content": self.prompt},
-		]
+	def messages(self) -> list[dict[str, object]]:
+		"""The messages of the request in the common chat format: the instructions, then the prompt, followed by the
+		images in the order of their pages when the question sends any."""
+		content: object = self.prompt
+		if self.images:
+			content = [
+				{"type": "text", "text": self.prompt},
+				*({"type": "image_url", "image_url": {"url": item.data_url()}} for item in self.images),
+			]
+		return [{"role": "system", "content": self.instructions()}, {"role": "user", "content": content}]
 
 	def json_schema(self) -> dict[str, object]:
 		"""The JSON schema of the answer, for a model that takes a structured output. It holds the keys, the types and
@@ -524,6 +691,17 @@ class Question:
 		else:
 			properties = {ANSWER_KEY: {"type": "string", "enum": list(self.allowed)}}
 			required = [ANSWER_KEY]
+			if self.evidence is not None:
+				properties[EVIDENCE_KEY] = {
+					"type": ["object", "null"],
+					"properties": {
+						SOURCE_KEY: {"type": "string", "enum": list(self.evidence.sources)},
+						QUOTE_KEY: {"type": "string"},
+					},
+					"required": [SOURCE_KEY, QUOTE_KEY],
+					"additionalProperties": False,
+				}
+				required.append(EVIDENCE_KEY)
 		return {
 			"type": "object",
 			"properties": properties,
@@ -685,12 +863,54 @@ def read_answer(question: Question, text: object, answer_as: str) -> Reading:
 			return _read_fields(question.fields, value, answer_as)  # type: ignore[arg-type]
 		except CanonicalError:
 			return _invalid("answer_not_exact")
-	if set(value) != {ANSWER_KEY}:
+	keys = {ANSWER_KEY} | ({EVIDENCE_KEY} if question.evidence is not None else set())
+	if not {ANSWER_KEY} <= set(value) <= keys:
 		return _invalid("answer_keys")
 	chosen = value[ANSWER_KEY]
 	if not isinstance(chosen, str) or chosen not in question.allowed:
 		return _invalid("answer_not_allowed")
-	return Reading(freeze({answer_as: chosen}))  # type: ignore[arg-type]
+	facts: dict[str, object] = {answer_as: chosen}
+	if question.evidence is not None:
+		proved = _read_evidence(question.evidence, question.facts_sent, chosen, value.get(EVIDENCE_KEY))
+		if isinstance(proved, str):
+			return _invalid(proved)
+		facts |= {f"{answer_as}.{key}": found for key, found in proved.items()}
+	return Reading(freeze(facts))  # type: ignore[arg-type]
+
+
+def collapse(text: str) -> str:
+	"""The text with every run of whitespace made one space and the ends stripped: the only normalisation the
+	comparison of a quote with its fact does."""
+	return WHITESPACE.sub(" ", text).strip()
+
+
+def _read_evidence(
+	evidence: Evidence, sent: Mapping[str, object], chosen: str, given: object
+) -> dict[str, str] | str:
+	"""The facts of the evidence of a chosen value, or the problem as a code. A value declared as none needs none and
+	takes none. Any other needs `{"source": <name>, "quote": <text>}`: the source is one the template offers, the
+	quote has `EVIDENCE_QUOTE_MINIMUM` to `EVIDENCE_QUOTE_LIMIT` characters once its whitespace is collapsed, and
+	the collapsed quote is literally contained in the collapsed text of that fact as it was sent. The comparison is
+	exact: the case, the characters, the punctuation and the order are not changed. A source that is no text or was not
+	sent has no quote in it."""
+	if chosen in evidence.none:
+		return "evidence_unexpected" if given is not None else {}
+	if given is None:
+		return "evidence_missing"
+	if not isinstance(given, dict) or set(given) != {SOURCE_KEY, QUOTE_KEY}:
+		return "evidence_invalid"
+	source, quote = given[SOURCE_KEY], given[QUOTE_KEY]
+	if not isinstance(source, str) or not isinstance(quote, str):
+		return "evidence_invalid"
+	quote = collapse(quote)
+	if not EVIDENCE_QUOTE_MINIMUM <= len(quote) <= EVIDENCE_QUOTE_LIMIT:
+		return "evidence_invalid"
+	if source not in evidence.sources:
+		return "evidence_source_not_allowed"
+	text = sent.get(source)
+	if not isinstance(text, str) or quote not in collapse(text):
+		return "evidence_not_found"
+	return {EVIDENCE_SOURCE: source, EVIDENCE_QUOTE: quote}
 
 
 def _read_fields(fields: tuple[Field, ...], value: dict[str, object], answer_as: str) -> Reading:

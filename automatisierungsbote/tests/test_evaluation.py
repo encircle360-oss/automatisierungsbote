@@ -1033,15 +1033,15 @@ class EvidenceAndImagesTest(TestCase):
 		return ask([released(rule(model_step=STEP))], Stub(text), registry=registry, **options)
 
 	def test_the_question_carries_the_evidence_the_template_declares_and_a_found_quote_is_valid(self):
-		reply = '{"answer": "RE-2", "evidence": {"source": "bank.description", "quote": "Quorvex"}}'
+		reply = '{"answer": "RE-2", "evidence": {"source": "bank.description", "quote": "Account fee"}}'
 		evaluated, stub = self.run_with(reply)
 		(question,) = stub.questions
 		self.assertEqual(question.evidence, Evidence((DESCRIPTION,), none=("none",)))
 		decision = evaluated.decision
 		self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
 		self.assertEqual(decision.facts["party_kind"], "RE-2")
-		self.assertEqual(decision.facts["party_kind.evidence_quote"], "Quorvex")
-		self.assertEqual(decision.model_call.question["evidence"]["sources"], [DESCRIPTION])
+		self.assertEqual(decision.facts["party_kind.evidence_quote"], "Account fee")
+		self.assertEqual(tuple(decision.model_call.question["evidence"]["sources"]), (DESCRIPTION,))
 
 	def test_a_quote_that_is_not_in_the_fact_is_no_answer_with_the_detail_evidence_not_found(self):
 		reply = '{"answer": "RE-2", "evidence": {"source": "bank.description", "quote": "Invented words"}}'

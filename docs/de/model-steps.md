@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 dc42ef035c6ede8ff739a8d5cfdbafca86b02475c3efa34c89fbc1a6353bc0a2 -->
+<!-- translated from docs/en/model-steps.md sha256 b25a436c91f833368c5a9ec3ff1fa9ed477bd89c2044481265f8096cd102a887 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -16,6 +16,8 @@ Eine Regel hat höchstens einen Modellschritt: eine Prompt-Vorlage eines Pakets,
 | Auszug | `Extraction(fields)` | die Felder, die die Vorlage festlegt, jedes `Field(name, type, required, ...)` von einem Typ der Fakten mit seinen Grenzen: ein Text oder Code höchstens `max_length` Zeichen, eine Zahl zwischen `minimum` und `maximum` mit höchstens `places` Nachkommastellen, ein Datum zwischen `earliest` und `latest`, ein Wahrheitswert | `<Antwort als>.<Feld>` für jedes gegebene Feld, vom Typ des Felds |
 | Datensatz | `Record(fields)` | ein Baum aus den Feldern eines Auszugs, verschachtelten Objekten `Group(name, fields)` und Listen von Objekten `Many(name, fields, max_items, min_items)`, höchstens 4 Ebenen tief und 400 Glieder insgesamt, eine Liste höchstens 500 Einträge; für eine Antwort, die für ein Schema zu groß ist | `<Antwort als>.<Pfad>` für jeden gegebenen Wert außerhalb einer Liste, vom Typ des Felds, etwa `invoice.seller.name`, und `<Antwort als>.<Pfad>` für jede Liste, als Liste ihrer gelesenen Einträge, die Bedingungen nicht prüfen können |
 
+Eine Auswahl kann ihre Antwort auch aus dem gesendeten Text belegen, siehe [Belegstelle einer Auswahl](#belegstelle-einer-auswahl), und eine Vorlage kann die Seiten eines Dokuments als Bilder senden, siehe [Bilder](#bilder).
+
 Die Fakten, die eine gültige Antwort hinzufügt, lassen sich wie jeder andere Fakt verwenden: von den Bedingungen der Regel, von ihrer Aktion, die den Namen der Antwort außerdem unter `rule` in ihren Parametern als `answer_as` bekommt, und von den Prüfungen. Eine Antwort erweitert nie, was die Regel tun darf: Sie wählt nur innerhalb dessen aus, was die Regel, ihre Bedingungen und ihre Prüfungen erlauben, und die Prüfungen laufen auf der damit gebauten Vorschau wie auf jeder anderen.
 
 Die Freigabe einer Regel mit Modellschritt prüft neben der Vorlage und ihrer Version: dass die Vorlage eine Antwort festlegt, dass eine Auswahl aus einem Parameter den Parameter als Liste verschiedener Texte findet und dass die Antwort keinen Namen eines Fakts erhält, den der Auslöser kennt. Ihre Bedingungen dürfen die Fakten prüfen, die die Antwort hinzufügt.
@@ -32,6 +34,30 @@ Das Modell wird gebeten, mit einem JSON-Objekt und sonst nichts zu antworten. Ei
 - Ein Auszug hat keinen Schlüssel, den er nicht festlegt; jedes Pflichtfeld ist gegeben; ein freiwilliges Feld darf fehlen oder `null` sein und fügt dann keinen Fakt hinzu. Ein Text oder Code ist eine Zeichenkette, die nicht leer und nicht länger als ihre Grenze ist; eine Zahl ist eine JSON-Zahl innerhalb ihrer Grenzen und Stellen, keine Zeichenkette; ein Datum ist eine Zeichenkette `YYYY-MM-DD` innerhalb seiner Grenzen; ein Wahrheitswert ist `true` oder `false`.
 
 Alles andere ist keine gültige Antwort, und die Entscheidung nennt das Problem (etwa `answer_not_allowed` oder `field_out_of_bounds.amount`) im Detail des Grundes `model_answer_invalid`.
+
+## Belegstelle einer Auswahl
+
+Eine Auswahl wird mit Belegstelle erklärt, `Choice(fact=..., evidence=Evidence(sources=(...), none=(...)))`. `sources` nennt die Fakten der Vorlage, mindestens einen und höchstens 20, aus deren Text die Antwort zitieren darf; jeder muss ein Fakt sein, den die Vorlage sendet, sonst wird die Vorlage abgelehnt. `none` listet die Werte der Auswahl, die „keiner davon“ bedeuten und keine Belegstelle brauchen, etwa `"none"`; die Liste darf leer sein, dann braucht jeder Wert eine Belegstelle.
+
+Die Frage verlangt das Objekt `{"answer": "<Wert>", "evidence": {"source": "<Fakt>", "quote": "<Text>"}}`; bei einem Wert aus `none` ist der Schlüssel `evidence` `null` oder fehlt. Die Antwort wird nach diesen Regeln in dieser Reihenfolge gelesen, und jeder Verstoß ist keine gültige Antwort und steht im Detail des Grundes `model_answer_invalid`:
+
+- kein anderer Schlüssel als `answer` und `evidence`, und der Wert wie bei jeder Auswahl (`answer_keys`, `answer_not_allowed`);
+- ein Wert aus `none` mit einer Belegstelle, die nicht `null` ist: `evidence_unexpected`; jeder andere Wert ohne Belegstelle: `evidence_missing`;
+- eine Belegstelle, die kein Objekt mit genau den Schlüsseln `source` und `quote` ist, beide Texte, oder ein Zitat mit weniger als 3 oder mehr als 200 Zeichen, nachdem sein Leerraum zusammengezogen ist: `evidence_invalid`;
+- eine Quelle, die keine der `sources` ist: `evidence_source_not_allowed`;
+- ein Zitat, das nicht wörtlich im Quellfakt steht, so wie er gesendet wurde: `evidence_not_found`.
+
+Der Vergleich ist genau. Das Einzige, was angeglichen wird, ist der Leerraum: Im Zitat und im Text des Fakts wird jede Folge von Leerraumzeichen (Leerzeichen, Tabulatoren, Zeilenumbrüche, geschützte Leerzeichen) zu einem Leerzeichen und die Enden werden abgeschnitten, und das zusammengezogene Zitat muss dann eine Teilzeichenkette des zusammengezogenen Textes sein. Groß- und Kleinschreibung, Buchstaben mit Akzenten, Bindestriche und andere Satzzeichen und die Reihenfolge der Wörter werden nicht angeglichen, also findet `re-2026-0042` kein `RE-2026-0042`. Der Fakt ist der, den die Vorlage gesendet hat, nach ihrer Schwärzung; ein Fakt, der nicht gesendet wurde oder dessen Wert kein Text ist (eine Zahl, ein Datum, eine Liste), enthält kein Zitat, also scheitert ein Zitat aus einem Feld, das die Vorlage nicht gesendet hat, mit `evidence_not_found`.
+
+Eine gültige Antwort fügt neben `<Antwort als>` die Fakten `<Antwort als>.evidence_source` (Code) und `<Antwort als>.evidence_quote` (Text, das zusammengezogene Zitat) hinzu, die Bedingungen und die Aufzeichnung der Entscheidung nutzen können; ein Wert aus `none` fügt keine hinzu. Die Frage hält die Erklärung fest (`evidence`: die Quellen, die none-Werte und die Zitatgrenze von 200). Die strukturierte Ausgabe verlangt die Belegstelle als Objekt, das `null` sein darf.
+
+## Bilder
+
+Eine Vorlage sendet die Seiten eines Dokuments mit ihrem Text, indem sie `images=Funktion` erklärt; die Funktion bekommt die Fakten, die die Vorlage sendet, nach ihrer Schwärzung, und gibt bis zu 40 `Image(page, media_type, data)` zurück: die Seitennummer ab 1 (jede Seite einmal), den Medientyp `image/png`, `image/jpeg` oder `image/webp` und höchstens 10 MiB Bytes. Eine Funktion, die scheitert oder etwas anderes zurückgibt, macht die Frage unmöglich, mit dem Grund `model_prompt_failed` und dem Detail `images`; es wird nichts gefragt.
+
+Der Adapter legt den Prompt und danach die Bilder in der gegebenen Reihenfolge als Bildteile in die Benutzernachricht, und die Anweisung sagt, wie viele Seiten folgen. Die Entscheidung hält von jedem Bild die Seite, den Medientyp und den SHA-256 seiner Bytes fest (`question.images`), nie die Bytes. Eine Antwort ändert nie, was gesendet wird: Die Bilder sind das, was die Vorlage für die Fakten des Falls erklärt hat.
+
+Ein Modell, von dem die Bibliothek weiß, dass es keine Bilder nimmt, wird nicht aufgerufen und gibt den Grund `model_images_unsupported`; ein Modell, das sie nicht kennt, wird versucht, und ein Anbieter, der die Bilder ablehnt, gibt `model_provider_error`.
 
 ## Grenzen eines Aufrufs
 
@@ -106,6 +132,7 @@ Eine Entscheidung ohne gültige Antwort nennt den Grund `model_no_answer` und ei
 | `model_not_configured` | das Unternehmen nennt kein Modell, das Flow Model existiert nicht, ist für Embeddings gedacht oder lässt sich nicht auflösen |
 | `model_disabled` | das Flow Model ist deaktiviert |
 | `model_not_permitted` | der handelnde Benutzer hat keine der Rollen des Flow Models |
+| `model_images_unsupported` | die Frage sendet Bilder und das Modell nimmt keine |
 | `model_timeout` | das Modell hat nicht innerhalb der Zeitgrenze der Vorlage geantwortet |
 | `model_answer_truncated` | die Antwort endete an der Grenze der Ausgabe der Vorlage |
 | `model_provider_error` | der Aufruf ist fehlgeschlagen, oder das Modell hat ohne Text geantwortet |
@@ -138,7 +165,7 @@ registry.declare(
 )
 ```
 
-Die Fakten, die sie nennt, müssen Fakten des Auslösers sein, auf dem die Regel steht, und `required` und der Fakt einer Auswahl müssen darunter sein. Eine Vorlage, die andere Grenzen als 512 Tokens und 30 Sekunden braucht, erklärt sie, etwa `max_tokens=4096, timeout_seconds=60`, oder bis zu 64000 Tokens und 900 Sekunden für einen großen Datensatz ([Grenzen eines Aufrufs](#grenzen-eines-aufrufs)). Eine Änderung des Prompts, der Fakten oder der Antwort ist eine neue Version der Vorlage, die eine Regel neu nennt und mit der die Trefferquoten-Schwelle bei null beginnt. Eine Änderung der Grenzen ist keine: Sie begrenzen den Aufruf, nicht das Gefragte, eine Entscheidung hält die Grenzen fest, mit denen gefragt wurde, und eine Antwort, die sie abschneiden, ist keine Antwort, die die Schwelle nicht zählt.
+Die Fakten, die sie nennt, müssen Fakten des Auslösers sein, auf dem die Regel steht, und `required` und der Fakt einer Auswahl müssen darunter sein. Eine Vorlage, die andere Grenzen als 512 Tokens und 30 Sekunden braucht, erklärt sie, etwa `max_tokens=4096, timeout_seconds=60`, oder bis zu 64000 Tokens und 900 Sekunden für einen großen Datensatz ([Grenzen eines Aufrufs](#grenzen-eines-aufrufs)). Eine Änderung des Prompts, der Fakten, der Antwort, ihrer Belegstelle oder ihrer Bilder ist eine neue Version der Vorlage, die eine Regel neu nennt und mit der die Trefferquoten-Schwelle bei null beginnt. Eine Änderung der Grenzen ist keine: Sie begrenzen den Aufruf, nicht das Gefragte, eine Entscheidung hält die Grenzen fest, mit denen gefragt wurde, und eine Antwort, die sie abschneiden, ist keine Antwort, die die Schwelle nicht zählt.
 
 Das Paket Buchhaltung erklärt eine Vorlage als Beispiel: `bank.row_kind` (Version 1, mit den Grenzen von 512 Tokens und 30 Sekunden) ordnet eine Bankzeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode als `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` oder `other` ein und fragt ohne Text nichts. Ihre Aktion `bank.label` zeigt die Einordnung nur in ihrer Vorschau, mit dem Grund `row_kind_classified` oder `row_kind_unknown`, und bucht nichts: Ihr Ausführen wird verweigert, und wer die Zeile bearbeitet, lehnt den Vorschlag ab. Sie ist mit `compared=False` erklärt, so dass ihre Schattenentscheidungen nie mit dem verglichen werden, was ein Mensch gebucht hat, und nie für die Trefferquoten-Schwelle zählen. Eine Regel, die beides verwendet, etwa im Modus Vorschlag mit der Bedingung, dass die Beschreibung gesetzt ist, und Antwort als `row_kind`, ordnet die Zeilen ein, die keine deterministische Regel nimmt. Nichts verwendet die Vorlage, bis ein Manager eine solche Regel für ein Unternehmen freigibt, dessen Einstellungen Modellschritte erlauben ([Paket Buchhaltung](accounting.md#deklarationen)).
 

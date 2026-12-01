@@ -76,6 +76,7 @@ CORE_REASONS: Mapping[str, str] = {
 	"model_not_configured": "The model step was not asked: no model is set up for it.",
 	"model_disabled": "The model step was not asked: the model is disabled.",
 	"model_not_permitted": "The model step was not asked: the acting user may not use the model.",
+	"model_images_unsupported": "The model step was not asked: the model does not take images.",
 	"model_timeout": "The model did not answer in time.",
 	"model_answer_truncated": "The model's answer was cut off at its length limit.",
 	"model_provider_error": "The provider of the model reported an error.",

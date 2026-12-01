@@ -108,11 +108,11 @@ class EvidenceDeclarationTest(TestCase):
 
 	def test_the_instructions_ask_for_a_source_and_a_quote_unless_the_value_needs_none(self):
 		text = evidenced().instructions()
-		self.assertIn('the key "evidence"', text)
+		self.assertIn('second key "evidence"', text)
 		self.assertIn('"row_text", "counterparty"', text)
 		self.assertIn("at most 200 characters", text)
 		self.assertIn("copied exactly", text)
-		self.assertIn('"none"', text.split("evidence")[-1])
+		self.assertIn('For ["none"] the value needs no evidence: write null for "evidence".', text)
 		none_free = evidenced(evidence=Evidence(("row_text",))).instructions()
 		self.assertNotIn("needs no evidence", none_free)
 
@@ -153,7 +153,7 @@ class EvidenceReadingTest(TestCase):
 		for quote in (
 			"re-2026-0042",
 			"Rechnung RE-2026-0042",
-			"RE‑2026‑0042",
+			"RE\u20112026\u20110042",
 			"RE-2026-0042 for the monthlysupport",
 		):
 			with self.subTest(quote=quote):
@@ -178,13 +178,13 @@ class EvidenceReadingTest(TestCase):
 		)
 		numeric = evidenced(evidence=Evidence(("row_text", "amount")))
 		self.assertEqual(
-			read_answer(numeric, reply(answer="1", evidence={"source": "amount", "quote": "12"}), "pick"),
+			read_answer(numeric, reply(answer="1", evidence={"source": "amount", "quote": "twelve"}), "pick"),
 			Reading(None, "evidence_not_found"),
 		)
 
 	def test_a_source_the_template_does_not_offer_is_refused(self):
 		self.assertEqual(
-			read(answer="1", evidence={"source": "amount", "quote": "12"}),
+			read(answer="1", evidence={"source": "amount", "quote": "twelve"}),
 			Reading(None, "evidence_source_not_allowed"),
 		)
 

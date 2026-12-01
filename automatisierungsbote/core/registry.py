@@ -9,7 +9,7 @@ A pack declares an entry with `Registry.declare` and one of the declarations of 
 callable. `build` checks at the end that the declarations refer to each other correctly."""
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from types import ModuleType
@@ -26,6 +26,7 @@ from automatisierungsbote.core.questions import (
 	TIMEOUT_SECONDS,
 	Answer,
 	Choice,
+	Image,
 	within_limits,
 )
 from automatisierungsbote.core.results import CheckResult, Comparison
@@ -690,7 +691,9 @@ class PromptTemplate:
 	A template sends nothing but the facts it names. `required` names those without which the question is not asked
 	at all. `redact(facts)`, when given, receives the facts the template names and returns what is sent instead,
 	such as a derived fact in place of a raw one; `render(facts)` then receives only what is sent, and the decision
-	records exactly that. A template without an answer cannot be used by a rule. `title`, when given, is the plain
+	records exactly that. `images(facts)`, when given, receives what is sent and returns the images, the pages of a
+	document, that go along with the prompt; the decision records of each its page, type and SHA-256, never its bytes.
+	A template without an answer cannot be used by a rule. `title`, when given, is the plain
 	English name a person picks the template by.
 
 	`max_tokens` and `timeout_seconds` bound the call: the output tokens the model may answer with, which for a model
@@ -708,6 +711,7 @@ class PromptTemplate:
 	title: str | None = None
 	max_tokens: int = MAX_TOKENS
 	timeout_seconds: int = TIMEOUT_SECONDS
+	images: Callable[[Facts], Sequence[Image]] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
@@ -734,8 +738,16 @@ class PromptTemplate:
 			and self.answer.fact not in self.facts
 		):
 			raise InvalidEntry(f"{owner} takes its allowed values from a fact it does not send")
+		if (
+			isinstance(self.answer, Choice)
+			and self.answer.evidence is not None
+			and not set(self.answer.evidence.sources) <= set(self.facts)
+		):
+			raise InvalidEntry(f"{owner} takes evidence from a fact it does not send")
 		if self.redact is not None:
 			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "redaction", self.redact)
+		if self.images is not None:
+			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "images function", self.images)
 		if self.title is not None and not _is_text(self.title):
 			raise InvalidEntry(f"the title of {owner} is not a text")
 

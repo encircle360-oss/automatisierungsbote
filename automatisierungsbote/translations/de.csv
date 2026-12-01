@@ -599,6 +599,7 @@ The model step was not asked: facts it needs are not known ({detail}).,"Der Mode
 The model step was not asked: its question could not be put.,Der Modellschritt wurde nicht gefragt: Seine Frage ließ sich nicht stellen.
 The model step was not asked: no model is set up for it.,Der Modellschritt wurde nicht gefragt: Für ihn ist kein Modell eingerichtet.
 The model step was not asked: the acting user may not use the model.,Der Modellschritt wurde nicht gefragt: Der handelnde Benutzer darf das Modell nicht verwenden.
+The model step was not asked: the model does not take images.,Der Modellschritt wurde nicht gefragt: Das Modell verarbeitet keine Bilder.
 The model step was not asked: the model is disabled.,Der Modellschritt wurde nicht gefragt: Das Modell ist deaktiviert.
 The model step was not asked: the settings of the company do not allow model steps.,Der Modellschritt wurde nicht gefragt: Die Einstellungen des Unternehmens erlauben keine Modellschritte.
 The model step was not asked: the values it may choose from are not known.,"Der Modellschritt wurde nicht gefragt: Die Werte, aus denen er wählen darf, sind nicht bekannt."

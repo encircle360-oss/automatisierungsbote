@@ -15,6 +15,8 @@ A rule has at most one model step: a prompt template of a pack, the version of t
 | extraction | `Extraction(fields)` | the fields the template declares, each `Field(name, type, required, ...)` of a fact type with its bounds: a text or code at most `max_length` characters, a number between `minimum` and `maximum` with at most `places` decimal places, a date between `earliest` and `latest`, a boolean | `<answer as>.<field>` for each field given, of the field's type |
 | record | `Record(fields)` | a tree of the fields of an extraction, nested objects `Group(name, fields)` and lists of objects `Many(name, fields, max_items, min_items)`, at most 4 levels deep and 400 members in all, a list at most 500 entries; for an answer too large for a schema | `<answer as>.<path>` for each value given outside a list, of the field's type, such as `invoice.seller.name`, and `<answer as>.<path>` for each list, as the list of its entries read, which conditions cannot test |
 
+A choice may also prove its answer from the text that was sent, see [Evidence](#evidence-for-a-choice), and a template may send the pages of a document as images, see [Images](#images).
+
 The facts a valid answer adds can be used like any other fact: by the conditions of the rule, by its action, which also gets the name of the answer under `rule` in its parameters as `answer_as`, and by the checks. An answer never widens what the rule may do: it only selects within what the rule, its conditions and its checks allow, and the checks run on the preview built with it as on any other.
 
 The release of a rule with a model step checks, besides the template and its version: that the template declares an answer, that a choice from a parameter finds the parameter as a list of distinct texts, and that the answer takes no name of a fact the trigger declares. Its conditions may test the facts the answer adds.
@@ -31,6 +33,30 @@ The model is asked to answer with one JSON object and nothing else. A choice, a 
 - An extraction has no key it does not declare; every required field is given; a field that is optional may be missing or `null` and then adds no fact. A text or code is a string that is not blank and not longer than its bound; a number is a JSON number within its bounds and places, not a string; a date is a string `YYYY-MM-DD` within its bounds; a boolean is `true` or `false`.
 
 Anything else is no valid answer, and the decision names the problem (such as `answer_not_allowed` or `field_out_of_bounds.amount`) in the detail of the reason `model_answer_invalid`.
+
+## Evidence for a choice
+
+A choice is declared with evidence, `Choice(fact=..., evidence=Evidence(sources=(...), none=(...)))`. `sources` names the facts of the template, at least one and at most 20, whose text the answer may quote; each must be a fact the template sends, or the template is refused. `none` lists the values of the choice that mean "none of them" and need no evidence, such as `"none"`; it may be empty, and then every value needs evidence.
+
+The question asks for the object `{"answer": "<value>", "evidence": {"source": "<fact>", "quote": "<text>"}}`; for a value of `none` the key `evidence` is `null` or absent. The answer is read with these rules, in this order, and each failure is no valid answer, named in the detail of the reason `model_answer_invalid`:
+
+- no other key than `answer` and `evidence`, and the value as for any choice (`answer_keys`, `answer_not_allowed`);
+- a value of `none` with an evidence that is not `null`: `evidence_unexpected`; any other value without evidence: `evidence_missing`;
+- evidence that is not an object with exactly the keys `source` and `quote`, both texts, or a quote that has fewer than 3 or more than 200 characters after its whitespace is collapsed: `evidence_invalid`;
+- a source that is not one of `sources`: `evidence_source_not_allowed`;
+- a quote that is not literally contained in the source fact as it was sent: `evidence_not_found`.
+
+The comparison is exact. The only thing that is normalised is whitespace: in the quote and in the text of the fact, every run of whitespace characters (spaces, tabs, line breaks, non-breaking spaces) becomes one space and the ends are stripped, and the collapsed quote must then be a substring of the collapsed text. Case, letters with accents, hyphens and other punctuation, and the order of the words are not normalised, so `re-2026-0042` does not find `RE-2026-0042`. The fact is the one the template sent, after its redaction; a fact that was not sent, or whose value is no text (a number, a date, a list), has no quote in it, so a quote copied from a field the template did not send fails with `evidence_not_found`.
+
+A valid answer adds, besides `<answer as>`, the facts `<answer as>.evidence_source` (code) and `<answer as>.evidence_quote` (text, the collapsed quote), which conditions and the record of the decision can use; none adds none. The question records the declaration (`evidence`: the sources, the none values and the quote limit of 200). The structured output asks for the evidence as an object that may be `null`.
+
+## Images
+
+A template sends the pages of a document with its text by declaring `images=function`, where the function receives the facts the template sends, after its redaction, and returns up to 40 `Image(page, media_type, data)`: the page number from 1 (each page once), the media type `image/png`, `image/jpeg` or `image/webp`, and at most 10 MiB of bytes. A function that fails or returns anything else makes the question impossible, with the reason `model_prompt_failed` and the detail `images`; nothing is asked.
+
+The adapter puts the prompt and then the images, in the order given, into the user message as image parts, and the instructions say how many pages follow. The decision records for each image its page, its media type and the SHA-256 of its bytes (`question.images`), never the bytes. An answer never changes what is sent: the images are what the template declared for the facts of the case.
+
+A model that the library knows to take no images is not called and gives the reason `model_images_unsupported`; a model it does not know is tried, and a provider that refuses the images gives `model_provider_error`.
 
 ## Limits of a call
 
@@ -105,6 +131,7 @@ A decision without a valid answer names the reason `model_no_answer` and one of 
 | `model_not_configured` | the company names no model, the Flow Model does not exist, is meant for embeddings or cannot be resolved |
 | `model_disabled` | the Flow Model is disabled |
 | `model_not_permitted` | the acting user holds none of the roles of the Flow Model |
+| `model_images_unsupported` | the question sends images and the model takes none |
 | `model_timeout` | the model did not answer within the time limit of the template |
 | `model_answer_truncated` | the answer stopped at the output limit of the template |
 | `model_provider_error` | the call failed, or the model answered without text |
@@ -137,7 +164,7 @@ registry.declare(
 )
 ```
 
-The facts it names must be facts of the trigger the rule is on, and `required` and the fact of a choice must be among them. A template that needs other limits than 512 tokens and 30 seconds declares them, such as `max_tokens=4096, timeout_seconds=60`, or up to 64000 tokens and 900 seconds for a large record ([Limits of a call](#limits-of-a-call)). A change of the prompt, the facts or the answer is a new version of the template, which a rule names anew and which starts the hit-rate gate from zero. A change of the limits is none: they bound the call, not what is asked, a decision records the limits it was asked with, and an answer they cut off is no answer, which the gate does not count.
+The facts it names must be facts of the trigger the rule is on, and `required` and the fact of a choice must be among them. A template that needs other limits than 512 tokens and 30 seconds declares them, such as `max_tokens=4096, timeout_seconds=60`, or up to 64000 tokens and 900 seconds for a large record ([Limits of a call](#limits-of-a-call)). A change of the prompt, the facts, the answer, its evidence or its images is a new version of the template, which a rule names anew and which starts the hit-rate gate from zero. A change of the limits is none: they bound the call, not what is asked, a decision records the limits it was asked with, and an answer they cut off is no answer, which the gate does not count.
 
 The accounting pack declares one template as an example: `bank.row_kind` (version 1, with the limits of 512 tokens and 30 seconds) classifies a bank row as `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` or `other` from its text, counterparty name and bank transaction code, and asks nothing without a text. Its action `bank.label` only shows the label in its preview, with the reason `row_kind_classified` or `row_kind_unknown`, and posts nothing: executing it is refused, and the person who handles the row rejects the proposal. It is declared `compared=False`, so its shadow decisions are never compared with what a person posted and never count for the hit-rate gate. A rule that uses both, for example in the mode Proposal with the condition that the description is set and Answer As `row_kind`, labels the rows that no deterministic rule takes. Nothing uses the template until a manager releases such a rule for a company whose settings allow model steps ([Accounting pack](accounting.md#declarations)).
 
