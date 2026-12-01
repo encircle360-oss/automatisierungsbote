@@ -10,7 +10,13 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 
 from automatisierungsbote.packs.documents import actions_site, intake, intake_site, record
 from automatisierungsbote.tests import documents_files as invented
-from automatisierungsbote.tests.test_accounting_site import COMPANY, DAY, AccountingSiteTestCase, make_account
+from automatisierungsbote.tests.test_accounting_site import (
+	COMPANY,
+	DAY,
+	AccountingSiteTestCase,
+	account,
+	make_account,
+)
 from automatisierungsbote.tests.test_documents_site import TEMPLATE, supplier, tax_template
 
 FILE = "File"
@@ -90,6 +96,18 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 			"currency": "EUR",
 			"is_return": 0,
 			"tax_template": TEMPLATE,
+			"tax_rows": [
+				{
+					"account_head": account("Value added tax"),
+					"description": "Input tax",
+					"cost_center": None,
+					"add_deduct_tax": "Add",
+					"category": "Total",
+					"charge_type": "Actual",
+					"tax_amount": "19.00",
+				}
+			],
+			"tax_problem": None,
 			"items": [
 				{
 					"item_name": "Copy paper",

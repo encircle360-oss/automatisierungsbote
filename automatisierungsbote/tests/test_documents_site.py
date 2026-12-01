@@ -8,7 +8,7 @@ from decimal import Decimal
 import frappe
 from frappe.utils import add_days
 
-from automatisierungsbote.packs.documents import chain_site, documents_site
+from automatisierungsbote.packs.documents import chain_site, documents_site, site_values
 from automatisierungsbote.packs.documents.history import (
 	IBAN_FIELD,
 	NO_TAX,
@@ -16,7 +16,6 @@ from automatisierungsbote.packs.documents.history import (
 	MasterDataProposal,
 	summarise,
 )
-from automatisierungsbote.packs.documents.site_values import TaxRow
 from automatisierungsbote.packs.documents.supplier import MatchReason, SupplierReading
 from automatisierungsbote.tests.test_accounting_site import (
 	ABBR,
@@ -207,12 +206,24 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 		tax_template()
 		reads = chain_site.SiteReads()
 		templates = {template.name: template for template in reads.tax_templates(COMPANY)}
-		self.assertEqual(templates[TEMPLATE].rows, (TaxRow("On Net Total", "Add", Decimal(19)),))
+		(row,) = templates[TEMPLATE].rows
+		self.assertEqual(
+			(row.charge_type, row.add_deduct, row.rate, row.account),
+			("On Net Total", "Add", Decimal(19), account("Value added tax")),
+		)
 		chart = {account.name: account for account in reads.chart(COMPANY)}
 		self.assertEqual((chart[self.office].root_type, chart[self.office].is_group), ("Expense", False))
 		master = chain_site.master_data(COMPANY)
 		self.assertEqual(master.company.name, frappe.db.get_value("Company", COMPANY, "company_name"))
 		self.assertIsNone(chain_site.master_data("No such company"))
+
+	def test_the_templates_of_the_german_chart_of_the_site_are_identified_by_what_they_post(self):
+		found = site_values.identify(chain_site.SiteReads().tax_templates(COMPANY))
+		self.assertEqual(found.missing, (), {case: item.name for case, item in found.templates.items()})
+		self.assertEqual(found.templates["eu_service_rc"].name, found.templates["third_country_rc"].name)
+		self.assertNotEqual(found.templates["eu_goods"].name, found.templates["eu_service_rc"].name)
+		for item in found.templates.values():
+			self.assertTrue(all(row.account and row.root_type for row in item.rows), item.name)
 
 	def test_a_draft_a_return_and_the_invoices_of_another_supplier_are_not_history(self):
 		before = len(documents_site.booked_lines(PAPER, COMPANY))

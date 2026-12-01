@@ -21,24 +21,21 @@ from automatisierungsbote.packs.documents import (
 )
 from automatisierungsbote.packs.documents.chain import Route
 from automatisierungsbote.packs.documents.history import NO_TAX
-from automatisierungsbote.packs.documents.site_values import TaxRow, TaxTemplate
 from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData, Entity
 from automatisierungsbote.packs.documents.supplier import SupplierRecord
 from automatisierungsbote.tests import documents_data as data
+from automatisierungsbote.tests import documents_taxes as taxes
 from automatisierungsbote.tests.test_documents_consensus import REFERENCE, document
 from automatisierungsbote.tests.test_documents_line_accounts import CHART, OFFICE, earlier
 
-THREE = tuple(earlier(day, tax_case="Input Tax 19") for day in (1, 2, 3))
+THREE = tuple(earlier(day, tax_case="Domestic Input Tax") for day in (1, 2, 3))
 
 COMPANY = "Example Trading GmbH"
 MASTER = CompanyMasterData(
 	Entity(COMPANY, vat_id="DE999999999"), (Entity("Example Holding GmbH", vat_id="DE888888888"),)
 )
 SUPPLIER = SupplierRecord("SUP-0001", "Example Supplier GmbH", "DE123456789", ())
-TEMPLATES = (
-	TaxTemplate("Input Tax 19", (TaxRow("On Net Total", "Add", Decimal(19)),)),
-	TaxTemplate("Input Tax 7", (TaxRow("On Net Total", "Add", Decimal(7)),)),
-)
+TEMPLATES = taxes.TEMPLATES
 BUNDLE = json.dumps(
 	[{"file": "FILE-1", "name": "invoice.pdf", "role": "document", "hash": "a1", "reason": ""}]
 )
@@ -157,11 +154,26 @@ class BookTest(TestCase):
 		self.assertNotIn("supplier_lines", reads.asked)
 		self.assertIn("new seller", stage.facts["seller_party"])
 
-	def test_the_tax_template_of_the_rate_the_document_prints_is_the_one_of_the_domestic_case(self):
+	def test_the_templates_of_the_company_are_identified_by_what_they_post_for_every_tax_case_that_needs_one(
+		self,
+	):
 		stage, _ = run()
-		self.assertEqual(stage.state.template_of, {"domestic": "Input Tax 19", "no_tax": NO_TAX})
+		found = stage.state.identified
+		self.assertEqual(
+			{case: template.name for case, template in found.templates.items()},
+			{
+				"domestic": "Domestic Input Tax",
+				"eu_goods": "Intra-community Acquisition",
+				"eu_service_rc": "Reverse Charge 13b",
+				"third_country_rc": "Reverse Charge 13b",
+			},
+		)
+		self.assertEqual(found.missing, ())
+		self.assertEqual(found.names["no_tax"], NO_TAX)
+
+	def test_a_company_without_templates_identifies_none_and_the_gate_compares_the_case_as_it_is(self):
 		stage, _ = run(Reads(templates=()))
-		self.assertEqual(stage.state.template_of, {"no_tax": NO_TAX})
+		self.assertEqual(stage.state.identified.missing, taxes_missing())
 
 	def test_a_document_settled_without_lines_is_booked_by_its_tax_rates(self):
 		one = document()
@@ -179,6 +191,10 @@ class BookTest(TestCase):
 			(held.facts["document_route"], held.facts["hold_reason"], held.ask),
 			("hold", "xml_unreadable", False),
 		)
+
+
+def taxes_missing():
+	return ("domestic", "eu_goods", "eu_service_rc", "third_country_rc")
 
 
 class FrozenReadingsTest(TestCase):
@@ -311,7 +327,7 @@ class ConcludeTest(TestCase):
 			(found["assignment_state"], found["assignment_reason"], found["tax_case"]),
 			("assigned", None, "domestic"),
 		)
-		self.assertEqual(found["tax_template"], "Input Tax 19")
+		self.assertEqual(found["tax_template"], "Domestic Input Tax")
 		self.assertTrue((found["account_is_majority"] and found["tax_case_is_latest"] is False) or True)
 		self.assertEqual(
 			(found["fixed_rules_respected"], found["lines_held"], found["supplier_new"]), (True, 0, False)
@@ -372,19 +388,17 @@ class HelpersTest(TestCase):
 			with self.subTest(value=value):
 				self.assertEqual(chain._bundle_files({"bundle_files": value}), [])
 
+	def test_the_template_the_supplier_used_last_is_found_by_the_day_of_the_document(self):
+		structure = {"document": {"issue_date": "2026-03-02"}}
+		self.assertEqual(chain._last_templates(THREE, structure), {"Domestic Input Tax"})
+		self.assertEqual(chain._last_templates((), structure), set())
+		self.assertEqual(chain._last_templates(THREE, {"document": {"issue_date": "soon"}}), set())
+		self.assertEqual(chain._last_templates(THREE, None), set())
+
 	def test_the_day_the_document_arrived_is_a_date(self):
 		self.assertEqual(chain._day(date(2026, 1, 2)), date(2026, 1, 2))
 		with self.assertRaises(ValueError):
 			chain._day(None)
-
-	def test_the_rates_are_those_of_the_rows_that_are_numbers(self):
-		self.assertEqual(
-			chain._rates(
-				{"vat_breakdown": [{"rate": "19"}, {"rate": "x"}, {"rate": ""}, "row", {"rate": "7.5"}]}
-			),
-			[Decimal(19), Decimal("7.5")],
-		)
-		self.assertEqual(chain._rates({}), [])
 
 	def test_the_follow_up_is_the_account_per_line_with_the_facts_of_the_chain(self):
 		reads = Reads()

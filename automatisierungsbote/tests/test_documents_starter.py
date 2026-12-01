@@ -38,7 +38,7 @@ from automatisierungsbote.tests.test_evaluation_readings import FIRST, Script
 
 TEXT = "Rechnung RE-2026-0042 der Beispiel Handel GmbH ueber 119,00 EUR Netto 100,00 EUR"
 PDF = invented.pdf([TEXT])
-NINETEEN = tuple(earlier(day, tax_case="Input Tax 19") for day in (1, 2, 3))
+NINETEEN = tuple(earlier(day, tax_case="Domestic Input Tax") for day in (1, 2, 3))
 BUNDLE = json.dumps(
 	[{"file": "FILE-1", "name": "invoice.pdf", "role": "document", "hash": "a1", "reason": ""}]
 )
@@ -51,19 +51,28 @@ ANSWER = json.dumps(
 )
 
 
-def registry(reads: Reads) -> Registry:
+def registry(reads: Reads, xml_only: bool = False) -> Registry:
 	"""The registry of the pack with the facts of a file made up and what the chain reads a stand-in."""
 
+	member = (
+		intake.Member("FILE-1", "invoice.xml", intake.DATA, "a1", "")
+		if xml_only
+		else intake.Member("FILE-1", "invoice.pdf", intake.DOCUMENT, "a1", "")
+	)
+
 	def intake_facts(file):
-		return intake.facts(
-			"invoice.pdf",
-			intake.Bundle((intake.Member("FILE-1", "invoice.pdf", intake.DOCUMENT, "a1", ""),), 1, 0, None),
-		)
+		return intake.facts(member.name, intake.Bundle((member,), 1, 1 if xml_only else 0, None))
 
 	def facts_of_document(file):
-		member = intake.Member("FILE-1", "invoice.pdf", intake.DOCUMENT, "a1", "")
 		return document_facts.facts(
-			"Example Trading GmbH", datetime(2026, 12, 1, 8), [member], PDF, MASTER, "EUR", date(2026, 1, 31)
+			"Example Trading GmbH",
+			datetime(2026, 12, 1, 8),
+			[member],
+			None if xml_only else PDF,
+			MASTER,
+			"EUR",
+			date(2026, 1, 31),
+			xml_number="RE-2026-0042" if xml_only else None,
 		)
 
 	built = Registry()
@@ -113,10 +122,10 @@ def released(registry_: Registry, case_: str, mode: Mode, suffix: str = "ext"):
 	return ReleasedRule(RuleRef(made.key, made.version, rule_hash(made)), mode, made)
 
 
-def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=None, extra=()):
+def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=None, extra=(), xml_only=False):
 	"""The decision of a file for the starter rules, asked of one model that gives the answers in order."""
 	reads = reads or Reads(lines=NINETEEN)
-	built = registry(reads)
+	built = registry(reads, xml_only)
 	text = json.dumps(schema.complete(document() if value is None else value))
 	script = Script(FIRST, *(answers or [text, text, ANSWER]))
 	case = Case(
@@ -149,7 +158,7 @@ class EndToEndTest(TestCase):
 		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
 		self.assertTrue(all(check.passed for check in decision.checks))
 		self.assertEqual(decision.facts["document_route"], "book")
-		self.assertEqual(decision.facts["tax_template"], "Input Tax 19")
+		self.assertEqual(decision.facts["tax_template"], "Domestic Input Tax")
 		self.assertTrue(decision.facts["account_is_majority"] and decision.facts["tax_case_is_latest"])
 		(item,) = decision.preview["items"]
 		self.assertEqual((item["expense_account"], item["amount"]), ("4930 - Office supplies - MH", "100.00"))
@@ -166,7 +175,7 @@ class EndToEndTest(TestCase):
 
 	def test_an_account_that_is_not_the_majority_is_a_proposal_too(self):
 		other = tuple(
-			earlier(day, account="4980 - Hosting and services - MH", tax_case="Input Tax 19")
+			earlier(day, account="4980 - Hosting and services - MH", tax_case="Domestic Input Tax")
 			for day in (1, 2, 3)
 		)
 		evaluated, _script = evaluate(Reads(lines=other))
@@ -234,6 +243,64 @@ class EndToEndTest(TestCase):
 		decision = evaluated.decision
 		self.assertEqual((decision.mode, decision.execute, evaluated.action), (Mode.SHADOW, False, None))
 		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+
+
+class EInvoiceAloneTest(TestCase):
+	def test_a_bundle_of_an_xml_alone_is_read_as_the_data_asks_no_structure_and_ends_as_a_draft_with_the_xml(
+		self,
+	):
+		reads = Reads(einvoice=document(), lines=NINETEEN)
+		evaluated, script = evaluate(reads, answers=[ANSWER], xml_only=True)
+		decision = evaluated.decision
+		self.assertEqual(len(script.questions), 1)
+		self.assertEqual(script.questions[0].template, "documents.line_accounts")
+		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		self.assertEqual((decision.facts["einvoice_present"], decision.facts["einvoice_only"]), (True, True))
+		self.assertEqual([item["role"] for item in decision.preview["files"]], ["data"])
+		self.assertEqual(decision.model_call.readings, ())
+		self.assertEqual(decision.preview["items"][0]["amount"], "100.00")
+
+	def test_the_same_bundle_with_an_xml_that_is_no_einvoice_is_held_and_nothing_is_asked(self):
+		evaluated, script = evaluate(Reads(einvoice=None), answers=[ANSWER], xml_only=True)
+		self.assertEqual(evaluated.decision.facts["hold_reason"], "no_reading")
+		self.assertEqual(len(script.questions), 0)
+
+
+class TaxesEndToEndTest(TestCase):
+	def test_an_invoice_with_two_vat_rates_reproduces_each_rate_and_passes_the_totals_check(self):
+		from automatisierungsbote.tests.test_documents_plans import two_rates
+
+		two = json.dumps(
+			{
+				"tax_case": "domestic",
+				"reason": "r",
+				"lines": [
+					{"line": "1", "account": "4930", "asset": "no", "reason": "r"},
+					{"line": "2", "account": "4930", "asset": "no", "reason": "r"},
+				],
+			}
+		)
+		text = json.dumps(schema.complete(two_rates()))
+		evaluated, _script = evaluate(value=two_rates(), answers=[text, text, two])
+		decision = evaluated.decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		self.assertEqual({row["tax_amount"] for row in decision.preview["tax_rows"]}, {"19.00", "3.50"})
+		self.assertEqual(decision.preview["expected"], decision.preview["totals"])
+		self.assertTrue(all(check.passed for check in decision.checks))
+
+	def test_a_company_without_a_template_for_the_case_gets_a_proposal_that_names_it(self):
+		evaluated, _script = evaluate(Reads(templates=(), lines=NINETEEN))
+		decision = evaluated.decision
+		self.assertEqual(decision.facts["tax_template_missing"], "domestic")
+		failed = {
+			check.check: (check.reason.code, check.reason.detail)
+			for check in decision.checks
+			if not check.passed
+		}
+		self.assertEqual(failed["documents.tax_template_known"], ("tax_template_unknown", "domestic"))
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
 
 
 class ShadowTest(TestCase):

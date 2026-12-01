@@ -125,13 +125,18 @@ class FailTest(TestCase):
 		)
 
 	def test_the_check_that_only_bars_automation(self):
+		missing = {"code": "tax_template_unknown", "detail": "eu_goods"}
+		found = result(checks.TAX_TEMPLATE, preview={"tax_problem": missing})
 		self.assertEqual(
-			code(checks.TAX_TEMPLATE, preview={"tax_template": None}), (False, "tax_template_unknown")
+			(found.passed, found.reason.code, found.reason.detail),
+			(False, "tax_template_unknown", "eu_goods"),
 		)
+		rate = {"code": "tax_rate_unknown", "detail": "16"}
 		self.assertEqual(
-			code(checks.TAX_TEMPLATE, preview={"tax_template": None, "tax_case": "no_tax"}),
-			(True, "tax_template_known"),
+			code(checks.TAX_TEMPLATE, preview={"tax_problem": rate}), (False, "tax_rate_unknown")
 		)
+		unlisted = {"tax_template": None, "tax_case": "no_tax", "tax_problem": None}
+		self.assertEqual(code(checks.TAX_TEMPLATE, preview=unlisted), (True, "tax_template_known"))
 		self.assertEqual(
 			code(checks.TAX_TEMPLATE, preview={"tax_case": None}), (False, "tax_template_unknown")
 		)
