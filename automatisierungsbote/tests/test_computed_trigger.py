@@ -73,12 +73,16 @@ class RoutingTest(EngineTestCase):
 			reroute=lambda facts: target,
 		)
 
-	def other_settings(self) -> None:
+	def other_settings(self, enabled: int = 1) -> None:
+		"""The settings of the other company as the test needs them, whether an earlier test left some or not."""
+		if frappe.db.exists("Automation Company Settings", OTHER_COMPANY):
+			self.settings(OTHER_COMPANY, evaluation_enabled=enabled, evaluate_from="2020-01-01")
+			return
 		frappe.get_doc(
 			{
 				"doctype": "Automation Company Settings",
 				"company": OTHER_COMPANY,
-				"evaluation_enabled": 1,
+				"evaluation_enabled": enabled,
 				"evaluate_from": "2020-01-01",
 				"acting_user": user("acting"),
 			}
@@ -101,6 +105,7 @@ class RoutingTest(EngineTestCase):
 
 	def test_where_the_other_company_has_no_valid_scope_the_first_evaluation_stands(self):
 		self.use_registry(self.registry(OTHER_COMPANY))
+		self.other_settings(enabled=0)
 		transaction_rule("Shadow")
 		name = transaction()
 		engine.evaluate("Bank Transaction", name)
