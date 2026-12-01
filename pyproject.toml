@@ -7,8 +7,11 @@ readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 dynamic = ["version"]
-# frappe and erpnext are installed and managed by bench, see [tool.bench.frappe-dependencies]
-dependencies = []
+# frappe and erpnext are installed and managed by bench, see [tool.bench.frappe-dependencies].
+# The page renderer is one of the libraries Frappe installs only as a dependency of another one; it is declared
+# here so that dropping or re-pinning it there fails at install, not at the first document. The pin is exact
+# and equal to requirements-dev.txt, and satisfies the range the library that brings it asks for.
+dependencies = ["pypdfium2==5.15.2"]
 
 [project.urls]
 Homepage = "https://github.com/encircle360-oss/automatisierungsbote"
