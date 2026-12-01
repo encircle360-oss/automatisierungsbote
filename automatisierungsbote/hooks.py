@@ -32,6 +32,7 @@ doc_events = {
 		"after_insert": "automatisierungsbote.engine.on_document_event",
 	},
 	"File": {"after_insert": ["automatisierungsbote.packs.documents.intake_site.on_file_inserted"]},
+	"Purchase Invoice": {"on_trash": ["automatisierungsbote.packs.documents.actions_site.release_files"]},
 	"Automation Decision": {
 		"after_insert": [
 			"automatisierungsbote.packs.accounting.site.link_decision",

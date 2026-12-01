@@ -11,7 +11,7 @@ The comparer tells the engine what a person did with the file: a draft submitted
 disagrees with every field that differs."""
 
 from automatisierungsbote.core.registry import Action, Comparer, Draft, Parameter, ParameterType
-from automatisierungsbote.packs.documents import actions_site, checks, comparison, intake, plans
+from automatisierungsbote.packs.documents import actions_site, checks, comparison, intake, plans, views
 
 COMPARER = "documents.compared"
 TITLES = {
@@ -58,6 +58,7 @@ def declarations() -> tuple[object, ...]:
 			actions_site.undo_invoice,
 			parameters=PARAMETERS,
 			title=TITLES[plans.DRAFT_INVOICE],
+			describe=views.describe_invoice,
 			draft=Draft(actions_site.prepare, actions_site.submit, actions_site.discard),
 		),
 		Action(
@@ -66,6 +67,7 @@ def declarations() -> tuple[object, ...]:
 			actions_site.attach_to_invoice,
 			actions_site.undo_attachment,
 			title=TITLES[plans.ATTACH_TO_INVOICE],
+			describe=views.describe_attachment,
 		),
 		Action(
 			plans.FILE_AWAY,
@@ -73,6 +75,7 @@ def declarations() -> tuple[object, ...]:
 			actions_site.file_away,
 			actions_site.undo_filing,
 			title=TITLES[plans.FILE_AWAY],
+			describe=views.describe_filing,
 		),
 		*checks.declarations(),
 		Comparer(

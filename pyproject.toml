@@ -167,6 +167,7 @@ testpaths = [
     "automatisierungsbote/tests/test_documents_plans.py",
     "automatisierungsbote/tests/test_documents_checks.py",
     "automatisierungsbote/tests/test_documents_comparison.py",
+    "automatisierungsbote/tests/test_documents_views.py",
     "automatisierungsbote/tests/test_documents_starter.py",
     "automatisierungsbote/tests/test_documents_facts_of_a_document.py",
     "automatisierungsbote/tests/test_documents_site_values.py",

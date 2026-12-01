@@ -1,4 +1,5 @@
 <!-- translated from docs/en/documents.md sha256 639250930bb0f824f9be77c0585305179e2db953a285d7e4c4809d06d5697c1c -->
+<!-- translated from docs/en/documents.md sha256 452f9c070bad894b9fdf489ef558cd4e3b4a0ff8c4d00aa68712154f38e4fb3f -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -338,6 +339,27 @@ Der Zeitraum ist geschlossen bis zum späteren aus dem Tag, der in den Kontenein
 ## Der Vergleicher
 
 Der Vergleicher des Auslösers sagt der Maschine, was eine Person getan hat. Für einen Entwurf, den eine Person eingereicht hat, stimmt `compare_draft` zu, wo die Rechnung der Vorschlag ist, und widerspricht, wo nicht, mit den Feldern, die sich unterscheiden, und je beiden Werten: Lieferant, Nummer und Daten des Belegs, Währung, Steuervorlage, Nettosumme, Steuer und Bruttosumme, Zahl der Positionen und je Position ihr Konto und ihr Betrag. Die Entscheidung hält fest, was die Person genau geändert hat. Für eine Schattenentscheidung sieht er auf die Datei: Eine Rechnung, an der die Datei hängt, wird ebenso verglichen; eine Datei an der vorgeschlagenen Rechnung stimmt für ein Anhängen zu, und eine Datei außerhalb des Eingangs ohne Buchung stimmt für einen abgelegten Beleg zu.
+
+## Das Entscheidungsformular
+
+Wer eine Entscheidung des Pakets öffnet, liest in Worten, was die Regel tun würde oder getan hat (`views.py`; die Aktionen erklären `describe`, der Auslöser beschreibt den Beleg):
+
+- **Der Beleg:** seine Datei, Art, Nummer, Datum, Verkäufer und Summe, was aus ihm wird (buchen, anhängen, den Steuerfall vorschlagen, ablegen, für eine Person halten) und warum er gehalten wird, und was nicht bekannt ist.
+- **`documents.draft_invoice`:** der Lieferant (oder der anzulegende Lieferant, mit Name und USt-IdNr., die der Beleg druckt), Nummer und Daten, die Währung, der Steuerfall und seine Vorlage, Nettosumme, Steuer und Gesamtsumme, jede Zeile mit ihrem Konto und Betrag auf der Soll- oder Haben-Seite, jede Steuerzeile mit ihrem Konto, und in Sätzen, was die Rechnung verhindert, was mit der Steuer nicht stimmt, dass die Regel nur vorschlägt und welche Originaldateien und welcher Datensatz an die Rechnung gehängt werden.
+- **`documents.attach_to_invoice`:** die Rechnung, der der Beleg hinzugefügt wird, und die Dateien, die hinzukommen, oder die Rechnung, die eine reine Steuer-Gutschrift nennt, mit dem Satz, dass ihr Steuerfall dort nur vorgeschlagen wird.
+- **`documents.file_away`:** die Art des Belegs, dass seine Dateien den Eingang verlassen und dass nichts gebucht wird.
+
+Die zweite Frage ist an der Entscheidung neben der ersten sichtbar: Unter dem Modellschritt zeigt das Formular die Folgefrage mit Vorlage und Version, Modell, den gesendeten Fakten (die Belegübersicht, die Zeilen, die Historie des Lieferanten, der Kontenplan, die Steuerentscheidung), ihren Lesungen mit den Antworten und ihrer Rohantwort; die Fakten, die sie hinzugefügt hat, stehen unter den Fakten, die die Entscheidung verwendet hat.
+
+## Die Änderung eines Vorschlags durch eine Person
+
+Ein Vorschlag, der einen Entwurf gemacht hat, endet auf einem von drei Wegen, und der Entwurfsmechanismus des Kerns hält jeden fest:
+
+- Die Person **reicht den Entwurf unverändert ein**: Der Vergleicher stimmt zu, und die Entscheidung ist bestätigt.
+- Die Person **korrigiert den Entwurf und reicht ihn ein**: Der Vergleicher widerspricht und nennt jedes Feld, das sich unterscheidet, mit beiden Werten. Er vergleicht jedes Feld, mit dem der Entwurf gemacht ist: Lieferant, Nummer und Daten, Währung, Steuervorlage, ob es eine Rücksendung ist, den Rabatt des Belegs, die Bemerkungen (nur wo die Zahlungsbedingungen, die der Entwurf schrieb, nicht mehr darin stehen), die Summen, die Zahl der Positionen und je Position Name, Menge, Einheit, Listenpreis, Rabatt, Preis, Konto und Betrag, und die Zahl der Steuerzeilen und je Zeile ihr Konto, ihre Wirkung und ihren Betrag (oder ihren Satz). Die Entscheidung hält den korrigierten Entwurf als Änderung der Person fest, woraus eine Regel verbessert wird und was das Tor zählt.
+- Die Person **verwirft den Entwurf durch Löschen oder Stornieren**: Der Kern hält die Ablehnung fest (`draft_deleted`, `draft_cancelled`). Das Löschen eines Belegs löscht die Dateien, die an ihm hängen, und der Entwurf hält die Originalbelege; deshalb gibt ein Hook beim Löschen einer Eingangsrechnung (`release_files`) die Originale eines Entwurfs, den eine Entscheidung gemacht hat, zuerst dem Eingang zurück, wo keine Entscheidung mehr auf sie wartet; der Datensatz des Belegs geht mit dem Entwurf. Eine stornierte Rechnung behält ihre Dateien. Ein Entwurf, den keine Entscheidung gemacht hat, und eine eingereichte Rechnung bleiben unberührt.
+
+Ein Entwurf, den eine Person geändert hat, wird von der Maschine nie überschrieben und nie eingereicht, wie der Kern sagt ([Entwurfs-Aktionen](engine.md#entwurfs-aktionen)).
 
 ## Die Starterregeln
 

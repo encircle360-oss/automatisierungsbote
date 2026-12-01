@@ -28,6 +28,8 @@ FIELDS = (
 )
 TOTALS = (("net", "Net total"), ("vat", "Total tax"), ("gross", "Grand total"))
 ITEM_COUNT = "Items"
+TAX_ROW_COUNT = "Tax rows"
+LABELS_EXTRA = {"is_return": "Return", "discount": "Discount of the document", "remarks": "Remarks"}
 
 SENTENCES = {
 	"same_invoice": "The invoice a person submitted is the proposal.",
@@ -65,22 +67,88 @@ def _difference(label: str, proposed: object, submitted: object) -> FieldDiffere
 	)
 
 
+def _amount_difference(label: str, proposed: object, submitted: object) -> FieldDifference | None:
+	"""A difference of two amounts where none is zero: a discount that is not given is the discount 0."""
+	zero = Decimal(0)
+
+	def number(value: object) -> Decimal | None:
+		try:
+			return zero if value in (None, "") else Decimal(as_text(value))
+		except ArithmeticError:
+			return None
+
+	one, other = number(proposed), number(submitted)
+	if one is not None and one == other:
+		return None
+	return FieldDifference(label, as_text(proposed), as_text(submitted))
+
+
+def _remarks_difference(proposed: object, submitted: object) -> FieldDifference | None:
+	"""A difference of the remarks where what was proposed (the payment terms) is no longer in them; the note that
+	the lines were not taken over is the site's, in the language of the user, and is not compared."""
+	wanted = as_text(proposed)
+	if not wanted or wanted in as_text(submitted):
+		return None
+	return FieldDifference(LABELS_EXTRA["remarks"], wanted, as_text(submitted))
+
+
+def _item_differences(
+	number: int, want: Mapping[str, object], have: Mapping[str, object]
+) -> list[FieldDifference | None]:
+	prefix = f"Item {number}"
+	return [
+		_difference(f"{prefix}: name", want.get("item_name"), have.get("item_name")),
+		_difference(f"{prefix}: quantity", want.get("qty"), have.get("qty")),
+		_difference(f"{prefix}: unit", want.get("uom"), have.get("uom")),
+		_amount_difference(f"{prefix}: list price", want.get("price_list_rate"), have.get("price_list_rate")),
+		_amount_difference(f"{prefix}: discount", want.get("discount_amount"), have.get("discount_amount")),
+		_difference(f"{prefix}: price", want.get("rate"), have.get("rate")),
+		_difference(f"{prefix}: account", want.get("expense_account"), have.get("expense_account")),
+		_difference(f"{prefix}: amount", want.get("amount"), have.get("amount")),
+	]
+
+
+def _tax_differences(
+	number: int, want: Mapping[str, object], have: Mapping[str, object]
+) -> list[FieldDifference | None]:
+	prefix = f"Tax row {number}"
+	amount = "tax_amount" if want.get("tax_amount") is not None else "rate"
+	return [
+		_difference(f"{prefix}: account", want.get("account_head"), have.get("account_head")),
+		_difference(f"{prefix}: effect", want.get("add_deduct_tax"), have.get("add_deduct_tax")),
+		_difference(
+			f"{prefix}: {'amount' if amount == 'tax_amount' else 'rate'}", want.get(amount), have.get(amount)
+		),
+	]
+
+
+def _mappings(value: object) -> list[Mapping[str, object]]:
+	return [item for item in value or () if isinstance(item, Mapping)]  # type: ignore[union-attr]
+
+
 def invoice_differences(
 	preview: Mapping[str, object], values: Mapping[str, object]
 ) -> tuple[FieldDifference, ...]:
-	"""The fields in which the submitted invoice, as `values` (the fields of the invoice and its `items`), differs from
-	the proposed one, in the order a person reads them."""
+	"""The fields in which the submitted invoice, as `values` (the fields of the invoice, its `items` and its
+	`tax_rows`), differs from the proposed one, in the order a person reads them. Every field the draft was made with is
+	compared: the header, the discount of the document, the totals, each item (name, quantity, unit, list price,
+	discount, price, account, amount) and each tax row (account, effect, amount or rate)."""
 	found = [_difference(label, preview.get(key), values.get(key)) for key, label in FIELDS]
+	found.append(_difference(LABELS_EXTRA["is_return"], preview.get("is_return"), values.get("is_return")))
+	found.append(
+		_amount_difference(LABELS_EXTRA["discount"], preview.get("discount_amount"), values.get("discount"))
+	)
+	found.append(_remarks_difference(preview.get("remarks"), values.get("remarks")))
 	totals = preview.get("expected") if isinstance(preview.get("expected"), Mapping) else {}
 	found += [_difference(label, totals.get(key), values.get(key)) for key, label in TOTALS]  # type: ignore[union-attr]
-	proposed = [item for item in preview.get("items") or () if isinstance(item, Mapping)]  # type: ignore[union-attr]
-	submitted = [item for item in values.get("items") or () if isinstance(item, Mapping)]  # type: ignore[union-attr]
+	proposed, submitted = _mappings(preview.get("items")), _mappings(values.get("items"))
 	found.append(_difference(ITEM_COUNT, len(proposed), len(submitted)))
 	for number, (want, have) in enumerate(zip(proposed, submitted, strict=False), 1):
-		found.append(
-			_difference(f"Item {number}: account", want.get("expense_account"), have.get("expense_account"))
-		)
-		found.append(_difference(f"Item {number}: amount", want.get("amount"), have.get("amount")))
+		found += _item_differences(number, want, have)
+	rows, taken = _mappings(preview.get("tax_rows")), _mappings(values.get("tax_rows"))
+	found.append(_difference(TAX_ROW_COUNT, len(rows), len(taken)))
+	for number, (want, have) in enumerate(zip(rows, taken, strict=False), 1):
+		found += _tax_differences(number, want, have)
 	return tuple(item for item in found if item is not None)
 
 
@@ -128,10 +196,14 @@ def compare_file(
 	return Comparison(Agreement.AGREED, Reason("filed_away"), (FILE, file))
 
 
-def values_of(invoice: Mapping[str, object], items: Sequence[Mapping[str, object]]) -> dict[str, object]:
+def values_of(
+	invoice: Mapping[str, object],
+	items: Sequence[Mapping[str, object]],
+	tax_rows: Sequence[Mapping[str, object]] = (),
+) -> dict[str, object]:
 	"""The fields of a purchase invoice as the comparison reads them: from `supplier`, `bill_no`, `bill_date`,
-	`posting_date`, `due_date`, `currency`, `taxes_and_charges`, `net_total`, `total_taxes_and_charges` and
-	`grand_total`, and its items with `expense_account` and `amount`."""
+	`posting_date`, `due_date`, `currency`, `is_return`, `discount_amount`, `remarks`, `taxes_and_charges`, `net_total`,
+	`total_taxes_and_charges` and `grand_total`, its items and its tax rows as the invoice holds them."""
 	return {
 		"supplier": invoice.get("supplier"),
 		"bill_no": invoice.get("bill_no"),
@@ -139,15 +211,24 @@ def values_of(invoice: Mapping[str, object], items: Sequence[Mapping[str, object
 		"posting_date": invoice.get("posting_date"),
 		"due_date": invoice.get("due_date"),
 		"currency": invoice.get("currency"),
+		"is_return": invoice.get("is_return") or 0,
+		"discount": invoice.get("discount_amount"),
+		"remarks": invoice.get("remarks"),
 		"tax_template": invoice.get("taxes_and_charges") or None,
 		"net": invoice.get("net_total"),
 		"vat": invoice.get("total_taxes_and_charges"),
 		"gross": invoice.get("grand_total"),
-		"items": [
-			{"expense_account": item.get("expense_account"), "amount": item.get("amount")} for item in items
-		],
+		"items": [dict(item) for item in items],
+		"tax_rows": [dict(row) for row in tax_rows],
 	}
 
 
-TEXTS = (*SENTENCES.values(), *(label for _key, label in (*FIELDS, *TOTALS)), ITEM_COUNT)
-"""The English texts of the comparison, which the user interface translates."""
+TEXTS = (
+	*SENTENCES.values(),
+	*(label for _key, label in (*FIELDS, *TOTALS)),
+	ITEM_COUNT,
+	TAX_ROW_COUNT,
+	*LABELS_EXTRA.values(),
+)
+"""The English texts of the comparison, which the user interface translates; the label of a field of an item or a tax
+row names the number of the row and is shown as it is."""
