@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 de092cfe8f9bae2cfc5eed89bd313b04112ba808d36c423eece004034ec349fd -->
+<!-- translated from CHANGELOG.md sha256 0c62f6a1e113927a369db0281cd67e7cd2f32861f365fe33b89c7f2525ec04b6 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,6 +10,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Hinzugefügt
 
 - Die Einrichtung des Kontexts eines Modellschritts als reine Werte und Funktionen (`core/context.py`): Datenbausteine mit Name, Titel, Voreinstellung und Pflichtkennzeichen, die Auswahl der gesendeten Bausteine aus der Voreinstellung und den Haken eines Betreibers, die Anweisung aus der festen Aufgabe, der Anleitung der Vorlage, die der Text eines Betreibers ergänzt oder ersetzt, und den Datenbausteinen sowie Version und SHA-256 einer Einrichtung für die Aufzeichnung einer Entscheidung. Noch ist nichts daran angeschlossen ([Architektur](docs/de/architecture.md#regeln-ergebnisse-und-entscheidungen)).
+- Bausteine, um eine Belegdatei ohne Modell zu lesen: die Textebene eines PDF, die Seitenbilder eines PDF oder eines Bildes (lange Kante 2000 Pixel, höchstens 8 Seiten, die Kappung vermerkt) mit dem Hash der Datei und eine E-Rechnung nach EN 16931 (Cross Industry Invoice und UBL, allein oder in ein PDF eingebettet, ein DOCTYPE wird abgelehnt) in eine Struktur aus Abschnitten, Listen und Feldern. Noch nutzt sie nichts; sie stützen sich auf Bibliotheken, die Frappe installiert, die App hat also keine neue Abhängigkeit ([Architektur](docs/de/architecture.md#dokumente-lesen)).
 
 ## [0.7.0] - 2026-12-01
 

@@ -9,6 +9,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 ### Added
 
 - The setup of the context of a model step as pure values and functions (`core/context.py`): blocks of data with a name, a title, a default and a required flag, the selection of the blocks that are sent from the defaults and the ticks of an operator, the instruction composed of the fixed task, the guidance of the template that an operator's text extends or replaces, and the data blocks, and the version and SHA-256 of a setup for the record of a decision. Nothing is wired to it yet ([Architecture](docs/en/architecture.md#rules-outcomes-and-decisions)).
+- Building blocks to read a document file, without a model: the text layer of a PDF, the page images of a PDF or an image (long edge 2000 pixels, at most 8 pages, the cap recorded) with the hash of the file, and an e-invoice of EN 16931 (Cross Industry Invoice and UBL, standalone or embedded in a PDF, a DOCTYPE refused) read into one structure of sections, lists and fields. Nothing uses them yet; they rely on libraries Frappe installs, so the app has no new dependency ([Architecture](docs/en/architecture.md#reading-documents)).
 
 ## [0.7.0] - 2026-12-01
 
