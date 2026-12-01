@@ -2586,7 +2586,9 @@
 				"title": "Bank row: choice among candidates",
 				"max_tokens": 48000,
 				"timeout_seconds": 600,
-				"images": null
+				"images": null,
+				"readings": [],
+				"core_fields": null
 			}
 		},
 		{
