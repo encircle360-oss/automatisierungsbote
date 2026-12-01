@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from automatisierungsbote.core.lifecycle import ENGINE
+from automatisierungsbote.core.readings import model_set_identity as model_set_identity
 
 NOT_ALLOWED = frozenset({"Administrator", "Guest"})
 SYSTEM_USER = "System User"
@@ -59,14 +60,6 @@ def model_identity(title: str, model_id: str | None) -> str:
 	calls, so that another model behind the same title is another subject of the gate."""
 	model_id = (model_id or "").strip()
 	return f"{title} ({model_id})" if model_id else title
-
-
-def model_set_identity(identities: Iterable[str]) -> str:
-	"""The identity of the models of a company as decisions and the hit-rate gate record it: the identities of its
-	models (`model_identity`), each once, in alphabetical order and joined by " + ", so that the same models in
-	another order are the same set, a second model is another set, and one model is recorded exactly as it always
-	was."""
-	return " + ".join(sorted({item for item in identities if item}))
 
 
 def model_open_to(model_roles: Iterable[str], user_roles: Iterable[str]) -> bool:

@@ -695,6 +695,21 @@ class ValidationTest(TestCase):
 				self.assertRefused(Reading, name)
 		self.assertRefused(Reading, "text", "not callable")
 
+	def test_a_reading_carries_the_images_of_its_template_when_it_says_so(self):
+		def pages(facts):
+			return []
+
+		self.assertFalse(Reading("text").images)
+		plain = PromptTemplate("t", 1, (), render, images=pages)
+		self.assertEqual(plain.effective_readings(), (Reading("text", images=True),))
+		self.assertEqual(PromptTemplate("t", 1, (), render).effective_readings(), (Reading("text"),))
+		declared = PromptTemplate(
+			"t", 1, (), render, images=pages, readings=(Reading("text"), Reading("image", images=True))
+		)
+		self.assertEqual([item.images for item in declared.readings], [False, True])
+		self.assertRefused(PromptTemplate, "t", 1, (), render, readings=(Reading("image", images=True),))
+		self.assertRefused(Reading, "image", images="yes")
+
 	def test_a_template_names_the_fields_that_count_for_the_agreement_of_its_readings(self):
 		record = Record((Field("number", FactType.CODE), Many("lines", (Field("net", FactType.NUMBER),))))
 		declared = PromptTemplate("t", 1, (), render, answer=record, core_fields=["number", "lines"])

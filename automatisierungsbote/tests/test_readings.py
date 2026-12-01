@@ -4,6 +4,7 @@ answer is. The comparison belongs to the kind of the answer, and an empty value 
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.questions import QuestionKind
 from automatisierungsbote.core.readings import (
 	COMPARISONS,
@@ -13,6 +14,7 @@ from automatisierungsbote.core.readings import (
 	Given,
 	Settlement,
 	in_core,
+	model_set_identity,
 	settle,
 )
 
@@ -193,6 +195,48 @@ class ListsTest(TestCase):
 		self.assertEqual(
 			settle(QuestionKind.RECORD, "invoice", [a, b]).facts["invoice.lines"], [{"tax": {"rate": D(7)}}]
 		)
+
+
+class ReadAnswersTest(TestCase):
+	"""The facts of an answer as the core reads them are frozen: mappings are read-only and lists are tuples."""
+
+	def test_frozen_answers_are_compared_and_merged_like_plain_ones(self):
+		a = freeze(facts(number="RE-1", lines=lines({"ref": "A", "net": None}, {"ref": "B", "net": D(7)})))
+		b = freeze(facts(number="RE-1", lines=lines({"ref": None, "net": D(5)}, {"ref": "B", "net": D(7)})))
+		result = settle(QuestionKind.RECORD, "invoice", [Given("text", a), Given("image", b)])
+		self.assertEqual(
+			result.facts["invoice.lines"], lines({"ref": "A", "net": D(5)}, {"ref": "B", "net": D(7)})
+		)
+		c = freeze(facts(number="RE-1", lines=lines({"ref": "A", "net": D(6)}, {"ref": "B", "net": D(7)})))
+		self.assertEqual(
+			settle(QuestionKind.RECORD, "invoice", [Given("text", a), Given("page", c)]).facts[
+				"invoice.lines"
+			][0]["net"],
+			D(6),
+		)
+		d = freeze(facts(number="RE-1", lines=lines({"ref": "A", "net": D(9)}, {"ref": "B", "net": D(7)})))
+		self.assertEqual(
+			settle(QuestionKind.RECORD, "invoice", [Given("page", c), Given("text", d)])
+			.disagreements[0]
+			.fields,
+			("lines.0.net",),
+		)
+
+	def test_an_empty_tuple_is_an_empty_list(self):
+		a = freeze(facts(lines=[]))
+		b = freeze(facts(lines=lines({"net": D(5)})))
+		self.assertTrue(settle(QuestionKind.RECORD, "invoice", [Given("text", a), Given("image", b)]).settled)
+
+
+class ModelSetIdentityTest(TestCase):
+	def test_the_models_of_a_company_are_recorded_as_a_set_and_one_model_as_it_always_was(self):
+		first, second = "First Model (custom/first-1)", "Second Model (custom/second-1)"
+		self.assertEqual(model_set_identity((first,)), first)
+		self.assertEqual(model_set_identity((first, second)), f"{first} + {second}")
+		self.assertEqual(model_set_identity((second, first)), model_set_identity((first, second)))
+		self.assertEqual(model_set_identity((first, first)), first)
+		self.assertEqual(model_set_identity((first, "", second)), model_set_identity((first, second)))
+		self.assertEqual(model_set_identity(("", "")), "")
 
 
 class CoreFieldsTest(TestCase):

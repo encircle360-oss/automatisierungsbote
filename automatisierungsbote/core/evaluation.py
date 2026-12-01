@@ -19,12 +19,18 @@
    followed by the reason of the action. A test that fails or answers with anything but a reason declines nothing.
 4. Model step: a rule with a model step yields to a rule without one that matches; it takes no part then, and the
    decision names it with `model_step_yields`. For exactly one matching rule with a model step, or for exactly one
-   whose conditions are unknown only because they test the facts its answer adds, the model is asked once
-   through the adapter of the case (`Case.ask`), never for a rule that does not match, and not at all when the
-   company does not allow model steps. The question sends only the facts the template names, or what its
-   redaction makes of them, and is not asked while a fact the template requires is unknown or empty. A valid
-   answer adds its facts; the conditions of a rule that tests them are evaluated again with them. No valid answer
-   leaves the case at most a proposal, with the reason. The call is recorded as it happened (`ModelCall`).
+   whose conditions are unknown only because they test the facts its answer adds, the model is asked through the
+   adapter of the case (`Case.ask`), never for a rule that does not match, and not at all when the company does not
+   allow model steps. The template declares its readings; each is asked of the model of the company and, when the
+   company names a second model (`Case.second_model`), of that one too, one call after the other and each on its own:
+   no answer enters the request of another. The question sends only the facts the template names, or what its
+   redaction makes of them, and is not asked while a fact the template requires is unknown or empty. The answer is
+   settled when every reading gave a valid answer and no two contradict each other (`readings.py`); then it adds
+   its facts, and the conditions of a rule that tests them are evaluated again with them. Otherwise the case is at
+   most a proposal: with the reason of the reading that is no answer, or `readings_disagree` naming the readings and
+   the fields that differ. A reading of an earlier call of the case (`Case.previous`) that was a valid answer, or
+   was read as none, is read again from its stored text instead of asking, when the template, its version, the
+   facts sent, the model and the reading are the same. Every reading is recorded as it happened (`ModelCall`).
 5. Preview and checks: for exactly one matching rule its action builds the preview from the rule's parameters and,
    under `rule`, the key, version and company of the rule it runs for and, for a model step, the name of its answer
    (`with_rule`), and the checks of the action and those the rule adds run on the facts and the preview. A check
@@ -45,9 +51,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 
-from automatisierungsbote.core.canonical import freeze
+from automatisierungsbote.core.canonical import canonical_json, freeze
 from automatisierungsbote.core.conditions import CompiledConditions, Truth
-from automatisierungsbote.core.decision import Decision, ModelCall, Subject
+from automatisierungsbote.core.decision import Decision, ModelCall, ReadingRecord, StoredCall, Subject
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome, RuleEvaluation, derive_outcome
@@ -56,10 +62,12 @@ from automatisierungsbote.core.questions import (
 	Classification,
 	Question,
 	RawAnswer,
+	Record,
 	allowed_values,
 	images_of,
 	read_answer,
 )
+from automatisierungsbote.core.readings import Given, model_set_identity, settle
 from automatisierungsbote.core.registry import PromptTemplate, Registry, Trigger
 from automatisierungsbote.core.results import CheckResult, Comparison, Reason
 from automatisierungsbote.core.rules import (
@@ -145,7 +153,9 @@ type Ask = Callable[[Question], RawAnswer]
 class Case:
 	"""One evaluation: the document, its subject and generation, the triggers that apply to it, the master switch of
 	its company, the model of the company for the record of a model step that asks nothing, the adapter that asks
-	the model, and whether the company allows model steps."""
+	the model, and whether the company allows model steps. A company may name a second model, and then
+	`second_model` is its identity and `second_ask` its adapter; every reading is asked of both. `previous` is the
+	model call an earlier decision of the case recorded, whose readings are used again where they still fit."""
 
 	subject: Subject
 	generation: int
@@ -156,6 +166,9 @@ class Case:
 	company: str = ""
 	ask: Ask | None = None
 	model_steps_allowed: bool = False
+	second_model: str = ""
+	second_ask: Ask | None = None
+	previous: StoredCall | None = None
 
 
 @dataclass(frozen=True)
@@ -286,10 +299,11 @@ class _Asked:
 	reason: Reason | None = None
 
 
-def _question(
+def _questions(
 	template: PromptTemplate, facts: Mapping[str, object], parameters: Mapping[str, object], guard: Guard
-) -> Question | Reason:
-	"""The question of a template on the facts of a case, or the reason it cannot be asked."""
+) -> tuple[Question, ...] | Reason:
+	"""The question of a template on the facts of a case, one for each of its readings, or the reason it cannot be
+	asked. Every reading sends the same facts and renders its own request."""
 	answer = template.answer
 	allowed: tuple[str, ...] | None = ()
 	fields = ()
@@ -311,77 +325,163 @@ def _question(
 			ok = False
 		if not ok:
 			return Reason("model_prompt_failed", "redact")
-	ok, prompt = _attempt(guard, "prompt", partial(template.render, sent))
-	if not ok or not isinstance(prompt, str) or not prompt.strip():
-		return Reason("model_prompt_failed", "render")
 	images = images_of(template.images, sent)  # type: ignore[arg-type]
 	if images is None:
 		return Reason("model_prompt_failed", "images")
-	return Question(
-		template=template.name,
-		template_version=template.version,
-		kind=answer.kind,  # type: ignore[union-attr]
-		facts_sent=sent,  # type: ignore[arg-type]
-		prompt=prompt,
-		allowed=allowed,
-		fields=fields,
-		max_tokens=template.max_tokens,
-		timeout_seconds=template.timeout_seconds,
-		evidence=answer.evidence if isinstance(answer, Choice) else None,
-		images=images,
-	)
+	readings = template.effective_readings()
+	questions = []
+	for reading in readings:
+		ok, prompt = _attempt(guard, "prompt", partial(reading.render or template.render, sent))
+		if not ok or not isinstance(prompt, str) or not prompt.strip():
+			return Reason("model_prompt_failed", "render" if len(readings) == 1 else f"render.{reading.name}")
+		questions.append(
+			Question(
+				template=template.name,
+				template_version=template.version,
+				kind=answer.kind,  # type: ignore[union-attr]
+				facts_sent=sent,  # type: ignore[arg-type]
+				prompt=prompt,
+				allowed=allowed,
+				fields=fields,
+				max_tokens=template.max_tokens,
+				timeout_seconds=template.timeout_seconds,
+				tolerant=isinstance(answer, Record) and answer.tolerant,
+				evidence=answer.evidence if isinstance(answer, Choice) else None,
+				images=images if reading.images else (),
+			)
+		)
+	return tuple(questions)
+
+
+def _reused(
+	previous: StoredCall | None, template: PromptTemplate, question: Question, model: str, name: str
+) -> RawAnswer | None:
+	"""The stored text of a reading of an earlier call, when it asked the same question of the same model: one that
+	was a valid answer, or that was read as none, which reading it again reads as none again. A reading that failed
+	for a reason that may pass, such as a timeout, is asked again."""
+	if previous is None or (previous.template, previous.template_version) != (
+		template.name,
+		template.version,
+	):
+		return None
+	if previous.facts_sent != canonical_json(question.facts_sent):
+		return None
+	for record in previous.readings:
+		kept = record.answer == ModelAnswer.VALID or record.reason == "model_answer_invalid"
+		if record.name == name and record.model == model and kept:
+			return RawAnswer(record.raw_answer, record.model, record.duration_ms)
+	return None
 
 
 def _model_step(
 	case: Case, registry: Registry, rule: Rule, facts: Mapping[str, object], guard: Guard
 ) -> _Asked:
-	"""Asks the model of the case the question of the rule's model step once, and reads the answer strictly."""
+	"""Asks the models of the case every reading of the rule's model step, one after the other, reads each answer
+	strictly and settles the answer from them."""
 	step: ModelStep = rule.model_step  # type: ignore[assignment]
 	template = registry.prompt_template(step.template)
+	models = [(case.model, case.ask)]
+	if case.second_model:
+		models.append((case.second_model, case.second_ask))
+	identities = {slot: name or "none" for slot, (name, _ask) in enumerate(models, 1)}
+	records: list[ReadingRecord] = []
 
-	def unanswered(reason: Reason, question: Question | None = None, raw: RawAnswer | None = None) -> _Asked:
+	def unanswered(reason: Reason, question: Question | None = None) -> _Asked:
 		call = ModelCall(
 			template=step.template,
 			template_version=step.template_version,
-			model=raw.model if raw else case.model or "none",
+			model=model_set_identity(identities.values()),
 			facts_sent=question.facts_sent if question else {},
-			raw_answer=raw.text if raw else "",
+			raw_answer=records[0].raw_answer if records else "",
 			answer=ModelAnswer.NO_ANSWER,
-			duration_ms=raw.duration_ms if raw else 0,
+			duration_ms=sum(item.duration_ms for item in records),
 			question=question.form() if question else {},
+			readings=tuple(records),
 		)
 		return _Asked({}, call, reason)
 
-	if case.ask is None:
+	if case.previous is None and any(ask is None for _name, ask in models):
 		return unanswered(Reason("model_adapter_missing", step.template))
 	if not case.model_steps_allowed:
 		return unanswered(Reason("model_steps_not_allowed"))
 	missing = [key for key in template.required if facts.get(key) is None]
 	if missing:
 		return unanswered(Reason("model_facts_missing", ", ".join(missing)))
-	question = _question(template, facts, rule.parameters, guard)
-	if isinstance(question, Reason):
-		return unanswered(question)
-	ok, raw = _attempt(guard, "model", partial(case.ask, question))
-	if not ok or not isinstance(raw, RawAnswer):
-		return unanswered(Reason("model_call_failed"), question)
-	if raw.failure:
-		return unanswered(Reason(raw.failure), question, raw)
-	reading = read_answer(question, raw.text, step.answer_as)
-	if not reading.valid:
-		return unanswered(Reason("model_answer_invalid", reading.problem), question, raw)
+	questions = _questions(template, facts, rule.parameters, guard)
+	if isinstance(questions, Reason):
+		return unanswered(questions)
+	first = questions[0]
+	readings = template.effective_readings()
+	several = len(models) * len(readings) > 1
+	given: list[Given] = []
+	for slot, (_name, ask) in enumerate(models, 1):
+		for reading, question in zip(readings, questions, strict=True):
+			label = reading.name + (f"#{slot}" if len(models) > 1 else "")
+			raw = _reused(case.previous, template, question, identities[slot], reading.name)
+			if raw is None:
+				if ask is None:
+					return unanswered(Reason("model_adapter_missing", step.template), first)
+				ok, raw = _attempt(guard, "model", partial(ask, question))
+				if not ok or not isinstance(raw, RawAnswer):
+					records.append(
+						ReadingRecord(
+							reading.name, identities[slot], 0, ModelAnswer.NO_ANSWER, "", "model_call_failed"
+						)
+					)
+					return unanswered(Reason("model_call_failed", label if several else ""), first)
+			identities[slot] = raw.model
+			if raw.failure:
+				records.append(
+					ReadingRecord(
+						reading.name, raw.model, raw.duration_ms, ModelAnswer.NO_ANSWER, raw.text, raw.failure
+					)
+				)
+				return unanswered(Reason(raw.failure, label if several else ""), first)
+			read = read_answer(question, raw.text, step.answer_as)
+			if not read.valid:
+				records.append(
+					ReadingRecord(
+						reading.name,
+						raw.model,
+						raw.duration_ms,
+						ModelAnswer.NO_ANSWER,
+						raw.text,
+						"model_answer_invalid",
+						read.problem,
+					)
+				)
+				return unanswered(
+					Reason("model_answer_invalid", f"{label}: {read.problem}" if several else read.problem),
+					first,
+				)
+			repairs = read.facts.get(f"{step.answer_as}.repaired", ())  # type: ignore[union-attr]
+			records.append(
+				ReadingRecord(
+					reading.name,
+					raw.model,
+					raw.duration_ms,
+					ModelAnswer.VALID,
+					raw.text,
+					repairs=tuple(repairs),  # type: ignore[arg-type]
+				)
+			)
+			given.append(Given(label, read.facts))  # type: ignore[arg-type]
+	settled = settle(first.kind, step.answer_as, given, template.core_fields)
+	if not settled.settled:
+		return unanswered(Reason("readings_disagree", settled.detail()), first)
 	call = ModelCall(
 		template=step.template,
 		template_version=step.template_version,
-		model=raw.model,
-		facts_sent=question.facts_sent,
-		raw_answer=raw.text,
+		model=model_set_identity(identities.values()),
+		facts_sent=first.facts_sent,
+		raw_answer=records[0].raw_answer,
 		answer=ModelAnswer.VALID,
-		duration_ms=raw.duration_ms,
-		question=question.form(),
-		answer_facts=reading.facts,  # type: ignore[arg-type]
+		duration_ms=sum(item.duration_ms for item in records),
+		question=first.form(),
+		answer_facts=settled.facts,  # type: ignore[arg-type]
+		readings=tuple(records),
 	)
-	return _Asked(reading.facts, call)  # type: ignore[arg-type]
+	return _Asked(settled.facts, call)  # type: ignore[arg-type]
 
 
 type _Candidate = tuple[ReleasedRule, int, CompiledConditions]

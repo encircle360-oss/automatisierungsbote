@@ -9,7 +9,15 @@ from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.decision import ModelCall, ReadingRecord, StoredCall
 from automatisierungsbote.core.evaluation import Case, evaluate_case
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
-from automatisierungsbote.core.questions import Classification, Extraction, Field, Question, RawAnswer, Record
+from automatisierungsbote.core.questions import (
+	Classification,
+	Extraction,
+	Field,
+	Image,
+	Question,
+	RawAnswer,
+	Record,
+)
 from automatisierungsbote.core.registry import FactType, PromptTemplate, Reading
 from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import ModelStep
@@ -260,7 +268,7 @@ class SeveralReadingsTest(TestCase):
 		)
 		self.assertEqual(decision.facts["doc.repairs"], Decimal(2))
 		self.assertEqual(
-			decision.facts["doc.repaired"], ["text:placeholder.seller", "image:dropped_key.extra"]
+			decision.facts["doc.repaired"], ("text:placeholder.seller", "image:dropped_key.extra")
 		)
 
 	def test_an_extraction_is_asked_in_every_reading_too(self):
@@ -274,6 +282,37 @@ class SeveralReadingsTest(TestCase):
 		)
 		decision = asking(template, STEP, Script(FIRST, '{"number": "RE-7"}', '{"number": "RE-8"}'))
 		self.assertEqual(decision.reasons[-1], Reason("readings_disagree", "text vs image: number"))
+
+
+class ImagesTest(TestCase):
+	def test_only_a_reading_that_carries_images_sends_them_and_the_text_reading_does_not(self):
+		def pages(facts):
+			return [Image(1, "image/png", b"page one"), Image(2, "image/png", b"page two")]
+
+		template = classification(
+			readings=(Reading("text"), Reading("image", render_pages, images=True)), images=pages
+		)
+		script = Script(FIRST, SUPPLIER, SUPPLIER)
+		decision = asking(template, STEP, script)
+		self.assertEqual([len(item.images) for item in script.questions], [0, 2])
+		self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
+
+	def test_a_template_without_readings_sends_its_images_in_its_one_reading(self):
+		def pages(facts):
+			return [Image(1, "image/png", b"page one")]
+
+		script = Script(FIRST, SUPPLIER)
+		asking(classification(images=pages), STEP, script)
+		self.assertEqual(len(script.questions[0].images), 1)
+
+	def test_images_that_cannot_be_made_ask_nothing(self):
+		def broken(facts):
+			raise RuntimeError("Example Supplies Ltd")
+
+		script = Script(FIRST, SUPPLIER)
+		decision = asking(classification(images=broken), STEP, script)
+		self.assertEqual(script.questions, [])
+		self.assertEqual(decision.reasons[-1], Reason("model_prompt_failed", "images"))
 
 
 class TwoModelsTest(TestCase):

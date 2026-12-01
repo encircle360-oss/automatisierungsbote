@@ -20,7 +20,7 @@ settled answer takes the value of the first reading that gives one.
 
 Pure, without Frappe."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -76,26 +76,38 @@ class Settlement:
 		return f"{pair.first} vs {pair.second}: {fields}{more}"
 
 
+def model_set_identity(identities: Iterable[str]) -> str:
+	"""The identity of the models of a company as decisions and the hit-rate gate record it: the identities of its
+	models (`records.settings.model_identity`), each once, in alphabetical order and joined by " + ", so that the same
+	models in another order are the same set, a second model is another set, and one model is recorded exactly as it
+	always was."""
+	return " + ".join(sorted({item for item in identities if item}))
+
+
 def in_core(path: str, core: tuple[str, ...] | None) -> bool:
 	"""Whether a path of a field counts: without a declared core every field does; otherwise the path is one of the
 	names or lies below one of them."""
 	return core is None or any(path == name or path.startswith(f"{name}.") for name in core)
 
 
+def _is_list(value: object) -> bool:
+	return isinstance(value, list | tuple)
+
+
 def _empty(value: object) -> bool:
-	return value is None or value == [] or (isinstance(value, str) and not value.strip())
+	return value is None or (_is_list(value) and not value) or (isinstance(value, str) and not value.strip())
 
 
 def _clash(one: object, other: object, path: str) -> list[str]:
 	"""The paths where two values contradict each other; silence, an empty value, contradicts nothing."""
 	if _empty(one) or _empty(other):
 		return []
-	if isinstance(one, dict) and isinstance(other, dict):
+	if isinstance(one, Mapping) and isinstance(other, Mapping):
 		found: list[str] = []
 		for key in dict.fromkeys([*one, *other]):
 			found += _clash(one.get(key), other.get(key), f"{path}.{key}" if path else key)
 		return found
-	if isinstance(one, list) and isinstance(other, list):
+	if _is_list(one) and _is_list(other):
 		if len(one) != len(other):
 			return [path]
 		found = []
@@ -120,9 +132,9 @@ def _fill(one: object, other: object) -> object:
 		return other
 	if _empty(other):
 		return one
-	if isinstance(one, dict) and isinstance(other, dict):
+	if isinstance(one, Mapping) and isinstance(other, Mapping):
 		return {key: _fill(one.get(key), other.get(key)) for key in dict.fromkeys([*one, *other])}
-	if isinstance(one, list) and isinstance(other, list) and len(one) == len(other):
+	if _is_list(one) and _is_list(other) and len(one) == len(other):
 		return [_fill(left, right) for left, right in zip(one, other, strict=True)]
 	return one
 

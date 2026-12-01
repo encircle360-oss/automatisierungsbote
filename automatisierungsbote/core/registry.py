@@ -26,8 +26,8 @@ from automatisierungsbote.core.questions import (
 	TIMEOUT_SECONDS,
 	Answer,
 	Choice,
-	Image,
 	Extraction,
+	Image,
 	Record,
 	within_limits,
 )
@@ -697,13 +697,18 @@ class Reading:
 
 	A reading is a named variant of the request. Without `render` it renders as the template does; with it,
 	`render(facts)` receives the facts that are sent, as the render function of the template does. Readings are asked
-	independently, so that no answer enters the request of another; the engine asks each of them of every model."""
+	independently, so that no answer enters the request of another; the engine asks each of them of every model.
+	A reading whose request carries images (`images=True`) sends the images the template declares; a text reading
+	does not."""
 
 	name: str
 	render: Callable[[Facts], str] | None = None
+	images: bool = False
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
+		if not isinstance(self.images, bool):
+			raise InvalidEntry(f"the reading {self.name!r} says whether its request carries the images")
 		_check_optional_callable(Kind.PROMPT_TEMPLATE, self.name, "render function of a reading", self.render)
 
 
@@ -748,8 +753,9 @@ class PromptTemplate:
 	core_fields: tuple[str, ...] | None = None
 
 	def effective_readings(self) -> tuple[Reading, ...]:
-		"""The readings the template is asked in: those it declares, or one reading named `text`."""
-		return self.readings or (Reading("text"),)
+		"""The readings the template is asked in: those it declares, or one reading named `text`, whose request carries
+		the images of the template if it declares any."""
+		return self.readings or (Reading("text", images=self.images is not None),)
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
@@ -798,6 +804,8 @@ class PromptTemplate:
 			raise InvalidEntry(f"the readings of {owner} are not readings")
 		if len(readings) > MAX_READINGS or len({item.name for item in readings}) != len(readings):
 			raise InvalidEntry(f"{owner} declares at most {MAX_READINGS} readings, each named once")
+		if any(item.images for item in readings) and self.images is None:
+			raise InvalidEntry(f"{owner} has a reading with images but declares no images")
 		object.__setattr__(self, "readings", readings)
 		if self.core_fields is None:
 			return

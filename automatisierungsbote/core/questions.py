@@ -403,13 +403,6 @@ def _count(members: tuple[Member, ...]) -> int:
 	return sum(1 if isinstance(item, Field) else 1 + _count(item.fields) for item in members)
 
 
-class RecordFields(tuple):
-	"""The members of a record, which also say whether the record is read tolerantly, so that a question made of
-	`record.fields` knows."""
-
-	tolerant: bool = False
-
-
 @dataclass(frozen=True)
 class Record:
 	"""A tree of typed fields, nested objects (`Group`) and lists of objects (`Many`), at most `DEPTH_LIMIT` levels
@@ -438,9 +431,7 @@ class Record:
 			raise InvalidQuestion(
 				f"a tolerant record keeps the names {REPAIRS_KEY} and {REPAIRED_KEY} for itself"
 			)
-		marked = RecordFields(fields)
-		marked.tolerant = self.tolerant
-		object.__setattr__(self, "fields", marked)
+		object.__setattr__(self, "fields", fields)
 
 
 type Answer = Choice | Classification | Extraction | Record
@@ -567,12 +558,9 @@ class Question:
 			object.__setattr__(self, "facts_sent", freeze(self.facts_sent))
 		except CanonicalError as error:
 			raise InvalidQuestion(f"the facts sent have no canonical form: {error}") from None
+		object.__setattr__(self, "tolerant", self.kind == QuestionKind.RECORD and bool(self.tolerant))
 		if self.kind in (QuestionKind.EXTRACTION, QuestionKind.RECORD):
 			(Extraction if self.kind == QuestionKind.EXTRACTION else Record)(self.fields)
-			if self.kind == QuestionKind.RECORD:
-				object.__setattr__(
-					self, "tolerant", bool(self.tolerant or getattr(self.fields, "tolerant", False))
-				)
 			if self.allowed:
 				raise InvalidQuestion("an extraction or a record allows fields, not values")
 		else:

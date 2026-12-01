@@ -15,6 +15,7 @@ Facts, previews, reasons' details and the model call can name people and account
 decision and never logged: `log_fields` gives what may be logged, only ids and classes, and the representation of a
 decision shows the same."""
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -156,6 +157,58 @@ class ModelCall:
 		if not all(isinstance(item, ReadingRecord) for item in readings):
 			raise InvalidDecision("the readings of a model call are readings")
 		object.__setattr__(self, "readings", readings)
+
+
+@dataclass(frozen=True)
+class StoredCall:
+	"""What an earlier decision of a case recorded of its model call, as far as a later evaluation may use it again:
+	the template and its version, the facts it sent as canonical JSON, and the readings it kept."""
+
+	template: str
+	template_version: int
+	facts_sent: str
+	readings: tuple[ReadingRecord, ...]
+
+	@classmethod
+	def from_json(cls, text: object) -> StoredCall | None:
+		"""The model call of a decision from its canonical JSON, or None when it has none or does not read as one. A
+		decision of the form before readings has its one valid answer as a reading named `text`."""
+		try:
+			call = json.loads(text)["model_call"]  # type: ignore[arg-type]
+			if call is None:
+				return None
+			facts_sent = call["facts_sent"]
+			if not isinstance(facts_sent, dict):
+				return None
+			if "readings" in call:
+				readings = tuple(_stored_reading(item) for item in call["readings"])
+			elif call["answer"] == str(ModelAnswer.VALID):
+				readings = (
+					ReadingRecord(
+						"text", call["model"], call["duration_ms"], call["answer"], call["raw_answer"]
+					),
+				)
+			else:
+				readings = ()
+			stored = json.dumps(
+				facts_sent, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+			)
+			return cls(call["template"], call["template_version"], stored, readings)
+		except ValueError, TypeError, KeyError, InvalidDecision:
+			return None
+
+
+def _stored_reading(item: Mapping[str, object]) -> ReadingRecord:
+	return ReadingRecord(
+		name=item["reading"],  # type: ignore[arg-type]
+		model=item["model"],  # type: ignore[arg-type]
+		duration_ms=item["duration_ms"],  # type: ignore[arg-type]
+		answer=item["answer"],  # type: ignore[arg-type]
+		raw_answer=item["raw_answer"],  # type: ignore[arg-type]
+		reason=item["reason"],  # type: ignore[arg-type]
+		detail=item["detail"],  # type: ignore[arg-type]
+		repairs=item["repairs"],  # type: ignore[arg-type]
+	)
 
 
 def _frozen(label: str, value: object) -> object:
