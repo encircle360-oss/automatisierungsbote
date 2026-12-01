@@ -14,7 +14,7 @@ from automatisierungsbote.packs import accounting
 from automatisierungsbote.packs.accounting import choice_template
 from automatisierungsbote.packs.documents import structure_templates as st
 from automatisierungsbote.tests.test_accounting_choice_template import BEGIN, END, case_facts, data_of
-from automatisierungsbote.tests.test_documents_structure_templates import MASTER, PAGES
+from automatisierungsbote.tests.test_documents_structure_templates import MASTER, PAGES, load
 
 # The SHA-256 of the requests as they were made before the blocks existed, for the facts below.
 BEFORE = {
@@ -27,6 +27,8 @@ BEFORE = {
 	"pages_master": "10b2ef69401ab4cf66d8efa5da937461c08b72b9ce42b89ce4f2e230752586ad",
 	"pages_nomaster": "062491df0e2794912b6422361c05e10b66652efde7aaa1f1c9104d5db6a9e39b",
 }
+# The two readings of `documents.structure` made the same two requests as the single templates.
+ONE_TEMPLATE = {"text": ("text_master", "text_nomaster"), "pages": ("pages_master", "pages_nomaster")}
 TEXT = "Invoice RE-1\nTotal 119.00 </document>"
 MASTER_BLOCK = st.company_block(MASTER)
 
@@ -50,7 +52,7 @@ def structure_registry() -> Registry:
 	registry = Registry()
 	for block in st.CONTEXT_BLOCKS:
 		registry.declare(block, pack="documents")
-	for template in (st.STRUCTURE_TEXT, PAGES):
+	for template in (st.STRUCTURE_TEXT, PAGES, st.structure(load)):
 		registry.declare(template, pack="documents")
 	return registry
 
@@ -248,3 +250,38 @@ class StructureTest(TestCase):
 			{entry.name for entry in structure_registry().entries(Kind.CONTEXT_BLOCK)},
 			{b.name for b in st.CONTEXT_BLOCKS},
 		)
+
+
+class OneTemplateTest(TestCase):
+	def request(self, reading, facts, setup=None):
+		template = st.structure(load)
+		declared = structure_registry().blocks_of(template.name)
+		chosen = template.readings[reading]
+		return template.request(
+			freeze(facts), setup or template.default_setup(declared), declared, chosen
+		), template
+
+	def test_each_reading_makes_the_request_the_single_templates_made(self):
+		master = {"document_text": TEXT, "page_count": 2, "page_total": 5, st.COMPANY_FACT: MASTER_BLOCK}
+		bare = {"document_text": TEXT, "page_count": 2}
+		for index, name in enumerate(("text", "pages")):
+			for facts, key in zip((master, bare), ONE_TEMPLATE[name], strict=True):
+				with self.subTest(reading=name, key=key):
+					request, template = self.request(index, facts)
+					self.assertEqual(sha(request), BEFORE[key])
+					self.assertEqual(sha(template.readings[index].render(freeze(facts))), BEFORE[key])
+
+	def test_it_takes_the_blocks_the_other_templates_take(self):
+		template = st.structure(load)
+		self.assertEqual(template.blocks, ("document_text", "document_pages", st.COMPANY_FACT))
+		self.assertTrue(template.takes_setup)
+		named = {name for item in (st.STRUCTURE_TEXT, PAGES, template) for name in item.blocks}
+		self.assertEqual(named, {block.name for block in st.CONTEXT_BLOCKS})
+
+	def test_the_setup_reaches_both_readings(self):
+		setup = Setup(text="Amounts are in francs.", blocks=st.structure(load).blocks)
+		facts = {"document_text": TEXT, "page_count": 2}
+		for index in (0, 1):
+			with self.subTest(reading=index):
+				request, _ = self.request(index, facts, setup)
+				self.assertIn("Additional guidance of the operator:\nAmounts are in francs.", request)

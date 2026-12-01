@@ -831,9 +831,12 @@ class PromptTemplate:
 			raise InvalidEntry(f"the prompt template {self.name!r} takes blocks that are not declared")
 		return [declared[name] for name in self.blocks]
 
-	def request(self, facts: Facts, setup: Setup, declared: Mapping[str, ContextBlock]) -> str:
+	def request(
+		self, facts: Facts, setup: Setup, declared: Mapping[str, ContextBlock], reading: Reading | None = None
+	) -> str:
 		"""The request for the facts that are sent, made of the guidance slot of the setup and the content of each of
-		its blocks, which the template composes. A block the template does not take is refused."""
+		its blocks, which the template composes, or the reading when it composes itself. A block the template does not take
+		is refused."""
 		compose = (reading.compose if reading is not None else None) or self.compose
 		if compose is None or not set(setup.blocks) <= set(self.blocks) & set(declared):
 			raise InvalidEntry(f"the setup names blocks the prompt template {self.name!r} does not take")
@@ -896,9 +899,9 @@ class PromptTemplate:
 		_check_callable(Kind.PROMPT_TEMPLATE, self.name, "composition", self.compose)
 		if not _is_text(self.guidance):
 			raise InvalidEntry(f"{owner} composes its request and so has a guidance")
-		if any(item.render is not None for item in self.readings):
+		if any(item.render is not None and item.compose is None for item in self.readings):
 			raise InvalidEntry(
-				f"{owner} composes its request, so a reading has no render function of its own"
+				f"{owner} composes its request, so a reading with a render function composes too"
 			)
 
 	def _check_readings(self, owner: str) -> None:

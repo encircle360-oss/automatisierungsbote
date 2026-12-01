@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 4b9ad1d843ba72e55e6fba061c4a2963c0acddb89ffcb8557d6b4593349e692a -->
+<!-- translated from docs/en/model-steps.md sha256 adaacaf16f2164158579c3e463469139e1f060a53e4046d9cfac8b2d842adf34 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -278,7 +278,7 @@ PromptTemplate(
 )
 ```
 
-`compose` bekommt einen `Request`: den Text ihres Anleitungsplatzes, die Namen der gesendeten Bausteine in Reihenfolge und für jeden den Inhalt, den er zeigen soll. Eine Vorlage ohne `compose` nimmt keine Einrichtung an. Die Bausteine der Bankfrage sind die benannten Stücke ihres Datenblocks (die Zeile und die Kandidaten sind Pflicht; die Firma, die früheren Buchungen, der Vorschlag der Regeln und die Beleglesungen sind standardmäßig an); die Strukturvorlagen bringen den Beleg, der Pflicht ist, und die Stammdaten der Firma, die standardmäßig an sind und, abgeschaltet, den Prompt sagen lassen, dass keine Stammdaten gegeben sind. Wer das Belege-Paket registriert, erklärt die Bausteine in `structure_templates.CONTEXT_BLOCKS` mit den Vorlagen.
+`compose` bekommt einen `Request`: den Text ihres Anleitungsplatzes, die Namen der gesendeten Bausteine in Reihenfolge und für jeden den Inhalt, den er zeigen soll. Eine Vorlage ohne `compose` nimmt keine Einrichtung an. Eine Vorlage mit mehreren Lesungen gibt jeder Lesung, die eine eigene `render` hat, eine eigene `compose`, `Reading(name, render, images, compose)`; die eine Vorlage `documents.structure` setzt ihre Textlesung und ihre Seitenlesung so zusammen und nimmt dieselben Bausteine wie die beiden Vorlagen mit einer Lesung, mit derselben Standardanfrage. Die Bausteine der Bankfrage sind die benannten Stücke ihres Datenblocks (die Zeile und die Kandidaten sind Pflicht; die Firma, die früheren Buchungen, der Vorschlag der Regeln und die Beleglesungen sind standardmäßig an); die Strukturvorlagen bringen den Beleg, der Pflicht ist, und die Stammdaten der Firma, die standardmäßig an sind und, abgeschaltet, den Prompt sagen lassen, dass keine Stammdaten gegeben sind. Wer das Belege-Paket registriert, erklärt die Bausteine in `structure_templates.CONTEXT_BLOCKS` mit den Vorlagen.
 
 ### Die Einrichtung in den Einstellungen
 

@@ -71,6 +71,7 @@ testpaths = [
     "automatisierungsbote/tests/test_setups.py",
     "automatisierungsbote/tests/test_trial.py",
     "automatisierungsbote/tests/test_evaluation_setup.py",
+    "automatisierungsbote/tests/test_evaluation_cross_check_setup.py",
     "automatisierungsbote/tests/test_packs_context_blocks.py",
     "automatisierungsbote/tests/test_display.py",
     "automatisierungsbote/tests/test_pattern.py",

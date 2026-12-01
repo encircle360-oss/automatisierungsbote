@@ -384,15 +384,17 @@ class _Asked:
 
 
 def _questions(
-	registry: Registry,
 	template: PromptTemplate,
 	facts: Mapping[str, object],
 	parameters: Mapping[str, object],
 	guard: Guard,
 	setups: Parsed = EMPTY,
+	registry: Registry | None = None,
 ) -> tuple[Question, ...] | Reason:
 	"""The question of a template on the facts of a case, one for each of its readings, or the reason it cannot be
-	asked. Every reading sends the same facts and renders its own request."""
+	asked. Every reading sends the same facts and renders its own request. A template that takes a setup is asked
+	with the setup of `setups` when the `registry` that declares its blocks is given, and with its own default
+	request otherwise."""
 	sent: object = freeze({key: facts[key] for key in template.facts if key in facts})
 	if template.redact is not None:
 		ok, sent = _attempt(guard, "prompt", partial(template.redact, sent))
@@ -404,7 +406,7 @@ def _questions(
 			return Reason("model_prompt_failed", "redact")
 	setup: Setup | None = None
 	declared: Mapping[str, ContextBlock] = {}
-	if template.takes_setup:
+	if template.takes_setup and registry is not None:
 		try:
 			declared = registry.blocks_of(template.name)
 			setup = setups.entry(template.name).resolve(declared.values()).setup
@@ -526,7 +528,7 @@ def _model_step(
 	missing = [key for key in template.required if facts.get(key) is None]
 	if missing:
 		return unanswered(Reason("model_facts_missing", ", ".join(missing)))
-	questions = _questions(registry, template, facts, rule.parameters, guard, case.setups)
+	questions = _questions(template, facts, rule.parameters, guard, case.setups, registry)
 	if isinstance(questions, Reason):
 		return unanswered(questions)
 	first = questions[0]

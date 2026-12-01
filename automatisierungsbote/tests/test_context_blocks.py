@@ -211,6 +211,26 @@ class TemplateTest(TestCase):
 		setup = made.default_setup(declared(PARTY, NOTE, EXTRA))
 		self.assertEqual(setup, Setup(blocks=("kind_party", "kind_note")))
 
+	def test_a_reading_that_composes_needs_a_template_that_composes(self):
+		with self.assertRaises(InvalidEntry):
+			Reading("text", compose="compose")
+		with self.assertRaises(InvalidEntry):
+			PromptTemplate("t", 1, (), render, readings=(Reading("text", render, compose=compose),))
+		self.assertEqual(
+			template(readings=(Reading("text", render, compose=compose),)).readings[0].compose, compose
+		)
+
+	def test_a_reading_composes_its_own_request(self):
+		def other(facts, request):
+			return "other"
+
+		made = template(readings=(Reading("text", render, compose=other), Reading("again")))
+		blocks = declared(PARTY, NOTE, EXTRA)
+		setup = Setup(blocks=("kind_party",))
+		self.assertEqual(made.request({}, setup, blocks, made.readings[0]), "other")
+		self.assertTrue(made.request({}, setup, blocks, made.readings[1]).startswith("task"))
+		self.assertTrue(made.request({}, setup, blocks).startswith("task"))
+
 	def test_the_default_setup_needs_every_block_the_template_takes_to_be_declared(self):
 		with self.assertRaises(InvalidEntry):
 			template().default_setup(declared(PARTY, NOTE))
