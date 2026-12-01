@@ -18,6 +18,7 @@ from automatisierungsbote.packs.accounting.candidates import (
 	Proposal,
 	build,
 	candidate_of,
+	entries_of,
 	facts,
 	key,
 )
@@ -560,6 +561,12 @@ class CandidateOfTest(TestCase):
 			with self.subTest(provided=provided):
 				self.assertIsNone(candidate_of(provided, "1"))
 		self.assertEqual(candidate_of({"candidate_context": '{"candidates":[1,{"n":2}]}'}, "2"), {"n": 2})
+
+	def test_all_entries_come_back_in_the_order_of_their_numbers(self):
+		provided, found = self.provided()
+		self.assertEqual(entries_of(provided), found)
+		self.assertEqual(entries_of({}), [])
+		self.assertEqual(entries_of({"candidate_context": '{"candidates":[1,{"n":2}]}'}), [{"n": 2}])
 
 	def test_the_entry_of_a_frozen_fact_is_found_as_well(self):
 		provided, found = self.provided()
