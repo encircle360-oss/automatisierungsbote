@@ -44,10 +44,10 @@ function show_setup_changes(listview) {
 	}
 	listview.automation_setup_asked = true;
 	frappe
-		.xcall("automatisierungsbote.model_setup.recent_changes", {}, "GET")
+		.call({ method: "automatisierungsbote.model_setup.recent_changes", type: "GET", quiet: true, silent: true })
 		.then(
-			(changes) => {
-				const lines = (changes || []).map((change) =>
+			({ message }) => {
+				const lines = (message || []).map((change) =>
 					frappe.utils.escape_html(
 						__("The setup of {0} changed in {1}: version {2} since {3}, {4} decisions since.", [
 							change.title,

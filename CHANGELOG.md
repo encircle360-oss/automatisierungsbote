@@ -13,6 +13,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 ### Fixed
 
 - The text layer of a PDF keeps the cells of a table apart: a header block with the labels `Invoice no.:`, `Customer no.:` and `Date:` above each other and their values in the next column no longer comes back as `Invoice no.:Customer no.:Date:` and `INV20250011001631.01.2025`, so a reading of the text can tell labels from values. Text set at an angle is read in reading order, and a file encrypted with AES and an owner password only is read ([Architecture](docs/en/architecture.md#reading-documents)).
+- The methods that change something (`rules.change_state`, `rules.change_mode`, `rules.amend`) accept POST only, as the other writes do, so that a request of a foreign page cannot send them as a GET, which Frappe does not protect with the CSRF token. The notes and polls that only inform, the note above the lists of decisions and of rules, the poll of a trial, the check for a later decision and the count of documents evaluated again, are read with GET and say nothing when they fail, where a failure opened an error dialog. A test reads the verbs every script sends and the verbs every method allows from the sources and fails on a mismatch, such as a method declared for GET only that a form calls with POST, which Frappe refuses with "Not permitted"; a site test calls the methods of the Model Setup dialog, the trial, the notes, the value picker of the conditions and the upload of documents through the HTTP layer with the verb the scripts use.
 
 ### Added
 

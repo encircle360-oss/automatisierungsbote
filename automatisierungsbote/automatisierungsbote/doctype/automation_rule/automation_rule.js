@@ -602,7 +602,7 @@ function show_evaluated_again(frm) {
 		return;
 	}
 	const name = frm.doc.name;
-	frappe.call("automatisierungsbote.engine.evaluated_again", { rule: name }).then(({ message }) => {
+	frappe.call({ method: "automatisierungsbote.engine.evaluated_again", args: { rule: name }, type: "GET", quiet: true, silent: true }).then(({ message }) => {
 		if (frm.doc.name !== name) {
 			return;
 		}
