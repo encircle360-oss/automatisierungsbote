@@ -9,6 +9,7 @@ import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 from automatisierungsbote.packs.documents import actions_site, intake, intake_site, record
+from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.test_accounting_site import COMPANY, DAY, AccountingSiteTestCase, make_account
 from automatisierungsbote.tests.test_documents_site import SUPPLIES, TEMPLATE, supplier, tax_template
 
@@ -24,7 +25,7 @@ def make_file(name: str = "rechnung.pdf") -> str:
 			{
 				"doctype": FILE,
 				"file_name": name,
-				"content": b"%PDF-1.4 invented",
+				"content": invented.pdf([f"Rechnung {name} {frappe.generate_hash(length=8)}"]),
 				"is_private": 1,
 				"folder": intake.INTAKE,
 			}
