@@ -290,3 +290,76 @@ class CrossCheckInTheGroupTest(TestCase):
 		)
 		self.assertNotIn(confirms_key("party_kind"), evaluated.decision.facts)
 		self.assertFalse(evaluated.decision.execute)
+
+
+class ShadowRulesTest(TestCase):
+	"""A rule with a model step in the mode Shadow only measures: it never changes what the other rules decide."""
+
+	def test_beside_a_rule_with_a_result_it_is_not_asked_and_the_decision_is_unchanged(self):
+		fixed = released(
+			rule("bank.fixed", rows=(Row(AMOUNT, "greater_than", Decimal("10")),)), Mode.PROPOSAL
+		)
+		quiet = waiting("bank.a.large", Row(LARGE, "equals", True), mode=Mode.SHADOW)
+		without, _model = run([fixed], "supplier")
+		with_quiet, model = run([fixed, quiet], "supplier")
+		self.assertEqual(model.questions, [])
+		self.assertEqual(with_quiet.decision, without.decision)
+
+	def test_where_nothing_else_has_a_result_it_is_asked_once_and_decides_in_the_mode_shadow(self):
+		first = waiting("bank.a.large", Row(LARGE, "equals", True), mode=Mode.SHADOW)
+		second = waiting("bank.b.small", Row(SIZE, "equals", "small"), mode=Mode.SHADOW)
+		evaluated, model = run([first, second], "supplier")
+		self.assertEqual(len(model.questions), 1)
+		decision = evaluated.decision
+		self.assertEqual(
+			(decision.mode, decision.execute, decision.rules), (Mode.SHADOW, False, (first.ref,))
+		)
+
+	def test_a_question_that_a_rule_in_another_mode_asked_is_not_asked_again(self):
+		visible = waiting("bank.a.rest", Row(SIZE, "equals", "small"), mode=Mode.PROPOSAL)
+		quiet = waiting("bank.b.large", Row(LARGE, "equals", True), mode=Mode.SHADOW)
+		evaluated, model = run([visible, quiet], "supplier")
+		self.assertEqual(len(model.questions), 1)
+		self.assertEqual(evaluated.decision.rules, (quiet.ref,))
+		self.assertEqual(evaluated.decision.mode, Mode.SHADOW)
+
+	def test_a_rule_with_a_model_step_that_has_a_result_keeps_it_whatever_the_rules_that_measure(self):
+		visible = waiting("bank.a.rest", Row(SIZE, "equals", "small"), mode=Mode.PROPOSAL)
+		quiet = waiting("bank.b.large", Row(LARGE, "equals", True), mode=Mode.SHADOW)
+		without, _model = run([visible], "not offered")
+		evaluated, _model = run([visible, quiet], "not offered")
+		self.assertEqual(evaluated.decision, without.decision)
+
+	def test_the_gate_of_the_rule_that_measures_is_named(self):
+		from automatisierungsbote.core.evaluation import ReleasedRule
+
+		made = waiting("bank.a.large", Row(LARGE, "equals", True), mode=Mode.SHADOW)
+		unproven = ReleasedRule(made.ref, Mode.SHADOW, made.rule, unproven=MODEL)
+		evaluated, _model = run(
+			[unproven, waiting("bank.b.small", Row(SIZE, "equals", "small"), mode=Mode.SHADOW)], "supplier"
+		)
+		self.assertIn("gate_not_met_for_models", codes(evaluated.decision))
+
+	def test_a_cross_check_in_the_mode_shadow_is_still_asked_about_a_proposal(self):
+		from automatisierungsbote.core.rules import confirms_key
+
+		fixed = released(
+			rule("bank.fixed", rows=(Row(AMOUNT, "greater_than", Decimal("10")),)), Mode.PROPOSAL
+		)
+		cross = released(
+			rule(
+				"bank.a.cross",
+				rows=(Row(confirms_key("party_kind"), "equals", True),),
+				model_step=ModelStep("party.kind", 1, "party_kind", cross_check=True),
+			),
+			Mode.SHADOW,
+		)
+		_evaluated, model = run([fixed, cross], "supplier", registry=with_comparer())
+		self.assertEqual(len(model.questions), 1)
+
+	def test_an_invalid_rule_is_no_rule_that_measures(self):
+		from automatisierungsbote.core.evaluation import ReleasedRule
+
+		made = waiting("bank.a.large", Row(LARGE, "equals", True), mode=Mode.SHADOW)
+		evaluated, _model = run([ReleasedRule(made.ref, Mode.SHADOW, None)], "supplier")
+		self.assertIn("rule_invalid", codes(evaluated.decision))
