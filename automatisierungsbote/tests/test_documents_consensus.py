@@ -1,0 +1,726 @@
+"""The consensus of the readings of a document, on invented documents: every rule and every reason."""
+
+import copy
+from datetime import date
+from decimal import Decimal
+from unittest import TestCase
+
+from automatisierungsbote.core.names import is_name
+from automatisierungsbote.core.questions import QuestionKind
+from automatisierungsbote.core.readings import Given, settle
+from automatisierungsbote.packs.documents import consensus as c
+from automatisierungsbote.packs.documents import reading_checks, schema
+from automatisierungsbote.packs.documents.consensus import Reason, State
+from automatisierungsbote.tests import documents_data as data
+
+REFERENCE = date(2026, 12, 1)
+
+
+def document(nets=("100.00",), rate="19", **changes):
+	"""An invoice over lines of the given net amounts at one rate, with totals and VAT breakdown that add up."""
+	lines = [data.line(f"Item {number}", net=net, rate=rate) for number, net in enumerate(nets, 1)]
+	for number, line in enumerate(lines, 1):
+		line["position"] = str(number)
+	total = sum(Decimal(net) for net in nets)
+	tax = (total * Decimal(rate) / 100).quantize(Decimal("0.01"))
+	value = data.reading(lines=lines, net=f"{total:.2f}", tax=f"{tax:.2f}", rate=rate)
+	value["totals"]["total_gross"] = f"{total + tax:.2f}"
+	value = schema.complete(value)
+	for path, new in changes.items():
+		section, name = path.split("__")
+		value[section][name] = new
+	return value
+
+
+def settle_pair(text=None, pages=None, **options):
+	one = document() if text is None else text
+	other = copy.deepcopy(one) if pages is None else pages
+	return c.settle_document([c.given_of("text", one), c.given_of("pages", other)], REFERENCE, **options)
+
+
+def with_lines(value, *lines):
+	value = copy.deepcopy(value)
+	value["lines"] = [
+		schema.complete({"lines": [dict(data.line("x"), **line)]})["lines"][0] for line in lines
+	]
+	return value
+
+
+class FactsAndStructuresTest(TestCase):
+	def test_a_structure_makes_facts_and_back(self):
+		value = schema.complete(document())
+		facts = c.facts_of(value)
+		self.assertEqual(facts["reading.document.number"], "RE-2026-0042")
+		self.assertNotIn("reading.document.buyer_reference", facts)
+		self.assertIsInstance(facts["reading.lines"], list)
+		self.assertEqual(c.structure_of(facts), value)
+
+	def test_the_facts_of_an_answer_leave_out_what_is_not_the_structure(self):
+		facts = {
+			"reading.seller.name": "Example Supplier GmbH",
+			"reading.repairs": Decimal(2),
+			"reading.repaired": ["placeholder.seller.vat_id"],
+			"other.seller.name": "Other",
+			"reading.lines": [{"item_name": "x", "quantity": None}],
+		}
+		value = c.structure_of(facts)
+		self.assertEqual(value["seller"]["name"], "Example Supplier GmbH")
+		self.assertEqual(value["lines"][0]["quantity"], "")
+		self.assertNotIn("repairs", value)
+
+	def test_a_value_where_a_section_stands_gives_way_to_the_fields_below_it(self):
+		facts = {"reading.seller": "x", "reading.seller.name": "N"}
+		self.assertEqual(c.structure_of(facts)["seller"]["name"], "N")
+
+	def test_the_kind_of_a_reading_comes_from_its_label(self):
+		labels = ("text", "pages", "text#2", "pages#2")
+		self.assertEqual([c.kind_of(label) for label in labels], ["text", "pages", "text", "pages"])
+
+
+class CanonicalTest(TestCase):
+	def test_every_kind_has_a_form_in_which_readings_compare(self):
+		K = schema.Kind
+		cases = [
+			(K.AMOUNT, "1.5", "1.50"),
+			(K.AMOUNT, "-12.5", "12.50"),
+			(K.AMOUNT, "100", "100.00"),
+			(K.AMOUNT, "abc", "?abc"),
+			(K.RATE, "19.00", "19"),
+			(K.RATE, "7.50", "7.5"),
+			(K.QUANTITY, "100", "100"),
+			(K.ID, "RE 2026/42", "RE202642"),
+			(K.VAT_ID, "de 123 456 789", "DE123456789"),
+			(K.IBAN, "DE89 3704 0044 0532 0130 00", "DE89370400440532013000"),
+			(K.EMAIL, "mailto:Office@Example.com", "office@example.com"),
+			(K.PHONE, "+49 30 123-45", "49301234" + "5"),
+			(K.CURRENCY, "eur", "EUR"),
+			(K.COUNTRY, "de", "DE"),
+			(K.UNIT, "Stk", "C62"),
+			(K.UNIT, "H87", "C62"),
+			(K.UNIT, "h", "HUR"),
+			(K.UNIT, "kgm", "KGM"),
+			(K.ENUM, "Reduced", "standard"),
+			(K.ENUM, "Reverse_Charge", "reverse_charge"),
+			(K.DATE, " 2026-03-02 ", "2026-03-02"),
+			(K.TEXT, "Müller & Söhne, GmbH", "mullersohnegmbh"),
+			(K.TEXT, "Straße", "strasse"),
+			(K.TEXT, "   ", ""),
+		]
+		for kind, value, expected in cases:
+			with self.subTest(kind=kind, value=value):
+				self.assertEqual(c.canonical_value(kind, value), expected)
+
+	def test_a_structure_is_canonical_value_by_value(self):
+		value = document()
+		value["totals"]["total_net"] = "100.0"
+		value["vat_breakdown"][0]["rate"] = "19.00"
+		canon = c.canonical(value)
+		self.assertEqual(canon["totals"]["total_net"], "100.00")
+		self.assertEqual(canon["vat_breakdown"][0]["rate"], "19")
+		self.assertEqual(canon["lines"][0]["unit"], "C62")
+
+	def test_every_path_of_the_comparison_is_in_the_structure(self):
+		for path in c.CORE_FIELDS:
+			with self.subTest(path=path):
+				self.assertTrue(path in schema.LEAVES or path in schema.PAIRING)
+				self.assertTrue(is_name(path))
+		for path in (*c.STRICT_FIELDS, *c.PLAIN_FIELDS, *c.REQUIRED_FIELDS):
+			self.assertTrue(path in schema.LEAVES or path == "seller.id", path)
+		for name in c.LINE_VIEW:
+			self.assertIn(name, schema.LISTS["lines"])
+		for name in c.VAT_VIEW:
+			self.assertIn(name, schema.LISTS["vat_breakdown"])
+
+	def test_the_engine_settles_what_its_text_fixes(self):
+		self.assertEqual(
+			set(c.ENGINE_FIELDS),
+			{"document.type", "document.issue_date", "document.currency", "addressee.kind"},
+		)
+		self.assertTrue(set(c.ENGINE_FIELDS) <= set(c.CORE_FIELDS))
+
+	def test_every_reason_is_named_once(self):
+		self.assertEqual(len(set(c.REASONS)), len(c.REASONS))
+		for code in c.REASONS:
+			self.assertTrue(is_name(code), code)
+
+
+class UsableReadingsTest(TestCase):
+	def test_two_agreeing_readings_settle_the_document(self):
+		result = settle_pair()
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertTrue(result.settled and result.lines_settled and not result.einvoice)
+		self.assertIsNone(result.reason)
+		self.assertEqual(result.data_source, c.READINGS)
+		self.assertEqual(result.structure["document"]["number"], "RE-2026-0042")
+		self.assertEqual(len(result.structure["lines"]), 1)
+		self.assertEqual([note.usable for note in result.readings], [True, True])
+		self.assertEqual(result.rate_lines, ())
+
+	def test_no_reading_settles_nothing(self):
+		result = c.settle_document([], REFERENCE)
+		self.assertEqual((result.state, result.reason), (State.NOT_SETTLED, Reason(c.NO_READING)))
+
+	def test_a_reading_that_fails_its_checks_is_not_usable(self):
+		wrong = document()
+		wrong["totals"]["total_gross"] = "121.00"
+		result = settle_pair(pages=wrong)
+		self.assertEqual(result.state, State.NOT_SETTLED)
+		self.assertEqual(result.reason, Reason(c.READING_KIND_MISSING, "pages"))
+		self.assertEqual([(n.label, n.usable) for n in result.readings], [("text", True), ("pages", False)])
+		self.assertEqual(result.readings[1].failed, ("net_plus_vat_differs_from_gross",))
+
+	def test_when_no_reading_is_usable_the_codes_say_why(self):
+		wrong = document()
+		wrong["totals"]["total_gross"] = "121.00"
+		result = settle_pair(wrong, copy.deepcopy(wrong))
+		self.assertEqual(result.reason.code, c.READINGS_UNUSABLE)
+		self.assertIn("text: net_plus_vat_differs_from_gross", result.reason.detail)
+		self.assertIn("pages: net_plus_vat_differs_from_gross", result.reason.detail)
+
+	def test_two_text_readings_are_no_reading_of_the_pages(self):
+		result = c.settle_document(
+			[c.given_of("text", document()), c.given_of("text#2", document())], REFERENCE
+		)
+		self.assertEqual(result.reason, Reason(c.READING_KIND_MISSING, "pages"))
+
+	def test_a_reading_of_the_pages_alone_is_no_text_reading(self):
+		result = c.settle_document([c.given_of("pages", document())], REFERENCE)
+		self.assertEqual(result.reason, Reason(c.READING_KIND_MISSING, "text"))
+
+	def test_a_reading_that_fails_only_its_lines_is_used_without_them(self):
+		broken = with_lines(document(), {"line_net_amount": "90.00", "unit_net_price": "90.00"})
+		result = settle_pair(pages=broken)
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(result.readings[1], c.ReadingNote("pages", True, (), True))
+		self.assertEqual(result.reason, Reason(c.LINES_NOT_CONFIRMED))
+		self.assertIn(c.Observation(c.LINES_DROPPED, "lines", "pages"), result.observations)
+
+	def test_two_models_give_four_readings_that_all_must_agree(self):
+		given = [c.given_of(label, document()) for label in ("text", "pages", "text#2", "pages#2")]
+		self.assertEqual(c.settle_document(given, REFERENCE).state, State.SETTLED)
+		other = document(document__number="RE-2026-0043")
+		given[3] = c.given_of("pages#2", other)
+		result = c.settle_document(given, REFERENCE)
+		self.assertEqual(result.reason.code, c.READINGS_DISAGREE)
+		self.assertEqual(
+			result.reason.detail,
+			"text vs pages#2: document.number; text#2 vs pages#2: document.number; "
+			"pages vs pages#2: document.number",
+		)
+
+
+class AgreementTest(TestCase):
+	def test_a_contradiction_in_a_core_field_names_the_readings_and_the_field(self):
+		result = settle_pair(pages=document(document__number="RE-2026-0043"))
+		self.assertEqual(result.state, State.NOT_SETTLED)
+		self.assertEqual(result.reason, Reason(c.READINGS_DISAGREE, "text vs pages: document.number"))
+
+	def test_the_details_are_the_engines(self):
+		one, other = document(), document(document__number="RE-9")
+		engine = settle(
+			QuestionKind.RECORD,
+			c.ANSWER_AS,
+			[Given("text", c.facts_of(c.canonical(one))), Given("pages", c.facts_of(c.canonical(other)))],
+			("document.number",),
+		)
+		self.assertEqual(settle_pair(one, other).reason.detail, engine.detail())
+
+	def test_a_representation_of_a_value_is_no_contradiction(self):
+		one, other = document(), document()
+		other["totals"]["total_net"] = "100.0"
+		other["totals"]["total_gross"] = "119"
+		other["totals"]["total_vat"] = "19.000"
+		other["vat_breakdown"][0].update(rate="19.00", taxable_amount="100", tax_amount="19.0")
+		other["document"]["number"] = "RE 2026-0042"
+		other["seller"]["vat_id"] = "de 123 456 789"
+		other["buyer"]["name"] = "EXAMPLE TRADING GMBH"
+		result = settle_pair(one, other)
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertEqual(result.structure["document"]["number"], "RE-2026-0042")
+
+	def test_a_value_outside_the_core_never_unsettles(self):
+		one, other = document(), document()
+		other["seller"]["street"] = "Teststr. 1"
+		other["seller"]["city"] = "Test-Stadt"
+		other["document"]["notes"] = [{"text": "Thank you"}]
+		other["payment"]["terms_text"] = "14 days net"
+		self.assertEqual(settle_pair(one, other).state, State.SETTLED)
+
+	def test_the_names_of_a_party_that_contain_each_other_are_one(self):
+		one, other = document(), document()
+		other["seller"]["name"] = "Example Supplier GmbH, Teststadt"
+		self.assertEqual(settle_pair(one, other).state, State.SETTLED)
+
+	def test_names_that_are_nearly_the_same_are_one(self):
+		one, other = document(), document(seller__name="Exampel Supplier GmbH")
+		self.assertEqual(settle_pair(one, other).state, State.SETTLED)
+
+	def test_another_name_is_a_contradiction(self):
+		result = settle_pair(document(), document(seller__name="Other Vendor AG"))
+		self.assertEqual(result.reason, Reason(c.READINGS_DISAGREE, "text vs pages: seller.name"))
+
+	def test_vat_rows_are_paired_by_their_rates(self):
+		rows = [
+			{"category": "standard", "rate": "19", "taxable_amount": "100.00", "tax_amount": "19.00"},
+			{"category": "reduced", "rate": "7", "taxable_amount": "50.00", "tax_amount": "3.50"},
+		]
+		one = document(("100.00", "50.00"))
+		one["lines"][1]["vat_rate"] = "7"
+		one["totals"].update(total_net="150.00", total_vat="22.50", total_gross="172.50")
+		one["vat_breakdown"] = [dict(row, exemption_reason="") for row in rows]
+		other = copy.deepcopy(one)
+		other["vat_breakdown"].reverse()
+		other["vat_breakdown"][0]["category"] = "Reduced"
+		result = settle_pair(one, other)
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertEqual([row["rate"] for row in result.structure["vat_breakdown"]], ["7", "19"])
+
+
+class ConfirmationTest(TestCase):
+	def test_a_money_value_only_one_kind_of_reading_gives_is_not_confirmed(self):
+		one, other = document(), document()
+		other["totals"]["amount_due"] = "119.00"
+		result = settle_pair(one, other)
+		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "totals.amount_due"))
+
+	def test_a_value_both_kinds_give_is_confirmed(self):
+		one = document()
+		one["totals"]["amount_due"] = "119.00"
+		self.assertEqual(settle_pair(one, copy.deepcopy(one)).state, State.SETTLED)
+
+	def test_a_plain_value_needs_two_readings(self):
+		one = document()
+		one["payment"]["mandate_reference"] = "MANDATE-1"
+		self.assertEqual(
+			settle_pair(one, document()).reason, Reason(c.CORE_FIELD_WEAK, "payment.mandate_reference")
+		)
+
+	def test_the_seller_is_known_by_its_vat_id_or_its_tax_number(self):
+		one, other = document(), document()
+		other["seller"].update(vat_id="", tax_number="12/345/67890")
+		self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "seller.id"))
+		one["seller"].update(vat_id="", tax_number="12/345/67890")
+		self.assertEqual(settle_pair(one, other).state, State.SETTLED)
+
+	def test_a_value_no_reading_gives_is_missing_when_a_booking_needs_it(self):
+		result = settle_pair(document(seller__name=""), document(seller__name=""))
+		self.assertEqual(result.reason, Reason(c.CORE_FIELD_MISSING, "seller.name"))
+
+	def test_a_value_no_reading_gives_is_silent_when_a_booking_does_not_need_it(self):
+		result = settle_pair(document(document__currency=""), document(document__currency=""))
+		self.assertEqual(result.state, State.SETTLED)
+
+	def test_the_vat_breakdown_needs_both_kinds_of_reading(self):
+		other = document()
+		other["vat_breakdown"] = []
+		result = settle_pair(document(), other)
+		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
+
+	def test_a_document_without_a_vat_breakdown_is_settled_when_no_reading_gives_one(self):
+		one = document()
+		one["vat_breakdown"] = []
+		self.assertEqual(settle_pair(one, copy.deepcopy(one)).state, State.SETTLED)
+
+	def test_the_settled_document_must_pass_its_checks(self):
+		value = c.structure_of({})
+		result = c._closing(value, None, REFERENCE, reading_checks.DEFAULT, {"readings": ()})
+		self.assertEqual(result.state, State.NOT_SETTLED)
+		self.assertEqual(result.reason.code, c.SETTLED_CHECKS_FAILED)
+
+
+class LinesTest(TestCase):
+	def test_a_unit_a_position_and_the_words_of_a_line_are_no_contradiction(self):
+		other = document()
+		other["lines"][0].update(unit="Stk", position="10", item_name="Consulting hours", description="x")
+		one = document()
+		one["lines"][0]["unit"] = "H87"
+		self.assertEqual(settle_pair(one, other).state, State.SETTLED)
+
+	def test_a_price_per_base_quantity_with_the_same_net_is_one_fact(self):
+		one = with_lines(
+			document(), {"quantity": "1000", "unit_net_price": "0.10", "line_net_amount": "100.00"}
+		)
+		other = with_lines(
+			document(), {"quantity": "1", "unit_net_price": "100.00", "line_net_amount": "100.00"}
+		)
+		result = settle_pair(one, other)
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertEqual(result.structure["lines"][0]["quantity"], "1000")
+
+	def test_a_quantity_that_contradicts_its_own_price_is_a_difference(self):
+		one = with_lines(
+			document(), {"quantity": "3", "unit_net_price": "50.00", "line_net_amount": "100.00"}
+		)
+		other = with_lines(
+			document(), {"quantity": "4", "unit_net_price": "50.00", "line_net_amount": "100.00"}
+		)
+		result = settle_pair(one, other)
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(result.reason.code, c.LINES_DISAGREE)
+
+	def test_lines_that_differ_leave_the_document_settled_without_lines(self):
+		one, other = document(("60.00", "40.00")), document(("70.00", "30.00"))
+		result = settle_pair(one, other)
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertTrue(result.settled and not result.lines_settled)
+		self.assertEqual(result.reason.code, c.LINES_DISAGREE)
+		self.assertEqual(
+			result.reason.detail, "text vs pages: lines.0.line_net_amount, lines.1.line_net_amount"
+		)
+		self.assertEqual(result.structure["lines"], [])
+		self.assertEqual(result.structure["totals"]["total_gross"], "119.00")
+		self.assertEqual(result.rate_lines, (c.RateLine("standard", "19", "100.00", "19.00"),))
+
+	def test_a_different_number_of_lines_is_a_contradiction(self):
+		result = settle_pair(document(("60.00", "40.00")), document(("100.00",)))
+		self.assertEqual(result.reason.code, c.LINES_DISAGREE)
+
+	def test_one_rate_line_for_each_tax_rate(self):
+		one = document(("100.00", "50.00"))
+		one["lines"][1]["vat_rate"] = "7"
+		one["totals"].update(total_net="150.00", total_vat="22.50", total_gross="172.50")
+		one["vat_breakdown"] = [
+			{
+				"category": "standard",
+				"rate": "19",
+				"taxable_amount": "100.00",
+				"tax_amount": "19.00",
+				"exemption_reason": "",
+			},
+			{
+				"category": "reduced",
+				"rate": "7",
+				"taxable_amount": "50.00",
+				"tax_amount": "3.50",
+				"exemption_reason": "",
+			},
+		]
+		other = copy.deepcopy(one)
+		other["lines"][0].update(line_net_amount="90.00", unit_net_price="90.00")
+		other["lines"][1].update(line_net_amount="60.00", unit_net_price="60.00")
+		result = settle_pair(one, other)
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(
+			[(line.rate, line.net, line.tax) for line in result.rate_lines],
+			[("7", "50.00", "3.50"), ("19", "100.00", "19.00")],
+		)
+
+	def test_no_reading_with_lines_leaves_the_document_without_lines(self):
+		one = document()
+		one["lines"] = []
+		result = settle_pair(one, copy.deepcopy(one))
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(result.reason, Reason(c.LINES_MISSING))
+
+	def test_lines_only_one_kind_of_reading_has_are_not_confirmed(self):
+		other = document()
+		other["lines"] = []
+		result = settle_pair(document(), other)
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(result.reason, Reason(c.LINES_NOT_CONFIRMED))
+
+	def test_a_document_with_no_vat_gets_one_line_at_rate_zero(self):
+		one = document()
+		one["vat_breakdown"] = []
+		one["lines"] = []
+		one["totals"].update(total_vat="0.00", total_gross="100.00")
+		result = settle_pair(one, copy.deepcopy(one))
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(result.rate_lines, (c.RateLine("", "0", "100.00", "0"),))
+
+	def test_without_lines_and_without_a_breakdown_a_document_is_not_settled(self):
+		one = document()
+		one["vat_breakdown"] = []
+		one["lines"] = []
+		result = settle_pair(one, copy.deepcopy(one))
+		self.assertEqual(result.state, State.NOT_SETTLED)
+		self.assertEqual(result.reason, Reason(c.NO_RATE_LINES, c.LINES_MISSING))
+
+	def test_a_settled_core_that_fails_its_checks_is_not_settled_even_without_lines(self):
+		bad = document()
+		bad["totals"]["total_gross"] = "121.00"
+		reason = Reason(c.LINES_DISAGREE)
+		result = c._closing(bad, reason, REFERENCE, reading_checks.DEFAULT, {"readings": ()})
+		self.assertEqual(result.state, State.NOT_SETTLED)
+		self.assertEqual(result.reason, Reason(c.SETTLED_CHECKS_FAILED, "net_plus_vat_differs_from_gross"))
+
+	def test_lines_that_do_not_add_up_are_left_out(self):
+		bad = document()
+		bad["lines"][0].update(line_net_amount="90.00", unit_net_price="90.00")
+		result = c._closing(bad, None, REFERENCE, reading_checks.DEFAULT, {"readings": ()})
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(result.reason, Reason(c.LINES_CHECKS_FAILED, "lines_differ_from_total_net"))
+		self.assertEqual(result.structure["lines"], [])
+
+	def test_a_charge_printed_in_the_totals_block_is_the_same_fact_as_a_line(self):
+		with_line = document(("100.00", "5.00"))
+		in_totals = document(("100.00",))
+		in_totals["totals"].update(
+			charges="5.00", total_net="105.00", total_vat="19.95", total_gross="124.95"
+		)
+		in_totals["vat_breakdown"][0].update(taxable_amount="105.00", tax_amount="19.95")
+		for first, second in ((with_line, in_totals), (in_totals, with_line)):
+			result = settle_pair(first, second)
+			self.assertEqual(result.state, State.SETTLED, result.reason)
+			self.assertEqual(len(result.structure["lines"]), 1)
+			self.assertEqual([o.code for o in result.observations], [c.CHARGE_IN_TOTALS])
+
+	def test_a_charge_that_fits_two_lines_is_not_guessed(self):
+		with_lines_ = document(("5.00", "100.00", "5.00"))
+		in_totals = document(("5.00", "100.00"))
+		in_totals["totals"].update(
+			charges="5.00", total_net="110.00", total_vat="20.90", total_gross="130.90"
+		)
+		in_totals["vat_breakdown"][0].update(taxable_amount="110.00", tax_amount="20.90")
+		self.assertEqual(settle_pair(with_lines_, in_totals).reason.code, c.LINES_DISAGREE)
+
+
+class PaymentTest(TestCase):
+	def debit(self, value, **given):
+		value = copy.deepcopy(value)
+		value["payment"].update(means="direct_debit", **given)
+		return value
+
+	def test_a_printed_direct_debit_statement_wins_over_another_reading(self):
+		text = self.debit(document(), status_text="The amount will be debited")
+		pages = document()
+		pages["payment"]["means"] = "transfer"
+		result = settle_pair(text, pages)
+		self.assertEqual(result.structure["payment"]["means"], "direct_debit")
+		self.assertEqual(result.overrides, {})
+
+	def test_a_statement_overrides_a_different_means_of_the_merged_reading(self):
+		text = document()
+		text["payment"]["means"] = "transfer"
+		pages = self.debit(document(), mandate_reference="MANDATE-1")
+		text["payment"]["mandate_reference"] = "MANDATE-1"
+		result = settle_pair(text, pages)
+		self.assertEqual(result.structure["payment"]["means"], "direct_debit")
+		self.assertEqual(result.overrides, {"payment.means": c.STATEMENT})
+		self.assertIn(c.Observation(c.MEANS_FROM_STATEMENT, "payment.means"), result.observations)
+
+	def test_a_means_without_a_statement_is_no_override(self):
+		text = document()
+		text["payment"]["means"] = "transfer"
+		pages = self.debit(document())
+		result = settle_pair(text, pages)
+		self.assertEqual(result.structure["payment"]["means"], "transfer")
+		self.assertEqual(result.overrides, {})
+
+	def test_an_account_only_one_kind_of_reading_prints_is_dropped(self):
+		accounts = [
+			{"iban": "DE02120300000000202051", "role": "payee"},
+		]
+		one, other = document(), document()
+		one["payment"]["accounts"] = [*accounts, {"iban": "DE89370400440532013000", "role": "payee"}]
+		other["payment"]["accounts"] = accounts
+		result = settle_pair(one, other)
+		self.assertEqual(
+			[a["iban"] for a in result.structure["payment"]["accounts"]], ["DE02120300000000202051"]
+		)
+		self.assertIn(c.Observation(c.ACCOUNT_UNCONFIRMED, "payment.accounts"), result.observations)
+
+	def test_confirmed_accounts_raise_no_observation(self):
+		one = document()
+		one["payment"]["accounts"] = [{"iban": "DE02 1203 0000 0020 2051", "role": "payee"}]
+		self.assertEqual(settle_pair(one, copy.deepcopy(one)).observations, ())
+
+	def test_an_account_without_an_iban_is_ignored(self):
+		one = document()
+		one["payment"]["accounts"] = [{"iban": "", "bic": "BEISPIELXXX"}]
+		self.assertEqual(settle_pair(one, copy.deepcopy(one)).structure["payment"]["accounts"], [])
+
+
+class HoldTest(TestCase):
+	def test_a_file_with_several_documents_is_held_with_the_count(self):
+		one = document()
+		one["documents"] = {
+			"count": "1",
+			"further": [
+				{"kind": "invoice", "page_from": "3", "page_to": "4", "number": "RE-2", "gross": "10.00"}
+			],
+		}
+		result = settle_pair(one, copy.deepcopy(one))
+		self.assertEqual((result.state, result.reason), (State.HELD, Reason(c.SEVERAL_DOCUMENTS, "1")))
+		self.assertEqual(result.further_documents, 1)
+		self.assertEqual(result.further[0]["number"], "RE-2")
+		self.assertIsNone(result.structure)
+		self.assertFalse(result.settled)
+
+	def test_a_count_a_reading_gives_alone_holds_the_file_too(self):
+		one = document()
+		one["documents"]["count"] = "2"
+		result = settle_pair(one, document())
+		self.assertEqual(result.reason, Reason(c.SEVERAL_DOCUMENTS, "2"))
+		self.assertEqual([note.usable for note in result.readings], [False, True])
+
+	def test_a_bundle_hold_is_the_reason(self):
+		for reason in (c.XML_UNREADABLE, c.BUNDLE_TOO_LARGE):
+			with self.subTest(reason=reason):
+				result = settle_pair(bundle_hold=reason)
+				self.assertEqual((result.state, result.reason), (State.HELD, Reason(reason)))
+				self.assertEqual(len(result.readings), 2)
+
+	def test_a_held_document_has_no_values_in_its_reason(self):
+		result = settle_pair(bundle_hold=c.XML_UNREADABLE)
+		self.assertNotIn("RE-2026", repr(result.reason))
+
+
+class EinvoiceTest(TestCase):
+	def xml(self, **changes):
+		value = document(**changes)
+		value["_meta"] = {"syntax": "CII", "type_code": "380", "means_codes": [], "means_undefined": False}
+		return value
+
+	def test_an_einvoice_alone_is_the_data(self):
+		result = c.settle_document([], REFERENCE, einvoice=self.xml())
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertTrue(result.einvoice)
+		self.assertEqual(result.data_source, c.EINVOICE)
+		self.assertIn("document.number", result.einvoice_fields)
+		self.assertIn("lines.line_net_amount", result.einvoice_fields)
+		self.assertIn("vat_breakdown.rate", result.einvoice_fields)
+		self.assertNotIn("document.buyer_reference", result.einvoice_fields)
+		self.assertEqual(result.observations, ())
+		self.assertEqual(result.readings, ())
+
+	def test_an_einvoice_that_fails_its_checks_holds_the_bundle(self):
+		bad = self.xml()
+		bad["totals"]["total_gross"] = "121.00"
+		result = settle_pair(einvoice=bad)
+		self.assertEqual((result.state, result.reason.code), (State.HELD, c.XML_UNREADABLE))
+		self.assertEqual(result.reason.detail, "net_plus_vat_differs_from_gross")
+
+	def test_what_the_page_says_differently_is_an_observation(self):
+		page = document()
+		page["buyer"]["vat_id"] = "DE111111111"
+		page["totals"]["prepaid"] = ""
+		xml = self.xml()
+		result = settle_pair(page, copy.deepcopy(page), einvoice=xml)
+		self.assertEqual(result.state, State.SETTLED)
+		fields = {(o.code, o.field) for o in result.observations}
+		self.assertEqual(fields, {(c.PAGE_DIFFERS, "buyer.vat_id")})
+		self.assertEqual(sorted(o.detail for o in result.observations), ["pages", "text"])
+		self.assertEqual(result.structure["buyer"]["vat_id"], "DE999999999")
+
+	def test_a_page_that_contradicts_the_einvoice_in_the_totals_holds_the_document(self):
+		page = document()
+		page["totals"].update(total_net="200.00", total_vat="38.00", total_gross="238.00")
+		page["vat_breakdown"][0].update(taxable_amount="200.00", tax_amount="38.00")
+		page["lines"][0].update(line_net_amount="200.00", unit_net_price="200.00")
+		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())
+		self.assertEqual((result.state, result.reason.code), (State.HELD, c.XML_DIFFERS))
+		self.assertEqual(result.reason.detail, "totals.total_gross, totals.total_net, totals.total_vat")
+
+	def test_a_page_that_contradicts_the_einvoice_in_the_number_holds_the_document(self):
+		page = document(document__number="RE-2026-0099")
+		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())
+		self.assertEqual(result.reason, Reason(c.XML_DIFFERS, "document.number"))
+
+	def test_a_page_that_does_not_agree_with_itself_does_not_hold_the_einvoice(self):
+		page = document(document__number="RE-2026-0099")
+		result = settle_pair(page, document(), einvoice=self.xml())
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertIn(c.Observation(c.PAGE_DIFFERS, "document.number", "text"), result.observations)
+		self.assertEqual(result.structure["document"]["number"], "RE-2026-0042")
+
+	def test_a_single_kind_of_reading_is_no_page_consensus(self):
+		page = document(document__number="RE-2026-0099")
+		result = c.settle_document([c.given_of("text", page)], REFERENCE, einvoice=self.xml())
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertEqual([o.field for o in result.observations], ["document.number"])
+
+	def test_the_einvoice_has_no_lines_it_is_settled_without_them(self):
+		xml = self.xml()
+		xml["lines"] = []
+		result = c.settle_document([], REFERENCE, einvoice=xml)
+		self.assertEqual((result.state, result.reason), (State.WITHOUT_LINES, Reason(c.LINES_MISSING)))
+
+	def test_an_einvoice_whose_lines_do_not_add_up_is_used_without_them(self):
+		xml = self.xml()
+		xml["lines"][0].update(line_net_amount="90.00", unit_net_price="90.00")
+		result = c.settle_document([], REFERENCE, einvoice=xml)
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(result.structure["lines"], [])
+
+	def test_a_line_printed_as_a_charge_in_the_totals_is_a_representation(self):
+		xml = document(("100.00", "5.00"))
+		page = document(("100.00",))
+		page["totals"].update(charges="5.00", total_net="105.00", total_vat="19.95", total_gross="124.95")
+		page["vat_breakdown"][0].update(taxable_amount="105.00", tax_amount="19.95")
+		result = settle_pair(page, copy.deepcopy(page), einvoice=xml)
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertEqual([o.code for o in result.observations], [c.CHARGE_IN_TOTALS])
+		self.assertEqual(len(result.structure["lines"]), 2)
+
+	def test_a_page_with_different_lines_is_an_observation(self):
+		page = document(("60.00", "40.00"))
+		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertEqual(
+			[(o.code, o.field.split(".")[0]) for o in result.observations][:1], [(c.PAGE_DIFFERS, "lines")]
+		)
+
+	def test_a_page_without_lines_does_not_contradict_the_einvoice(self):
+		page = document()
+		page["lines"] = []
+		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())
+		self.assertEqual(result.observations, ())
+
+	def test_the_names_of_the_seller_are_matched_with_the_einvoices(self):
+		page = document(seller__name="Example Supplier GmbH, Teststadt")
+		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())
+		self.assertEqual(result.observations, ())
+		self.assertEqual(result.structure["seller"]["name"], "Example Supplier GmbH")
+
+	def test_a_printed_direct_debit_statement_wins_over_the_code_of_the_einvoice(self):
+		xml = self.xml()
+		xml["payment"]["means"] = "transfer"
+		page = document()
+		page["payment"].update(means="direct_debit", status_text="Collected by direct debit")
+		result = settle_pair(page, copy.deepcopy(page), einvoice=xml)
+		self.assertEqual(result.structure["payment"]["means"], "direct_debit")
+		self.assertEqual(result.overrides, {"payment.means": c.STATEMENT})
+		self.assertEqual([o.code for o in result.observations], [c.MEANS_FROM_STATEMENT])
+
+	def test_an_undefined_code_of_the_einvoice_takes_the_printed_statement(self):
+		xml = self.xml()
+		xml["payment"]["means"] = ""
+		xml["_meta"]["means_undefined"] = True
+		page = document()
+		page["payment"].update(means="direct_debit", debited_iban="DE02120300000000202051")
+		result = settle_pair(page, copy.deepcopy(page), einvoice=xml)
+		self.assertEqual(result.structure["payment"]["means"], "direct_debit")
+
+	def test_a_page_without_a_statement_leaves_the_code_of_the_einvoice(self):
+		xml = self.xml()
+		xml["payment"]["means"] = "transfer"
+		page = document()
+		page["payment"]["means"] = "direct_debit"
+		result = settle_pair(page, copy.deepcopy(page), einvoice=xml)
+		self.assertEqual(result.structure["payment"]["means"], "transfer")
+		self.assertEqual(result.overrides, {})
+
+	def test_the_einvoice_that_already_says_direct_debit_is_left_alone(self):
+		xml = self.xml()
+		xml["payment"]["means"] = "direct_debit"
+		page = document()
+		page["payment"].update(means="direct_debit", status_text="debited")
+		result = settle_pair(page, copy.deepcopy(page), einvoice=xml)
+		self.assertEqual(result.overrides, {})
+
+	def test_a_bundle_hold_beats_the_einvoice(self):
+		result = c.settle_document([], REFERENCE, einvoice=self.xml(), bundle_hold=c.XML_UNREADABLE)
+		self.assertEqual(result.reason, Reason(c.XML_UNREADABLE))
+
+	def test_several_documents_hold_a_file_with_an_einvoice_too(self):
+		page = document()
+		page["documents"]["count"] = "1"
+		page["documents"]["further"] = [{"kind": "invoice", "number": "RE-2"}]
+		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())
+		self.assertEqual(result.reason.code, c.SEVERAL_DOCUMENTS)
+
+	def test_the_same_difference_is_recorded_once(self):
+		page = document(buyer__vat_id="DE111111111")
+		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())
+		self.assertEqual(len(result.observations), len(set(result.observations)))
