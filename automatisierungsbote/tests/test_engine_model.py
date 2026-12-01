@@ -441,7 +441,7 @@ class TwoModelsTest(ModelStepTestCase):
 		self.assertEqual((again.generation, again.model_answer, again.model), (2, "Valid", self.both))
 		self.assertEqual(
 			json.loads(again.canonical_json)["model_call"]["readings"],
-			json.loads(first.canonical_json)["model_call"]["readings"],
+			[item | {"reused": True} for item in json.loads(first.canonical_json)["model_call"]["readings"]],
 		)
 		self.assertTrue(decisions.verify(again.name)["valid"])
 
