@@ -101,7 +101,7 @@ class HooksTest(TestCase):
 		)
 
 	def test_a_decision_with_a_result_links_the_voucher_of_the_accounting_pack(self):
-		self.assertEqual(sorted(hooks.doc_events), ["*", "Automation Decision", "File"])
+		self.assertEqual(sorted(hooks.doc_events), ["*", "Automation Decision", "File", "Purchase Invoice"])
 		link = "automatisierungsbote.packs.accounting.site.link_decision"
 		invoice = "automatisierungsbote.packs.documents.actions_site.link_decision"
 		self.assertEqual(
@@ -133,6 +133,12 @@ class HooksTest(TestCase):
 		for call in ("make_custom_fields", "remove_custom_fields"):
 			self.assertIn(f"actions_site.{call}()", source)
 		self.assertEqual(source.count("actions_site.make_custom_fields()"), 2)
+
+	def test_a_draft_that_a_person_deletes_gives_the_original_documents_back_first(self):
+		self.assertEqual(
+			hooks.doc_events["Purchase Invoice"],
+			{"on_trash": ["automatisierungsbote.packs.documents.actions_site.release_files"]},
+		)
 
 	def test_a_file_that_cannot_be_placed_moves_to_to_clarify_when_it_is_inserted(self):
 		self.assertEqual(

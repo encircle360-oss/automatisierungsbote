@@ -8,32 +8,64 @@ from automatisierungsbote.packs.documents import comparison, plans
 from automatisierungsbote.tests.test_documents_plans import made
 
 _FACTS, PREVIEW = made()
-SAME = comparison.values_of(
-	{
-		"supplier": "SUP-0001",
-		"bill_no": "RE-2026-0042",
-		"bill_date": "2026-03-02",
-		"posting_date": "2026-03-02",
-		"due_date": "2026-03-02",
-		"currency": "EUR",
-		"taxes_and_charges": "Domestic Input Tax",
-		"net_total": 100,
-		"total_taxes_and_charges": 19.0,
-		"grand_total": "119.00",
-	},
-	[{"expense_account": "4930 - Office supplies - MH", "amount": 100.0}],
-)
 
 
-def fields(values):
+def submitted(preview, **changes):
+	"""The invoice a person submitted exactly as proposed, with what they changed."""
+	header = {
+		"supplier": preview["supplier"],
+		"bill_no": preview["bill_no"],
+		"bill_date": preview["bill_date"],
+		"posting_date": preview["posting_date"],
+		"due_date": preview["due_date"],
+		"currency": preview["currency"],
+		"is_return": preview["is_return"],
+		"discount_amount": 0,
+		"remarks": preview["remarks"] + "\nA note in the language of the user",
+		"taxes_and_charges": preview["tax_template"],
+		"net_total": float(preview["expected"]["net"]),
+		"total_taxes_and_charges": float(preview["expected"]["vat"]),
+		"grand_total": float(preview["expected"]["gross"]),
+	}
+	items = [
+		{
+			"item_name": item["item_name"],
+			"qty": float(item["qty"]),
+			"uom": item["uom"],
+			"price_list_rate": float(item["price_list_rate"] or 0),
+			"discount_amount": float(item["discount_amount"] or 0),
+			"rate": float(item["rate"]),
+			"expense_account": item["expense_account"],
+			"amount": float(item["amount"]),
+		}
+		for item in preview["items"]
+	]
+	rows = [
+		{
+			"account_head": row["account_head"],
+			"add_deduct_tax": row["add_deduct_tax"],
+			"tax_amount": float(row["tax_amount"]) if row.get("tax_amount") else 0,
+			"rate": float(row["rate"]) if row.get("rate") else 0,
+		}
+		for row in preview["tax_rows"]
+	]
+	return comparison.values_of(
+		{**header, **changes.pop("header", {})}, changes.pop("items", items), changes.pop("tax_rows", rows)
+	)
+
+
+SAME = submitted(PREVIEW)
+
+
+def fields(values, preview=PREVIEW):
 	return {
 		item.field: (item.proposed, item.submitted)
-		for item in comparison.invoice_differences(PREVIEW, values)
+		for item in comparison.invoice_differences(preview, values)
 	}
 
 
 class InvoiceTest(TestCase):
-	def test_an_invoice_submitted_as_proposed_agrees(self):
+	def test_an_invoice_submitted_as_proposed_agrees_whatever_the_note_of_the_site_says(self):
 		found = comparison.compare_invoice(PREVIEW, "PINV-1", SAME)
 		self.assertEqual(
 			(found.agreement, found.compared_with, found.differences),
@@ -42,29 +74,108 @@ class InvoiceTest(TestCase):
 		self.assertEqual(found.reason.code, "same_invoice")
 
 	def test_a_corrected_invoice_disagrees_and_names_every_field_that_differs_with_both_values(self):
-		values = {
-			**SAME,
-			"supplier": "SUP-0002",
-			"bill_no": "RE-9",
-			"posting_date": "2026-03-05",
-			"tax_template": None,
-			"gross": "120.00",
-			"items": [{"expense_account": "4980 - Hosting - MH", "amount": "99.00"}],
-		}
+		values = submitted(
+			PREVIEW,
+			header={
+				"supplier": "SUP-0002",
+				"bill_no": "RE-9",
+				"posting_date": "2026-03-05",
+				"taxes_and_charges": None,
+				"grand_total": 120.0,
+				"is_return": 1,
+				"discount_amount": 5,
+				"remarks": "something else",
+			},
+			items=[
+				{
+					**SAME["items"][0],
+					"expense_account": "4980 - Hosting - MH",
+					"amount": 99.0,
+					"qty": 2.0,
+					"rate": 49.5,
+					"discount_amount": 1.0,
+				}
+			],
+		)
 		found = comparison.compare_invoice(PREVIEW, "PINV-1", values)
 		self.assertEqual((found.agreement, found.reason.code), (Agreement.DISAGREED, "invoice_differs"))
+		changed = fields(values)
+		self.assertEqual(changed["Supplier"], ("SUP-0001", "SUP-0002"))
+		for label in (
+			"Supplier invoice number",
+			"Posting date",
+			"Tax template",
+			"Grand total",
+			"Return",
+			"Discount of the document",
+			"Item 1: account",
+			"Item 1: amount",
+			"Item 1: quantity",
+			"Item 1: price",
+			"Item 1: discount",
+		):
+			self.assertIn(label, changed, label)
+		self.assertEqual(changed["Item 1: account"], ("4930 - Office supplies - MH", "4980 - Hosting - MH"))
+		self.assertEqual(changed["Discount of the document"], ("", "5"))
+
+	def test_remarks_that_lost_the_payment_terms_differ(self):
+		with_terms = {**PREVIEW, "remarks": "30 days net"}
+		self.assertEqual(fields({**SAME, "remarks": "30 days net and more"}, with_terms), {})
 		self.assertEqual(
-			fields(values),
-			{
-				"Supplier": ("SUP-0001", "SUP-0002"),
-				"Supplier invoice number": ("RE-2026-0042", "RE-9"),
-				"Posting date": ("2026-03-02", "2026-03-05"),
-				"Tax template": ("Domestic Input Tax", ""),
-				"Grand total": ("119.00", "120.00"),
-				"Item 1: account": ("4930 - Office supplies - MH", "4980 - Hosting - MH"),
-				"Item 1: amount": ("100.00", "99.00"),
-			},
+			fields({**SAME, "remarks": "gone"}, with_terms), {"Remarks": ("30 days net", "gone")}
 		)
+		self.assertEqual(fields({**SAME, "remarks": None}, PREVIEW), {})
+
+	def test_every_field_of_every_item_is_compared(self):
+		item = SAME["items"][0]
+		for key, label, value in (
+			("item_name", "name", "Other"),
+			("uom", "unit", "Box"),
+			("price_list_rate", "list price", 120.0),
+			("discount_amount", "discount", 2.0),
+			("qty", "quantity", 3.0),
+			("rate", "price", 50.0),
+			("amount", "amount", 1.0),
+		):
+			with self.subTest(label=label):
+				values = {**SAME, "items": [{**item, key: value}]}
+				self.assertIn(f"Item 1: {label}", fields(values))
+
+	def test_a_discount_that_is_not_given_is_the_discount_nought_and_an_amount_that_is_no_number_differs(
+		self,
+	):
+		self.assertEqual(
+			fields({**SAME, "items": [{**SAME["items"][0], "discount_amount": None}]}),
+			{},
+		)
+		self.assertIn(
+			"Item 1: discount", fields({**SAME, "items": [{**SAME["items"][0], "discount_amount": "x"}]})
+		)
+
+	def test_the_tax_rows_are_compared_by_account_effect_and_amount(self):
+		row = SAME["tax_rows"][0]
+		self.assertEqual(fields({**SAME, "tax_rows": []}), {"Tax rows": ("1", "0")})
+		changed = fields(
+			{
+				**SAME,
+				"tax_rows": [{**row, "account_head": "x", "add_deduct_tax": "Deduct", "tax_amount": 1.0}],
+			}
+		)
+		self.assertEqual(sorted(changed), ["Tax row 1: account", "Tax row 1: amount", "Tax row 1: effect"])
+
+	def test_a_row_at_a_rate_is_compared_by_its_rate(self):
+		proposed = {
+			**PREVIEW,
+			"tax_rows": [
+				{"account_head": "a", "add_deduct_tax": "Add", "rate": "19", "charge_type": "On Net Total"}
+			],
+		}
+		same_rate = {**SAME, "tax_rows": [{"account_head": "a", "add_deduct_tax": "Add", "rate": 19.0}]}
+		self.assertEqual(
+			{k: v for k, v in fields(same_rate, proposed).items() if k.startswith("Tax row")}, {}
+		)
+		other = {**SAME, "tax_rows": [{"account_head": "a", "add_deduct_tax": "Add", "rate": 7.0}]}
+		self.assertIn("Tax row 1: rate", fields(other, proposed))
 
 	def test_a_different_number_of_items_is_one_difference_and_the_common_items_are_compared(self):
 		values = {**SAME, "items": [*SAME["items"], {"expense_account": "x", "amount": "1.00"}]}

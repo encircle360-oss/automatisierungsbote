@@ -74,6 +74,7 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		cls.office = make_account(
 			"Documents office supplies", "Indirect Expenses", "Expense", "Expense Account"
 		)
+		cls.post = make_account("Documents postage", "Indirect Expenses", "Expense", "Expense Account")
 		supplier(SUPPLIES, tax_id="DE822222229")
 		cls.addClassCleanup(clean_folder)
 		tax_template()
@@ -120,7 +121,7 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 					"description": "Copy paper",
 					"qty": "1",
 					"uom": "Nos",
-					"price_list_rate": None,
+					"price_list_rate": "100.00",
 					"discount_amount": None,
 					"rate": "100.00",
 					"amount": "100.00",
@@ -221,6 +222,52 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		self.assertEqual(pending.agreement.value, "pending")
 		attached = actions_site.compare(frappe.get_doc(FILE, file), preview)
 		self.assertEqual(attached.compared_with, (INVOICE, reference["name"]))
+
+	def test_a_person_who_corrects_the_draft_and_submits_it_is_compared_field_by_field(self):
+		file = make_file()
+		preview = self.preview(file)
+		reference = actions_site.prepare(preview, None)
+		document = frappe.get_doc(INVOICE, reference["name"])
+		document.bill_no = "RE-CORRECTED"
+		document.items[0].expense_account = self.post
+		document.save()
+		document.submit()
+		found = actions_site.compare_draft(frappe.get_doc(INVOICE, reference["name"]), preview)
+		self.assertEqual(found.agreement.value, "disagreed")
+		self.assertEqual(
+			{item.field: (item.proposed, item.submitted) for item in found.differences},
+			{
+				"Supplier invoice number": (preview["bill_no"], "RE-CORRECTED"),
+				"Item 1: account": (self.office, self.post),
+			},
+		)
+		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), reference["name"])
+
+	def test_a_draft_a_person_rejects_by_deleting_it_gives_the_original_back_and_loses_nothing(self):
+		file = make_file()
+		reference = actions_site.prepare(self.preview(file), None)
+		frappe.db.set_value(
+			INVOICE, reference["name"], "automation_decision", "AUTO-DEC-0001", update_modified=False
+		)
+		frappe.delete_doc(INVOICE, reference["name"])
+		self.assertFalse(frappe.db.exists(INVOICE, reference["name"]))
+		self.assertTrue(frappe.db.exists(FILE, file))
+		self.assertIsNone(frappe.db.get_value(FILE, file, "attached_to_name"))
+		self.assertFalse(
+			frappe.db.exists(FILE, {"file_name": record.FILE_NAME, "attached_to_name": reference["name"]})
+		)
+
+	def test_a_draft_of_no_decision_and_a_submitted_invoice_keep_their_files_where_they_are(self):
+		file = make_file()
+		reference = actions_site.prepare(self.preview(file), None)
+		actions_site.release_files(frappe.get_doc(INVOICE, reference["name"]))
+		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), reference["name"])
+		frappe.db.set_value(
+			INVOICE, reference["name"], "automation_decision", "AUTO-DEC-0001", update_modified=False
+		)
+		actions_site.submit(reference)
+		actions_site.release_files(frappe.get_doc(INVOICE, reference["name"]))
+		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), reference["name"])
 
 	def test_a_document_seen_before_is_added_to_the_invoice_that_exists_as_a_file_of_its_own(self):
 		first = make_file()

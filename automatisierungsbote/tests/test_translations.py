@@ -23,6 +23,7 @@ from automatisierungsbote.packs.documents import comparison as documents_compari
 from automatisierungsbote.packs.documents import intake, structure_templates
 from automatisierungsbote.packs.documents import plans as documents_plans
 from automatisierungsbote.packs.documents import starter as documents_starter
+from automatisierungsbote.packs.documents import views as documents_views
 from automatisierungsbote.records import drafts, presentation, reports, sheet
 
 APP = Path(__file__).resolve().parents[1]
@@ -129,6 +130,7 @@ def presentation_texts() -> set[str]:
 		| set(documents_checks.TEXTS)
 		| set(documents_comparison.TEXTS)
 		| set(documents_plans.TEXTS)
+		| set(documents_views.TEXTS)
 	)
 
 

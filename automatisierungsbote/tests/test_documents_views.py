@@ -1,0 +1,212 @@
+"""What a person reads of a decision of the documents pack: the document, the draft invoice with its supplier, number,
+dates, totals, items with account and amount and tax rows, what is attached where, and what is wrong. Rendered as the
+site renders it, with the texts in English. Every text is listed for translation."""
+
+from datetime import date
+from decimal import Decimal
+from unittest import TestCase
+
+from automatisierungsbote.core.display import Formatter, Link, Money, Term, render, text
+from automatisierungsbote.packs.documents import chain, plans, views
+from automatisierungsbote.tests.test_documents_consensus import document
+from automatisierungsbote.tests.test_documents_plans import (
+	chain_template,
+	made,
+	two_accounts,
+	two_rates,
+	without_tax,
+)
+
+F = Formatter()
+
+
+def read(value):
+	return text(value, F)
+
+
+def rows(view):
+	return {row.label: read(row.value) for row in view.voucher.rows}
+
+
+class InvoiceViewTest(TestCase):
+	def test_a_person_reads_the_supplier_the_number_the_dates_the_totals_and_each_line_with_account_and_amount(
+		self,
+	):
+		_found, preview = made()
+		view = views.describe_invoice(preview)
+		self.assertEqual(render(view.what, F), "purchase invoice RE-2026-0042 of SUP-0001 for 119.00 EUR")
+		shown = rows(view)
+		self.assertEqual(
+			(
+				shown["Supplier"],
+				shown["Supplier invoice number"],
+				shown["Supplier invoice date"],
+				shown["Posting date"],
+			),
+			("SUP-0001", "RE-2026-0042", "2026-03-02", "2026-03-02"),
+		)
+		self.assertEqual(
+			(shown["Net total"], shown["Total tax"], shown["Grand total"], shown["Currency"]),
+			("100.00 EUR", "19.00 EUR", "119.00 EUR", "EUR"),
+		)
+		self.assertEqual(shown["Tax case"], "Domestic input tax")
+		self.assertEqual(shown["Tax template"], "Domestic Input Tax")
+		item, tax = view.voucher.lines
+		self.assertEqual(
+			(read(item.account), read(item.debit), read(item.credit), read(item.party)),
+			("4930 - Office supplies - MH", "100.00 EUR", "", "SUP-0001"),
+		)
+		self.assertEqual(
+			(read(tax.account), read(tax.debit)), ("1576 - Abziehbare Vorsteuer 19 % - EXT", "19.00 EUR")
+		)
+		self.assertEqual(read(view.voucher.title), "Purchase invoice (draft)")
+		self.assertEqual(
+			[render(item, F) for item in view.why],
+			["The original invoice.pdf and the record of the document are attached to the invoice."],
+		)
+		self.assertEqual(view.why_states, ("info",))
+
+	def test_a_credit_note_shows_its_amounts_on_the_credit_side(self):
+		_found, preview = made(document(document__type="credit_note"))
+		item, tax = views.describe_invoice(preview).voucher.lines
+		self.assertEqual((read(item.debit), read(item.credit)), ("", "100.00 EUR"))
+		self.assertEqual((read(tax.debit), read(tax.credit)), ("", "19.00 EUR"))
+
+	def test_a_reverse_charge_shows_the_tax_it_adds_and_the_tax_it_deducts(self):
+		value = without_tax()
+		found, _ = made(value)
+		found |= chain_template("eu_service_rc")
+		view = views.describe_invoice(plans.invoice(found, {}))
+		_item, add, deduct = view.voucher.lines
+		self.assertEqual((read(add.debit), read(add.credit)), ("19.00 EUR", ""))
+		self.assertEqual((read(deduct.debit), read(deduct.credit)), ("", "19.00 EUR"))
+
+	def test_a_document_with_two_rates_shows_a_tax_row_for_each(self):
+		_found, preview = made(two_rates(), answer=two_accounts())
+		view = views.describe_invoice(preview)
+		self.assertEqual(len(view.voucher.lines), 4)
+		self.assertEqual(rows(view)["Grand total"], "172.50 EUR")
+
+	def test_an_unknown_supplier_is_shown_with_the_name_and_the_vat_id_to_enter(self):
+		_found, preview = made()
+		preview = {**preview, "supplier": None}
+		view = views.describe_invoice(preview)
+		self.assertIn("an unknown supplier", render(view.what, F))
+		self.assertIn(
+			"The supplier to make: Example Supplier GmbH (VAT ID DE123456789).",
+			[render(item, F) for item in view.why],
+		)
+		self.assertEqual(view.why_states[0], "failed")
+
+	def test_a_supplier_without_a_record_is_shown_as_not_stated(self):
+		view = views.describe_invoice({"supplier": None, "record": None, "blockers": [], "items": []})
+		self.assertIn(
+			"The supplier to make: not stated (VAT ID not stated).", [render(item, F) for item in view.why]
+		)
+		self.assertEqual(view.voucher.lines, ())
+
+	def test_what_stops_the_invoice_and_what_is_wrong_with_the_tax_is_said_in_words(self):
+		_found, preview = made(tax_template_missing="eu_goods", tax_template=None, tax_template_rows=None)
+		preview = {
+			**preview,
+			"blockers": ["lines_held", "odd_code"],
+			"proposal_only": True,
+			"note": plans.NOT_TAKEN_OVER,
+		}
+		said = [render(item, F) for item in views.describe_invoice(preview).why]
+		self.assertIn("No invoice can be made: a line has no account", said)
+		self.assertIn("No invoice can be made: odd_code", said)
+		self.assertTrue(any("tax case eu_goods" in line for line in said))
+		self.assertIn("This rule only proposes: a person confirms what it makes.", said)
+		self.assertIn(plans.NOT_TAKEN_OVER, said)
+
+	def test_a_preview_without_amounts_or_dates_says_what_it_can(self):
+		view = views.describe_invoice(
+			{"items": [{"expense_account": None, "amount": None}], "tax_rows": [{"account_head": "x"}]}
+		)
+		self.assertEqual(
+			render(view.what, F), "purchase invoice no number of an unknown supplier for not stated"
+		)
+		(item, tax) = view.voucher.lines
+		self.assertEqual((read(item.account), read(item.debit), read(tax.debit)), ("not stated", "", ""))
+
+
+class OtherViewsTest(TestCase):
+	def test_an_attachment_names_the_invoice_it_is_added_to_and_the_files(self):
+		found, _ = made(document_route="attach", duplicate_of="PINV-1")
+		view = views.describe_attachment(plans.attachment(found, {}))
+		self.assertEqual(render(view.what, F), "the document attached to the invoice PINV-1")
+		self.assertEqual(
+			[render(item, F) for item in view.why],
+			[
+				"The files invoice.pdf and the record of the document are added to the invoice as files of its own; nothing of the invoice is changed."
+			],
+		)
+		self.assertIsNone(view.voucher)
+
+	def test_a_credit_note_of_the_tax_alone_names_the_invoice_and_changes_nothing(self):
+		found, _ = made(document_route="propose_tax_change", refunded_invoice="RE-1")
+		view = views.describe_attachment(plans.attachment(found, {}))
+		self.assertIn("invoice RE-1 of SUP-0001", render(view.what, F))
+		self.assertEqual(len(view.why), 2)
+		self.assertEqual(
+			render(views.describe_attachment({"kind": "duplicate"}).what, F),
+			"the document attached to the invoice not stated",
+		)
+
+	def test_what_is_no_invoice_is_filed_away_with_its_type(self):
+		view = views.describe_filing(
+			plans.filing(
+				{
+					"document_type": "reminder",
+					"bundle_files": '[{"file":"F","name":"mahnung.pdf","role":"document"}]',
+				},
+				{},
+			)
+		)
+		self.assertEqual(render(view.what, F), "the document filed away: it is a Reminder, not an invoice")
+		self.assertEqual(
+			[render(item, F) for item in view.why],
+			["The files mahnung.pdf are moved out of the intake; nothing is booked."],
+		)
+		odd = views.describe_filing({"document_type": "weird", "files": []})
+		self.assertIn("Other", render(odd.what, F))
+		self.assertIn("no file", render(odd.why[0], F))
+
+	def test_the_document_a_decision_is_about_is_read_in_words_with_what_becomes_of_it(self):
+		found, _ = made()
+		found |= {"intake_file_name": "rechnung.pdf"}
+		view = views.describe_document(found)
+		self.assertEqual(render(view.headline, F), "Document rechnung.pdf")
+		shown = {row.label: read(row.value) for row in view.rows}
+		self.assertEqual(shown["Type of the document"], "Invoice")
+		self.assertEqual(shown["Total with VAT"], "119.00 EUR")
+		self.assertEqual(shown["What becomes of the document"], "Book as a purchase invoice")
+		self.assertEqual(view.unknown, ())
+		self.assertEqual(
+			(view.summary.day, read(view.summary.amount), view.summary.text),
+			(date(2026, 3, 2), "119.00 EUR", "RE-2026-0042"),
+		)
+
+	def test_a_document_that_is_held_says_why_and_what_is_not_known(self):
+		view = views.describe_document({"document_route": "hold", "hold_reason": "readings_disagree"})
+		shown = {row.label: read(row.value) for row in view.rows}
+		self.assertEqual(shown["Why the document is held for a person"], "readings_disagree")
+		self.assertEqual(shown["What becomes of the document"], "Hold for a person")
+		self.assertEqual(len(view.unknown), 4)
+		self.assertEqual(render(view.headline, F), "Document not stated")
+
+	def test_every_route_and_type_has_its_word_and_every_text_is_listed(self):
+		self.assertEqual(set(views.ROUTE_TERMS), {route.value for route in chain.Route})
+		self.assertEqual(len(views.TEXTS), len(set(views.TEXTS)))
+		self.assertTrue({views.TITLE, views.WHAT_INVOICE, *views.CASES.values()} <= set(views.TEXTS))
+
+	def test_the_helpers_read_what_the_preview_gives(self):
+		self.assertIsNone(views._amount("x"))
+		self.assertIsNone(views._amount("NaN"))
+		self.assertEqual(views._money("2", "EUR"), Money(Decimal(2), "EUR"))
+		self.assertIsNone(views._day("soon"))
+		self.assertEqual(views._day(date(2026, 1, 2)), date(2026, 1, 2))
+		self.assertIsNone(views._term("x", {}))
+		self.assertEqual(views._supplier({"supplier": "S"}), Link("Supplier", "S"))
+		self.assertEqual(views._supplier({}), Term("an unknown supplier"))
