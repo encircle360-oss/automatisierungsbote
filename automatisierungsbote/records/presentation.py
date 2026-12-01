@@ -157,6 +157,7 @@ REVIEWS = {
 	"Rejected": "Rejected by {person} on {moment}: {reason}",
 }
 DRAFT_WAITING = "A draft was made for a person to correct and submit:"
+DRAFT_LEFT = "The draft stands as a person left it:"
 DRAFT_CONFIRMED = "Submitted as proposed by {person} on {moment}."
 DRAFT_CHANGED_BY = "Submitted with changes by {person} on {moment}."
 DRAFT_AGREED = "The draft was submitted as proposed, so the decision agrees."
@@ -750,6 +751,16 @@ def _differences(values: object) -> list[Sentence]:
 DIFFERENCE_KEYS = ("field", "proposed", "submitted")
 
 
+def _left(fields: Mapping[str, object]) -> bool:
+	"""Whether a decision that is settled still names a draft, which stays because a person changed it."""
+	return (
+		fields.get("mode") == "Proposal"
+		and not fields.get("executed")
+		and bool(fields.get("compared_type"))
+		and bool(fields.get("compared_document"))
+	)
+
+
 def _drafted(fields: Mapping[str, object]) -> bool:
 	"""Whether a decision records the comparison of a draft a person submitted."""
 	return fields.get("mode") == "Proposal" and fields.get("shadow_agreement") in ("Agreed", "Disagreed")
@@ -828,6 +839,13 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 	waiting = draft_of(fields)
 	if waiting is not None:
 		items.append(_item(decision.translated(DRAFT_WAITING), _link(*waiting)))
+	elif _left(fields):
+		items.append(
+			_item(
+				decision.translated(DRAFT_LEFT),
+				_link(fields.get("compared_type"), fields.get("compared_document")),
+			)
+		)
 	comparison = _comparison(decision)
 	if comparison is not None:
 		items.append(comparison)
@@ -1092,6 +1110,7 @@ TEXTS = tuple(
 			EXECUTED_ALONE,
 			*REVIEWS.values(),
 			DRAFT_WAITING,
+			DRAFT_LEFT,
 			DRAFT_CONFIRMED,
 			DRAFT_CHANGED_BY,
 			DRAFT_AGREED,
