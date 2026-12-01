@@ -28,10 +28,12 @@ USER = "erika.muster@example.com"
 COMPANY = "Musterwerk Nord GmbH"
 # Tall enough that no page of the pictures scrolls, so that a picture is one clip of the window.
 HEIGHT = 2400
-# The sidebars of the desk and of the form carry nothing the pictures show; the form takes their width.
+# The sidebars of the desk and of the form carry nothing the pictures show; the page takes their width and the whole
+# width of the window, as the desk's own full-width setting does, so that a picture has no empty margins.
 CSS = """
-.body-sidebar-container, .body-sidebar, .layout-side-section, .form-footer, .form-message.blue { display: none !important; }
+.body-sidebar-container, .body-sidebar, .layout-side-section, .form-footer { display: none !important; }
 .layout-main-section-wrapper { width: 100% !important; max-width: 100% !important; flex: 1 1 100% !important; }
+body { --page-max-width: 100% !important; }
 """
 
 
@@ -100,7 +102,7 @@ PICTURES = (
 			+ f"company={quote(COMPANY)}&from_date=2026-09-01&to_date=2026-11-30"
 		),
 		".report-wrapper .dt-scrollable",
-		width=1440,
+		width=2240,
 	),
 	Picture(
 		"belege-hochladen", lambda page: "/app/purchase-invoice", ROW.format(4), margin=0, act=upload_dialog

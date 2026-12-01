@@ -153,8 +153,6 @@ def engine_in_process(queue: Queue) -> Iterator[None]:
 		mock.patch.object(engine, "_enqueue_after_commit", side_effect=queue.schedule),
 		mock.patch("frappe.enqueue", side_effect=queue.run),
 		mock.patch.object(flow_adapter, "completion", side_effect=recorded_answer),
-		# The library does not know the invented model and says it takes no images; the recorded answers need none.
-		mock.patch.object(flow_adapter, "_vision_accepted", return_value=True),
 	):
 		yield
 
