@@ -3,7 +3,6 @@ of their submitted Purchase Invoices, and what the pack proposes for the master 
 suppliers and their Bank Accounts are as they were after each read. All names are invented; every IBAN has valid
 check digits."""
 
-from datetime import date
 from decimal import Decimal
 
 import frappe
@@ -22,6 +21,7 @@ from automatisierungsbote.tests.test_accounting_site import (
 	ABBR,
 	BANK,
 	COMPANY,
+	DAY,
 	ITEM,
 	AccountingSiteTestCase,
 	account,
@@ -37,7 +37,6 @@ TWIN_A, TWIN_B = "Example Twin Alpha Ltd", "Example Twin Beta Ltd"
 BARE = "Example Bare Services Ltd"
 VAT_SUPPLIES, VAT_PAPER, VAT_TWIN = "DE811111111", "DE822222222", "DE833333333"
 TEMPLATE = f"Example Input Tax 19 - {ABBR}"
-DAY = date(2027, 2, 10)
 
 
 def supplier(name: str, **values) -> str:
