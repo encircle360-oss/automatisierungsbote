@@ -1002,8 +1002,8 @@ class LogLineTest(TestCase):
 
 
 class ConstantsTest(TestCase):
-	def test_the_engine_hooks_the_submit_and_names_its_failures(self):
-		self.assertEqual(ENGINE_EVENTS, ("on_submit",))
+	def test_the_engine_hooks_the_submit_and_the_insert_and_names_its_failures(self):
+		self.assertEqual(ENGINE_EVENTS, ("on_submit", "after_insert"))
 		self.assertEqual(
 			FAILURE_CODES, frozenset({"fact_provider_failed", "rule_invalid", "execution_failed"})
 		)

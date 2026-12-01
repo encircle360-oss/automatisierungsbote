@@ -87,7 +87,9 @@ class HooksTest(TestCase):
 		self.assertEqual(hooks.after_migrate, ["automatisierungsbote.install.after_migrate"])
 		self.assertEqual(hooks.after_uninstall, ["automatisierungsbote.install.after_uninstall"])
 
-	def test_the_engine_is_hooked_to_the_submit_of_any_document_and_sweeps_every_fifteen_minutes(self):
+	def test_the_engine_is_hooked_to_the_submit_and_the_insert_of_any_document_and_sweeps_every_fifteen_minutes(
+		self,
+	):
 		"""One wildcard hook for the events the engine evaluates, never one before the submit, and the sweep."""
 		self.assertEqual(
 			hooks.doc_events["*"],

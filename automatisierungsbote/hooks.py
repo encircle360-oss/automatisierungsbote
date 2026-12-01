@@ -27,7 +27,10 @@ after_uninstall = ["automatisierungsbote.install.after_uninstall"]
 # only looks up whether a trigger of a pack applies and schedules the evaluation for after the commit; and the link of
 # a voucher of the accounting pack to the decision that records it as its result (packs/accounting/site.py).
 doc_events = {
-	"*": {"on_submit": "automatisierungsbote.engine.on_document_event"},
+	"*": {
+		"on_submit": "automatisierungsbote.engine.on_document_event",
+		"after_insert": "automatisierungsbote.engine.on_document_event",
+	},
 	"Automation Decision": {
 		"after_insert": ["automatisierungsbote.packs.accounting.site.link_decision"],
 		"on_update": ["automatisierungsbote.packs.accounting.site.link_decision"],

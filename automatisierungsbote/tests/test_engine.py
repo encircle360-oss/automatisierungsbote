@@ -10,6 +10,7 @@ import json
 import logging
 import threading
 from contextlib import contextmanager
+from dataclasses import replace
 from unittest import mock
 
 import frappe
@@ -18,6 +19,9 @@ from frappe.utils import add_to_date, now_datetime
 
 from automatisierungsbote import decisions, engine, rules, site_registry
 from automatisierungsbote.core.evaluation import StepFailed
+from automatisierungsbote.core.jobs import ATTEMPT_LIMIT, job_limits
+from automatisierungsbote.core.questions import TIMEOUT_LIMIT
+from automatisierungsbote.core.registry import Registry
 from automatisierungsbote.guard import writing
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, make_rule, user
@@ -186,6 +190,7 @@ class HookTest(EngineTestCase):
 				{
 					"method": engine.JOB,
 					"queue": "default",
+					"timeout": 300,
 					"job_id": "automatisierungsbote:evaluate:Bank Transaction:ACC-BTN-2026-00001:1",
 					"deduplicate": True,
 					"subject_type": "Bank Transaction",
@@ -199,6 +204,27 @@ class HookTest(EngineTestCase):
 		(callback,) = after_commit.add.call_args.args
 		callback()
 		self.assertEqual(self.enqueued[-1]["generation"], 2)
+
+	def test_the_job_is_bounded_by_the_longest_call_a_template_declares(self):
+		self.assertEqual(engine._longest_call(pack.engine_registry()), 30)
+		longer = pack.engine_registry()
+		longer.declare(
+			replace(longer.prompt_template(pack.TRANSACTION_TEMPLATE), name="long.call", timeout_seconds=100),
+			pack="x",
+		)
+		self.assertEqual(engine._longest_call(longer), 100)
+		self.assertEqual(engine._longest_call(Registry()), 0)
+
+	def test_a_long_call_moves_the_job_to_the_long_queue_with_a_timeout_that_holds_it(self):
+		with mock.patch.object(engine, "_longest_call", return_value=900):
+			engine._enqueue("Bank Transaction", "ACC-BTN-2026-00001", 1)
+		self.assertEqual((self.enqueued[-1]["queue"], self.enqueued[-1]["timeout"]), ("long", 1020))
+
+	def test_a_registry_that_cannot_be_read_gives_the_job_the_longest_limit_a_call_may_have(self):
+		with mock.patch.object(site_registry, "registry", side_effect=RuntimeError("broken")):
+			engine._enqueue("Bank Transaction", "ACC-BTN-2026-00001", 1)
+		queue, timeout = job_limits(TIMEOUT_LIMIT)
+		self.assertEqual((self.enqueued[-1]["queue"], self.enqueued[-1]["timeout"]), (queue, timeout))
 
 	def test_nothing_is_scheduled_outside_the_scope_of_a_company(self):
 		with self.scheduled() as scheduled:
@@ -232,7 +258,7 @@ class HookTest(EngineTestCase):
 
 	def test_the_engine_hooks_no_event_before_the_submit(self):
 		hooks = frappe.get_hooks("doc_events", app_name="automatisierungsbote")
-		self.assertEqual(set(hooks["*"]), {"on_submit"}, hooks)
+		self.assertEqual(set(hooks["*"]), {"on_submit", "after_insert"}, hooks)
 
 	def test_a_transaction_the_database_ended_is_not_hidden_from_the_submit(self):
 		"""On a deadlock the database has rolled back what the submit wrote; the hook must not let the submit go on
@@ -258,7 +284,9 @@ class HookTest(EngineTestCase):
 				name = transaction()
 				self.assertEqual(frappe.db.get_value("Bank Transaction", name, "docstatus"), 1)
 				self.assertEqual(scheduled, [])
-		self.assertEqual(self.log.events().count("hook_failed"), 2)
+		# A failing registry fails the hook on the insert and on the submit; the filter of the pack is asked only on
+		# the submit.
+		self.assertEqual(self.log.events().count("hook_failed"), 3)
 
 
 def _post_transaction(token: str, company: str = COMPANY) -> helpers.Response:
@@ -754,6 +782,46 @@ class SweepTest(EngineTestCase):
 			engine.evaluate("Bank Transaction", name, 1)
 		self.assertNotIn(name, self.missed())
 
+	def test_a_document_whose_job_started_and_never_ended_is_taken_up_a_limited_number_of_times(self):
+		"""A job the worker killed leaves no decision and no error; only the count of its starts tells."""
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-08")
+		key = engine.attempts_key("Bank Transaction", name, 1)
+		frappe.cache.delete_value(key)
+		self.addCleanup(frappe.cache.delete_value, key)
+		for _try in range(ATTEMPT_LIMIT):
+			self.assertIn(name, self.missed())
+			with (
+				mock.patch.object(engine, "_evaluate", side_effect=SystemExit),
+				self.assertRaises(SystemExit),
+			):
+				engine.evaluate("Bank Transaction", name, 1)
+		self.assertNotIn(name, self.missed())
+		frappe.cache.delete_value(key)
+		self.assertIn(name, self.missed())
+
+	def test_a_job_that_ends_clears_the_count_of_its_starts(self):
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-09")
+		key = engine.attempts_key("Bank Transaction", name, 1)
+		frappe.cache.delete_value(key)
+		self.addCleanup(frappe.cache.delete_value, key)
+		with mock.patch.object(engine, "_evaluate", side_effect=SystemExit), self.assertRaises(SystemExit):
+			engine.evaluate("Bank Transaction", name, 1)
+		self.assertEqual(frappe.cache.get_value(key, use_local_cache=False), 1)
+		engine.evaluate("Bank Transaction", name, 1)
+		self.assertIsNone(frappe.cache.get_value(key, use_local_cache=False))
+
+	def test_a_job_stopped_by_the_queue_with_an_exception_records_its_failure_and_waits_a_day(self):
+		"""The timeout of a queue raises inside the job: the job logs the failure like any other and the sweep leaves
+		the document for a day."""
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-10")
+		with mock.patch.object(engine, "_evaluate", side_effect=TimeoutError("the queue's timeout")):
+			engine.evaluate("Bank Transaction", name, 1)
+		self.assertIn("evaluation_failed", self.log.events())
+		self.assertNotIn(name, self.missed())
+
 	def test_a_company_without_a_valid_acting_user_is_not_swept(self):
 		with self.scheduled():
 			name = transaction(company=self.company, day="2026-02-06")
@@ -791,6 +859,108 @@ class SweepTest(EngineTestCase):
 			),
 			"*/15 * * * *",
 		)
+
+
+def todo(company: str, day: str | None) -> str:
+	"""A ToDo that names its company in the description and its date in the due date, as the test trigger on the
+	insert of a ToDo reads them."""
+	return (
+		frappe.get_doc({"doctype": "ToDo", "description": company, "date": day})
+		.insert(ignore_permissions=True)
+		.name
+	)
+
+
+class InsertedDocumentTest(EngineTestCase):
+	"""A trigger on the insert of a document type with no company field: the trigger computes both, and
+	the sweep asks the query of its pack. Each test has a company of its own."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.delete("Error Log", {"method": engine.ERROR_TITLE})
+		self.use_registry(pack.inserted_registry())
+		marker = MARKER["value"]
+		self.company = helpers.make_company(
+			f"Automatisierungsbote Einfuegen {marker} GmbH", marker[:5].upper()
+		)
+		frappe.get_doc(
+			{
+				"doctype": SETTINGS,
+				"company": self.company,
+				"evaluation_enabled": 1,
+				"evaluate_from": "2026-02-01",
+				"acting_user": user("acting"),
+			}
+		).insert(ignore_permissions=True)
+
+	def missed(self, limit: int = 100) -> list[str]:
+		with self.scheduled() as scheduled:
+			engine._sweep_company(site_registry.registry(), self.company, limit)
+		return [subject for subject_type, subject, _generation in scheduled if subject_type == "ToDo"]
+
+	def test_the_insert_of_a_document_schedules_its_evaluation_for_the_computed_company_and_date(self):
+		with self.scheduled() as scheduled:
+			name = todo(self.company, "2026-03-01")
+		self.assertEqual(scheduled, [("ToDo", name, 1)])
+
+	def test_nothing_is_scheduled_outside_the_computed_scope(self):
+		with self.scheduled() as scheduled:
+			todo(self.company, "2026-01-31")
+			todo("No Such Company", "2026-03-01")
+		self.assertEqual(scheduled, [])
+		self.settings(self.company, evaluation_enabled=0)
+		with self.scheduled() as scheduled:
+			todo(self.company, "2026-03-01")
+		self.assertEqual(scheduled, [])
+
+	def test_the_job_evaluates_the_inserted_document_for_the_computed_company(self):
+		with self.scheduled():
+			name = todo(self.company, "2026-03-01")
+		engine.evaluate("ToDo", name, 1)
+		rows = frappe.get_all(
+			DECISION, filters={"subject_type": "ToDo", "subject": name}, fields=["company", "generation"]
+		)
+		self.assertEqual([(row.company, row.generation) for row in rows], [(self.company, 1)])
+
+	def test_the_job_leaves_a_document_outside_the_computed_scope_alone(self):
+		with self.scheduled():
+			name = todo(self.company, "2026-01-31")
+		engine.evaluate("ToDo", name, 1)
+		self.assertEqual(frappe.get_all(DECISION, filters={"subject": name}), [])
+		self.assertIn("out_of_scope", self.log.events())
+
+	def test_the_sweep_asks_the_query_of_the_pack_and_takes_the_first_inserted_without_a_decision_first(self):
+		with self.scheduled():
+			todo(self.company, "2026-01-31")
+			third = todo(self.company, "2026-03-03")
+			first = todo(self.company, "2026-02-01")
+			second = todo(self.company, "2026-02-14")
+			todo("No Such Company", "2026-02-20")
+			decided = todo(self.company, "2026-02-03")
+		engine.evaluate("ToDo", decided, 1)
+		self.assertEqual(self.missed(limit=2), [third, first])
+		self.assertEqual(self.missed(), [third, first, second])
+		self.assertIn("swept", self.log.events())
+
+	def test_the_health_counts_the_documents_of_the_query_of_the_pack(self):
+		with self.scheduled():
+			todo(self.company, "2026-02-02")
+			todo(self.company, "2026-02-03")
+		with as_user(user("manager")):
+			self.assertEqual(engine.health(self.company)["unevaluated"], 2)
+
+	def test_a_failing_query_of_a_pack_costs_the_other_triggers_nothing(self):
+		def broken(company, start):
+			raise RuntimeError("the test pack refuses")
+
+		self.use_registry(pack.inserted_registry(missed=broken))
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-05")
+			todo(self.company, "2026-02-06")
+		with self.scheduled() as scheduled:
+			engine._sweep_company(site_registry.registry(), self.company)
+		self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
+		self.assertIn("sweep_failed", self.log.events())
 
 
 def waiting_rule(mode: str, company: str, reference: str):
