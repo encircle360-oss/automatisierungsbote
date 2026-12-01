@@ -56,14 +56,15 @@ BUNDLE_TOO_LARGE = "bundle_too_large"
 NO_CONTENT = "no_content"
 
 REASONS = {
-	COMPANY_UNKNOWN: "The company of this file is not clear: several companies allow model steps. Put the file in "
-	"the folder of its company.",
+	COMPANY_UNKNOWN: "The company of this file is not clear: several companies allow model steps, and the default "
+	"company of the person who uploaded it is none of them. Put the file in the folder of its company.",
 	COMPANY_NONE: "No company allows model steps, so no company can take this file.",
 }
 """Why a file was moved to To Clarify, as the comment on the file says it."""
 QUEUE_COMPANY_UNKNOWN = (
-	"The company of this upload is not clear: several companies allow model steps, and the upload queue has no company. "
-	"The rules do not read it; a person files it, or it is uploaded again into the folder of its company."
+	"The company of this upload is not clear: several companies allow model steps, and the default company of the person "
+	"who uploaded it is none of them. The rules do not read it; a person files it, or it is uploaded again into the "
+	"folder of its company."
 )
 """What the comment on an entry of the upload queue says when the rules cannot tell which company it belongs to."""
 UPLOAD_MESSAGES = {
@@ -143,13 +144,19 @@ class CompanyChoice(NamedTuple):
 	reason: str
 
 
-def choose_company(place: Placement, model_companies: Sequence[str]) -> CompanyChoice:
-	"""The company a file belongs to: the company whose folder it lies in, else the one company that allows model
-	steps. Where several or none do, the company is not known, which is a reason to move the file to To Clarify."""
+def choose_company(
+	place: Placement, model_companies: Sequence[str], default: str | None = None
+) -> CompanyChoice:
+	"""The company a document starts in: the company whose folder it lies in, else the one company that allows model
+	steps, else, where several do, the default company of the person who uploaded it when it is one of them. The
+	company the document is addressed to may still move it (`chain.stage`). Where none of this names a company, it is
+	not known, which is a reason to move a file to To Clarify."""
 	if place.company_folder:
 		return CompanyChoice(place.company_folder, "")
 	if len(model_companies) == 1:
 		return CompanyChoice(model_companies[0], "")
+	if default is not None and default in model_companies:
+		return CompanyChoice(default, "")
 	return CompanyChoice(None, COMPANY_UNKNOWN if model_companies else COMPANY_NONE)
 
 

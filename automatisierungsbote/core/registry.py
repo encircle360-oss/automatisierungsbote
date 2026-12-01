@@ -268,6 +268,11 @@ class Trigger:
 	failed lately, and the filter and the scope are asked again for every document it finds. `missed` may also stand
 	alone, to replace the query the sweep builds from the two fields.
 
+	`reroute(facts)`, when given, says from the facts an evaluation of a document collected that the document belongs to
+	another company than the one it was evaluated in: it returns that company, or None. The engine then evaluates the
+	document again in that company, with the readings of the first evaluation where they still fit, and records only
+	that decision. A document the pack routes this way is evaluated in the company `company_of` names first.
+
 	`describe(facts)`, when given, returns the `display.DocumentView` of a document from the facts its decision
 	stored: how a person reads it in the form and the list of decisions. Without it the document is shown as the
 	table of its facts with their labels.
@@ -292,6 +297,7 @@ class Trigger:
 	company_of: Callable[[Any], Any] | None = None
 	date_of: Callable[[Any], Any] | None = None
 	missed: Callable[[str, Any], Any] | None = None
+	reroute: Callable[[Facts], str | None] | None = None
 
 	def company_in(self, document: Any) -> Any:
 		"""The company of a document: computed, or read from the field the trigger names."""
@@ -333,6 +339,7 @@ class Trigger:
 			)
 		object.__setattr__(self, "pending_fields", fields)
 		_check_optional_callable(Kind.TRIGGER, self.name, "computation of the company", self.company_of)
+		_check_optional_callable(Kind.TRIGGER, self.name, "routing to a company", self.reroute)
 		_check_optional_callable(Kind.TRIGGER, self.name, "computation of the date", self.date_of)
 		_check_optional_callable(Kind.TRIGGER, self.name, "query of the sweep", self.missed)
 		if (self.company_of or self.date_of) and self.missed is None:
@@ -865,7 +872,11 @@ class PromptTemplate:
 	answer of this one is settled, and a rule with this template as its model step may test the facts of both.
 	`skip(facts)`, when given with a follow-up, says for the facts of a case that the first question is not asked, because
 	what it would give is known otherwise, such as a document that is an e-invoice and nothing else: the stage then
-	receives no reading, and the follow-up is asked as before."""
+	receives no reading, and the follow-up is asked as before.
+
+	`company_facts` names facts of the template that describe the company that asks and have no part in what a reading
+	says about the document, such as the master data of the company. A reading of an earlier call is used again for the
+	same case in another company where only these facts differ; any other difference is another question."""
 
 	name: str
 	version: int
@@ -887,6 +898,7 @@ class PromptTemplate:
 	derive: Callable[[Facts, str], Facts] | None = None
 	then: Then | None = None
 	skip: Callable[[Facts], bool] | None = None
+	company_facts: tuple[str, ...] = ()
 
 	@property
 	def takes_setup(self) -> bool:
@@ -961,6 +973,9 @@ class PromptTemplate:
 		self._check_derived(owner)
 		if self.then is not None and not isinstance(self.then, Then):
 			raise InvalidEntry(f"the follow-up question of {owner} is not a follow-up question")
+		object.__setattr__(self, "company_facts", _names(owner, "company facts", self.company_facts))
+		if not set(self.company_facts) <= set(self.facts):
+			raise InvalidEntry(f"the company facts of {owner} are not all facts it sends")
 		if self.skip is not None:
 			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "skip test", self.skip)
 			if self.then is None:

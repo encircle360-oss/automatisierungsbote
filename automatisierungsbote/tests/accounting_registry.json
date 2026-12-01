@@ -40,7 +40,8 @@
 				],
 				"company_of": null,
 				"date_of": null,
-				"missed": null
+				"missed": null,
+				"reroute": null
 			}
 		},
 		{
@@ -2716,7 +2717,8 @@
 				],
 				"derive": "derive",
 				"then": null,
-				"skip": null
+				"skip": null,
+				"company_facts": []
 			}
 		},
 		{
@@ -2761,7 +2763,8 @@
 				"derives": [],
 				"derive": null,
 				"then": null,
-				"skip": null
+				"skip": null,
+				"company_facts": []
 			}
 		},
 		{

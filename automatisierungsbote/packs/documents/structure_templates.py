@@ -300,6 +300,7 @@ def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
 		blocks=("document_pages", COMPANY_FACT),
 		guidance=GUIDANCE,
 		compose=compose_pages,
+		company_facts=(COMPANY_FACT,),
 	)
 
 
@@ -335,6 +336,7 @@ def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptT
 		compose=compose_text,
 		then=then,
 		skip=einvoice_alone if then is not None else None,
+		company_facts=(COMPANY_FACT,),
 	)
 
 

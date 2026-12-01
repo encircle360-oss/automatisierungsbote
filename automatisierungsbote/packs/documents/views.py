@@ -18,6 +18,7 @@ from automatisierungsbote.core.display import (
 	Link,
 	Money,
 	ProposalView,
+	Reference,
 	Row,
 	Sentence,
 	Summary,
@@ -60,6 +61,10 @@ DOCUMENT_ROWS = (
 	("Why the document is held for a person", "hold_reason"),
 )
 QUEUE_ROW = "Entry of the upload queue"
+COMPANY_ROW = "Company of the document"
+CANDIDATES_ROW = "Companies the document may be addressed to"
+ROUTED = "Uploaded for {start}, addressed to {company}."
+ROUTED_AWAY = "Addressed to {company}, which cannot evaluate it, so it stays with {start}."
 ESSENTIAL = (
 	("Type of the document", "document_type"),
 	("Document number", "document_number"),
@@ -119,6 +124,10 @@ TEXTS = (
 	DOCUMENT,
 	*(label for label, _key in DOCUMENT_ROWS),
 	QUEUE_ROW,
+	COMPANY_ROW,
+	CANDIDATES_ROW,
+	ROUTED,
+	ROUTED_AWAY,
 	*LABELS.values(),
 	*CASES.values(),
 	*BLOCKERS.values(),
@@ -367,8 +376,22 @@ def describe_document(facts: Mapping[str, object]) -> DocumentView:
 		"hold_reason": _text(facts.get("hold_reason")),
 	}
 	rows = tuple(Row(label, values[key]) for label, key in DOCUMENT_ROWS if values[key] is not None)
+	if facts.get("routed_from"):
+		moved = Sentence(
+			ROUTED, {"start": _text(facts["routed_from"]), "company": _text(facts.get("document_company"))}
+		)
+		rows = (Row(COMPANY_ROW, moved), *rows)
+	elif facts.get("routed_company"):
+		kept = Sentence(
+			ROUTED_AWAY,
+			{"start": _text(facts.get("document_company")), "company": _text(facts["routed_company"])},
+		)
+		rows = (Row(COMPANY_ROW, kept), *rows)
+	if facts.get("routing_candidates"):
+		rows = (*rows, Row(CANDIDATES_ROW, _text(facts["routing_candidates"])))
 	if facts.get("queue_entry"):
-		rows = (Row(QUEUE_ROW, Link("Attachment Queue", _text(facts["queue_entry"]))), *rows)
+		entry = _text(facts["queue_entry"])
+		rows = (Row(QUEUE_ROW, Reference(entry, (("Attachment Queue", "name"),))), *rows)
 	unknown = tuple(label for label, key in ESSENTIAL if values[key] is None)
 	summary = Summary(
 		day=values["document_date"],

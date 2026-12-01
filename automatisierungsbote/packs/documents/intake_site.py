@@ -32,6 +32,11 @@ def _model_companies(companies: tuple[str, ...]) -> tuple[str, ...]:
 	return tuple(company for company in companies if company in allowed)
 
 
+def model_companies() -> tuple[str, ...]:
+	"""The companies the pack is active for: those that allow model steps."""
+	return _model_companies(_companies())
+
+
 def ensure_folder(path: str) -> None:
 	"""The private folder of the file manager at `path`, made when it is missing, with the folders above it."""
 	import frappe
@@ -151,17 +156,46 @@ def applies(document: Any) -> bool:
 	return intake.settled(get_datetime(latest) if latest else None, now_datetime())
 
 
+ROUTED_FLAG = "rerouted_to"
+ROUTED_FROM_FLAG = "rerouted_from"
+LOOSE = intake.Placement(None, None, False)
+
+
+def default_company(document: Any) -> str | None:
+	"""The company ERPNext itself puts into a new document of the person who uploaded the file: their default, else the
+	global default."""
+	import erpnext
+
+	return erpnext.get_default_company(document.get("owner") or None)
+
+
+def start_company(document: Any, place: intake.Placement) -> intake.CompanyChoice:
+	"""The company a file starts in (`intake.choose_company`), with the uploader's default company where several allow
+	model steps."""
+	return intake.choose_company(place, _model_companies(_companies()), default_company(document))
+
+
 def company_of(document: Any) -> str | None:
-	"""The company of a file in the intake, or None when it is not known (`intake.choose_company`). The file of an entry
-	of the upload queue is in no folder of the intake, so its company is chosen as that of a file in the intake
-	itself: the one company that allows model steps."""
-	companies = _companies()
+	"""The company of a file in the intake, or None when it is not known. The engine evaluates the file in the company
+	it starts in: that of the folder it lies in, else the one company that allows model steps, else the default company
+	of the person who uploaded it. The file of an entry of the upload queue is in no folder of the intake, so it
+	starts as a file that lies in the intake itself. A file the engine has routed to the company it is addressed to
+	(`Trigger.reroute`) is in that company."""
+	routed = document.flags.get(ROUTED_FLAG) if getattr(document, "flags", None) else None
+	if routed:
+		return routed
 	if queue_entry_of(document):
-		return intake.choose_company(intake.Placement(None, None, False), _model_companies(companies)).company
-	place = intake.placement(document.folder, companies)
+		return start_company(document, LOOSE).company
+	place = intake.placement(document.folder, _companies())
 	if place is None or place.clarify:
 		return None
-	return intake.choose_company(place, _model_companies(companies)).company
+	return start_company(document, place).company
+
+
+def routed_company(facts: Any) -> str | None:
+	"""The company the facts of an evaluation say the document is addressed to, when it is not the company evaluated."""
+	company = facts.get("routed_company")
+	return company if isinstance(company, str) and company else None
 
 
 def date_of(document: Any) -> date | datetime | None:
@@ -175,18 +209,17 @@ def _like(text: str) -> str:
 
 def missed(company: str, start: Any) -> Any:
 	"""The query of the files that arrived from `start` in the intake of a company: those in the folder of the company
-	and, where it is the one company that allows model steps, those in no folder of a company. The engine adds the
-	exclusion of the files that have a decision and asks the filter and the scope again for each."""
+	and, where it allows model steps, those in no folder of a company and the files of the upload queue, whichever
+	company they start in. The engine adds the exclusion of the files that have a decision and asks the filter and the
+	company again for each."""
 	import frappe
 
 	table = frappe.qb.DocType(FILE)
 	companies = _companies()
 	own = f"{intake.INTAKE}/{company}"
 	scope = (table.folder == own) | table.folder.like(f"{_like(own)}/%")
-	if (
-		intake.choose_company(intake.Placement(None, None, False), _model_companies(companies)).company
-		== company
-	):
+	candidate = company in _model_companies(companies)
+	if candidate:
 		loose = (table.folder == intake.INTAKE) | (
 			table.folder.like(f"{_like(intake.INTAKE)}/%")
 			& (table.folder != intake.CLARIFY)
@@ -198,10 +231,7 @@ def missed(company: str, start: Any) -> Any:
 				loose = loose & (table.folder != folder) & table.folder.not_like(f"{_like(folder)}/%")
 		scope = scope | loose
 	chosen = _unattached(table) & scope
-	if frappe.db.table_exists(QUEUE) and (
-		intake.choose_company(intake.Placement(None, None, False), _model_companies(companies)).company
-		== company
-	):
+	if frappe.db.table_exists(QUEUE) and candidate:
 		entries = frappe.qb.DocType(QUEUE)
 		waiting = (
 			frappe.qb.from_(entries)
@@ -223,7 +253,7 @@ def on_file_inserted(document: Any, method: str | None = None) -> None:
 			return
 		companies = _companies()
 		place = intake.placement(document.folder, companies)
-		choice = intake.choose_company(place, _model_companies(companies))
+		choice = start_company(document, place)
 		if choice.company:
 			return
 		document.db_set("folder", intake.CLARIFY, update_modified=False)
@@ -281,7 +311,7 @@ def on_entry_saved(entry: Any, method: str | None = None) -> None:
 		name = frappe.db.get_value(FILE, {"attached_to_doctype": QUEUE, "attached_to_name": entry.name})
 		if not name:
 			return
-		choice = intake.choose_company(intake.Placement(None, None, False), _model_companies(_companies()))
+		choice = start_company(frappe.get_doc(FILE, name), LOOSE)
 		if choice.reason == intake.COMPANY_UNKNOWN:
 			_say_once(entry.name, frappe._(intake.QUEUE_COMPANY_UNKNOWN))
 			return

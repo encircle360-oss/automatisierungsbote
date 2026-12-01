@@ -64,6 +64,7 @@ class of the error and nothing else, because an error message can carry facts.
 A failure of a provider makes its facts unknown for every rule, also for one that does not read them: the action and
 the checks may read any fact of the trigger, so a matching rule is then at most a proposal."""
 
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
@@ -473,6 +474,21 @@ def build_questions(
 	return tuple(questions)
 
 
+def _same_facts(stored: str, sent: Mapping[str, object], company_facts: tuple[str, ...]) -> bool:
+	"""Whether the facts an earlier call sent are those of this question, but for the facts of the company that asks."""
+	if not company_facts:
+		return stored == canonical_json(sent)
+	try:
+		before = json.loads(stored)
+	except ValueError:
+		return False
+	if not isinstance(before, dict):
+		return False
+	kept = {key: value for key, value in before.items() if key not in company_facts}
+	now = {key: value for key, value in sent.items() if key not in company_facts}
+	return canonical_json(kept) == canonical_json(now)
+
+
 def _reused(
 	previous: StoredCall | None, template: PromptTemplate, question: Question, model: str, name: str
 ) -> RawAnswer | None:
@@ -485,7 +501,7 @@ def _reused(
 		template.version,
 	):
 		return None
-	if previous.facts_sent != canonical_json(question.facts_sent):
+	if not _same_facts(previous.facts_sent, question.facts_sent, template.company_facts):
 		return None
 	if previous.setup != (canonical_json(question.setup) if question.setup is not None else ""):
 		return None

@@ -435,11 +435,11 @@ def _evaluate(subject_type: str, subject: str, generation: int) -> str | None:
 	scope = _scope(registry, subject_type, subject, generation, _log)
 	if scope is None:
 		return None
-	with _as(scope.user):
-		evaluated = _evaluated(
-			registry, scope, generation, ask=True, previous=_earlier_call(subject_type, subject)
-		)
-		return _decide(registry, evaluated, scope.company, key)
+	evaluated, used = _evaluated_routed(
+		registry, scope, generation, ask=True, previous=_earlier_call(subject_type, subject)
+	)
+	with _as(used.user):
+		return _decide(registry, evaluated, used.company, key)
 
 
 @dataclass(frozen=True)
@@ -459,11 +459,13 @@ def _quiet(event: str, **fields: object) -> None:
 	"""The log of a second look by the sweep, which says nothing per document while nothing changes."""
 
 
-def _scope(registry: Registry, subject_type: str, subject: str, generation: int, log) -> _Scope | None:
+def _scope(
+	registry: Registry, subject_type: str, subject: str, generation: int, log, document=None
+) -> _Scope | None:
 	"""The document in the scope of its company, or None after one line of `log` when no trigger applies to it,
 	it is out of the scope of its company, or the company has no valid acting user."""
 	key = _key(subject_type, subject)
-	document = frappe.get_doc(subject_type, subject)
+	document = document or frappe.get_doc(subject_type, subject)
 	triggers = _applying(registry, document, ENGINE_EVENTS, check=isolated)
 	if not triggers:
 		log("not_a_case", subject=key, generation=generation)
@@ -513,6 +515,54 @@ def _evaluated(
 	return evaluate_case(
 		case, registry, _released_rules(registry, scope.company, scope.triggers), partial(_step, key)
 	)
+
+
+def _rerouted(scope: _Scope, evaluated: Evaluated) -> str | None:
+	"""The company the facts of an evaluation say the document belongs to, when a trigger that applies says it is not the
+	company evaluated; a trigger that fails says nothing."""
+	for trigger in scope.triggers:
+		if trigger.reroute is None:
+			continue
+		try:
+			target = trigger.reroute(evaluated.decision.facts)
+		except Exception as error:
+			_log("reroute_failed", trigger=trigger.name, error=type(error).__name__)
+			continue
+		if isinstance(target, str) and target and target != scope.company:
+			return target
+	return None
+
+
+def _evaluated_routed(
+	registry: Registry, scope: _Scope, generation: int, *, ask: bool, previous: StoredCall | None = None
+) -> tuple[Evaluated, _Scope]:
+	"""The evaluation of a document in its company and, where the facts say it belongs to another company
+	(`Trigger.reroute`) whose scope is valid, its evaluation there, with the readings of the first where they still fit
+	(`PromptTemplate.company_facts`); the second is the one recorded, and the scope returned is the one it was made
+	in. The document carries where it started and where it was routed to for the pack (`rerouted_from`,
+	`rerouted_to`). Where the other company cannot evaluate it, the first evaluation stands and names that company in
+	its facts."""
+	with _as(scope.user):
+		evaluated = _evaluated(registry, scope, generation, ask=ask, previous=previous)
+	target = _rerouted(scope, evaluated)
+	if target is None:
+		return evaluated, scope
+	scope.document.flags.rerouted_from = scope.company  # type: ignore[attr-defined]
+	scope.document.flags.rerouted_to = target  # type: ignore[attr-defined]
+	moved = _scope(registry, scope.subject_type, scope.subject, generation, _quiet, document=scope.document)
+	if moved is None or moved.company != target:
+		scope.document.flags.rerouted_from = scope.document.flags.rerouted_to = None  # type: ignore[attr-defined]
+		return evaluated, scope
+	call = evaluated.decision.model_call
+	with _as(moved.user):
+		second = _evaluated(
+			registry,
+			moved,
+			generation,
+			ask=ask,
+			previous=StoredCall.of(call) if call is not None else previous,
+		)
+	return second, moved
 
 
 def _earlier_call(subject_type: str, subject: str) -> StoredCall | None:
@@ -985,12 +1035,19 @@ def _missed(registry: Registry, company: str, limit: int) -> list[tuple[str, str
 				break
 			if _exhausted(trigger.document_type, name, highest.get(name, 0) + 1):
 				continue
-			if _applying(
-				registry, frappe.get_doc(trigger.document_type, name), (trigger.event,), check=isolated
+			document = frappe.get_doc(trigger.document_type, name)
+			if _applying(registry, document, (trigger.event,), check=isolated) and _in_company(
+				trigger, document, company
 			):
 				taken.append(name)
 		found += [(trigger.document_type, name, highest.get(name, 0) + 1) for name in taken]
 	return found
+
+
+def _in_company(trigger: Trigger, document, company: str) -> bool:
+	"""Whether a document whose company the trigger computes is in the company; a document the trigger does not compute
+	the company of is found by its field already."""
+	return trigger.company_of is None or _scope_of(document, trigger)[0] == company
 
 
 def _highest_generations(subject_type: str, subjects: list[str]) -> dict[str, int]:
@@ -1259,15 +1316,15 @@ def _recheck(registry: Registry, row) -> str:
 	scope = _scope(registry, row.subject_type, row.subject, generation, _quiet)
 	if scope is None:
 		return SKIPPED
-	with _as(scope.user):
-		evaluated = _evaluated(registry, scope, generation, ask=False)
+	evaluated, used = _evaluated_routed(registry, scope, generation, ask=False)
+	with _as(used.user):
 		if evaluated.decision.model_call is not None:
 			return SKIPPED
 		changed = differs(fields.canonical_json, evaluated.decision)
 		if changed is not True:
 			return SAME if changed is False else SKIPPED
 		evaluated = replace(evaluated, decision=rechecked(evaluated.decision))
-		return CHANGED if _decide(registry, evaluated, scope.company, key) else SKIPPED
+		return CHANGED if _decide(registry, evaluated, used.company, key) else SKIPPED
 
 
 # The evaluation again after a change of mode
