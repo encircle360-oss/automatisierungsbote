@@ -126,7 +126,7 @@ class CandidatesSiteTest(AccountingSiteTestCase):
 		account = party_with_iban("Supplier", supplier, iban(7004))
 		open_one = invoice("Supplier", supplier, 61.17, add_days(DAY, -30), "OPEN-0001")
 		settled = invoice("Supplier", supplier, 62.17, add_days(DAY, -30), "OPEN-0002")
-		original = invoice("Supplier", supplier, 62.17, add_days(DAY, -300), "ORIG-100200")
+		original = invoice("Supplier", supplier, 62.17, add_days(DAY, -60), "ORIG-100200")
 		for name, number in ((open_one, "ORIG-100100"), (settled, "ORIG-100200")):
 			frappe.db.set_value("Purchase Invoice", name, "is_opening", "Yes")
 			frappe.db.set_value(

@@ -7,9 +7,10 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from automatisierungsbote.core.registry import Action, Comparer, FactProvider, Registry, Remedy, Trigger
-from automatisierungsbote.packs.accounting import labels, site, views
+from automatisierungsbote.packs.accounting import candidates_site, labels, site, views
 from automatisierungsbote.packs.accounting.actions import DECLARED
 from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
+from automatisierungsbote.packs.accounting.candidates import CANDIDATE_FACTS
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
 from automatisierungsbote.packs.accounting.reading import FACTS, site_amount
 from automatisierungsbote.packs.accounting.suggestions import IDENTITY
@@ -46,8 +47,8 @@ def row_waits(values: Mapping[str, object]) -> bool:
 
 
 def register(registry: Registry) -> None:
-	"""Adds the trigger on submitted Bank Transactions, their facts, the actions of the pack as their modules
-	declare them (`actions`) and the checks of the pack, the
+	"""Adds the trigger on submitted Bank Transactions, their facts, the facts of the candidates for a model step
+	(`candidates`), the actions of the pack as their modules declare them (`actions`) and the checks of the pack, the
 	comparer of shadow decisions on the trigger, and the example of a model step: the template that classifies a row
 	and the action that only shows its label. Each comes with how a person reads it (`views`)."""
 	registry.declare(
@@ -66,6 +67,9 @@ def register(registry: Registry) -> None:
 	)
 	registry.declare(
 		FactProvider("bank.transaction", (TRIGGER,), FACTS, site.provide, observe=site.observe), pack=NAME
+	)
+	registry.declare(
+		FactProvider("bank.candidates", (TRIGGER,), CANDIDATE_FACTS, candidates_site.provide), pack=NAME
 	)
 	for action in DECLARED:
 		registry.declare(
