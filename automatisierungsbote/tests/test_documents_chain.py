@@ -605,7 +605,9 @@ class TemplateSourceTest(TestCase):
 		stage, _ = run(reads)
 		self.assertEqual(stage.state.identified.missing, ())
 		made = chain.conclude(stage.state, answered(), "assignment")
-		self.assertEqual((made["tax_template"], made["tax_template_source"]), ("Domestic Input Tax", "only"))
+		self.assertEqual(
+			(made["tax_template"], made["tax_template_source"]), ("Domestic Input Tax", "supplier")
+		)
 		self.assertEqual(json.loads(made["tax_item_templates"]), {"19": "19 %", "7": "7 %"})
 
 	def test_the_tax_rule_of_erpnext_for_the_supplier_is_asked_and_named_as_the_source(self):
@@ -628,3 +630,11 @@ class TemplateSourceTest(TestCase):
 		stage, reads = run(Reads(templates=(), suppliers=()))
 		self.assertFalse([item for item in reads.asked if isinstance(item, tuple)])
 		self.assertNotIn("tax_template_source", stage.facts)
+
+
+class PrintedRatesTest(TestCase):
+	def test_the_rates_the_breakdown_prints_above_0_and_no_rule_without_a_day(self):
+		structure = {"vat_breakdown": [{"rate": "19"}, {"rate": "0"}, {"rate": "x"}, {"rate": None}]}
+		self.assertEqual(chain._printed_rates(structure), frozenset({Decimal(19)}))
+		self.assertEqual(chain._printed_rates(None), frozenset())
+		self.assertIsNone(chain._rule(Reads(rule="VAT 19"), COMPANY, "SUP-0001", {"document": {}}))

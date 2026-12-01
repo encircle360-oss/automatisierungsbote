@@ -339,6 +339,14 @@ def decimal(value: object) -> Decimal | None:
 	return number
 
 
+def decimal_or_none(value: object) -> Decimal | None:
+	"""An amount or rate of the reading, None where it is missing or no number."""
+	try:
+		return decimal(value)
+	except Unreadable:
+		return None
+
+
 # ---------------------------------------------------------------- the seat of the issuer
 
 

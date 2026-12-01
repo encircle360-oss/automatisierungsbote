@@ -8,6 +8,7 @@ is the fact provider of a document, and `SiteReads` is what the stage reads. Wha
 
 import json
 from collections.abc import Mapping, Sequence
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -290,7 +291,7 @@ class SiteReads:
 			for row in frappe.get_all(
 				ACCOUNT,
 				filters={"name": ["in", sorted(heads) or [""]]},
-				fields=["name", "account_number", "account_name", "root_type", "tax_rate"],
+				fields=["name", "account_number", "account_name", "root_type"],
 			)
 		}
 		return [
@@ -309,9 +310,6 @@ class SiteReads:
 						accounts[row.account_head].account_name or "" if row.account_head in accounts else "",
 						row.description or "",
 						row.cost_center or "",
-						Decimal(str(accounts[row.account_head].tax_rate or 0))
-						if row.account_head in accounts
-						else Decimal(0),
 					)
 					for row in rows[name]
 				),
@@ -342,3 +340,18 @@ class SiteReads:
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]:
 		return documents_site.seen_documents(company)
+
+	def tax_rule_template(self, company: str, supplier_name: str, day: date) -> str | None:
+		"""The purchase tax template ERPNext's own Tax Rules give the supplier on the day, as the form of a purchase
+		invoice gets it: ERPNext's party details, with the supplier's group, tax category and addresses."""
+		from erpnext.accounts.party import _get_party_details
+
+		found = _get_party_details(
+			supplier_name,
+			party_type="Supplier",
+			doctype="Purchase Invoice",
+			company=company,
+			posting_date=day,
+			ignore_permissions=True,
+		)
+		return found.get("taxes_and_charges") or None

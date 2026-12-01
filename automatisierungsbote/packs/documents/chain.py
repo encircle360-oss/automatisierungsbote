@@ -77,6 +77,12 @@ _MATCHES = tuple(
 	(reason.value, reason.value.replace("_", " ").capitalize()) for reason in supplier.MatchReason
 )
 _ASSIGNMENTS = ((line_accounts.State.ASSIGNED.value, "Assigned"), (line_accounts.State.HELD.value, "Held"))
+TEMPLATE_SOURCES = (
+	(site_values.TAX_RULE, "The Tax Rule of ERPNext for the supplier"),
+	(site_values.SUPPLIER, "The template the supplier's last invoice was booked with"),
+	(site_values.ONLY, "The one way the company posts the tax case"),
+	(site_values.RATES, "The template with a row for every rate the document prints"),
+)
 
 STAGE_FACTS = (
 	Fact("document_route", FactType.CODE, "What becomes of the document", choices=ROUTES),
@@ -100,6 +106,12 @@ STAGE_FACTS = (
 	Fact("tax_template_rows", FactType.TEXT, "The rows of the tax template of the tax case"),
 	Fact("tax_item_templates", FactType.TEXT, "The item tax template of each rate of the tax template"),
 	Fact("tax_template_missing", FactType.CODE, "The tax case no tax template was identified for"),
+	Fact(
+		"tax_template_source",
+		FactType.CODE,
+		"Where the tax template of the tax case comes from",
+		choices=TEMPLATE_SOURCES,
+	),
 	Fact("assignment_state", FactType.CODE, "Whether the lines are assigned or held", choices=_ASSIGNMENTS),
 	Fact("assignment_reason", FactType.CODE, "Why the lines are held"),
 )
@@ -146,6 +158,9 @@ class Reads(Protocol):
 	def item_tax_templates(self, company: str) -> Sequence[site_values.ItemTaxTemplate]: ...
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]: ...
+
+	def tax_rule_template(self, company: str, supplier_name: str, day: date) -> str | None:
+		"""The purchase tax template ERPNext's Tax Rules give the supplier on the day, or None."""
 
 
 MOVED = "company_moved"
@@ -363,8 +378,13 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	ask = routed.route is Route.BOOK
 	if ask:
 		lines = reads.supplier_lines(match.supplier, company) if match.supplier else ()
-		identified = site_values.identify(reads.tax_templates(company), _last_templates(lines, structure))
 		items = reads.item_tax_templates(company)
+		identified = site_values.identify(
+			site_values.with_item_rates(reads.tax_templates(company), items),
+			_last_templates(lines, structure),
+			_rule(reads, company, match.supplier, structure),
+			_printed_rates(structure),
+		)
 		context = line_accounts.Context(
 			chart=reads.chart(company),
 			supplier_lines=lines,
@@ -376,12 +396,35 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	return Stage(made, _State(result, prepared, context, routed, identified, items), ask)
 
 
+def _issued(structure: Mapping[str, object] | None) -> date | None:
+	try:
+		return date.fromisoformat(str((structure or {}).get("document", {}).get("issue_date")))  # type: ignore[union-attr]
+	except ValueError:
+		return None
+
+
+def _rule(
+	reads: Reads, company: str, supplier_name: str | None, structure: Mapping[str, object] | None
+) -> str | None:
+	"""The template ERPNext's Tax Rules give the supplier on the day of the document; none for an unknown supplier."""
+	day = _issued(structure)
+	return reads.tax_rule_template(company, supplier_name, day) if supplier_name and day else None
+
+
+def _printed_rates(structure: Mapping[str, object] | None) -> frozenset[Decimal]:
+	"""The rates other than 0 the VAT breakdown of the document prints."""
+	rates = (
+		fixed_rules.decimal_or_none(entry.get("rate"))
+		for entry in (structure or {}).get("vat_breakdown") or ()  # type: ignore[union-attr]
+	)
+	return frozenset(rate for rate in rates if rate is not None and rate > 0)
+
+
 def _last_templates(lines: Sequence[HistoryLine], structure: Mapping[str, object] | None) -> set[str]:
 	"""The tax template the supplier's latest earlier lines were booked with: a template is taken from among equivalent
 	ones when the supplier used it last, so that the same case compares as the same."""
-	try:
-		before = date.fromisoformat(str((structure or {}).get("document", {}).get("issue_date")))  # type: ignore[union-attr]
-	except ValueError:
+	before = _issued(structure)
+	if before is None:
 		return set()
 	latest = history.latest_tax_case(lines, before)
 	return {latest} if latest else set()
@@ -410,6 +453,7 @@ def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str)
 		"tax_template_rows": _rows_json(template) if template else None,
 		"tax_item_templates": _item_templates_json(template, state.item_templates) if template else None,
 		"tax_template_missing": missing,
+		"tax_template_source": state.identified.sources.get(case) if template and case else None,
 		"booked_lines": lines_json(assignment) if assignment.lines else None,
 	}
 
