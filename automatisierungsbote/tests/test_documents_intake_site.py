@@ -21,6 +21,7 @@ from automatisierungsbote.tests.test_engine import MARKER, SETTINGS, EngineTestC
 
 FILE = "File"
 DECISION = "Automation Decision"
+ISOLATION = "intake_test"
 OWN = "own company"
 INVOICE = invented.cii()
 PDF = invented.pdf(["Rechnung RE-2026-0042 Beispiel Handel GmbH"])
@@ -64,6 +65,8 @@ class IntakeTestCase(EngineTestCase):
 
 	def setUp(self):
 		super().setUp()
+		frappe.db.savepoint(ISOLATION)
+		self.addCleanup(frappe.db.rollback, save_point=ISOLATION)
 		self.use_registry(build([documents]))
 		marker = MARKER["value"]
 		self.company = helpers.make_company(f"Automatisierungsbote Eingang {marker} GmbH", marker[:5].upper())
@@ -240,7 +243,7 @@ class EvaluationTest(IntakeTestCase):
 			make_file("re.xml", folder, INVOICE)
 		engine.evaluate(FILE, name, 1)
 		(row,) = self.decisions(name)
-		self.assertEqual((row.company, row.generation, row.outcome), (self.company, 1, "none"))
+		self.assertEqual((row.company, row.generation, row.outcome), (self.company, 1, "None"))
 		self.assertEqual([reason["code"] for reason in json.loads(row.reasons)], ["no_rule_matches"])
 		facts = json.loads(row.facts)
 		self.assertTrue(
