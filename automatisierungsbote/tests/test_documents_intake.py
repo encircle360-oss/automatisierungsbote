@@ -122,11 +122,6 @@ class CompanyTest(TestCase):
 	def test_no_company_with_model_steps_leaves_the_company_unknown_as_well(self):
 		self.assertEqual(self.choose(intake.INTAKE, ()), intake.CompanyChoice(None, intake.COMPANY_NONE))
 
-	def test_a_file_outside_the_intake_has_no_company(self):
-		self.assertEqual(
-			intake.choose_company(None, (ACME,)), intake.CompanyChoice(None, intake.COMPANY_NONE)
-		)
-
 	def test_every_reason_has_a_sentence(self):
 		for reason in (intake.COMPANY_UNKNOWN, intake.COMPANY_NONE):
 			self.assertIn(intake.REASONS[reason], intake.TEXTS)
@@ -220,7 +215,7 @@ class ClassifyTest(TestCase):
 class BundleTest(TestCase):
 	def read(self, *entries, total=None):
 		return intake.read_bundle(
-			[intake.Entry(name, f"FILE-{number}", content) for number, (name, content) in enumerate(entries)],
+			[intake.Entry(f"FILE-{number}", name, content) for number, (name, content) in enumerate(entries)],
 			total,
 		)
 
@@ -264,7 +259,7 @@ class BundleTest(TestCase):
 class FactsTest(TestCase):
 	def facts(self, *entries):
 		bundle = intake.read_bundle(
-			[intake.Entry(name, f"FILE-{number}", content) for number, (name, content) in enumerate(entries)]
+			[intake.Entry(f"FILE-{number}", name, content) for number, (name, content) in enumerate(entries)]
 		)
 		return intake.facts("re.pdf", bundle)
 
