@@ -306,7 +306,9 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 			(invoice.apply_discount_on, float(invoice.discount_amount), float(invoice.net_total)),
 			("Net Total", 5.0, 95.0),
 		)
-		self.assertEqual((float(invoice.total_taxes_and_charges), float(invoice.grand_total)), (18.05, 113.05))
+		self.assertEqual(
+			(float(invoice.total_taxes_and_charges), float(invoice.grand_total)), (18.05, 113.05)
+		)
 
 	def test_a_blocked_preview_makes_no_draft(self):
 		with self.assertRaises(actions_site.Refused):

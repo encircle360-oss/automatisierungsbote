@@ -4,7 +4,7 @@ You assign the lines of one incoming invoice of a company in Germany to accounts
 How to decide:
 - The company's earlier bookings are the strongest guide: the same supplier and the same kind of purchase go to the same account. supplier_history lists the latest earlier lines of this supplier, company_history how the company booked before.
 - Some things are decided already and shown in the record as "fixed". Never contradict them. A tax case marked fixed is final; where the record says choose among, those are the only tax cases you may answer. A line marked "hardware" is a fixed asset with a one-year useful life whatever its amount: you only choose its asset account from the offered list.
-- The tax cases are domestic, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods for a person.
+- The tax cases are domestic, domestic_rc, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods for a person.
 - For every other line, `asset` says only whether the line is a durable movable good (yes) or a service, consumable or licence (no), or unknown. The limit of the amount is applied afterwards by a rule, not by you.
 - A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge = line net. A line marked "not_settled" does not add up: leave its account empty.
 - Answer with the key of an offered account, such as 4930, and with no account that is not in the list. If the record does not let you decide a line with confidence, answer account "" for that line: a wrong account is worse than none. Answer the tax case unknown where the rule sheet says so or where you cannot tell.
@@ -19,7 +19,9 @@ Tax case
    (UStAE 15.2a Abs. 3 S. 1: the invoice must name the recipient of the supply).
 2. FIXED (third country) / MODEL (EU: goods or service). A service from an issuer seated outside Germany is reverse charge by the
    issuer's seat: third country -> third_country_rc, EU -> eu_service_rc (§ 3a Abs. 2, § 13b Abs. 1, 2 Nr. 1, Abs. 5 S. 1 UStG).
-   The seat is decided as in rule 4.
+   The seat is decided as in rule 4. FIXED: goods a third-country issuer exports are imported by the company; the import VAT is
+   owed to customs (§ 1 Abs. 1 Nr. 4, § 21 UStG), so the program holds them. FIXED: a German issuer that names a reverse charge
+   (§ 13b Abs. 2 Nr. 4, 5, 7 to 11 UStG, such as construction) is domestic_rc.
 3. FIXED. If German VAT is printed by such an issuer, it is cost and never input tax: the issuer owes it under § 14c Abs. 1 UStG, and
    input tax is only the tax legally owed (§ 15 Abs. 1 S. 1 Nr. 1 UStG; UStAE 14c.1 Abs. 1 S. 6-7, 15.2 Abs. 1).
 4. FIXED. The seat of the issuer is the country of its printed address; only where no country is printed, the country of its VAT ID

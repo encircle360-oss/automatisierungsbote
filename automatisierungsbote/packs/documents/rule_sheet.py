@@ -12,7 +12,7 @@ ticked off for a question."""
 
 from automatisierungsbote.core.context import text_hash
 
-SHEET_VERSION = "sheet-2026-12-02-c"
+SHEET_VERSION = "sheet-2026-12-02-d"
 """The version of the text below. A change of a word is a new version."""
 BLOCK_NAME = "rule_sheet"
 BLOCK_TITLE = "Rule sheet"
@@ -27,7 +27,9 @@ Tax case
    (UStAE 15.2a Abs. 3 S. 1: the invoice must name the recipient of the supply).
 2. FIXED (third country) / MODEL (EU: goods or service). A service from an issuer seated outside Germany is reverse charge by the
    issuer's seat: third country -> third_country_rc, EU -> eu_service_rc (§ 3a Abs. 2, § 13b Abs. 1, 2 Nr. 1, Abs. 5 S. 1 UStG).
-   The seat is decided as in rule 4.
+   The seat is decided as in rule 4. FIXED: goods a third-country issuer exports are imported by the company; the import VAT is
+   owed to customs (§ 1 Abs. 1 Nr. 4, § 21 UStG), so the program holds them. FIXED: a German issuer that names a reverse charge
+   (§ 13b Abs. 2 Nr. 4, 5, 7 to 11 UStG, such as construction) is domestic_rc.
 3. FIXED. If German VAT is printed by such an issuer, it is cost and never input tax: the issuer owes it under § 14c Abs. 1 UStG, and
    input tax is only the tax legally owed (§ 15 Abs. 1 S. 1 Nr. 1 UStG; UStAE 14c.1 Abs. 1 S. 6-7, 15.2 Abs. 1).
 4. FIXED. The seat of the issuer is the country of its printed address; only where no country is printed, the country of its VAT ID

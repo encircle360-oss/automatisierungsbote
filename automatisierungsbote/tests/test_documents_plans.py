@@ -252,7 +252,7 @@ class TaxRowsTest(TestCase):
 		self.assertEqual(preview["expected"]["vat"], "-22.50")
 
 	def test_a_reverse_charge_adds_and_deducts_the_tax_at_the_rate_of_the_parameter(self):
-		value = document(totals__total_vat="0.00", totals__total_gross="100.00")
+		value = document(totals__total_vat="0.00", totals__total_gross="100.00", seller__country="IE")
 		value["vat_breakdown"] = [
 			{"category": "reverse_charge", "rate": "0", "taxable_amount": "100.00", "tax_amount": "0.00"}
 		]

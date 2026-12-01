@@ -563,7 +563,9 @@ class VatCategoryTest(TestCase):
 			("US", "", "intra_community"),
 		):
 			with self.subTest(country=country, category=category):
-				result = fixed_rules(categorised(reading(country=country, vat_id=vat_id), category), "company")
+				result = fixed_rules(
+					categorised(reading(country=country, vat_id=vat_id), category), "company"
+				)
 				self.assertEqual(result.codes, (Code.VAT_CATEGORY_CONTRADICTS_SEAT,))
 				self.assertEqual(result.decisions[0].detail, {"category": category, "seat": country})
 
@@ -584,7 +586,9 @@ class VatCategoryTest(TestCase):
 		value = categorised(reading(country="CH", vat_id=""), "")
 		value["lines"][0]["vat_category"] = "export"
 		self.assertEqual(fixed_rules(value, "company").codes, (Code.THIRD_COUNTRY_GOODS_IMPORT,))
-		self.assertEqual(rules.vat_categories({"vat_breakdown": "x", "lines": [{"vat_category": ""}]}), frozenset())
+		self.assertEqual(
+			rules.vat_categories({"vat_breakdown": "x", "lines": [{"vat_category": ""}]}), frozenset()
+		)
 
 	def test_an_unreadable_rate_of_a_domestic_reverse_charge_holds_the_document(self):
 		value = categorised(reading(), "reverse_charge")
