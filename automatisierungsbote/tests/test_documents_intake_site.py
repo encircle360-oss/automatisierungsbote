@@ -550,3 +550,33 @@ class QueueTest(IntakeTestCase):
 		intake_site.note_on_entry(SimpleNamespace(subject_type="ToDo", subject="x", facts="{}"))
 		intake_site.note_on_entry(SimpleNamespace(subject_type=FILE, subject=file, facts="not json"))
 		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": QUEUE, "reference_name": entry}), 1)
+
+	def test_the_form_of_the_review_is_filled_from_what_the_rules_read_and_only_where_they_read_the_file(
+		self,
+	):
+		entry, file = make_entry()
+		self.assertEqual(documents_upload.queue_prefill(entry), {})
+		self.assertEqual(documents_upload.queue_prefill(None), {})
+		self.assertEqual(documents_upload.queue_prefill("no-such-entry"), {})
+		engine.evaluate(FILE, file, 1)
+		(name,) = frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}, pluck="name")
+		self.assertEqual(documents_upload.queue_prefill(entry), {})
+		read = {"supplier": "SUP-0001", "document_number": "RE-1", "document_date": "2026-03-02"}
+		frappe.db.set_value(DECISION, name, "facts", json.dumps(read))
+		self.assertEqual(
+			documents_upload.queue_prefill(entry),
+			{"supplier": "SUP-0001", "bill_no": "RE-1", "bill_date": "2026-03-02"},
+		)
+		frappe.db.set_value(
+			DECISION, name, "facts", json.dumps({"supplier": None, "document_number": "RE-2"})
+		)
+		self.assertEqual(documents_upload.queue_prefill(entry), {"bill_no": "RE-2"})
+		frappe.db.set_value(DECISION, name, "facts", "not json")
+		self.assertEqual(documents_upload.queue_prefill(entry), {})
+		frappe.db.set_value(DECISION, name, "facts", json.dumps(read))
+		with mock.patch.object(
+			frappe, "has_permission", side_effect=lambda doctype, *a, **k: doctype == QUEUE
+		):
+			self.assertEqual(documents_upload.queue_prefill(entry), {})
+		frappe.db.set_value(QUEUE, entry, "created_document", "ACC-PINV-1")
+		self.assertEqual(documents_upload.queue_prefill(entry), {})

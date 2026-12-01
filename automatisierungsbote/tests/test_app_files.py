@@ -73,6 +73,7 @@ class HooksTest(TestCase):
 					"after_migrate",
 					"after_uninstall",
 					"doc_events",
+					"doctype_js",
 					"doctype_list_js",
 					"scheduler_events",
 					"bankbote_reconciliation_providers",
@@ -163,6 +164,14 @@ class HooksTest(TestCase):
 	def test_the_list_of_purchase_invoices_loads_the_script_of_the_upload(self):
 		self.assertEqual(hooks.doctype_list_js, {"Purchase Invoice": "public/js/purchase_invoice_list.js"})
 		self.assertTrue((APP / "public" / "js" / "purchase_invoice_list.js").is_file())
+
+	def test_the_form_of_a_purchase_invoice_loads_the_script_that_fills_it_from_the_reading_of_an_upload(
+		self,
+	):
+		self.assertEqual(hooks.doctype_js, {"Purchase Invoice": "public/js/purchase_invoice.js"})
+		script = (APP / "public" / "js" / "purchase_invoice.js").read_text(encoding="utf-8")
+		self.assertIn("attachment_queue", script)
+		self.assertIn("documents_upload.queue_prefill", script)
 
 	def test_the_patch_that_makes_the_folders_of_the_intake_is_listed_after_the_model_sync(self):
 		patches = (APP / "patches.txt").read_text(encoding="utf-8")
