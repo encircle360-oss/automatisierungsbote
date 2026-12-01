@@ -1758,3 +1758,4 @@ Note,Anmerkung,Bank Posting Stop Counterparty
 Reason,Grund,Bank Posting Stop Counterparty
 "{1} of {0} agree",{1} von {0} stimmen überein
 passed,bestanden
+"1 shadow decision counted; {1} of 1 agrees with what the person did.","1 Schattenentscheidung gezählt; {1} von 1 stimmt mit dem überein, was die Person getan hat."

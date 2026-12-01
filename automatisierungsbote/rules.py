@@ -379,7 +379,9 @@ def gate(rule: str) -> dict:
 		"last": verdict.last.isoformat() if verdict.last else None,
 		"summary": _(messages.GATE_PASSED)
 		if verdict.passed
-		else _(messages.GATE_COUNTS).format(verdict.counted, verdict.agreed),
+		else _(messages.GATE_COUNT_ONE if verdict.counted == 1 else messages.GATE_COUNTS).format(
+			verdict.counted, verdict.agreed
+		),
 		"reasons": [
 			{"code": reason.code, "text": _(messages.GATE_REASONS[reason.code])} for reason in verdict.reasons
 		],
