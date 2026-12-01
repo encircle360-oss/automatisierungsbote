@@ -57,11 +57,12 @@ def file_bytes(name: str) -> bytes:
 
 def engine_reads(document: Any) -> bool:
 	"""Whether the user is the acting user of the company whose intake holds the File: a file of the intake that is a
-	case or a file of its bundle. Such a file is private and belongs to whoever put it there, while the engine acts as
-	the acting user of the company; it reads the cases of that company and nothing else through this."""
+	case or a file of its bundle, or the file of a waiting entry of the upload queue. Such a file is private and
+	belongs to whoever put it there, while the engine acts as the acting user of the company; it reads the cases of
+	that company and nothing else through this."""
 	import frappe
 
-	if not intake.is_candidate(document):
+	if not intake.is_candidate(document) and intake_site.queue_entry_of(document) is None:
 		return False
 	company = intake_site.company_of(document)
 	return bool(company) and frappe.db.get_value(SETTINGS, company, "acting_user") == frappe.session.user
