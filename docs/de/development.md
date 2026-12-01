@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 2d3cb4868ca80192d811eecfdbd80bbf0f4ad1b055e31e5981dbdd2ec0c8e8e1 -->
+<!-- translated from docs/en/development.md sha256 210775d2f69ff6781c852a239ef447f5ea303509bb4e4c2f54b992ae9da35f20 -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -34,6 +34,22 @@ Die Dokumentation gibt es auf Englisch (`docs/en/`, `README.md`, `CHANGELOG.md`)
 - Die erste Zeile jeder deutschen Seite nennt die englische Seite, aus der sie übersetzt ist, und deren SHA-256, etwa `<!-- translated from docs/en/index.md sha256 … -->`. Jede Änderung an der englischen Seite ändert ihren SHA-256, und der Test schlägt fehl, bis die deutsche Seite nachgezogen ist und ihre erste Zeile den neuen SHA-256 trägt. Die Fehlermeldung zeigt die Zeile, die der Test erwartet.
 
 Eine Änderung an der Dokumentation kommt deshalb mit beiden Sprachen im selben Pull Request. Erst die englische Seite schreiben, dann die deutsche, dann die erwartete erste Zeile aus dem fehlschlagenden Test übernehmen.
+
+## Bilder des README
+
+Die Bilder des README liegen unter `docs/bilder` und entstehen aus erfundenen Daten auf einer eigenen Site, durch die echte Engine. Zwei Skripte in `automatisierungsbote/tests/readme_pictures/` machen sie:
+
+- `seed.py` baut den Stand auf einer Site, die ERPNext und die App hat und nichts von ihrem Unternehmen: das Unternehmen „Musterwerk Nord GmbH“ im Kontenrahmen SKR03 mit seinen Banken, Kunden, Lieferanten, Löhnen und Rechnungen, die Startregeln beider Pakete freigegeben in den Modi Schatten, Vorschlag und Automatisch, Bankzeilen, entschieden in jedem Zustand, dem eine Person begegnet (automatisch gebucht, ein offener Vorschlag, bestätigt, abgelehnt, rückgängig gemacht, ein Beinahe-Treffer, eine Zeile der Sperrliste, Schattenentscheidungen, mit denen die Buchung einer Person übereinstimmt oder nicht, sechzehn davon über der Trefferquoten-Schwelle einer Regel), eine eingegangene PDF-Rechnung mit dem Entwurf ihrer Eingangsrechnung und ein Beleg an ein anderes Unternehmen, der angehalten wird. Es setzt die deutschen Formate der Site und hebt die ersetzten auf. Kein Modell wird gefragt: `completion` des Adapters gibt die im Skript festgehaltenen Antworten, wie in den Tests der Engine, und jeder Job der Warteschlange läuft im Skript selbst. Jeder Name, jede Nummer, jede IBAN und jeder Betrag ist erfunden; die IBANs tragen die Bankleitzahl 12345678 und gültige Prüfziffern. Die Bilder werden als Benutzer `erika.muster@example.com` aufgenommen, dessen Berechtigung auf das Unternehmen alles andere auf der Site ausblendet.
+- `shoot.py` meldet sich mit einem Chromium ohne Fenster als dieser Benutzer an (Python mit Playwright und Pillow), nimmt jedes Bild als den Teil seiner Seite auf, auf den es ankommt, ohne die Seitenleisten des Desks, bringt es auf 256 Farben, speichert es ohne Metadaten und schreibt es unter dem Namen, den das README verwendet.
+
+```sh
+bench --site <site> execute automatisierungsbote.tests.readme_pictures.seed.build --kwargs '{"password": "<ein Passwort nur für die Site>"}'
+PICTURES_URL=http://<Desk der Site> PICTURES_PASSWORD_FILE=<Datei mit diesem Passwort> \
+  python3 automatisierungsbote/tests/readme_pictures/shoot.py docs/bilder
+bench --site <site> execute automatisierungsbote.tests.readme_pictures.seed.remove
+```
+
+`seed.remove` nimmt den Stand wieder von der Site und stellt die Formate zurück. Jedes Bild vor dem Commit in voller Größe ansehen. `test_readme_pictures.py` prüft, dass beide READMEs dieselben Bilder zeigen, dass jedes unter `docs/bilder` liegt und gezeigt wird, dass `shoot.py` genau sie aufnimmt und dass jedes ein PNG von höchstens 150 KB ohne Metadaten ist.
 
 ## Eine Änderung
 

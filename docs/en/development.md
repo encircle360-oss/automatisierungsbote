@@ -34,6 +34,22 @@ The documentation exists in English (`docs/en/`, `README.md`, `CHANGELOG.md`) an
 
 A change to the documentation therefore comes with both languages in the same pull request. Write the English page first, then the German one, then copy the expected first line from the failing test.
 
+## Pictures of the README
+
+The pictures of the README lie under `docs/bilder` and are made from invented data on a site of their own, through the real engine. Two scripts in `automatisierungsbote/tests/readme_pictures/` make them:
+
+- `seed.py` builds the state on a site that has ERPNext and the app and nothing of its company: the company "Musterwerk Nord GmbH" on the chart SKR03 with its banks, customers, suppliers, payroll and invoices, the starter rules of both packs released in the modes Shadow, Proposal and Automatic, bank rows decided in every state a person meets (posted automatically, an open proposal, confirmed, rejected, undone, a near miss, a row of the stop list, shadow decisions a person's posting agrees or disagrees with, sixteen of them passing the hit-rate gate of one rule), an incoming PDF invoice with its draft purchase invoice, and a document addressed to another company that is held. It sets the German formats of the site and keeps the ones it replaced. No model is asked: the adapter's `completion` gives the answers recorded in the script, as the tests of the engine do, and every job of the queue runs in the script itself. Every name, number, IBAN and amount is invented; the IBANs carry the bank code 12345678 and valid check digits. The pictures are taken as the user `erika.muster@example.com`, whose permission on the company hides whatever else the site holds.
+- `shoot.py` logs in as that user with a headless Chromium (Python with Playwright and Pillow), takes each picture as the part of its page that matters without the sidebars of the desk, brings it to 256 colours, saves it without metadata and writes it under the name the README uses.
+
+```sh
+bench --site <site> execute automatisierungsbote.tests.readme_pictures.seed.build --kwargs '{"password": "<a password for the site only>"}'
+PICTURES_URL=http://<desk of the site> PICTURES_PASSWORD_FILE=<file with that password> \
+  python3 automatisierungsbote/tests/readme_pictures/shoot.py docs/bilder
+bench --site <site> execute automatisierungsbote.tests.readme_pictures.seed.remove
+```
+
+`seed.remove` takes the state off the site again and puts the formats back. Look at every picture in full size before it is committed. `test_readme_pictures.py` checks that both READMEs show the same pictures, that each lies under `docs/bilder` and is shown, that `shoot.py` takes exactly them, and that each is a PNG of at most 150 KB without metadata.
+
 ## A change
 
 - Test first: a commit with the failing test before the commit that makes it pass.

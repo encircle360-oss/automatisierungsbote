@@ -42,7 +42,9 @@ class ReadmePicturesTest(TestCase):
 	def test_each_picture_shown_links_itself_in_full_size(self):
 		for readme in READMES:
 			with self.subTest(readme=readme.name):
-				self.assertEqual([match["name"] for match in LINKED.finditer(readme.read_text())], shown(readme))
+				self.assertEqual(
+					[match["name"] for match in LINKED.finditer(readme.read_text())], shown(readme)
+				)
 
 	def test_every_picture_shown_lies_under_docs_bilder_and_every_one_there_is_shown(self):
 		self.assertEqual(sorted(path.stem for path in PICTURES.iterdir()), sorted(shown(READMES[0])))

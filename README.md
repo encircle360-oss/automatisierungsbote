@@ -19,6 +19,49 @@ Automatisierungsbote automates business transactions in ERPNext by rules. Every 
 
 What the app is meant to become is described in general words under [Architecture](docs/en/architecture.md).
 
+## A look inside
+
+The pictures show Automatisierungsbote with ERPNext 16 in German, with the invented data of [the pictures' seed](docs/en/development.md#pictures-of-the-readme): the company, its banks, IBANs, customers, suppliers, document numbers and amounts are made up, and no model was asked. A click on a picture opens it in full size.
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <a href="docs/bilder/entscheidungen.png"><img src="docs/bilder/entscheidungen.png" width="280" alt="List of decisions: each bank row or document with its date, amount and counterparty, its status (open proposal, executed, rejected, undone, no rule matches, shadow not yet compared, shadow agrees or disagrees) and the mode and rule it was decided in"></a><br>
+      The decisions: every bank row and document the rules looked at, with its status and the mode of its rule.
+    </td>
+    <td align="center" valign="top">
+      <a href="docs/bilder/entscheidung-zahlungseingang.png"><img src="docs/bilder/entscheidung-zahlungseingang.png" width="280" alt="An open proposal for an incoming payment of 1,428.00 EUR from a customer: the bank row, the proposed payment against the open sales invoice, why (the IBAN belongs to the customer, the text names the invoice), 16 checks passed and the buttons Confirm, Change and Reject"></a><br>
+      An open proposal for a bank row: the row, the payment the rule proposes, why, and the checks; a person confirms, changes or rejects it.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <a href="docs/bilder/entscheidung-eingangsrechnung.png"><img src="docs/bilder/entscheidung-eingangsrechnung.png" width="280" alt="An open proposal for an incoming PDF invoice of an office supplier: the document as read, the draft purchase invoice with supplier, dates, tax case, tax template, totals and an account for each line, the tax checked against what ERPNext works out, and the draft already made for a person to submit"></a><br>
+      An incoming document: what was read from it and the draft purchase invoice a rule made of it, with an account for each line, for a person to check and submit.
+    </td>
+    <td align="center" valign="top">
+      <a href="docs/bilder/regel.png"><img src="docs/bilder/regel.png" width="280" alt="A released rule in the mode Proposal: its key, title, company, version, state, mode and content hash, the trigger, the four conditions (incoming payment, the counterparty is a customer, the party is known, the account is no own account) and the action that makes the payment"></a><br>
+      A rule: when it applies, what it does and in which mode it runs, Shadow, Proposal or Automatic; a released rule keeps its content.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <a href="docs/bilder/einstellungen.png"><img src="docs/bilder/einstellungen.png" width="280" alt="Automation Company Settings of a company: evaluation on, the day from which documents are evaluated, the main switch for automatic execution, the acting user, model steps allowed with an invented model called Model A, an optional second model, and the model set-up"></a><br>
+      The settings of a company: from when documents are evaluated, the main switch for automatic execution, the acting user and the model of the model steps.
+    </td>
+    <td align="center" valign="top">
+      <a href="docs/bilder/schattenvergleich.png"><img src="docs/bilder/schattenvergleich.png" width="280" alt="Report Shadow Comparison from September to November 2026: per rule in Shadow the shadow decisions, how many agree with what a person posted, how many disagree with the basis of the comparison, how many are pending, and the state of the hit-rate gate"></a><br>
+      The shadow comparison: how the decisions of each rule in Shadow compare with what a person posted, the measure of the hit-rate gate.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <a href="docs/bilder/belege-hochladen.png"><img src="docs/bilder/belege-hochladen.png" width="280" alt="The list of purchase invoices with the dialog Upload Documents open: the company and a field to drop or choose the files of incoming documents"></a><br>
+      Upload Documents on the list of purchase invoices takes the files of incoming documents into the intake of a company.
+    </td>
+  </tr>
+</table>
+
 ## Requirements
 
 - Frappe 16 and ERPNext 16

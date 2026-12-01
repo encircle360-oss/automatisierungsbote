@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a1932b4f91ea1392aba2bf9eb678fbc70abd5e692d1fd762ce8465665a4a6059 -->
+<!-- translated from CHANGELOG.md sha256 60b876908e631efedb5932356b524c40c7ba21c86717345c5473f3f5e0dbb57c -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
@@ -8,6 +8,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Bilder im README, in beiden Sprachen: die Entscheidungen, ein offener Vorschlag zu einer Bankzeile, ein eingegangener Beleg mit dem Entwurf seiner Eingangsrechnung, eine Regel, die Einstellungen eines Unternehmens, der Schattenvergleich und das Hochladen von Belegen, gemacht aus erfundenen Daten von `automatisierungsbote/tests/readme_pictures/` (ein Seed, der den Stand durch die echte Engine baut, ohne ein Modell zu fragen, und ein Skript, das die Bilder mit einem Browser ohne Fenster aufnimmt) ([Bilder des README](docs/de/development.md#bilder-des-readme)).
 
 ### Behoben
 

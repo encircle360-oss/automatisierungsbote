@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- Pictures in the README, in both languages: the decisions, an open proposal for a bank row, an incoming document with its draft purchase invoice, a rule, the settings of a company, the shadow comparison and the upload of documents, made from invented data by `automatisierungsbote/tests/readme_pictures/` (a seed that builds the state through the real engine without asking a model, and a script that takes the pictures with a headless browser) ([Pictures of the README](docs/en/development.md#pictures-of-the-readme)).
+
 ### Fixed
 
 - A model that the library behind the model adapter has no entry for (a new model, one the operator hosts, an alias of a gateway) is sent the page images: the library says "no images" for every model it does not know, so such a model got no images, the pages reading of every document gave `model_images_unsupported` and no document was settled. A model whose entry says it takes no images is still not called. The pages reading never falls back to text ([Images](docs/en/model-steps.md#images)).

@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 f45d15eb6795e38e4e4b0ffbc545ef4d8730dfe86054051074fef174827227e6 -->
+<!-- translated from README.md sha256 15eb038b266122f413df5ee39b5ca5fccf0de9920a69cee93babddad7ba68518 -->
 # Automatisierungsbote
 
 [English](README.md)
@@ -17,6 +17,49 @@ Automatisierungsbote automatisiert Geschäftsvorfälle in ERPNext nach Regeln. J
 - Vier Auswertungen und ein Druckformat für die Prüfung und die Dokumentation des Verfahrens: die automatischen Buchungen je Monat mit ihrer Monatsliste, das offene Geld im Transit, der Schattenvergleich, das Regelverzeichnis und das Regelblatt einer Regelversion ([Auswertungen](docs/de/reports.md)).
 
 Was die App werden soll, beschreibt [Architektur](docs/de/architecture.md) in allgemeinen Worten.
+
+## Einblick
+
+Die Bilder zeigen Automatisierungsbote mit ERPNext 16 auf Deutsch, mit den erfundenen Daten des [Seeds der Bilder](docs/de/development.md#bilder-des-readme): Unternehmen, Banken, IBANs, Kunden, Lieferanten, Belegnummern und Beträge sind ausgedacht, und kein Modell wurde gefragt. Ein Klick auf ein Bild öffnet es in voller Größe.
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <a href="docs/bilder/entscheidungen.png"><img src="docs/bilder/entscheidungen.png" width="280" alt="Liste der Entscheidungen: jede Bankzeile und jeder Beleg mit Datum, Betrag und Gegenseite, dem Status (offener Vorschlag, ausgeführt, abgelehnt, rückgängig gemacht, keine Regel greift, Schatten noch nicht verglichen, Schatten stimmt überein oder weicht ab) und dem Modus und der Regel, in denen entschieden wurde"></a><br>
+      Die Entscheidungen: jede Bankzeile und jeder Beleg, den die Regeln angesehen haben, mit seinem Status und dem Modus seiner Regel.
+    </td>
+    <td align="center" valign="top">
+      <a href="docs/bilder/entscheidung-zahlungseingang.png"><img src="docs/bilder/entscheidung-zahlungseingang.png" width="280" alt="Ein offener Vorschlag für einen Zahlungseingang über 1.428,00 EUR von einem Kunden: die Bankzeile, die vorgeschlagene Zahlung auf die offene Ausgangsrechnung, warum (die IBAN gehört dem Kunden, der Text nennt die Rechnung), 16 bestandene Prüfungen und die Schaltflächen Bestätigen, Ändern und Ablehnen"></a><br>
+      Ein offener Vorschlag zu einer Bankzeile: die Zeile, die Zahlung, die die Regel vorschlägt, warum, und die Prüfungen; eine Person bestätigt, ändert oder lehnt ab.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <a href="docs/bilder/entscheidung-eingangsrechnung.png"><img src="docs/bilder/entscheidung-eingangsrechnung.png" width="280" alt="Ein offener Vorschlag zu einer eingegangenen PDF-Rechnung eines Bürobedarfslieferanten: der gelesene Beleg, der Entwurf der Eingangsrechnung mit Lieferant, Daten, Steuerfall, Steuervorlage, Summen und einem Konto je Position, die Steuer gegen die Rechnung von ERPNext geprüft und der schon angelegte Entwurf zum Einreichen durch eine Person"></a><br>
+      Ein eingegangener Beleg: was aus ihm gelesen wurde und der Entwurf der Eingangsrechnung, den eine Regel daraus gemacht hat, mit einem Konto je Position, zum Prüfen und Einreichen durch eine Person.
+    </td>
+    <td align="center" valign="top">
+      <a href="docs/bilder/regel.png"><img src="docs/bilder/regel.png" width="280" alt="Eine freigegebene Regel im Modus Vorschlag: Schlüssel, Titel, Unternehmen, Version, Zustand, Modus und Inhalts-Hash, der Auslöser, die vier Bedingungen (Zahlungseingang, die Gegenseite ist ein Kunde, die Partei ist bekannt, das Konto ist kein eigenes) und die Aktion, die die Zahlung anlegt"></a><br>
+      Eine Regel: wann sie greift, was sie tut und in welchem Modus sie läuft, Schatten, Vorschlag oder Automatisch; eine freigegebene Regel behält ihren Inhalt.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <a href="docs/bilder/einstellungen.png"><img src="docs/bilder/einstellungen.png" width="280" alt="Automatisierungs-Einstellungen eines Unternehmens: Auswertung an, der Tag, ab dem ausgewertet wird, der Hauptschalter für die automatische Ausführung, der handelnde Benutzer, Modellschritte erlaubt mit einem erfundenen Modell namens Model A, ein optionales zweites Modell und die Modell-Einrichtung"></a><br>
+      Die Einstellungen eines Unternehmens: ab wann ausgewertet wird, der Hauptschalter für die automatische Ausführung, der handelnde Benutzer und das Modell der Modellschritte.
+    </td>
+    <td align="center" valign="top">
+      <a href="docs/bilder/schattenvergleich.png"><img src="docs/bilder/schattenvergleich.png" width="280" alt="Bericht Schattenvergleich von September bis November 2026: je Regel im Schatten die Schattenentscheidungen, wie viele mit der Buchung einer Person übereinstimmen, wie viele abweichen mit der Grundlage des Vergleichs, wie viele ausstehen, und der Stand der Trefferquoten-Schwelle"></a><br>
+      Der Schattenvergleich: wie die Entscheidungen jeder Regel im Schatten zu dem stehen, was eine Person gebucht hat, das Maß der Trefferquoten-Schwelle.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <a href="docs/bilder/belege-hochladen.png"><img src="docs/bilder/belege-hochladen.png" width="280" alt="Die Liste der Eingangsrechnungen mit geöffnetem Dialog Belege hochladen: das Unternehmen und ein Feld, um die Dateien eingegangener Belege abzulegen oder zu wählen"></a><br>
+      Belege hochladen in der Liste der Eingangsrechnungen bringt die Dateien eingegangener Belege in den Belegeingang eines Unternehmens.
+    </td>
+  </tr>
+</table>
 
 ## Voraussetzungen
 
