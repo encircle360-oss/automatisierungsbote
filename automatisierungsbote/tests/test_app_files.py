@@ -73,6 +73,7 @@ class HooksTest(TestCase):
 					"after_migrate",
 					"after_uninstall",
 					"doc_events",
+					"doctype_list_js",
 					"scheduler_events",
 					"bankbote_reconciliation_providers",
 				}
@@ -100,11 +101,28 @@ class HooksTest(TestCase):
 		)
 
 	def test_a_decision_with_a_result_links_the_voucher_of_the_accounting_pack(self):
-		self.assertEqual(sorted(hooks.doc_events), ["*", "Automation Decision"])
+		self.assertEqual(sorted(hooks.doc_events), ["*", "Automation Decision", "File"])
 		link = "automatisierungsbote.packs.accounting.site.link_decision"
 		self.assertEqual(
 			hooks.doc_events["Automation Decision"], {"after_insert": [link], "on_update": [link]}
 		)
+
+	def test_a_file_that_cannot_be_placed_moves_to_to_clarify_when_it_is_inserted(self):
+		self.assertEqual(
+			hooks.doc_events["File"],
+			{"after_insert": ["automatisierungsbote.packs.documents.intake_site.on_file_inserted"]},
+		)
+
+	def test_the_list_of_purchase_invoices_loads_the_script_of_the_upload(self):
+		self.assertEqual(hooks.doctype_list_js, {"Purchase Invoice": "public/js/purchase_invoice_list.js"})
+		self.assertTrue((APP / "public" / "js" / "purchase_invoice_list.js").is_file())
+
+	def test_the_patch_that_makes_the_folders_of_the_intake_is_listed_after_the_model_sync(self):
+		patches = (APP / "patches.txt").read_text(encoding="utf-8")
+		listed = patches.split("[post_model_sync]")[1]
+		self.assertIn("automatisierungsbote.patches.make_incoming_folders", listed.split())
+		self.assertTrue((APP / "patches" / "make_incoming_folders.py").is_file())
+		self.assertTrue((APP / "patches" / "__init__.py").is_file())
 
 	def test_the_provider_of_the_reconciliation_workbench_is_named_by_its_hook_alone(self):
 		"""Bankbote reads the hook when it is installed; without Bankbote the entry is a name nobody reads."""
