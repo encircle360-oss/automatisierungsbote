@@ -610,3 +610,26 @@ class QueueTest(IntakeTestCase):
 			self.assertEqual(documents_upload.queue_prefill(entry), {})
 		frappe.db.set_value(QUEUE, entry, "created_document", "ACC-PINV-1")
 		self.assertEqual(documents_upload.queue_prefill(entry), {})
+
+	def test_where_several_companies_allow_model_steps_the_entry_waits_and_says_why_once(self):
+		self.make_settings(self.other, 1)
+		with self.scheduled() as scheduled:
+			entry, file = make_entry()
+		self.assertEqual(scheduled, [])
+		self.assertIsNone(intake_site.company_of(self.document(file)))
+		reason = intake.QUEUE_COMPANY_UNKNOWN
+		self.assertEqual(
+			frappe.get_all("Comment", {"reference_doctype": QUEUE, "reference_name": entry}, pluck="content"),
+			[reason],
+		)
+		frappe.get_doc(QUEUE, entry).save()
+		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": QUEUE, "reference_name": entry}), 1)
+		self.assertFalse(frappe.db.get_value(QUEUE, entry, "created_document"))
+		self.assertEqual(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}), [])
+
+	def test_where_no_company_allows_model_steps_the_entry_waits_without_a_comment(self):
+		self.settings(self.company, model_steps_allowed=0)
+		with self.scheduled() as scheduled:
+			entry, _file = make_entry()
+		self.assertEqual(scheduled, [])
+		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": QUEUE, "reference_name": entry}), 0)
