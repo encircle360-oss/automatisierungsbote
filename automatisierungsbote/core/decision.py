@@ -15,6 +15,7 @@ Facts, previews, reasons' details and the model call can name people and account
 decision and never logged: `log_fields` gives what may be logged, only ids and classes, and the representation of a
 decision shows the same."""
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -26,9 +27,9 @@ from automatisierungsbote.core.outcome import ModelAnswer, Outcome, Verdict
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 
-DECISION_FORMAT = 3
+DECISION_FORMAT = 4
 """The version of the canonical form of a decision; 2 added the question and the facts the answer added to the
-model call, 3 the limits of the call to the question."""
+model call, 3 the limits of the call to the question, 4 the readings of the call."""
 
 
 BY_HAND = "recorded_by_hand"
@@ -71,11 +72,62 @@ class Subject:
 
 
 @dataclass(frozen=True)
+class ReadingRecord:
+	"""One reading of a model step as it happened: its name, the model that was asked, how long it took, whether it
+	gave a valid answer or why not (`reason` and `detail`), the raw answer verbatim and, for a tolerant record, what
+	was repaired in reading it."""
+
+	name: str
+	model: str
+	duration_ms: int
+	answer: ModelAnswer
+	raw_answer: str = field(repr=False)
+	reason: str = ""
+	detail: str = field(default="", repr=False)
+	repairs: tuple[str, ...] = field(default=(), repr=False)
+
+	def __post_init__(self) -> None:
+		if not is_name(self.name) or not _text(self.model) or not _count(self.duration_ms, 0):
+			raise InvalidDecision(
+				"a reading names itself and the model, with a duration in milliseconds from 0"
+			)
+		if not isinstance(self.raw_answer, str) or not isinstance(self.detail, str):
+			raise InvalidDecision("the raw answer and the detail of a reading are text")
+		object.__setattr__(self, "answer", ModelAnswer(self.answer))
+		if (self.answer == ModelAnswer.VALID) != (self.reason == ""):
+			raise InvalidDecision(
+				"a reading that is no answer names its reason, and one that is valid has none"
+			)
+		if self.reason and not is_name(self.reason):
+			raise InvalidDecision("the reason of a reading is a plain code")
+		if isinstance(self.repairs, str) or not isinstance(self.repairs, list | tuple):
+			raise InvalidDecision("the repairs of a reading are a list of texts")
+		repairs = tuple(self.repairs)
+		if not all(_text(item) for item in repairs):
+			raise InvalidDecision("the repairs of a reading are a list of texts")
+		object.__setattr__(self, "repairs", repairs)
+
+	def content(self) -> dict[str, object]:
+		return {
+			"reading": self.name,
+			"model": self.model,
+			"duration_ms": self.duration_ms,
+			"answer": str(self.answer),
+			"reason": self.reason,
+			"detail": self.detail,
+			"raw_answer": self.raw_answer,
+			"repairs": list(self.repairs),
+		}
+
+
+@dataclass(frozen=True)
 class ModelCall:
-	"""One call of a model step as it happened: the template and its version, the model, the facts sent, the raw
-	answer, whether it was a valid answer, the duration in milliseconds, the question's kind, allowed answers and
-	limits (`questions.Question.form`), and the facts a valid answer added. The stored answer is authoritative: it is never
-	asked again or read again."""
+	"""The calls of a model step as they happened: the template and its version, the models (one, or the set of
+	both, as `model`), the facts sent, the raw answer, whether the answer is valid, the duration in milliseconds, the
+	question's kind, allowed answers and limits (`questions.Question.form`), and the facts a valid answer added. With
+	one reading and one model, `raw_answer` and `duration_ms` are those of the one call; with several they are those of the
+	first reading and the sum of all. `readings` keeps every reading that was asked, in order. The stored answer is
+	authoritative: it is never asked again or read again."""
 
 	template: str
 	template_version: int
@@ -86,6 +138,7 @@ class ModelCall:
 	duration_ms: int
 	question: Mapping[str, object] = field(default_factory=dict, repr=False)
 	answer_facts: Mapping[str, object] = field(default_factory=dict, repr=False)
+	readings: tuple[ReadingRecord, ...] = field(default=(), repr=False)
 
 	def __post_init__(self) -> None:
 		if not is_name(self.template) or not _count(self.template_version, 1) or not _text(self.model):
@@ -98,6 +151,64 @@ class ModelCall:
 		object.__setattr__(self, "facts_sent", _frozen("the facts sent", self.facts_sent))
 		object.__setattr__(self, "question", _frozen("the question", self.question))
 		object.__setattr__(self, "answer_facts", _frozen("the facts of the answer", self.answer_facts))
+		if isinstance(self.readings, str | Mapping) or not isinstance(self.readings, list | tuple):
+			raise InvalidDecision("the readings of a model call are a list of readings")
+		readings = tuple(self.readings)
+		if not all(isinstance(item, ReadingRecord) for item in readings):
+			raise InvalidDecision("the readings of a model call are readings")
+		object.__setattr__(self, "readings", readings)
+
+
+@dataclass(frozen=True)
+class StoredCall:
+	"""What an earlier decision of a case recorded of its model call, as far as a later evaluation may use it again:
+	the template and its version, the facts it sent as canonical JSON, and the readings it kept."""
+
+	template: str
+	template_version: int
+	facts_sent: str
+	readings: tuple[ReadingRecord, ...]
+
+	@classmethod
+	def from_json(cls, text: object) -> StoredCall | None:
+		"""The model call of a decision from its canonical JSON, or None when it has none or does not read as one. A
+		decision of the form before readings has its one valid answer as a reading named `text`."""
+		try:
+			call = json.loads(text)["model_call"]  # type: ignore[arg-type]
+			if call is None:
+				return None
+			facts_sent = call["facts_sent"]
+			if not isinstance(facts_sent, dict):
+				return None
+			if "readings" in call:
+				readings = tuple(_stored_reading(item) for item in call["readings"])
+			elif call["answer"] == str(ModelAnswer.VALID):
+				readings = (
+					ReadingRecord(
+						"text", call["model"], call["duration_ms"], call["answer"], call["raw_answer"]
+					),
+				)
+			else:
+				readings = ()
+			stored = json.dumps(
+				facts_sent, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+			)
+			return cls(call["template"], call["template_version"], stored, readings)
+		except ValueError, TypeError, KeyError, InvalidDecision:
+			return None
+
+
+def _stored_reading(item: Mapping[str, object]) -> ReadingRecord:
+	return ReadingRecord(
+		name=item["reading"],  # type: ignore[arg-type]
+		model=item["model"],  # type: ignore[arg-type]
+		duration_ms=item["duration_ms"],  # type: ignore[arg-type]
+		answer=item["answer"],  # type: ignore[arg-type]
+		raw_answer=item["raw_answer"],  # type: ignore[arg-type]
+		reason=item["reason"],  # type: ignore[arg-type]
+		detail=item["detail"],  # type: ignore[arg-type]
+		repairs=item["repairs"],  # type: ignore[arg-type]
+	)
 
 
 def _frozen(label: str, value: object) -> object:
@@ -253,6 +364,7 @@ class Decision:
 				"duration_ms": call.duration_ms,
 				"question": call.question,
 				"answer_facts": call.answer_facts,
+				"readings": [reading.content() for reading in call.readings],
 			},
 		}
 

@@ -1,10 +1,12 @@
 """The decision record: an immutable value with a canonical form and a duplicate key per subject and generation,
 whose logged form carries ids and classes only."""
 
+import json
 from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import (
 	DECISION_FORMAT,
@@ -12,6 +14,8 @@ from automatisierungsbote.core.decision import (
 	InvalidDecision,
 	ModelCall,
 	Origin,
+	ReadingRecord,
+	StoredCall,
 	Subject,
 )
 from automatisierungsbote.core.lifecycle import Mode, RuleState
@@ -95,7 +99,7 @@ class DecisionTest(TestCase):
 		self.assertIsNone(decision(model_call=None).content()["model_call"])
 
 	def test_the_canonical_form_holds_the_question_and_the_facts_the_answer_added(self):
-		self.assertEqual(DECISION_FORMAT, 3)
+		self.assertEqual(DECISION_FORMAT, 4)
 		call = ModelCall(
 			template="account_choice",
 			template_version=2,
@@ -271,3 +275,148 @@ class InvalidTest(TestCase):
 		for changes in wrong:
 			with self.subTest(changes=changes), self.assertRaises(InvalidDecision):
 				ModelCall(**(base | changes))
+
+
+READING = ReadingRecord(
+	name="text",
+	model="local-model (custom/local-1)",
+	duration_ms=850,
+	answer="valid",
+	raw_answer='{"answer": "4970"}',
+)
+
+READING_CUT = ReadingRecord(
+	name="image",
+	model="other-model (custom/other-1)",
+	duration_ms=1200,
+	answer="no_answer",
+	raw_answer='{"answer": "49',
+	reason="model_answer_truncated",
+	detail="cut",
+	repairs=("dropped_key.x", "placeholder.date"),
+)
+
+
+class ReadingRecordTest(TestCase):
+	def test_a_model_call_without_readings_holds_an_empty_list(self):
+		self.assertEqual(CALL.readings, ())
+		self.assertEqual(decision().content()["model_call"]["readings"], [])
+
+	def test_every_reading_of_a_call_is_kept_in_the_canonical_form_in_order(self):
+		cut = READING_CUT
+		call = ModelCall(
+			**{name: getattr(CALL, name) for name in CALL.__dataclass_fields__} | {"readings": [READING, cut]}
+		)
+		self.assertEqual(call.readings, (READING, cut))
+		kept = decision(model_call=call).content()["model_call"]["readings"]
+		self.assertEqual(
+			kept,
+			[
+				{
+					"reading": "text",
+					"model": "local-model (custom/local-1)",
+					"duration_ms": 850,
+					"answer": "valid",
+					"reason": "",
+					"detail": "",
+					"raw_answer": '{"answer": "4970"}',
+					"repairs": [],
+				},
+				{
+					"reading": "image",
+					"model": "other-model (custom/other-1)",
+					"duration_ms": 1200,
+					"answer": "no_answer",
+					"reason": "model_answer_truncated",
+					"detail": "cut",
+					"raw_answer": '{"answer": "49',
+					"repairs": ["dropped_key.x", "placeholder.date"],
+				},
+			],
+		)
+		self.assertNotEqual(decision(model_call=call).digest(), decision().digest())
+
+	def test_the_raw_answers_and_the_repairs_of_a_reading_never_reach_its_representation(self):
+		self.assertNotIn("4970", repr(READING))
+		self.assertNotIn("cut", repr(READING_CUT))
+
+	def test_a_malformed_reading_is_refused(self):
+		base = {
+			"name": "text",
+			"model": "local-model",
+			"duration_ms": 0,
+			"answer": "valid",
+			"raw_answer": "",
+		}
+		self.assertEqual(ReadingRecord(**base).answer, ModelAnswer.VALID)
+		wrong = (
+			{"name": "Text"},
+			{"model": " "},
+			{"duration_ms": -1},
+			{"duration_ms": 1.5},
+			{"raw_answer": None},
+			{"reason": "model_timeout"},
+			{"answer": "no_answer"},
+			{"answer": "no_answer", "reason": "Model Timeout"},
+			{"answer": "no_answer", "reason": "model_timeout", "detail": None},
+			{"repairs": "dropped_key.x"},
+			{"repairs": (1,)},
+		)
+		for changes in wrong:
+			with self.subTest(changes=changes), self.assertRaises(InvalidDecision):
+				ReadingRecord(**(base | changes))
+
+	def test_the_readings_of_a_model_call_are_reading_records(self):
+		for readings in ("text", ({"reading": "text"},), 5):
+			with self.subTest(readings=readings), self.assertRaises(InvalidDecision):
+				ModelCall(
+					**{name: getattr(CALL, name) for name in CALL.__dataclass_fields__}
+					| {"readings": readings}
+				)
+
+
+class StoredCallTest(TestCase):
+	def call(self, **changes):
+		base = {name: getattr(CALL, name) for name in CALL.__dataclass_fields__}
+		return ModelCall(**(base | {"facts_sent": {"amount": Decimal("12.50"), "text": "x"}} | changes))
+
+	def stored(self, call):
+		return StoredCall.from_json(decision(model_call=call).canonical_json())
+
+	def test_the_readings_and_the_facts_sent_of_a_stored_decision_are_read_back_as_they_were_written(self):
+		call = self.call(readings=(READING, READING_CUT))
+		found = self.stored(call)
+		self.assertEqual((found.template, found.template_version), ("account_choice", 2))
+		self.assertEqual(found.facts_sent, canonical_json(call.facts_sent))
+		self.assertEqual(found.readings, (READING, READING_CUT))
+
+	def test_a_decision_of_the_earlier_form_with_a_valid_answer_has_one_text_reading(self):
+		content = json.loads(decision(model_call=self.call()).canonical_json())
+		del content["model_call"]["readings"]
+		found = StoredCall.from_json(json.dumps(content))
+		self.assertEqual(
+			found.readings,
+			(ReadingRecord("text", "local-model", 850, ModelAnswer.VALID, CALL.raw_answer),),
+		)
+
+	def test_a_decision_of_the_earlier_form_without_a_valid_answer_has_no_reading_to_reuse(self):
+		content = json.loads(decision(model_call=self.call(answer="no_answer")).canonical_json())
+		del content["model_call"]["readings"]
+		self.assertEqual(StoredCall.from_json(json.dumps(content)).readings, ())
+
+	def test_what_is_no_stored_model_call_is_none(self):
+		good = json.loads(decision(model_call=self.call()).canonical_json())
+		broken = {**good, "model_call": {**good["model_call"], "readings": [{"reading": "Text"}]}}
+		odd = {**good, "model_call": {**good["model_call"], "facts_sent": 5}}
+		for text in (
+			decision(model_call=None).canonical_json(),
+			"not json",
+			"[]",
+			None,
+			json.dumps({"model_call": 3}),
+			json.dumps({"model_call": {}}),
+			json.dumps(broken),
+			json.dumps(odd),
+		):
+			with self.subTest(text=text):
+				self.assertIsNone(StoredCall.from_json(text))

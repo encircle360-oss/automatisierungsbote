@@ -1,9 +1,10 @@
 """Automatisierungs-Einstellungen: whether and how the app evaluates the documents of one company, and under whose
 name it acts there. One document per company, named by it.
 
-The model of the model steps is a Flow Model of Frappe's Flow module. The field is no Link, so that the app installs
-on a site whose Frappe has no Flow module; the controller checks it against the Flow Models of the site instead, and
-without the module model steps cannot be allowed at all."""
+The model of the model steps is a Flow Model of Frappe's Flow module, and so is the optional second model: when it is
+named, every reading of a model step is asked of both and an answer counts only when they agree. The fields are no
+Link, so that the app installs on a site whose Frappe has no Flow module; the controller checks them against the Flow
+Models of the site instead, and without the module model steps cannot be allowed at all."""
 
 import frappe
 from frappe import _
@@ -32,6 +33,7 @@ class AutomationCompanySettings(Document):
 		evaluation_enabled: DF.Check
 		model: DF.Autocomplete | None
 		model_steps_allowed: DF.Check
+		second_model: DF.Autocomplete | None
 	# end: auto-generated types
 
 	def validate(self) -> None:
@@ -42,14 +44,21 @@ class AutomationCompanySettings(Document):
 		self.check_model()
 
 	def check_model(self) -> None:
-		if not self.model_steps_allowed and not self.model:
+		if not self.model_steps_allowed and not self.model and not self.second_model:
 			return
 		if not flow_available():
 			frappe.throw(_(messages.FLOW_MISSING))
 		if not self.model:
 			frappe.throw(_(messages.MODEL_MISSING))
-		if self.model not in enabled_models():
+		enabled = enabled_models()
+		if self.model not in enabled:
 			frappe.throw(_(messages.MODEL_UNKNOWN).format(self.model))
+		if not self.second_model:
+			return
+		if self.second_model == self.model:
+			frappe.throw(_(messages.SECOND_MODEL_SAME))
+		if self.second_model not in enabled:
+			frappe.throw(_(messages.MODEL_UNKNOWN).format(self.second_model))
 
 
 def flow_available() -> bool:
@@ -137,3 +146,8 @@ def model_steps_allowed(company: str) -> bool:
 
 def model_of(company: str) -> str | None:
 	return frappe.db.get_value("Automation Company Settings", company, "model")
+
+
+def second_model_of(company: str) -> str | None:
+	"""The second Flow Model of the company, or None while it asks one model only."""
+	return frappe.db.get_value("Automation Company Settings", company, "second_model") or None

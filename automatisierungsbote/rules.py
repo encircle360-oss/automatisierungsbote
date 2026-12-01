@@ -31,6 +31,7 @@ from automatisierungsbote import access, flow_adapter, messages, parameter_links
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	model_of,
 	model_steps_allowed,
+	second_model_of,
 )
 from automatisierungsbote.core import observed
 from automatisierungsbote.core.canonical import written_json
@@ -47,6 +48,7 @@ from automatisierungsbote.core.lifecycle import (
 	mode_transition,
 	state_transition,
 )
+from automatisierungsbote.core.readings import model_set_identity
 from automatisierungsbote.core.registry import LINK_TYPES, FactType, Kind, RegistryError, offered_suggestions
 from automatisierungsbote.core.rules import (
 	InvalidRule,
@@ -340,15 +342,19 @@ def evaluate_again_later(company: str) -> None:
 
 
 def gate_subject(doc) -> GateSubject:
-	"""What the gate counts for a version: its key and hash, and for a model step the template and the model of the
-	company as its calls are recorded, by title and model id, so that another model behind the same title starts
-	from zero."""
+	"""What the gate counts for a version: its key and hash, and for a model step the template and its version and the
+	set of the models of the company as its calls are recorded: the first and the second, if there is one, each by
+	title and model id. Another model behind the same title, a second model, or one less starts from zero; a company
+	with one model is counted exactly as it was before it could name a second."""
 	if doc.prompt_template:
+		models = model_set_identity(
+			flow_adapter.identity(name) for name in (model_of(doc.company), second_model_of(doc.company))
+		)
 		return GateSubject(
 			doc.content_hash,
 			doc.prompt_template,
 			doc.template_version,
-			flow_adapter.identity(model_of(doc.company)) or "-",
+			models or "-",
 			rule_key=doc.rule_key,
 		)
 	return GateSubject(doc.content_hash, rule_key=doc.rule_key)

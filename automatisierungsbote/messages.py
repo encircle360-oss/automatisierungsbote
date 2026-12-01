@@ -211,6 +211,7 @@ EVALUATION_NEEDS = "Evaluating documents needs an acting user and the day from w
 FLOW_MISSING = "This site has no Flow module, so model steps cannot be allowed and no model can be chosen."
 MODEL_MISSING = "Allowing model steps needs a model."
 MODEL_UNKNOWN = "{0} is not an enabled Flow Model of this site."
+SECOND_MODEL_SAME = "The second model must be another Flow Model than the first."
 
 STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
 STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."

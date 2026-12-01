@@ -182,6 +182,7 @@ class TestTextPrompt(TestCase):
 			fields=template.answer.fields,
 			max_tokens=template.max_tokens,
 			timeout_seconds=template.timeout_seconds,
+			tolerant=template.answer.tolerant,
 		)
 		self.assertFalse(question.grammar)
 		self.assertTrue(question.tolerant)

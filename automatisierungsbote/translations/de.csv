@@ -606,6 +606,7 @@ The model step was not asked: the values it may choose from are not known.,"Der 
 The model step was not asked: this site has no Flow module.,Der Modellschritt wurde nicht gefragt: Diese Site hat kein Flow-Modul.
 The model step was not asked: this site has no way to ask a model.,Der Modellschritt wurde nicht gefragt: Diese Site kann kein Modell fragen.
 The model's answer is none of the answers allowed.,Die Antwort des Modells ist keine der erlaubten Antworten.
+The readings of the model do not agree: {detail}. A person decides.,Die Lesungen des Modells stimmen nicht überein: {detail}. Eine Person entscheidet.
 The model's answer was cut off at its length limit.,Die Antwort des Modells wurde an ihrer Längengrenze abgeschnitten.
 The other leg of the transfer is not there yet; this leg is posted on its own through the transit account.,Das Gegenstück der Umbuchung ist noch nicht da; dieser Teil wird allein über das Geldtransitkonto gebucht.
 The other leg of the transfer is the row {mirror}.,Das Gegenstück der Umbuchung ist die Zeile {mirror}.
@@ -1307,3 +1308,12 @@ Drop the files here or choose them.,Ziehen Sie die Dateien hierher oder wählen 
 {0} files chosen,{0} Dateien gewählt
 {0} documents uploaded.,{0} Belege hochgeladen.
 The upload failed.,Das Hochladen ist fehlgeschlagen.
+Second Model,Zweites Modell
+A second model that is asked every reading as well; an answer then counts only when both models agree.,"Ein zweites Modell, dem jede Lesung ebenfalls gestellt wird; eine Antwort zählt dann nur, wenn beide Modelle übereinstimmen."
+"The Flow Model, or both when the company names a second one, as title and model id.","Das Flow Model, oder beide, wenn die Firma ein zweites nennt, mit Titel und Modell-ID."
+The second model must be another Flow Model than the first.,Das zweite Modell muss ein anderes Flow Model sein als das erste.
+Reading,Lesung
+Readings,Lesungen
+Repairs,Reparaturen
+"The rule is Automatic, but its models ({detail}) have no shadow record that meets the hit-rate gate yet: nothing was executed, and the case counts as a shadow decision for them.","Die Regel ist Automatisch, aber für ihre Modelle ({detail}) liegt noch kein Schattenprotokoll vor, das die Trefferquoten-Schwelle erfüllt: Nichts wurde ausgeführt, und der Fall zählt für sie als Schattenentscheidung."
+Held for Models,Gehalten für Modelle

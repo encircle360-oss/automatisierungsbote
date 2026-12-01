@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from automatisierungsbote.core.lifecycle import ENGINE
+from automatisierungsbote.core.readings import model_set_identity as model_set_identity
 
 NOT_ALLOWED = frozenset({"Administrator", "Guest"})
 SYSTEM_USER = "System User"

@@ -59,6 +59,9 @@ CORE_REASONS: Mapping[str, str] = {
 	"check_error": "The check could not be evaluated.",
 	"fact_provider_failed": "The facts of the document could not all be read ({detail}).",
 	"rule_invalid": "The rule {detail} no longer fits what the packs declare and was left out.",
+	"readings_disagree": "The readings of the model do not agree: {detail}. A person decides.",
+	"gate_not_met_for_models": "The rule is Automatic, but its models ({detail}) have no shadow record that meets "
+	"the hit-rate gate yet: nothing was executed, and the case counts as a shadow decision for them.",
 	"model_step_yields": "The rule {detail} asks a model and yields to a rule that does not.",
 	"fallback_yields": "The rule {detail} is a fallback and yields to a rule that applies or could apply.",
 	"fallback_declined": "The rule {detail} is a fallback and found nothing to propose:",

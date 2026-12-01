@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 363da50a54ed76121aa63e27d55730469dbd69c8d384c076b6fce709473646f7 -->
+<!-- translated from docs/en/reports.md sha256 e828cd9128cf6186810741739e6ea85332e013d55f9d3988844ab2e747b93d12 -->
 # Auswertungen
 
 [English](../en/reports.md)
@@ -18,7 +18,7 @@ Die Zahlen berechnen reine Funktionen über einfachen Datensätzen (`records/rep
 
 Die Filter sind das Unternehmen, Ab Monat und Bis Monat sowie Buchungen auflisten. Der Zeitraum wird auf ganze Monate erweitert, vom ersten Tag des Monats von Ab Monat bis zum letzten Tag des Monats von Bis Monat; ohne sie ist er der Vormonat und der laufende Monat.
 
-**Der Monat einer Entscheidung** ist der Monat des Datums des Dokuments, um das es geht, nach dem Datumsfeld, das ihr Auslöser nennt: bei einer Banktransaktion ihr Datum, das zugleich das Buchungsdatum jedes Belegs des Pakets Buchhaltung ist. Eine Entscheidung über einen Dokumententyp ohne ein solches Feld gehört zu dem Tag, an dem sie getroffen wurde. Eine Entscheidung von Hand, die einen Beleg festhält, den eine Person gebucht hat ([Datenmodell](data-model.md#entscheidungen-von-hand)), ist keine Buchung der App und wird weder gezählt noch aufgelistet.
+**Der Monat einer Entscheidung** ist der Monat des Datums des Dokuments, um das es geht, nach dem Datumsfeld, das ihr Auslöser nennt: bei einer Banktransaktion ihr Datum, das zugleich das Buchungsdatum jedes Belegs des Pakets Buchhaltung ist. Eine Entscheidung über einen Dokumententyp ohne ein solches Feld oder dessen Auslöser das Datum seiner Dokumente berechnet (`date_of`) gehört zu dem Tag, an dem sie getroffen wurde, weil eine Abfrage ein berechnetes Datum nicht lesen kann; solche Entscheidungen werden mit diesem Tag aufgelistet und gezählt. Eine Entscheidung von Hand, die einen Beleg festhält, den eine Person gebucht hat ([Datenmodell](data-model.md#entscheidungen-von-hand)), ist keine Buchung der App und wird weder gezählt noch aufgelistet.
 
 ### Die Zählung
 
@@ -104,6 +104,7 @@ Der Filter ist das Unternehmen. Die Auswertung zeigt jede Regelversion des Unter
 | Freigegeben von, Freigegeben am | wer sie gebucht hat, und wann, aus ihrem Versionsprotokoll |
 | Suspendiert oder außer Kraft, Suspendiert oder außer Kraft am, Grund | bei einer Version, die jetzt suspendiert oder außer Kraft ist, die Änderung, die sie dorthin gebracht hat, mit ihrer Zeit und dem angegebenen Grund, etwa „Ersetzt durch Version 2“ bei einer Version, die eine neuere Freigabe außer Kraft gesetzt hat |
 | Entscheidungen, Erste Entscheidung, Letzte Entscheidung | die Entscheidungen, die allein auf der Version beruhen, und die Tage, an denen die erste und die letzte getroffen wurden |
+| Gehalten für Modelle | wie viele davon gehalten wurden, weil die Modelle des Unternehmens noch kein Protokoll für die Trefferquoten-Schwelle hatten (`gate_not_met_for_models`, [Modellschritte](model-steps.md#automatische-ausführung)) |
 
 Der Verlauf kommt aus dem Versionsprotokoll der Regel, das jede Änderung von Zustand und Modus mit dem angegebenen Grund festhält, wer sie vorgenommen hat und wann ([Datenmodell](data-model.md#zustände-und-modi)). Das Protokoll schreibt einen Zustand oder Modus in der Sprache dessen, der ihn geändert hat; die Auswertung liest die Wörter des Englischen, der Sprache der Site und des Lesers sowie der Sprachen der Menschen, die die Regeln geändert haben, zurück in den Zustand oder Modus. Eine Entscheidung, die auf mehreren Regeln beruht, zählt für keine von ihnen.
 

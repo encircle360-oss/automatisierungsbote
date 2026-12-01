@@ -1,5 +1,5 @@
-// The field Model offers the Flow Models of the site; without Frappe's Flow module there are none to offer, and
-// model steps cannot be allowed.
+// The fields Model and Second Model offer the Flow Models of the site; without Frappe's Flow module there are none to
+// offer, and model steps cannot be allowed.
 //
 // An Autocomplete reads its options once, when its input is made, which can be before the models arrive; setting the
 // options of the field later does not reach the list. So the models are handed to the control of the field as well,
@@ -7,21 +7,29 @@
 const SETTINGS =
 	"automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings";
 
+function offer_models_to(frm, fieldname, description) {
+	const models = frm.flow.models.map((name) => ({ value: name, label: name }));
+	frm.set_df_property(fieldname, "options", models);
+	const control = frm.get_field(fieldname);
+	if (control && control.set_data) {
+		control.set_data(models.map((item) => ({ ...item })));
+	}
+	if (frm.flow.available && !models.length) {
+		description = __("This site has no enabled Flow Model yet. Create one under Flow Model, then choose it here.");
+	}
+	frm.set_df_property(fieldname, "description", description);
+}
+
 function offer_models(frm) {
 	if (!frm.flow) {
 		return;
 	}
-	const models = frm.flow.models.map((name) => ({ value: name, label: name }));
-	frm.set_df_property("model", "options", models);
-	const control = frm.get_field("model");
-	if (control && control.set_data) {
-		control.set_data(models.map((item) => ({ ...item })));
-	}
-	let description = __("The Flow Model the model steps of the company use.");
-	if (frm.flow.available && !models.length) {
-		description = __("This site has no enabled Flow Model yet. Create one under Flow Model, then choose it here.");
-	}
-	frm.set_df_property("model", "description", description);
+	offer_models_to(frm, "model", __("The Flow Model the model steps of the company use."));
+	offer_models_to(
+		frm,
+		"second_model",
+		__("A second model that is asked every reading as well; an answer then counts only when both models agree.")
+	);
 }
 
 function load_models(frm) {

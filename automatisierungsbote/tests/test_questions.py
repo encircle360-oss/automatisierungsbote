@@ -809,7 +809,10 @@ TOLERANT = Record(
 
 def tolerant(value: object, **changes) -> Reading:
 	question = classification(
-		**({"kind": QuestionKind.RECORD, "allowed": (), "fields": TOLERANT.fields} | changes)
+		**(
+			{"kind": QuestionKind.RECORD, "allowed": (), "fields": TOLERANT.fields, "tolerant": True}
+			| changes
+		)
 	)
 	return read_answer(question, value if isinstance(value, str) else json.dumps(value), "doc")
 
@@ -818,11 +821,15 @@ class TolerantRecordTest(TestCase):
 	BASE: ClassVar[dict] = {"number": "7", "seller": {"name": "Quorvex"}, "lines": [{"net": 1}]}
 
 	def test_the_option_is_off_by_default_and_is_part_of_the_question(self):
-		self.assertFalse(RECORD.fields.tolerant)
-		self.assertTrue(TOLERANT.fields.tolerant)
-		self.assertEqual(TOLERANT.fields, tuple(TOLERANT.fields))
-		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=TOLERANT.fields)
+		self.assertFalse(RECORD.tolerant)
+		self.assertTrue(TOLERANT.tolerant)
+		self.assertIs(type(TOLERANT.fields), tuple)
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=TOLERANT.fields, tolerant=True)
 		self.assertTrue(question.tolerant)
+		self.assertFalse(
+			classification(kind=QuestionKind.RECORD, allowed=(), fields=TOLERANT.fields).tolerant
+		)
+		self.assertFalse(classification(tolerant=True).tolerant)
 		self.assertEqual(question.form()["tolerant"], True)
 		self.assertNotIn("tolerant", record().form())
 		self.assertFalse(record().tolerant)

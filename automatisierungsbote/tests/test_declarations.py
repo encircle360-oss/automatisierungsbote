@@ -22,6 +22,7 @@ from automatisierungsbote.core.questions import (
 	Record,
 )
 from automatisierungsbote.core.registry import (
+	MAX_READINGS,
 	RULE_COMPANY,
 	Action,
 	Check,
@@ -39,6 +40,7 @@ from automatisierungsbote.core.registry import (
 	ParameterSuggestion,
 	ParameterType,
 	PromptTemplate,
+	Reading,
 	Registry,
 	Remedy,
 	Trigger,
@@ -647,6 +649,84 @@ class ValidationTest(TestCase):
 			{"timeout_seconds": TIMEOUT_LIMIT + 1},
 			{"timeout_seconds": 30.0},
 			{"timeout_seconds": None},
+		):
+			with self.subTest(changes=changes):
+				self.assertRefused(PromptTemplate, "t", 1, (), render, **changes)
+
+	def test_a_prompt_template_without_readings_has_one_text_reading(self):
+		plain = PromptTemplate("plain", 1, (), render)
+		self.assertEqual(plain.readings, ())
+		self.assertEqual(plain.effective_readings(), (Reading("text"),))
+		self.assertIsNone(plain.core_fields)
+
+	def test_a_prompt_template_declares_its_readings_as_named_variants_of_its_request(self):
+		def render_image(facts):
+			return "prompt of the pages"
+
+		image = Reading("image", render_image)
+		declared = PromptTemplate("t", 1, (), render, readings=[Reading("text"), image])
+		self.assertEqual(declared.readings, (Reading("text"), image))
+		self.assertEqual(declared.effective_readings(), declared.readings)
+		self.assertIsNone(Reading("text").render)
+		self.assertIs(image.render, render_image)
+		self.assertEqual(MAX_READINGS, 4)
+
+	def test_the_readings_of_a_template_are_distinct_plain_names_and_few(self):
+		names = ("a", "b", "c", "d", "e")
+		for readings in (
+			[Reading("text"), Reading("text")],
+			["text"],
+			"text",
+			42,
+			[Reading(name) for name in names[: MAX_READINGS + 1]],
+		):
+			with self.subTest(readings=readings):
+				self.assertRefused(PromptTemplate, "t", 1, (), render, readings=readings)
+		self.assertEqual(
+			len(
+				PromptTemplate(
+					"t", 1, (), render, readings=[Reading(name) for name in names[:MAX_READINGS]]
+				).readings
+			),
+			MAX_READINGS,
+		)
+		for name in ("Text", "", None, "text image"):
+			with self.subTest(name=name):
+				self.assertRefused(Reading, name)
+		self.assertRefused(Reading, "text", "not callable")
+
+	def test_a_reading_carries_the_images_of_its_template_when_it_says_so(self):
+		def pages(facts):
+			return []
+
+		self.assertFalse(Reading("text").images)
+		plain = PromptTemplate("t", 1, (), render, images=pages)
+		self.assertEqual(plain.effective_readings(), (Reading("text", images=True),))
+		self.assertEqual(PromptTemplate("t", 1, (), render).effective_readings(), (Reading("text"),))
+		declared = PromptTemplate(
+			"t", 1, (), render, images=pages, readings=(Reading("text"), Reading("image", images=True))
+		)
+		self.assertEqual([item.images for item in declared.readings], [False, True])
+		self.assertRefused(PromptTemplate, "t", 1, (), render, readings=(Reading("image", images=True),))
+		self.assertRefused(Reading, "image", images="yes")
+
+	def test_a_template_names_the_fields_that_count_for_the_agreement_of_its_readings(self):
+		record = Record((Field("number", FactType.CODE), Many("lines", (Field("net", FactType.NUMBER),))))
+		declared = PromptTemplate("t", 1, (), render, answer=record, core_fields=["number", "lines"])
+		self.assertEqual(declared.core_fields, ("number", "lines"))
+		extraction = Extraction((Field("number", FactType.CODE),))
+		self.assertEqual(
+			PromptTemplate("t", 1, (), render, answer=extraction, core_fields=("number",)).core_fields,
+			("number",),
+		)
+		for changes in (
+			{"answer": Classification(("a", "b")), "core_fields": ("number",)},
+			{"answer": Choice(parameter="accounts"), "core_fields": ("number",)},
+			{"answer": None, "core_fields": ("number",)},
+			{"answer": record, "core_fields": "number"},
+			{"answer": record, "core_fields": ("Number",)},
+			{"answer": record, "core_fields": ()},
+			{"answer": record, "core_fields": ("number", "number")},
 		):
 			with self.subTest(changes=changes):
 				self.assertRefused(PromptTemplate, "t", 1, (), render, **changes)

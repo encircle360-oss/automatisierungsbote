@@ -7,10 +7,12 @@ from automatisierungsbote.core.jobs import (
 	ATTEMPT_LIMIT,
 	LONG_QUEUE,
 	MARGIN,
+	MODELS,
 	SHORT_QUEUE,
 	SHORT_TIMEOUT,
 	exhausted,
 	job_limits,
+	model_seconds,
 )
 
 
@@ -32,3 +34,12 @@ class JobLimitsTest(TestCase):
 	def test_a_job_that_never_came_back_is_tried_a_limited_number_of_times(self):
 		self.assertEqual(ATTEMPT_LIMIT, 3)
 		self.assertEqual([exhausted(count) for count in range(5)], [False, False, False, True, True])
+
+	def test_the_calls_of_one_evaluation_follow_one_another_and_all_count(self):
+		self.assertEqual(MODELS, 2)
+		self.assertEqual(model_seconds(30, 1, 1), 30)
+		self.assertEqual(model_seconds(900, 2, 2), 3600)
+		self.assertEqual(model_seconds(100, 3), 100 * 3 * MODELS)
+		self.assertEqual(job_limits(model_seconds(900, 2, 2)), (LONG_QUEUE, 3600 + MARGIN))
+		self.assertEqual(job_limits(model_seconds(30, 2, 2)), (SHORT_QUEUE, SHORT_TIMEOUT))
+		self.assertEqual(job_limits(model_seconds(100, 2, 2)), (LONG_QUEUE, 400 + MARGIN))

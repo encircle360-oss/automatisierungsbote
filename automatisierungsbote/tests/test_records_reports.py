@@ -552,7 +552,14 @@ class RegisterTest(TestCase):
 				Event("released", datetime(2026, 10, 5), "n@example.com", None, "Draft", "Released"),
 			),
 		}
-		stats = {"bank.fees-v1": {"count": 3, "first": datetime(2026, 10, 2, 8), "last": date(2026, 10, 4)}}
+		stats = {
+			"bank.fees-v1": {
+				"count": 3,
+				"first": datetime(2026, 10, 2, 8),
+				"last": date(2026, 10, 4),
+				"held": 2,
+			}
+		}
 		rows = register(
 			[
 				self.rule("bank.fees-v2", "bank.fees", 2, "Released", "Proposal"),
@@ -586,12 +593,14 @@ class RegisterTest(TestCase):
 				"decisions": 3,
 				"first_decision": date(2026, 10, 2),
 				"last_decision": date(2026, 10, 4),
+				"held_for_models": 2,
 			},
 		)
 		self.assertEqual(
 			(rows[2]["state"], rows[2]["ended"], rows[2]["released_by"], rows[2]["decisions"]),
 			("<Released>", None, "n@example.com", 0),
 		)
+		self.assertEqual((rows[0]["held_for_models"], rows[2]["held_for_models"]), (0, 0))
 		self.assertEqual(
 			(rows[0]["mode"], rows[0]["released_at"], rows[0]["created_at"], rows[0]["first_decision"]),
 			(None, None, None, None),

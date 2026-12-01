@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 bf301b16f1867dafe8246b88d4f344f9742f1f8138087bbd649b292df44334ff -->
+<!-- translated from docs/en/data-model.md sha256 06ce5dfb64f808c7035dee15eeecafccaca8fa6b2325a295db479dbf51079504 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -82,7 +82,7 @@ Eine Entscheidung ist das Protokoll einer Auswertung eines Dokuments, so wie der
 | Regel, Regelschlüssel, Version, Inhalts-Hash | die Regelversion, auf der die Entscheidung beruht, wenn sie auf genau einer beruht |
 | Typ des erzeugten Dokuments, Erzeugtes Dokument | das Dokument, das die ausgeführte Aktion erzeugt hat |
 | Verwendete Fakten, Prüfergebnisse, Vorschau, Begründungen | die Fakten, das Ergebnis jeder Prüfung mit Begründungscode und Detail, was die Aktion tun würde, und die Gründe des Ergebnisses |
-| Prompt-Vorlage, Version der Vorlage, Modell, Antwort des Modells, Dauer in Millisekunden, Gesendete Fakten, Rohantwort | der Modellaufruf, bei einer Regel mit Modellschritt: die Vorlage und ihre Version, das Modell nach Titel und Modellkennung, ob die Antwort gültig war, die Dauer, die gesendeten Fakten und die Rohantwort, wie sie kam ([Modellschritte](model-steps.md#was-festgehalten-wird)) |
+| Prompt-Vorlage, Version der Vorlage, Modell, Antwort des Modells, Dauer in Millisekunden, Gesendete Fakten, Rohantwort | der Modellaufruf, bei einer Regel mit Modellschritt: die Vorlage und ihre Version, das Modell nach Titel und Modellkennung (mit einem zweiten Modell beide, mit ` + ` verbunden), ob die Antwort gültig war, die Dauer, die gesendeten Fakten und die Rohantwort, wie sie kam ([Modellschritte](model-steps.md#was-festgehalten-wird)). Die kanonische Form listet außerdem jede Lesung mit Modell, Dauer, Gültigkeit oder Grund, Rohantwort und Reparaturen, und das Formular zeigt sie als Tabelle |
 | Bearbeitung, Bearbeitet von, Bearbeitet am, Eigene Werte, Begründung der Prüfung | ob eine Person die Entscheidung bestätigt, geändert oder abgelehnt hat, wer und wann, die Werte, die die Person gewählt hat, und die Begründung einer Ablehnung; bei einer Bestätigung oder Änderung, trotz welcher Prüfungen die Person bestätigt hat und was die Bestätigung angelegt hat, als JSON: `{"despite": [{"check", "code", "detail", "text"}], "remedied": [{"check", "doctype", "name"}]}`, wobei der Text der Satz ist, den die Person gelesen hat |
 | Rückgängig gemacht von, Rückgängig gemacht am, Begründung der Rücknahme | wer eine ausgeführte Entscheidung zurückgenommen hat, wann und warum; bei einer Entscheidung von Hand, wer ihren Beleg dort rückgängig gemacht hat, wo er gebucht wurde |
 | Übereinstimmung im Schattenbetrieb, Verglichen am, Grundlage des Vergleichs, Typ des verglichenen Dokuments, Verglichenes Dokument | für eine Entscheidung im Schattenbetrieb, ob das, was die Regel getan hätte, mit dem übereinstimmt, was getan wurde, wann das festgestellt wurde, auf welcher Grundlage und mit welchem Dokument verglichen |
@@ -136,10 +136,11 @@ Ein Dokument je Unternehmen, benannt nach dem Unternehmen.
 | Automatische Ausführung erlauben | der Hauptschalter: Solange er aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag |
 | Handelnder Benutzer | der Benutzer, in dessen Namen die App Dokumente erzeugt; das Feld bietet nur die Benutzer an, die handeln dürfen |
 | Modellschritte erlauben, Modell | ob Regeln mit Modellschritt freigegeben werden dürfen und welches Flow Model sie verwenden, gewählt aus der Liste der Modelle der Site |
+| Zweites Modell | optional: ein zweites Flow Model, dem jede Lesung ebenfalls gestellt wird, so dass eine Antwort nur zählt, wenn beide Modelle übereinstimmen; leer heißt ein Modell ([Modellschritte](model-steps.md#lesungen-und-ein-zweites-modell)) |
 
 Um Dokumente auszuwerten, braucht es einen handelnden Benutzer und den Tag, ab dem ausgewertet wird. Der handelnde Benutzer ist ein aktiver Systembenutzer mit der Rolle Automatisierungsbote; der Administrator und der Gast werden zurückgewiesen. Der handelnde Benutzer wird jedes Mal neu geprüft, wenn die App handelt, so dass ein Benutzer, der seit dem Speichern der Einstellungen deaktiviert wurde oder die Rolle verloren hat, nicht mehr handelt.
 
-Das Modell ist ein Flow Model des Flow-Moduls von Frappe, das aktiv ist und nicht für Embeddings gedacht. Das Feld Modell listet diese auf, sobald es sichtbar ist, auch bei einem neuen Dokument; hat die Site keines, sagt seine Beschreibung das. Auf einer Site, deren Frappe kein Flow-Modul hat, lässt sich die App installieren und arbeitet wie sonst, aber Modellschritte können nicht erlaubt und kein Modell gewählt werden.
+Das Modell und das zweite Modell sind je ein Flow Model des Flow-Moduls von Frappe, das aktiv ist und nicht für Embeddings gedacht; das zweite muss ein anderes sein als das erste und braucht das erste. Die Felder Modell und Zweites Modell listen diese auf, sobald es sichtbar ist, auch bei einem neuen Dokument; hat die Site keines, sagt seine Beschreibung das. Auf einer Site, deren Frappe kein Flow-Modul hat, lässt sich die App installieren und arbeitet wie sonst, aber Modellschritte können nicht erlaubt und kein Modell gewählt werden.
 
 ## Wer was tun darf
 

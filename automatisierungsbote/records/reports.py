@@ -132,6 +132,7 @@ REGISTER_COLUMNS = (
 	_column("decisions", "Decisions", "Int", width=100),
 	_column("first_decision", "First Decision", "Date", width=110),
 	_column("last_decision", "Last Decision", "Date", width=110),
+	_column("held_for_models", "Held for Models", "Int", width=110),
 )
 TRANSIT_COLUMNS = (
 	_column("line", "Line", "Data", width=240),
@@ -555,7 +556,7 @@ def register(
 	labels: Mapping[str, str] | None = None,
 ) -> list[dict[str, object]]:
 	"""Every rule version by key and version: what it is, who made and released it, the change that suspended or
-	retired it with its reason, and how many decisions rest on it with the days of the first and the last. The
+	retired it with its reason, and how many decisions rest on it with the days of the first and the last, and how many of them were held because the models of the company had no record for the gate (`gate_not_met_for_models`). The
 	trigger and the action read by `labels`, by their names, as the form of a rule offers them."""
 	labels = labels or {}
 	rows = []
@@ -596,6 +597,7 @@ def register(
 				"decisions": counted.get("count") or 0,
 				"first_decision": _day(counted.get("first")),
 				"last_decision": _day(counted.get("last")),
+				"held_for_models": counted.get("held") or 0,
 			}
 		)
 	return rows

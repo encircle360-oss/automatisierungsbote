@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 bb02be3b9cf56cfd8e1d3c075c16f12de4df418ec3cd7708ba9584b780fa436f -->
+<!-- translated from docs/en/operation.md sha256 6fac4cb61d80505c1ad87a45327a2f6076c559803508f56531b6ee1f94ccce6c -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -22,7 +22,7 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 1. Einen handelnden Benutzer anlegen: einen Systembenutzer, aktiv, mit der Rolle Automatisierungsbote und den Rollen, die die Aktionen der Pakete brauchen, um ihre Dokumente zu erzeugen; das Paket Buchhaltung braucht Accounts User. Ihn benutzt allein die App; er ist nicht der Administrator.
 2. Den handelnden Benutzer und den Tag eintragen, ab dem Dokumente ausgewertet werden, und Dokumente auswerten einschalten.
 3. Automatische Ausführung erlauben ausgeschaltet lassen, bis sich Regeln im Schattenbetrieb bewährt haben. Solange es aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag.
-4. Modellschritte nur mit einem Flow Model des Flow-Moduls von Frappe erlauben. Eine Site ohne Flow-Modul bietet kein Modell an, und Modellschritte bleiben aus. Welches Modell verwendet wird, und damit, wohin die Fakten gehen, die eine Vorlage sendet, wählt der Betreiber ([Modellschritte](model-steps.md#einrichtung)).
+4. Modellschritte nur mit einem Flow Model des Flow-Moduls von Frappe erlauben. Eine Site ohne Flow-Modul bietet kein Modell an, und Modellschritte bleiben aus. Welches Modell verwendet wird, und damit, wohin die Fakten gehen, die eine Vorlage sendet, wählt der Betreiber. Ein zweites Modell, optional, lässt eine Antwort nur zählen, wenn beide Modelle übereinstimmen; die Trefferquoten-Schwelle zählt dann je Menge der Modelle ([Modellschritte](model-steps.md#lesungen-und-ein-zweites-modell)).
 
 ## Regeln
 

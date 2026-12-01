@@ -4,14 +4,16 @@ agreed with what was done, and which the hit-rate gate reads back."""
 
 import hashlib
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import Decision, ModelCall, Subject
+from automatisierungsbote.core.gate import GateSubject, hit_rate_gate
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
+from automatisierungsbote.core.readings import model_set_identity
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.records.decisions import (
@@ -149,6 +151,49 @@ class AgreementTest(TestCase):
 					row | {"shadow_agreement": stored_value}, checks_passed=True, timezone="UTC"
 				)
 				self.assertIs(record.agreed, agreed)
+
+
+class SetOfModelsTest(TestCase):
+	IDENTITY = "Example Model (custom/example-model-1)"
+
+	def records(self):
+		"""Fifty-five shadow decisions as they were recorded before a company could name a second model: the model is
+		one identity, and a person agreed with every one, over more than a month."""
+		row = {
+			"rule_key": "note.fees",
+			"rule_hash": "a" * 64,
+			"prompt_template": "party.kind",
+			"template_version": 1,
+			"model": self.IDENTITY,
+			"shadow_agreement": "Agreed",
+		}
+		return [
+			shadow_record(
+				row | {"creation": datetime(2026, 10, 1, 9) + timedelta(days=index)},
+				checks_passed=True,
+				timezone="UTC",
+			)
+			for index in range(55)
+		]
+
+	def test_the_decisions_of_a_company_with_one_model_meet_the_gate_as_they_were_recorded(self):
+		subject = GateSubject(
+			"a" * 64, "party.kind", 1, model_set_identity((self.IDENTITY,)), rule_key="note.fees"
+		)
+		verdict = hit_rate_gate(subject, self.records())
+		self.assertEqual((verdict.passed, verdict.counted), (True, 55))
+
+	def test_a_second_model_or_another_model_is_another_set_with_nothing_counted(self):
+		for models in (
+			(self.IDENTITY, "Second Model (custom/example-model-2)"),
+			("Other Model (custom/example-model-3)",),
+		):
+			with self.subTest(models=models):
+				subject = GateSubject(
+					"a" * 64, "party.kind", 1, model_set_identity(models), rule_key="note.fees"
+				)
+				verdict = hit_rate_gate(subject, self.records())
+				self.assertEqual((verdict.passed, verdict.counted, verdict.ignored), (False, 0, 55))
 
 
 def shadow(**changes) -> dict:
