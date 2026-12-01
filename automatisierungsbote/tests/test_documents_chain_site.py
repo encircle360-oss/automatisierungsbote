@@ -3,13 +3,23 @@ that is read with its text and its pages, the e-invoice of a bundle, and the byt
 read it. Every file here is invented."""
 
 import json
+from types import SimpleNamespace
+from unittest import mock
 
 import frappe
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
+from automatisierungsbote import documents_upload
 from automatisierungsbote.packs.documents import chain_site, intake
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.helpers import as_user, user
-from automatisierungsbote.tests.test_documents_intake_site import FILE, IntakeTestCase, make_file
+from automatisierungsbote.tests.test_documents_intake_site import (
+	FILE,
+	Files,
+	IntakeTestCase,
+	Upload,
+	make_file,
+)
 
 TEXT = "Rechnung RE-2026-0042 Beispiel Handel GmbH ueber 119,00 EUR"
 
@@ -54,6 +64,73 @@ class ChainSiteTest(IntakeTestCase):
 		self.assertTrue(chain_site.file_bytes(name).startswith(b"%PDF"))
 		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
 			chain_site.file_bytes(name)
+
+
+class EngineReadsTheIntakeTest(IntakeTestCase):
+	"""The engine acts as the acting user of the company. A file of the intake is private and belongs to whoever put it
+	there, usually a bookkeeper, so the acting user reads it because it is a case of the company it acts for, and
+	reads nothing else through this path that it could not read anyway."""
+
+	protected = False
+
+	def setUp(self):
+		super().setUp()
+		if self.protected:
+			make_property_setter(
+				"Purchase Invoice", None, "protect_attached_files", 1, "Check", for_doctype=True
+			)
+			frappe.clear_cache(doctype="Purchase Invoice")
+			self.addCleanup(self.unprotect)
+
+	@staticmethod
+	def unprotect() -> None:
+		frappe.db.delete(
+			"Property Setter", {"doc_type": "Purchase Invoice", "property": "protect_attached_files"}
+		)
+		frappe.clear_cache(doctype="Purchase Invoice")
+
+	def upload(self, *uploads: Upload) -> list[str]:
+		with (
+			as_user(user("accounts_user")),
+			mock.patch.object(frappe, "request", SimpleNamespace(files=Files(*uploads)), create=True),
+		):
+			result = documents_upload.upload_documents(self.company)
+		return frappe.get_all(FILE, {"folder": result["folder"]}, pluck="name", order_by="creation, name")
+
+	def test_the_acting_user_reads_a_file_another_person_uploaded(self):
+		lead, member = self.upload(Upload("re.pdf", invented.pdf([TEXT])), Upload("re.xml", invented.cii()))
+		self.assertEqual(frappe.db.get_value(FILE, lead, "owner"), user("accounts_user"))
+		with as_user(user("acting")):
+			self.assertTrue(chain_site.file_bytes(lead).startswith(b"%PDF"))
+			self.assertTrue(chain_site.file_bytes(member))
+			found = chain_site.provide(frappe.get_doc(FILE, lead))
+		self.assertEqual((found["document_file"], found["document_text"]), (lead, TEXT))
+
+	def test_the_acting_user_reads_a_file_another_person_dropped_in_the_folder_of_the_company(self):
+		with as_user(user("accounts_user")):
+			name = make_file(
+				"rechnung.pdf", self.folder(f"{intake.INTAKE}/{self.company}"), invented.pdf([TEXT])
+			)
+		with as_user(user("acting")):
+			self.assertEqual(chain_site.provide(frappe.get_doc(FILE, name))["document_text"], TEXT)
+
+	def test_nothing_else_is_read_through_this_path(self):
+		with as_user(user("accounts_user")):
+			elsewhere = make_file("privat.pdf", "Home", invented.pdf([TEXT]))
+			clarify = make_file("unklar.pdf", intake.CLARIFY, invented.pdf([TEXT]))
+		for name in (elsewhere, clarify):
+			with as_user(user("acting")), self.assertRaises(frappe.PermissionError):
+				chain_site.file_bytes(name)
+		(lead,) = self.upload(Upload("re.pdf", invented.pdf([TEXT])))
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			chain_site.file_bytes(lead)
+		self.settings(self.company, acting_user=user("engine"))
+		with as_user(user("acting")), self.assertRaises(frappe.PermissionError):
+			chain_site.file_bytes(lead)
+
+
+class EngineReadsTheIntakeProtectedTest(EngineReadsTheIntakeTest):
+	protected = True
 
 
 class StarterRulesSiteTest(IntakeTestCase):
