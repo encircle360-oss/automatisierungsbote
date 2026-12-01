@@ -115,6 +115,9 @@ RECEIVED_FACT = "document_received"
 BUNDLE_FILES_FACT = "bundle_files"
 BUNDLE_HOLD_FACT = "bundle_hold"
 TEXT_DIFFERS_FACT = "einvoice_text_differs"
+ADDRESSEE_FACT = "addressee_kind"
+"""An e-invoice prints the buyer but not who the document is addressed to, which a reading says; where the e-invoice
+is the data, the addressee is what the master data say of its buyer (`master_kind`)."""
 NEITHER = "neither"
 
 
@@ -325,6 +328,12 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	structure = result.structure
 	master = reads.master_data(company) if structure is not None else None
 	kind = master_kind(structure, master) if structure is not None else NEITHER
+	if (
+		result.data_source == consensus.EINVOICE
+		and not made.get(ADDRESSEE_FACT)
+		and kind in schema.ADDRESSEE_KINDS
+	):
+		made[ADDRESSEE_FACT] = kind
 	prepared = line_accounts.prepare(result, kind)
 	match = SupplierMatch(None, supplier.MatchReason.NOT_FOUND)
 	seen = None
