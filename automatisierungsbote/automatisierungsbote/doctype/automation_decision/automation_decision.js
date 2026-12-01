@@ -154,8 +154,10 @@ function comparison_html(comparison) {
 
 function document_html(view) {
 	const unknown_html = view.document.unknown ? `<p class="abote-note">${e(view.document.unknown)}</p>` : "";
-	const doctype_html = e(__(view.document.link.doctype));
-	return `<p>${doctype_html} ${link_html(view.document.link, view.document.link.name)}</p>${rows_html(view.document.rows)}${unknown_html}`;
+	const link = view.document.link;
+	const doctype_html = e(__(link.doctype));
+	const name_html = link.readable === false ? e(link.name) : link_html(link, link.name);
+	return `<p>${doctype_html} ${name_html}</p>${rows_html(view.document.rows)}${unknown_html}`;
 }
 
 // A sentence in pieces, each a text or a link to the document it names.
@@ -762,6 +764,9 @@ function show(frm) {
 			add_style();
 			frm.dashboard.add_section(presentation_html(frm, message));
 			frm.page.set_indicator(message.status.label, message.status.color);
+			if (message.document.link.label) {
+				frm.page.set_title(message.document.link.label);
+			}
 			add_review_buttons(frm, message);
 		}
 		const asked_html = model_step_html(frm);
