@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 06ce5dfb64f808c7035dee15eeecafccaca8fa6b2325a295db479dbf51079504 -->
+<!-- translated from docs/en/data-model.md sha256 de67c5e51f32c6d1c7c7509e4e06129b083e65555d25bbc25c363d9beb0cc137 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -85,7 +85,7 @@ Eine Entscheidung ist das Protokoll einer Auswertung eines Dokuments, so wie der
 | Prompt-Vorlage, Version der Vorlage, Modell, Antwort des Modells, Dauer in Millisekunden, Gesendete Fakten, Rohantwort | der Modellaufruf, bei einer Regel mit Modellschritt: die Vorlage und ihre Version, das Modell nach Titel und Modellkennung (mit einem zweiten Modell beide, mit ` + ` verbunden), ob die Antwort gültig war, die Dauer, die gesendeten Fakten und die Rohantwort, wie sie kam ([Modellschritte](model-steps.md#was-festgehalten-wird)). Die kanonische Form listet außerdem jede Lesung mit Modell, Dauer, Gültigkeit oder Grund, Rohantwort und Reparaturen, und das Formular zeigt sie als Tabelle |
 | Bearbeitung, Bearbeitet von, Bearbeitet am, Eigene Werte, Begründung der Prüfung | ob eine Person die Entscheidung bestätigt, geändert oder abgelehnt hat, wer und wann, die Werte, die die Person gewählt hat, und die Begründung einer Ablehnung; bei einer Bestätigung oder Änderung, trotz welcher Prüfungen die Person bestätigt hat und was die Bestätigung angelegt hat, als JSON: `{"despite": [{"check", "code", "detail", "text"}], "remedied": [{"check", "doctype", "name"}]}`, wobei der Text der Satz ist, den die Person gelesen hat |
 | Rückgängig gemacht von, Rückgängig gemacht am, Begründung der Rücknahme | wer eine ausgeführte Entscheidung zurückgenommen hat, wann und warum; bei einer Entscheidung von Hand, wer ihren Beleg dort rückgängig gemacht hat, wo er gebucht wurde |
-| Übereinstimmung im Schattenbetrieb, Verglichen am, Grundlage des Vergleichs, Typ des verglichenen Dokuments, Verglichenes Dokument | für eine Entscheidung im Schattenbetrieb, ob das, was die Regel getan hätte, mit dem übereinstimmt, was getan wurde, wann das festgestellt wurde, auf welcher Grundlage und mit welchem Dokument verglichen |
+| Übereinstimmung im Schattenbetrieb, Verglichen am, Grundlage des Vergleichs, Typ des verglichenen Dokuments, Verglichenes Dokument | für eine Entscheidung im Schattenbetrieb, ob das, was die Regel getan hätte, mit dem übereinstimmt, was getan wurde, wann das festgestellt wurde, auf welcher Grundlage und mit welchem Dokument verglichen; bei einer Entscheidung einer Aktion, die an einem Entwurf arbeitet, der Entwurf, auf den sie wartet, bis eine Person ihn einreicht, löscht oder storniert, und danach derselbe Vergleich ([Entwürfe](#entwürfe)) |
 | Kanonische Form, Prüfsumme | die Entscheidung, wie der Kern sie getroffen hat, als kanonisches JSON mit jeder Regel, auf der sie beruht, und ihr SHA-256 |
 
 Eine Entscheidung, die auf mehreren Regeln beruht, weil mehrere passen oder passen könnten, verlinkt keine davon; ihre kanonische Form hält jede mit Schlüssel, Version und Hash fest.
@@ -111,6 +111,18 @@ Die Schaltfläche Überprüfen einer Entscheidung, die jeder nutzen kann, der si
 Eine Entscheidung im Modus Schatten sagt, was die Regel getan hätte, ohne es zu tun. Ob das mit dem übereinstimmt, was stattdessen getan wurde, wird einmal an der Entscheidung festgehalten: Unbekannt, bis verglichen wurde, dann Übereinstimmend oder Abweichend, mit der Zeit, einem Begründungscode als Grundlage des Vergleichs und dem Dokument, mit dem verglichen wurde. Den Vergleich hält nur der Code der App, der Engine und der Pakete fest; es gibt dafür keine Schaltfläche und keine Methode des Desks oder von REST. Nur eine Schattenentscheidung, die nicht ausgeführt wurde, wird verglichen. Derselbe Vergleich ein zweites Mal ändert nichts; ein anderes Ergebnis wird zurückgewiesen, es sei denn, das verglichene Dokument wurde inzwischen storniert oder gelöscht, was einen neuen Vergleich erlaubt. Das verglichene Dokument wird genannt, nicht verlinkt, so dass es wie gewohnt gelöscht werden kann.
 
 Die Trefferquoten-Schwelle zählt nur Schattenentscheidungen, die Übereinstimmend oder Abweichend sind und deren Prüfungen bestanden haben, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt (`Check.confirmation_only`); eine Entscheidung, die noch Unbekannt ist, zählt nicht.
+
+### Entwürfe
+
+Eine Aktion, die an einem Entwurf arbeitet, legt ein Dokument an, das noch nicht eingereicht ist und der Vorschlag selbst ist ([Engine](engine.md#entwurfs-aktionen)). Die Entscheidung hält ihn ohne eigenes Feld fest: Solange sie auf den Entwurf wartet, ist sie ein Vorschlag, der nicht ausgeführt, geprüft oder verglichen ist, und Typ des verglichenen Dokuments und Verglichenes Dokument nennen den Entwurf, als Name und nicht als Verweis, damit eine Person den Entwurf löschen kann. Ein Kommentar am Entwurf nennt die Entscheidung mit einem Link. Höchstens eine Entscheidung eines Dokuments nennt einen Entwurf: Eine neuere übernimmt ihn, und ein zurückgelassener Entwurf bleibt bei der Entscheidung, die ihn zuletzt genannt hat.
+
+Was die Entscheidung festhält, sobald der Entwurf erledigt ist:
+
+- **Eingereicht:** ausgeführt, mit dem eingereichten Dokument als Erzeugtem Dokument; geprüft als Bestätigt von der Person, die eingereicht hat, wenn der Entwurf mit dem Vorschlag übereinstimmt, und als Geändert, wenn nicht, mit den Feldern, die abweichen, als Eigenen Werten (`{"differences": [{"field", "proposed", "submitted"}]}`, die das Formular auflistet); und der Vergleich, Übereinstimmend oder Abweichend mit seiner Grundlage und dem eingereichten Dokument als verglichenem Dokument. Bestätigen reicht einen unberührten Entwurf ein, wie er dasteht, und hält dasselbe Ergebnis fest; einen Entwurf, den eine Person geändert hat, reicht sie am Entwurf selbst ein, und Ändern wird für die Aktion abgelehnt.
+- **Gelöscht oder storniert:** geprüft als Abgelehnt durch den handelnden Benutzer mit der Begründung „The draft ... was deleted.“ oder „... was cancelled.“, der Vergleich Abweichend mit der Grundlage `draft_deleted` oder `draft_cancelled`, und kein Dokument genannt.
+- **Von einer Person abgelehnt, oder der Fall von Hand erledigt oder nicht mehr vorgeschlagen:** Ein Entwurf, den niemand geändert hat, wird verworfen und nicht mehr genannt; jeder andere Entwurf bleibt, und die Entscheidung nennt ihn weiter.
+
+Die Trefferquoten-Schwelle zählt die Entscheidungen einer Entwurfs-Aktion, die verglichen wurden, wie sie Schattenentscheidungen zählt.
 
 ### Entscheidungen von Hand
 
