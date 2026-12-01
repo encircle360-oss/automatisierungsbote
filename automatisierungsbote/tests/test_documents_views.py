@@ -147,6 +147,22 @@ class InvoiceViewTest(TestCase):
 		self.assertEqual(amounts, [("", "19.00 EUR"), ("19.00 EUR", "")])
 		self.assert_balanced(view)
 
+	def test_a_decision_recorded_before_the_tax_of_each_account_shows_its_tax_rows_as_they_were(self):
+		preview = {
+			"currency": "EUR",
+			"expected": {"net": "100.00", "gross": "119.00"},
+			"tax_rows": [
+				{"account_head": "1576", "rate": "19", "add_deduct_tax": "Add"},
+				{"account_head": "1577", "tax_amount": "-5.00", "add_deduct_tax": "Add"},
+			],
+		}
+		_payable, rate, negative = (
+			views.describe_invoice(preview).voucher.lines[-1],
+			*views.describe_invoice(preview).voucher.lines[:2],
+		)
+		self.assertEqual((read(rate.debit), read(rate.credit)), ("19.00 EUR", ""))
+		self.assertEqual((read(negative.debit), read(negative.credit)), ("", "5.00 EUR"))
+
 	def assert_balanced(self, view) -> None:
 		def total(side: str) -> Decimal:
 			return sum(
