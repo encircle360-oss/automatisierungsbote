@@ -2,6 +2,7 @@
 second; the answer counts only when the readings do not contradict each other; every reading is recorded; and an
 earlier call of the case is reused without asking a model again."""
 
+from dataclasses import replace
 from decimal import Decimal
 from unittest import TestCase
 
@@ -55,15 +56,18 @@ class Script:
 	"""Stands in for the adapter of one model: answers each call with the next of its answers, each a text or a
 	pair of text and failure, and keeps the questions."""
 
-	def __init__(self, model: str, *answers: str | tuple[str, str], duration: int = 100):
+	def __init__(
+		self, model: str, *answers: str | tuple[str, str], duration: int = 100, tokens: tuple | None = None
+	):
 		self.model, self.answers, self.duration = model, list(answers), duration
+		self.tokens = tokens or (None, None)
 		self.questions: list[Question] = []
 
 	def __call__(self, question: Question) -> RawAnswer:
 		self.questions.append(question)
 		answer = self.answers.pop(0)
 		text, failure = (answer, "") if isinstance(answer, str) else answer
-		return RawAnswer(text, self.model, self.duration, failure)
+		return RawAnswer(text, self.model, self.duration, failure, *self.tokens)
 
 
 def asking(
@@ -416,6 +420,24 @@ def stored(call: ModelCall) -> StoredCall:
 	)
 
 
+class UsageTest(TestCase):
+	def test_each_reading_records_the_tokens_its_provider_reported(self):
+		script = Script(FIRST, SUPPLIER, SUPPLIER, tokens=(1500, 40))
+		decision = asking(classification(readings=READINGS), STEP, script)
+		self.assertEqual(
+			[(item.tokens_in, item.tokens_out, item.reused) for item in decision.model_call.readings],
+			[(1500, 40, False), (1500, 40, False)],
+		)
+		silent = asking(classification(), STEP, Script(FIRST, SUPPLIER))
+		self.assertEqual(
+			(silent.model_call.readings[0].tokens_in, silent.model_call.readings[0].tokens_out), (None, None)
+		)
+
+	def test_a_failed_reading_keeps_what_its_provider_reported(self):
+		decision = asking(classification(), STEP, Script(FIRST, ("", "model_timeout"), tokens=(900, None)))
+		self.assertEqual(decision.model_call.readings[0].tokens_in, 900)
+
+
 class ReuseTest(TestCase):
 	def asked(self, template=None, step=STEP, answers=((SUPPLIER, SUPPLIER), (SUPPLIER, SUPPLIER))):
 		template = template or classification(readings=READINGS)
@@ -428,7 +450,9 @@ class ReuseTest(TestCase):
 		decision = asking(template, STEP, None, None, previous=stored(before.model_call), two=True)
 		self.assertEqual(codes(decision), ["certain"])
 		call = decision.model_call
-		self.assertEqual(call.readings, before.model_call.readings)
+		self.assertEqual(
+			call.readings, tuple(replace(item, reused=True) for item in before.model_call.readings)
+		)
 		self.assertEqual((call.answer, call.model), (ModelAnswer.VALID, before.model_call.model))
 		self.assertEqual(decision.facts["party_kind"], "supplier")
 
@@ -437,7 +461,10 @@ class ReuseTest(TestCase):
 		self.assertEqual(before.reasons[-1].code, "readings_disagree")
 		again = asking(classification(readings=READINGS), STEP, None, previous=stored(before.model_call))
 		self.assertEqual(codes(again), ["model_no_answer", "readings_disagree"])
-		self.assertEqual(again.model_call.readings, before.model_call.readings)
+		self.assertEqual(
+			again.model_call.readings,
+			tuple(replace(item, reused=True) for item in before.model_call.readings),
+		)
 
 	def test_a_stored_answer_that_was_invalid_stays_invalid_without_asking(self):
 		before = asking(classification(), STEP, Script(FIRST, "no JSON"))
@@ -459,7 +486,8 @@ class ReuseTest(TestCase):
 		again = asking(classification(readings=READINGS), STEP, script, previous=stored(before.model_call))
 		self.assertEqual([item.prompt for item in script.questions], ["prompt of the pages"])
 		self.assertEqual(again.model_call.answer, ModelAnswer.VALID)
-		self.assertEqual(again.model_call.readings[0], before.model_call.readings[0])
+		self.assertEqual(again.model_call.readings[0], replace(before.model_call.readings[0], reused=True))
+		self.assertFalse(again.model_call.readings[1].reused)
 
 	def test_a_reading_missing_without_a_way_to_ask_is_no_answer_and_nothing_is_asked(self):
 		before = asking(

@@ -322,6 +322,16 @@ class RawAnswerTest(TestCase):
 				RawAnswer(*arguments)
 
 
+class RawAnswerUsageTest(TestCase):
+	def test_a_raw_answer_carries_the_tokens_the_provider_reported_and_nothing_where_it_reported_none(self):
+		raw = RawAnswer("{}", "example-model", 10, tokens_in=1200, tokens_out=80)
+		self.assertEqual((raw.tokens_in, raw.tokens_out), (1200, 80))
+		self.assertEqual(RawAnswer("{}", "example-model", 10).tokens_in, None)
+		for changes in ({"tokens_in": -1}, {"tokens_out": 1.5}, {"tokens_in": True}, {"tokens_out": "80"}):
+			with self.subTest(changes=changes), self.assertRaises(InvalidQuestion):
+				RawAnswer("{}", "example-model", 10, **changes)
+
+
 class ReadChoiceTest(TestCase):
 	def test_a_label_or_a_value_from_the_allowed_set_is_valid(self):
 		reading = read_answer(classification(), answer(answer="fee"), "row_kind")
