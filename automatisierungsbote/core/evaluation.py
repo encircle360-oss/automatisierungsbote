@@ -138,11 +138,15 @@ def isolated(step: str, call: Callable[[], object]) -> object:
 @dataclass(frozen=True)
 class ReleasedRule:
 	"""A released rule version of the company as the site stores it: the key, version and hash it was released
-	with, its mode, and the rule read from its fields, or None when they no longer read as a rule."""
+	with, its mode, and the rule read from its fields, or None when they no longer read as a rule. `unproven` is, for
+	a rule with a model step that is Automatic, the set of models the hit-rate gate has no record for: the site
+	then passes the rule in the mode Shadow, so that the case counts for the gate of that set, and the decision
+	names the set with the reason `gate_not_met_for_models`."""
 
 	ref: RuleRef
 	mode: Mode
 	rule: Rule | None = None
+	unproven: str = ""
 
 
 type Ask = Callable[[Question], RawAnswer]
@@ -565,6 +569,8 @@ def evaluate_case(
 		if rule.model_step is not None:
 			asked = _model_step(case, registry, rule, collected.facts, guard)
 			model_call = asked.call
+			if released.unproven:
+				reasons.append(Reason("gate_not_met_for_models", released.unproven))
 			if asked.reason is not None:
 				reasons.append(asked.reason)
 			facts = freeze({**collected.facts, **asked.facts})  # type: ignore[assignment]

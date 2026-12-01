@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 6a1ca39ebee957a0044eb7a5458ebcea96e4c9f2aec5a6367ef7800c4c8a5126 -->
+<!-- translated from docs/en/engine.md sha256 5398f805438c0d207479484eb8f852daff3f395b0509e1698ad91d058ab107f9 -->
 # Engine
 
 [English](../en/engine.md)
@@ -55,7 +55,7 @@ Nur die neueste Generation wird bearbeitet: Ein Vorschlag, den eine spätere Aus
 - **Vorschlag:** Die Entscheidung wird festgehalten und wartet in der Liste der offenen Vorschläge.
 - **Automatisch:** Die Aktion wird nur ausgeführt, wenn der Fall sicher ist und Automatische Ausführung erlauben des Unternehmens eingeschaltet ist; sonst ist die Entscheidung ein Vorschlag.
 
-Eine Regel mit Modellschritt stellt ihrem Modell über den Adapter für Modelle eine begrenzte Frage, bevor ihre Vorschau gebaut wird: einmal je Entscheidung, nur wenn ihre Bedingungen zutreffen und das Unternehmen Modellschritte erlaubt, und nie neben einer zutreffenden Regel ohne Modellschritt, hinter die sie zurücktritt. Ein Fall ohne gültige Antwort ist höchstens ein Vorschlag. [Modellschritte](model-steps.md) beschreibt es.
+Eine Regel mit Modellschritt stellt ihrem Modell über den Adapter für Modelle eine begrenzte Frage, bevor ihre Vorschau gebaut wird: einmal je Entscheidung, nur wenn ihre Bedingungen zutreffen und das Unternehmen Modellschritte erlaubt, und nie neben einer zutreffenden Regel ohne Modellschritt, hinter die sie zurücktritt. Ein Fall ohne gültige Antwort ist höchstens ein Vorschlag. Eine Regel mit Modellschritt im Modus Automatisch führt nur aus, solange die Trefferquoten-Schwelle für die Regelversion, die Version der Vorlage und die Menge der Modelle des Unternehmens, wie sie jetzt sind, erfüllt ist; wird das Modell oder das Zweite Modell geändert, werden ihre Fälle im Modus Schatten mit dem Grund `gate_not_met_for_models` entschieden, bis die neue Menge ihr Protokoll hat. [Modellschritte](model-steps.md) beschreibt es.
 
 ### Der Durchlauf
 

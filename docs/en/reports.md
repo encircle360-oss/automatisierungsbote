@@ -17,7 +17,7 @@ The figures are computed by pure functions over plain records (`records/reports.
 
 The filters are the company, From Month and To Month, and List the Postings. The range is widened to whole months, from the first day of the month of From Month to the last day of the month of To Month; without them it is the previous and the current month.
 
-**The month of a decision** is the month of the date of the document it is about, by the date field its trigger names: for a Bank Transaction its date, which is also the posting date of every voucher of the accounting pack. A decision about a document type without such a field belongs to the day it was made. A decision by hand, which records a voucher a person posted ([Data model](data-model.md#decisions-by-hand)), is no posting of the app and is neither counted nor listed.
+**The month of a decision** is the month of the date of the document it is about, by the date field its trigger names: for a Bank Transaction its date, which is also the posting date of every voucher of the accounting pack. A decision about a document type without such a field, or whose trigger computes the date of its documents (`date_of`), belongs to the day it was made, because a query cannot read a computed date; such decisions are listed and counted, by that day. A decision by hand, which records a voucher a person posted ([Data model](data-model.md#decisions-by-hand)), is no posting of the app and is neither counted nor listed.
 
 ### The counts
 
@@ -103,6 +103,7 @@ The filter is the company. The report lists every rule version of the company, b
 | Released By, Released At | who submitted it, and when, from its Version log |
 | Suspended or Retired, Suspended or Retired At, Reason | for a version that is suspended or retired now, the change that brought it there, with its time and the reason given, such as "Replaced by version 2" for a version that a newer release retired |
 | Decisions, First Decision, Last Decision | the decisions that rest on the version alone, and the days the first and the last were made |
+| Held for Models | how many of them were held because the models of the company had no record for the hit-rate gate yet (`gate_not_met_for_models`, [Model steps](model-steps.md#automatic-execution)) |
 
 The history comes from the Version log of the rule, which records every change of state and mode with the reason given, who made it and when ([Data model](data-model.md#states-and-modes)). The log writes a state or a mode in the language of whoever changed it; the report reads the words of English, of the language of the site and of the reader, and of the languages of the people who changed the rules, back to the state or mode. A decision that rests on several rules counts for none of them.
 

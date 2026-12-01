@@ -34,6 +34,7 @@ DECISION = "Automation Decision"
 RULE = "Automation Rule"
 GL_ENTRY = "GL Entry"
 LIMIT = 10000
+HELD = "gate_not_met_for_models"
 """The most decisions, rules or transfer legs one run of a report reads."""
 FIELDS = (
 	"name",
@@ -312,7 +313,17 @@ def _statistics(company: str, names: list[str]) -> dict[str, dict]:
 		.groupby(decision.rule)
 		.run(as_dict=True)
 	)
-	return {row.rule: row for row in rows}
+	held = (
+		frappe.qb.from_(decision)
+		.select(decision.rule, Count(decision.name).as_("count"))
+		.where(decision.company == company)
+		.where(decision.rule.isin(names))
+		.where(decision.reasons.like(f'%"code":"{HELD}"%'))
+		.groupby(decision.rule)
+		.run(as_dict=True)
+	)
+	counts = {row.rule: row.count for row in held}
+	return {row.rule: row | {"held": counts.get(row.rule, 0)} for row in rows}
 
 
 def rule_register(filters: object = None):

@@ -54,7 +54,7 @@ Only the latest generation is handled: a proposal that a later evaluation of its
 - **Proposal:** the decision is recorded and waits in the queue of open proposals.
 - **Automatic:** the action is executed only when the case is certain and the company's Allow Automatic Execution is on; otherwise the decision is a proposal.
 
-A rule with a model step asks its model one bounded question through the model adapter before its preview is built: once per decision, only when its conditions match and the company allows model steps, and never beside a rule without a model step that matches, to which it yields. A case without a valid answer is at most a proposal. [Model steps](model-steps.md) describes it.
+A rule with a model step asks its model one bounded question through the model adapter before its preview is built: once per decision, only when its conditions match and the company allows model steps, and never beside a rule without a model step that matches, to which it yields. A case without a valid answer is at most a proposal. A rule with a model step in the mode Automatic executes only while the hit-rate gate is met for the rule version, the template version and the set of models of the company as they are now; when the Model or the Second Model is changed, its cases are decided in the mode Shadow with the reason `gate_not_met_for_models` until the new set has its record. [Model steps](model-steps.md) describes it.
 
 ### The sweep
 

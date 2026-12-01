@@ -43,7 +43,15 @@ from frappe.query_builder.functions import Max
 from frappe.utils import add_to_date, getdate, now_datetime, strip_html
 from pypika.terms import Criterion
 
-from automatisierungsbote import access, decisions, flow_adapter, messages, parameter_links, site_registry
+from automatisierungsbote import (
+	access,
+	decisions,
+	flow_adapter,
+	messages,
+	parameter_links,
+	rules,
+	site_registry,
+)
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	acting_user,
 	model_of,
@@ -132,6 +140,10 @@ ATTEMPTS_SECONDS = 86400
 count is kept: after a day the sweep takes the document up again."""
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
+GATE_KEY = "automatisierungsbote:gate:{rule}:{hash}:{models}"
+GATE_SECONDS = 300
+"""The cache key of whether the hit-rate gate is met for a rule version and the set of models of its company, and
+for how long the answer is kept."""
 SETTINGS_FIELDS = (
 	"evaluation_enabled",
 	"evaluate_from",
@@ -527,6 +539,9 @@ def _released(registry: Registry, doc) -> ReleasedRule:
 		mode = from_stored(MODES, doc.mode)
 	except StoredValueError:
 		return ReleasedRule(ref, Mode.PROPOSAL)
+	unproven = ""
+	if mode == Mode.AUTOMATIC and doc.prompt_template and not _proven(doc):
+		mode, unproven = Mode.SHADOW, _models_of(doc)
 	try:
 		rows = [
 			ConditionRow(row.condition_group, row.fact, row.operator, row.value, row.second_value)
@@ -537,7 +552,36 @@ def _released(registry: Registry, doc) -> ReleasedRule:
 		rule = rule_from_fields(fields, to_conditions(rows, types))
 	except Exception:
 		rule = None
-	return ReleasedRule(ref, mode, rule)
+	return ReleasedRule(ref, mode, rule, unproven=unproven)
+
+
+def _models_of(doc) -> str:
+	"""The set of models of the company of a rule as the gate counts it, for the reason that names it; a name that
+	cannot be read gives a dash."""
+	try:
+		return rules.gate_subject(doc).model or "-"
+	except Exception:
+		return "-"
+
+
+def _proven(doc) -> bool:
+	"""Whether the hit-rate gate is met for the rule version, the template version and the set of models of the
+	company as they are now, so that a rule with a model step in the mode Automatic may execute. The answer is kept
+	in the cache for `GATE_SECONDS` under a key that names the rule version, its hash and the set of models, so that
+	a change of any of them is asked at once and the decisions of the rule are read once in a while, not for each
+	evaluation. A gate that cannot be read is not met, and that answer is not kept."""
+	try:
+		key = GATE_KEY.format(rule=doc.name, hash=doc.content_hash, models=rules.gate_subject(doc).model)
+		with suppress(Exception):
+			kept = frappe.cache.get_value(key, use_local_cache=False)
+			if kept is not None:
+				return bool(kept)
+		passed = bool(rules.gate_verdict(doc).passed)
+	except Exception:
+		return False
+	with suppress(Exception):
+		frappe.cache.set_value(key, int(passed), expires_in_sec=GATE_SECONDS)
+	return passed
 
 
 def _standing(subject_type: str, subject: str) -> bool:

@@ -1315,3 +1315,5 @@ The second model must be another Flow Model than the first.,Das zweite Modell mu
 Reading,Lesung
 Readings,Lesungen
 Repairs,Reparaturen
+"The rule is Automatic, but its models ({detail}) have no shadow record that meets the hit-rate gate yet: nothing was executed, and the case counts as a shadow decision for them.","Die Regel ist Automatisch, aber für ihre Modelle ({detail}) liegt noch kein Schattenprotokoll vor, das die Trefferquoten-Schwelle erfüllt: Nichts wurde ausgeführt, und der Fall zählt für sie als Schattenentscheidung."
+Held for Models,Gehalten für Modelle

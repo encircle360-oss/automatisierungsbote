@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 efe3db980040477f5cb42bb5e89638fe04e6411d3ef9bd748a599c7d617bf854 -->
+<!-- translated from CHANGELOG.md sha256 9bb5fe72f9ccd28d06ea9aade2b0318f75c82a51d28cec980b7c046b51c2295f -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -26,7 +26,8 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Geändert
 
-- Die Trefferquoten-Schwelle zählt je Regelversion, Version der Vorlage und Menge der Modelle, jedes Modell nach Titel und Modellkennung; ein zweites Modell beginnt die Zählung bei null. Ein Unternehmen mit einem Modell wird genau wie vorher gezählt, eine Regel, die Automatisch erreicht hat, behält also ihren Nachweis ([Modellschritte](docs/de/model-steps.md#automatische-ausführung)).
+- Die Trefferquoten-Schwelle zählt je Regelversion, Version der Vorlage und Menge der Modelle, jedes Modell nach Titel und Modellkennung; ein zweites Modell beginnt die Zählung bei null. Ein Unternehmen mit einem Modell wird genau wie vorher gezählt, eine Regel, die Automatisch erreicht hat, behält also ihren Nachweis. Eine Regel mit Modellschritt im Modus Automatisch führt nur aus, solange die Schwelle für die Menge der Modelle, wie sie jetzt ist, erfüllt ist (die Antwort bleibt fünf Minuten im Cache); nach einer Änderung des Modells oder des Zweiten Modells werden ihre Fälle im Modus Schatten mit dem Grund `gate_not_met_for_models` entschieden, zählen für die neue Menge und führen nichts aus, und das Regelregister zählt sie (Gehalten für Modelle) ([Modellschritte](docs/de/model-steps.md#automatische-ausführung)).
+- Die Berichte listen die Entscheidungen über Dokumente, deren Auslöser ihr Datum berechnet, mit dem Tag, an dem sie getroffen wurden ([Berichte](docs/de/reports.md)).
 - Der Timeout des Auswertungsauftrags folgt den Modellaufrufen, die eine Auswertung nacheinander macht: der längste Aufruf einer Vorlage für jede ihrer Lesungen und jedes von zwei Modellen, plus die Reserve ([Engine](docs/de/engine.md#was-einen-auftrag-begrenzt)).
 - Das erneute Auswerten eines Dokuments, durch Erneut auswerten oder nach einem Wechsel des Modus, nimmt die gespeicherten Lesungen seiner früheren Entscheidung, wo sie noch passen, und fragt ein Modell nur nach dem, was fehlt.
 - Ein Datensatz, der tolerant gelesen wird, wird in der Frage selbst so erklärt (`Question.tolerant`) und nicht mehr über sein Feld-Tupel. Eine Entscheidung von Hand nimmt das Unternehmen ihres Dokuments vom Auslöser, so dass ein Auslöser mit berechnetem Unternehmen funktioniert; die Berichte lassen einen Auslöser mit berechnetem Datum aus dem Join über ein Datumsfeld heraus.
