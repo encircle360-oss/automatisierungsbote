@@ -42,6 +42,27 @@ def clean_folder() -> None:
 		frappe.delete_doc(FILE, FOLDER, ignore_permissions=True, force=True)
 
 
+QUEUE = "Attachment Queue"
+
+
+def make_entry(name: str = "upload.pdf") -> tuple[str, str]:
+	"""A file as the framework's upload does it: a File in the Attachments folder and an entry of the upload queue for a
+	Purchase Invoice, which attaches the file to itself. Returns the entry and its File."""
+	file = frappe.get_doc(
+		{
+			"doctype": FILE,
+			"file_name": name,
+			"content": invented.pdf([f"Rechnung {name} {frappe.generate_hash(length=8)}"]),
+			"is_private": 1,
+			"folder": actions_site.FILED,
+		}
+	).insert(ignore_permissions=True)
+	entry = frappe.get_doc(
+		{"doctype": QUEUE, "document_type": INVOICE, "source_file": file.file_url}
+	).insert()
+	return entry.name, file.name
+
+
 def make_file(name: str = "rechnung.pdf") -> str:
 	intake_site.ensure_folders()
 	intake_site.ensure_folder(FOLDER)
@@ -338,6 +359,128 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		)
 		actions_site.release_files(frappe.get_doc(INVOICE, reference["name"]))
 		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), reference["name"])
+
+	def test_a_draft_made_from_an_upload_files_the_entry_through_the_framework_and_keeps_one_copy(self):
+		entry, file = make_entry()
+		url = frappe.db.get_value(FILE, file, "file_url")
+		preview = self.preview(file)
+		reference = actions_site.prepare(preview, None)
+		self.assertEqual(frappe.db.get_value(QUEUE, entry, "created_document"), reference["name"])
+		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), entry)
+		copies = frappe.get_all(
+			FILE, {"attached_to_doctype": INVOICE, "attached_to_name": reference["name"], "file_url": url}
+		)
+		self.assertEqual(len(copies), 1)
+		actions_site.prepare(preview, reference)
+		self.assertEqual(frappe.db.count(FILE, {"attached_to_name": reference["name"], "file_url": url}), 1)
+		self.assertEqual(
+			frappe.db.count(FILE, {"attached_to_name": reference["name"], "file_name": record.FILE_NAME}), 1
+		)
+		self.assertTrue(frappe.get_doc(FILE, file).get_content())
+
+	def test_an_upload_a_person_filed_meanwhile_is_refused_with_the_reason_of_the_framework(self):
+		entry, file = make_entry()
+		other = actions_site.prepare(self.preview(make_file()), None)
+		frappe.get_doc(QUEUE, entry).link_to_document(other["name"])
+		with self.assertRaises(actions_site.Refused) as refused:
+			actions_site.prepare(self.preview(file), None)
+		self.assertIn("filed meanwhile", str(refused.exception))
+		self.assertEqual(frappe.db.get_value(QUEUE, entry, "created_document"), other["name"])
+
+	def test_a_draft_made_from_an_upload_that_a_person_deletes_returns_the_entry_to_the_queue(self):
+		entry, file = make_entry()
+		url = frappe.db.get_value(FILE, file, "file_url")
+		reference = actions_site.prepare(self.preview(file), None)
+		frappe.delete_doc(INVOICE, reference["name"])
+		self.assertFalse(frappe.db.get_value(QUEUE, entry, "created_document"))
+		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), entry)
+		self.assertEqual(frappe.db.count(FILE, {"file_url": url}), 1)
+		self.assertTrue(frappe.get_doc(FILE, file).get_content())
+
+	def test_the_draft_of_a_decision_that_is_deleted_says_so_at_the_entry_and_keeps_the_copy_for_the_deletion(
+		self,
+	):
+		entry, file = make_entry()
+		url = frappe.db.get_value(FILE, file, "file_url")
+		reference = actions_site.prepare(self.preview(file), None)
+		frappe.db.set_value(INVOICE, reference["name"], "automation_decision", "x", update_modified=False)
+		document = frappe.get_doc(INVOICE, reference["name"])
+		actions_site.release_files(document)
+		self.assertEqual(frappe.db.count(FILE, {"file_url": url}), 2)
+		self.assertTrue(
+			frappe.db.exists(
+				"Comment",
+				{"reference_doctype": QUEUE, "reference_name": entry, "content": ["like", "%deleted%"]},
+			)
+		)
+
+	def test_a_draft_that_is_discarded_by_the_rules_gives_an_upload_back_without_a_second_copy(self):
+		entry, file = make_entry()
+		url = frappe.db.get_value(FILE, file, "file_url")
+		reference = actions_site.prepare(self.preview(file), None)
+		actions_site.discard(reference, "test")
+		self.assertFalse(frappe.db.exists(INVOICE, reference["name"]))
+		self.assertFalse(frappe.db.get_value(QUEUE, entry, "created_document"))
+		self.assertEqual(frappe.db.count(FILE, {"file_url": url}), 1)
+		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), entry)
+
+	def test_an_upload_that_is_a_copy_of_an_invoice_is_filed_against_that_invoice(self):
+		first = make_file()
+		reference = actions_site.prepare(self.preview(first), None)
+		actions_site.submit(reference)
+		entry, file = make_entry("copy.pdf")
+		done = actions_site.attach_to_invoice(
+			{
+				"kind": "duplicate",
+				"target": reference["name"],
+				"files": [{"file": file}],
+				"record": None,
+			}
+		)
+		self.assertEqual(frappe.db.get_value(QUEUE, entry, "created_document"), reference["name"])
+		self.assertTrue(frappe.db.exists(FILE, file))
+		(item,) = json.loads(done["files"])
+		self.assertEqual(item["entry"], entry)
+		self.assertEqual(frappe.db.get_value(FILE, item["new"], "attached_to_name"), reference["name"])
+		if self.protected:
+			with self.assertRaises(actions_site.Refused):
+				actions_site.undo_attachment(done, "test")
+			self.assertEqual(frappe.db.get_value(QUEUE, entry, "created_document"), reference["name"])
+		else:
+			actions_site.undo_attachment(done, "test")
+			self.assertFalse(frappe.db.get_value(QUEUE, entry, "created_document"))
+			self.assertFalse(frappe.db.exists(FILE, item["new"]))
+			self.assertTrue(frappe.get_doc(FILE, file).get_content())
+
+	def test_an_upload_that_is_no_invoice_stays_in_the_queue_with_the_reason_and_is_never_deleted(self):
+		entry, file = make_entry("mahnung.pdf")
+		done = actions_site.file_away({"files": [{"file": file}], "document_type": "reminder"})
+		self.assertEqual(frappe.db.get_value(FILE, file, "folder"), actions_site.FILED)
+		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), entry)
+		self.assertFalse(frappe.db.get_value(QUEUE, entry, "created_document"))
+		self.assertTrue(
+			frappe.db.exists(
+				"Comment",
+				{
+					"reference_doctype": QUEUE,
+					"reference_name": entry,
+					"content": ["like", "%stays in the queue%"],
+				},
+			)
+		)
+		self.assertEqual(json.loads(done["folders"]), {})
+		actions_site.undo_filing(done, "test")
+		self.assertTrue(frappe.db.exists(QUEUE, entry))
+
+	def test_the_file_of_an_entry_is_in_the_intake_while_it_waits_and_on_the_document_once_it_is_filed(self):
+		_entry, file = make_entry()
+		document = frappe.get_doc(FILE, file)
+		self.assertEqual(actions_site.file_values(document), (None, intake.INTAKE))
+		reference = actions_site.prepare(self.preview(file), None)
+		self.assertEqual(
+			actions_site.file_values(frappe.get_doc(FILE, file)),
+			((INVOICE, reference["name"]), intake.INTAKE),
+		)
 
 	def test_a_document_seen_before_is_added_to_the_invoice_that_exists_as_a_file_of_its_own(self):
 		first = make_file()

@@ -297,6 +297,14 @@ class FactsTest(TestCase):
 			],
 		)
 
+	def test_the_entry_of_the_upload_queue_a_file_came_in_is_a_fact_and_is_none_for_a_file_of_the_intake(
+		self,
+	):
+		bundle = intake.read_bundle([intake.Entry("FILE-0", "re.pdf", PLAIN_PDF)])
+		self.assertIsNone(intake.facts("re.pdf", bundle)["queue_entry"])
+		self.assertEqual(intake.facts("re.pdf", bundle, "a1b2c3")["queue_entry"], "a1b2c3")
+		self.assertIn("queue_entry", {fact.key for fact in intake.FACTS})
+
 	def test_the_hold_is_a_fact(self):
 		self.assertEqual(self.facts(("re.xml", BROKEN_XML))["bundle_hold"], intake.XML_UNREADABLE)
 

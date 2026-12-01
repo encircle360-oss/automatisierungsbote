@@ -45,6 +45,29 @@ def make_file(name: str, folder: str, content: bytes = PDF, **values) -> str:
 	)
 
 
+QUEUE = "Attachment Queue"
+
+
+def make_entry(
+	name: str = "q.pdf", content: bytes = PDF, document_type: str = "Purchase Invoice"
+) -> tuple[str, str]:
+	"""A file as the framework's upload makes it: a File in the Attachments folder, then an entry of the upload queue
+	that attaches it to itself. Returns the entry and its File."""
+	file = frappe.get_doc(
+		{
+			"doctype": FILE,
+			"file_name": name,
+			"content": content,
+			"is_private": 1,
+			"folder": "Home/Attachments",
+		}
+	).insert(ignore_permissions=True)
+	entry = frappe.get_doc(
+		{"doctype": QUEUE, "document_type": document_type, "source_file": file.file_url}
+	).insert()
+	return entry.name, file.name
+
+
 class Upload:
 	def __init__(self, filename: str, content: bytes):
 		self.filename = filename
@@ -420,3 +443,110 @@ class UploadTest(IntakeTestCase):
 			self.assertRaises(frappe.PermissionError),
 		):
 			self.upload(Upload("a.pdf", PDF))
+
+
+class QueueTest(IntakeTestCase):
+	"""The waiting entries of Frappe's upload queue for a Purchase Invoice are cases like files in the intake."""
+
+	def test_a_waiting_entry_is_scheduled_like_a_file_in_the_intake_with_the_company_chosen_the_same_way(
+		self,
+	):
+		with self.scheduled() as scheduled:
+			entry, file = make_entry()
+		self.assertEqual(scheduled, [("File", file, 1)])
+		document = self.document(file)
+		self.assertEqual(intake_site.queue_entry_of(document), entry)
+		self.assertEqual(intake_site.company_of(document), self.company)
+		self.assertEqual(getdate(intake_site.date_of(document)), getdate(nowdate()))
+		self.assertTrue(intake_site.applies(document))
+
+	def test_an_upload_that_is_no_entry_yet_an_entry_of_another_document_type_and_a_filed_entry_are_no_cases(
+		self,
+	):
+		with self.scheduled() as scheduled:
+			loose = make_file("a.pdf", "Home/Attachments")
+			_entry, other = make_entry("j.pdf", document_type="Journal Entry")
+			filed, filed_file = make_entry("f.pdf")
+			frappe.db.set_value(QUEUE, filed, "created_document", "ACC-PINV-1")
+		self.assertNotIn(("File", loose, 1), scheduled)
+		self.assertNotIn(("File", other, 1), scheduled)
+		self.assertFalse(intake_site.applies(self.document(filed_file)))
+		self.assertIsNone(intake_site.queue_entry_of(self.document(other)))
+
+	def test_the_sweep_takes_the_waiting_entries_without_a_decision_and_not_the_filed_or_the_decided(self):
+		with self.scheduled():
+			_waiting, waiting_file = make_entry("1.pdf")
+			_decided, decided_file = make_entry("2.pdf")
+			filed, _filed_file = make_entry("3.pdf")
+			_journal, journal_file = make_entry("4.pdf", document_type="Journal Entry")
+			intake_file = make_file("5.pdf", intake.INTAKE)
+		frappe.db.set_value(QUEUE, filed, "created_document", "ACC-PINV-1")
+		engine.evaluate(FILE, decided_file, 1)
+		self.assertEqual(sorted(self.missed()), sorted([waiting_file, intake_file]))
+		self.assertNotIn(journal_file, self.missed())
+
+	def test_a_framework_without_the_upload_queue_has_no_queue_scope_and_no_error(self):
+		with self.scheduled():
+			intake_file = make_file("5.pdf", intake.INTAKE)
+		with mock.patch.object(frappe.db, "table_exists", return_value=False):
+			self.assertEqual(self.missed(), [intake_file])
+
+	def test_a_file_that_is_attached_to_another_record_is_no_entry(self):
+		with self.scheduled() as scheduled:
+			make_file("c.pdf", "Home/Attachments", attached_to_doctype="ToDo", attached_to_name="none")
+		self.assertEqual(scheduled, [])
+
+	def test_the_facts_of_an_entry_name_it_and_a_file_of_the_intake_has_none(self):
+		entry, file = make_entry()
+		self.assertEqual(intake_site.provide(self.document(file))["queue_entry"], entry)
+		self.assertEqual(intake_site.provide(self.document(file))["bundle_size"], 1)
+		with self.scheduled():
+			loose = make_file("l.pdf", intake.INTAKE)
+		self.assertIsNone(intake_site.provide(self.document(loose))["queue_entry"])
+
+	def test_an_entry_that_is_saved_again_is_handed_to_the_engine_once_it_has_a_file(self):
+		with self.scheduled():
+			entry, file = make_entry()
+		with self.scheduled() as scheduled:
+			intake_site.on_entry_saved(frappe.get_doc(QUEUE, entry))
+		self.assertEqual(scheduled, [("File", file, 1)])
+		with self.scheduled() as scheduled:
+			frappe.db.set_value(QUEUE, entry, "created_document", "ACC-PINV-1")
+			intake_site.on_entry_saved(frappe.get_doc(QUEUE, entry))
+			intake_site.on_entry_saved(
+				SimpleNamespace(document_type="Journal Entry", created_document=None, name=entry)
+			)
+			intake_site.on_entry_saved(
+				SimpleNamespace(document_type="Purchase Invoice", created_document=None, name="none")
+			)
+		self.assertEqual(scheduled, [])
+
+	def test_a_failing_hook_never_fails_the_save_of_an_entry(self):
+		with self.scheduled():
+			entry, _file = make_entry()
+		with mock.patch.object(engine, "on_document_event", side_effect=RuntimeError):
+			intake_site.on_entry_saved(frappe.get_doc(QUEUE, entry))
+
+	def test_a_document_held_for_a_person_says_so_at_the_entry_and_nothing_else_does(self):
+		entry, file = make_entry()
+		held = SimpleNamespace(
+			subject_type=FILE,
+			subject=file,
+			facts=json.dumps({"document_route": "hold", "hold_reason": "readings_disagree"}),
+		)
+		intake_site.note_on_entry(held)
+		comments = frappe.get_all(
+			"Comment", {"reference_doctype": QUEUE, "reference_name": entry}, pluck="content"
+		)
+		self.assertEqual(len(comments), 1)
+		self.assertIn("readings_disagree", comments[0])
+		booked = SimpleNamespace(
+			subject_type=FILE, subject=file, facts=json.dumps({"document_route": "book"})
+		)
+		intake_site.note_on_entry(booked)
+		with self.scheduled():
+			loose = make_file("l.pdf", intake.INTAKE)
+		intake_site.note_on_entry(SimpleNamespace(subject_type=FILE, subject=loose, facts=held.facts))
+		intake_site.note_on_entry(SimpleNamespace(subject_type="ToDo", subject="x", facts="{}"))
+		intake_site.note_on_entry(SimpleNamespace(subject_type=FILE, subject=file, facts="not json"))
+		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": QUEUE, "reference_name": entry}), 1)

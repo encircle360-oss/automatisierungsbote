@@ -210,6 +210,13 @@ class OtherViewsTest(TestCase):
 		self.assertEqual(len(view.unknown), 4)
 		self.assertEqual(render(view.headline, F), "Document not stated")
 
+	def test_a_document_that_came_through_the_upload_queue_links_its_entry(self):
+		view = views.describe_document({"document_route": "hold", "queue_entry": "a1b2c3"})
+		row = next(row for row in view.rows if row.label == "Entry of the upload queue")
+		self.assertEqual(row.value, Link("Attachment Queue", "a1b2c3"))
+		plain = views.describe_document({"document_route": "hold"})
+		self.assertNotIn("Entry of the upload queue", [row.label for row in plain.rows])
+
 	def test_every_route_and_type_has_its_word_and_every_text_is_listed(self):
 		self.assertEqual(set(views.ROUTE_TERMS), {route.value for route in chain.Route})
 		self.assertEqual(len(views.TEXTS), len(set(views.TEXTS)))
