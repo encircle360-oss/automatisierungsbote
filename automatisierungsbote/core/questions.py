@@ -785,7 +785,8 @@ def _schema(item: Field) -> dict[str, object]:
 @dataclass(frozen=True)
 class RawAnswer:
 	"""What the adapter got from the model: the raw text (empty when there is none), the identity of the model, the
-	duration in milliseconds, and the reason code of a failure (empty when the model answered). An answer cut at
+	duration in milliseconds, the reason code of a failure (empty when the model answered), and the tokens of the
+	request and of the answer as the provider reported them (None where it reported none). An answer cut at
 	the length limit or one that came after the timeout has a failure and keeps the text that came back, so that the
 	decision records it; it is never read."""
 
@@ -793,12 +794,16 @@ class RawAnswer:
 	model: str
 	duration_ms: int
 	failure: str = ""
+	tokens_in: int | None = None
+	tokens_out: int | None = None
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.text, str) or not isinstance(self.model, str) or not self.model.strip():
 			raise InvalidQuestion("a raw answer has its text and names the model")
 		if not _is_count(self.duration_ms, 0):
 			raise InvalidQuestion("the duration of a raw answer is a whole number of milliseconds from 0 up")
+		if any(value is not None and not _is_count(value, 0) for value in (self.tokens_in, self.tokens_out)):
+			raise InvalidQuestion("the tokens of a raw answer are whole numbers from 0 up, or not reported")
 		if self.failure and not is_name(self.failure):
 			raise InvalidQuestion("the failure of a raw answer is a plain code")
 

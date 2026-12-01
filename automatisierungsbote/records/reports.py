@@ -601,3 +601,69 @@ def register(
 			}
 		)
 	return rows
+
+
+def _calls(content: object) -> list[Mapping[str, object]]:
+	"""The readings a decision asked of a model, of its model step and of the question that follows it."""
+	if not isinstance(content, Mapping) or not isinstance(content.get("model_call"), Mapping):
+		return []
+	call = content["model_call"]
+	follow = call.get("then") if isinstance(call.get("then"), Mapping) else {}  # type: ignore[union-attr]
+	return [
+		item
+		for item in [*(call.get("readings") or []), *(follow.get("readings") or [])]  # type: ignore[union-attr]
+		if isinstance(item, Mapping) and not item.get("reused")
+	]
+
+
+def model_use(decisions: Iterable[Mapping[str, object]]) -> list[dict[str, object]]:
+	"""The use of the models per day the decision was made, rule key, version and model, from the readings each
+	decision recorded: how many decisions asked, how many requests, how many of them reported no tokens, the tokens of
+	the requests and the answers as the providers reported them (None where none reported any), and the seconds the
+	requests took. A reading read again from an earlier call asked no model and is not counted. Each decision is a
+	mapping with `creation`, `rule_key`, `rule_version` and `canonical_json`."""
+	groups: dict[tuple, dict[str, object]] = {}
+	for decision in decisions:
+		try:
+			content = json.loads(str(decision.get("canonical_json") or ""))
+		except ValueError:
+			continue
+		seen: set[tuple] = set()
+		for item in _calls(content):
+			key = (
+				_day(decision.get("creation")),
+				decision.get("rule_key") or NO_SINGLE_RULE,
+				decision.get("rule_version") if decision.get("rule_key") else None,
+				str(item.get("model") or ""),
+			)
+			row = groups.setdefault(
+				key,
+				{
+					"day": key[0],
+					"rule_key": key[1],
+					"rule_version": key[2],
+					"model": key[3],
+					"decisions": 0,
+					"requests": 0,
+					"requests_without_tokens": 0,
+					"tokens_in": None,
+					"tokens_out": None,
+					"seconds": Decimal(0),
+				},
+			)
+			if key not in seen:
+				seen.add(key)
+				row["decisions"] += 1  # type: ignore[operator]
+			row["requests"] += 1  # type: ignore[operator]
+			reported = False
+			for name in ("tokens_in", "tokens_out"):
+				value = item.get(name)
+				if isinstance(value, int) and not isinstance(value, bool):
+					row[name] = (row[name] or 0) + value  # type: ignore[operator]
+					reported = True
+			row["requests_without_tokens"] += 0 if reported else 1  # type: ignore[operator]
+			row["seconds"] += Decimal(int(item.get("duration_ms") or 0)) / 1000  # type: ignore[operator]
+	return sorted(
+		groups.values(),
+		key=lambda row: (row["day"], str(row["rule_key"]), row["rule_version"] or 0, row["model"]),
+	)

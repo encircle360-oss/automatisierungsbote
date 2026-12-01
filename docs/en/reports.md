@@ -123,6 +123,20 @@ The sheet holds, in the language of the reader:
 - **the versions of the key**, with their states, modes and shortened hashes;
 - the time it was printed and by whom.
 
+## Use of the models
+
+`automatisierungsbote.reports.model_use(company, from_date, to_date)` gives, for whoever may read the decisions of the company, the use of the models by the decisions made in a range of days (the previous and the current month by default), from the readings each decision recorded ([Model steps](model-steps.md#what-is-recorded)), one row per day the decision was made, rule key, version and model:
+
+| Column | Definition |
+|---|---|
+| Decisions | the decisions of the day and rule version that asked the model |
+| Requests | the readings asked of the model, of the model step and of the question that follows it; a reading read again from an earlier call asked nothing and is not counted |
+| Requests Without Tokens | the requests whose provider reported no tokens |
+| Tokens In, Tokens Out | the tokens of the requests and of the answers as the providers reported them, added up; empty where none reported any, never estimated |
+| Seconds | how long the requests took |
+
+The figures are computed by `records.reports.model_use`. It reads at most 10,000 decisions and says when there were more.
+
 ## Bounds and empty reports
 
 A report reads at most 10,000 decisions, rules or transfer legs in one run. Beyond that it shows the first ones in its own order and says in its message and in a first row that it is cut; the totals of a cut report are not those of the range, so narrow the filters. In Open Money in Transit the balance in the general ledger and what was posted by hand are always exact sums of the database; the bound applies only to the legs, the latest first. A report with nothing to show is empty.

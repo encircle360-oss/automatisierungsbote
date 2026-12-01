@@ -77,8 +77,9 @@ class Subject:
 @dataclass(frozen=True)
 class ReadingRecord:
 	"""One reading of a model step as it happened: its name, the model that was asked, how long it took, whether it
-	gave a valid answer or why not (`reason` and `detail`), the raw answer verbatim and, for a tolerant record, what
-	was repaired in reading it."""
+	gave a valid answer or why not (`reason` and `detail`), the raw answer verbatim, for a tolerant record what was
+	repaired in reading it, the tokens the provider reported, and whether it was read again from an earlier call
+	(`reused`), which asked no model."""
 
 	name: str
 	model: str
@@ -88,8 +89,15 @@ class ReadingRecord:
 	reason: str = ""
 	detail: str = field(default="", repr=False)
 	repairs: tuple[str, ...] = field(default=(), repr=False)
+	tokens_in: int | None = None
+	tokens_out: int | None = None
+	reused: bool = False
 
 	def __post_init__(self) -> None:
+		if any(value is not None and not _count(value, 0) for value in (self.tokens_in, self.tokens_out)):
+			raise InvalidDecision("the tokens of a reading are whole numbers from 0 up, or not reported")
+		if not isinstance(self.reused, bool):
+			raise InvalidDecision("whether a reading was read again is true or false")
 		if not is_name(self.name) or not _text(self.model) or not _count(self.duration_ms, 0):
 			raise InvalidDecision(
 				"a reading names itself and the model, with a duration in milliseconds from 0"
@@ -120,7 +128,19 @@ class ReadingRecord:
 			"detail": self.detail,
 			"raw_answer": self.raw_answer,
 			"repairs": list(self.repairs),
-		}
+		} | self._usage()
+
+	def _usage(self) -> dict[str, object]:
+		"""The tokens the provider reported, and that the reading was read again from an earlier call instead of being
+		asked; each only where it is so, so that a reading recorded before is recorded as it was."""
+		found: dict[str, object] = {}
+		if self.tokens_in is not None:
+			found["tokens_in"] = self.tokens_in
+		if self.tokens_out is not None:
+			found["tokens_out"] = self.tokens_out
+		if self.reused:
+			found["reused"] = True
+		return found
 
 
 @dataclass(frozen=True)
@@ -271,6 +291,9 @@ def _stored_reading(item: Mapping[str, object]) -> ReadingRecord:
 		reason=item["reason"],  # type: ignore[arg-type]
 		detail=item["detail"],  # type: ignore[arg-type]
 		repairs=item["repairs"],  # type: ignore[arg-type]
+		tokens_in=item.get("tokens_in"),  # type: ignore[arg-type]
+		tokens_out=item.get("tokens_out"),  # type: ignore[arg-type]
+		reused=item.get("reused", False),  # type: ignore[arg-type]
 	)
 
 

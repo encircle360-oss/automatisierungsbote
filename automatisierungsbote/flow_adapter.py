@@ -34,10 +34,12 @@ The log gets one line per call with the template and its version, the model, the
 the reason and the class of a failure; never the prompt, the facts or the answer, which the decision holds."""
 
 import importlib.util
+import logging
 import time
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import frappe
 
@@ -110,8 +112,25 @@ class _Resolved:
 	params: Mapping[str, object]
 
 
+class Completion(NamedTuple):
+	"""What a call gave: the text of the answer and the tokens of the request and of the answer as the provider
+	reported them, None where it reported none."""
+
+	text: str
+	tokens_in: int | None = None
+	tokens_out: int | None = None
+
+
+def logger() -> logging.Logger:
+	"""The log of the app. Frappe gives its loggers the level of warnings on a development server and of errors
+	otherwise, which would drop every line of the engine; the lines are information, so the app's logger takes them."""
+	found = frappe.logger("automatisierungsbote")
+	found.setLevel(logging.INFO)
+	return found
+
+
 def _logger():
-	return frappe.logger("automatisierungsbote")
+	return logger()
 
 
 def _log(event: str, **fields: object) -> None:
@@ -227,8 +246,14 @@ def request(resolved: _Resolved, question: Question) -> dict[str, object]:
 	return kwargs
 
 
-def completion(kwargs: Mapping[str, object]) -> str:
-	"""The text the model answers: the one place that calls the library. Tests put a stub transport in its place.
+def _tokens(usage: object, name: str) -> int | None:
+	value = usage.get(name) if isinstance(usage, Mapping) else getattr(usage, name, None)
+	return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def completion(kwargs: Mapping[str, object]) -> Completion:
+	"""The text the model answers and the tokens the provider reports: the one place that calls the library. Tests put
+	a stub transport in its place.
 
 	It raises `AnswerTruncated` for an answer the service reports as cut at the length limit, and `ModelTimeout`
 	for one that comes after the timeout, also where the service or the library does not stop the call itself."""
@@ -248,7 +273,8 @@ def completion(kwargs: Mapping[str, object]) -> str:
 		raise ModelTimeout(text)
 	if not isinstance(text, str):
 		raise TypeError("the model answered without text")
-	return text
+	usage = getattr(response, "usage", None)
+	return Completion(text, _tokens(usage, "prompt_tokens"), _tokens(usage, "completion_tokens"))
 
 
 def _message_count() -> int:
@@ -260,11 +286,13 @@ def ask(model: str | None, user: str, question: Question) -> RawAnswer:
 	started = time.monotonic()
 	known = model or "none"
 	failure, text, error = "", "", None
+	tokens: tuple[int | None, int | None] = (None, None)
 	count = _message_count()
 	try:
 		resolved = _resolve(model, user)
 		known = resolved.identity
-		text = completion(request(resolved, question))
+		answered = completion(request(resolved, question))
+		text, tokens = answered.text, (answered.tokens_in, answered.tokens_out)
 	except _Unavailable as refused:
 		failure, known = refused.code, refused.identity or known
 	except AnswerTruncated as cut:
@@ -283,9 +311,11 @@ def ask(model: str | None, user: str, question: Question) -> RawAnswer:
 		model_step=f"{question.template}@{question.template_version}",
 		model=known,
 		duration_ms=duration,
+		tokens_in=tokens[0],
+		tokens_out=tokens[1],
 		max_tokens=question.max_tokens,
 		timeout_seconds=question.timeout_seconds,
 		reason=failure or None,
 		error=error,
 	)
-	return RawAnswer(text, known, duration, failure)
+	return RawAnswer(text, known, duration, failure, *tokens)

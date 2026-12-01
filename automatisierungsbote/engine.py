@@ -176,7 +176,7 @@ SETTLE = "automatisierungsbote_settle"
 
 
 def _logger():
-	return frappe.logger("automatisierungsbote")
+	return flow_adapter.logger()
 
 
 def _log(event: str, **fields: object) -> None:

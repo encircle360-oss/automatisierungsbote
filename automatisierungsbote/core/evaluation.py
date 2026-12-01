@@ -141,6 +141,8 @@ LOG_FIELDS = (
 	"model_answer",
 	"model",
 	"duration_ms",
+	"tokens_in",
+	"tokens_out",
 	"max_tokens",
 	"timeout_seconds",
 	"agreement",
@@ -554,6 +556,7 @@ def _round(
 		for reading, question in zip(readings, questions, strict=True):
 			label = reading.name + (f"#{slot}" if len(models) > 1 else "")
 			raw = _reused(previous, template, question, identities[slot], reading.name)
+			reused = raw is not None
 			if raw is None:
 				if ask is None:
 					done.reason = Reason("model_adapter_missing", template.name)
@@ -571,7 +574,15 @@ def _round(
 			if raw.failure:
 				done.records.append(
 					ReadingRecord(
-						reading.name, raw.model, raw.duration_ms, ModelAnswer.NO_ANSWER, raw.text, raw.failure
+						reading.name,
+						raw.model,
+						raw.duration_ms,
+						ModelAnswer.NO_ANSWER,
+						raw.text,
+						raw.failure,
+						tokens_in=raw.tokens_in,
+						tokens_out=raw.tokens_out,
+						reused=reused,
 					)
 				)
 				done.reason = Reason(raw.failure, label if several else "")
@@ -587,6 +598,9 @@ def _round(
 						raw.text,
 						"model_answer_invalid",
 						read.problem,
+						tokens_in=raw.tokens_in,
+						tokens_out=raw.tokens_out,
+						reused=reused,
 					)
 				)
 				done.reason = Reason(
@@ -602,6 +616,9 @@ def _round(
 					ModelAnswer.VALID,
 					raw.text,
 					repairs=tuple(repairs),  # type: ignore[arg-type]
+					tokens_in=raw.tokens_in,
+					tokens_out=raw.tokens_out,
+					reused=reused,
 				)
 			)
 			done.given.append(Given(label, read.facts))  # type: ignore[arg-type]

@@ -353,7 +353,7 @@ class ReadingRecordTest(TestCase):
 			**{name: getattr(CALL, name) for name in CALL.__dataclass_fields__}
 			| {"readings": [counted, again]}
 		)
-		stored = StoredCall.from_json(json.dumps(decision(model_call=call).content()))
+		stored = StoredCall.from_json(canonical_json(decision(model_call=call).content()))
 		self.assertEqual(stored.readings, (counted, again))
 		for changes in ({"tokens_in": -1}, {"tokens_out": 2.5}, {"tokens_in": False}, {"reused": 1}):
 			with self.subTest(changes=changes), self.assertRaises(InvalidDecision):
