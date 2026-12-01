@@ -74,7 +74,6 @@ class HooksTest(TestCase):
 					"after_uninstall",
 					"doc_events",
 					"doctype_js",
-					"ignore_links_on_delete",
 					"doctype_list_js",
 					"scheduler_events",
 					"bankbote_reconciliation_providers",
@@ -122,7 +121,10 @@ class HooksTest(TestCase):
 		)
 		self.assertEqual(
 			hooks.doc_events["Attachment Queue"],
-			{"on_change": ["automatisierungsbote.packs.documents.intake_site.on_entry_saved"]},
+			{
+				"on_change": ["automatisierungsbote.packs.documents.intake_site.on_entry_saved"],
+				"on_trash": ["automatisierungsbote.packs.documents.intake_site.release_entry_file"],
+			},
 		)
 
 	def test_the_custom_field_of_the_documents_pack_is_the_one_of_the_vouchers_on_the_purchase_invoice(self):
@@ -165,9 +167,6 @@ class HooksTest(TestCase):
 	def test_the_list_of_purchase_invoices_loads_the_script_of_the_upload(self):
 		self.assertEqual(hooks.doctype_list_js, {"Purchase Invoice": "public/js/purchase_invoice_list.js"})
 		self.assertTrue((APP / "public" / "js" / "purchase_invoice_list.js").is_file())
-
-	def test_a_decision_does_not_keep_the_document_it_is_about_from_being_deleted(self):
-		self.assertEqual(hooks.ignore_links_on_delete, ["Automation Decision"])
 
 	def test_the_form_of_a_purchase_invoice_loads_the_script_that_fills_it_from_the_reading_of_an_upload(
 		self,
