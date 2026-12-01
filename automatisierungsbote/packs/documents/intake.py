@@ -34,6 +34,10 @@ CLARIFY = f"{INTAKE}/{CLARIFY_NAME}"
 FOLDERS = (INTAKE, CLARIFY)
 """The folders of the intake in the order they are made: each lies in the one before its path."""
 
+QUEUE = "Attachment Queue"
+"""The DocType of Frappe's upload queue. A file of a waiting entry of it for a Purchase Invoice is a case like a file in
+the intake: it is one file, with no bundle, and its company is chosen as that of a file that lies in the intake itself."""
+
 TITLE = "Documents"
 UPLOAD = "Upload"
 SETTLE_SECONDS = 180
@@ -57,6 +61,11 @@ REASONS = {
 	COMPANY_NONE: "No company allows model steps, so no company can take this file.",
 }
 """Why a file was moved to To Clarify, as the comment on the file says it."""
+QUEUE_COMPANY_UNKNOWN = (
+	"The company of this upload is not clear: several companies allow model steps, and the upload queue has no company. "
+	"The rules do not read it; a person files it, or it is uploaded again into the folder of its company."
+)
+"""What the comment on an entry of the upload queue says when the rules cannot tell which company it belongs to."""
 UPLOAD_MESSAGES = {
 	"no_files": "Choose at least one file.",
 	"no_company": "Choose the company the documents belong to.",
@@ -65,7 +74,9 @@ UPLOAD_MESSAGES = {
 	"too_large": "{0}: the file is larger than {1} MB.",
 }
 """What an upload that is refused says, with the file name as {0} and the limit in megabytes as {1}."""
-TEXTS = frozenset({INTAKE_NAME, CLARIFY_NAME, TITLE, *REASONS.values(), *UPLOAD_MESSAGES.values()})
+TEXTS = frozenset(
+	{INTAKE_NAME, CLARIFY_NAME, TITLE, QUEUE_COMPANY_UNKNOWN, *REASONS.values(), *UPLOAD_MESSAGES.values()}
+)
 """The English texts of the intake that have a German row and are not the label of a fact or a text of a script."""
 
 # The roles of a file in a bundle.
@@ -258,6 +269,7 @@ def read_bundle(entries: Sequence[Entry], total: int | None = None) -> Bundle:
 
 FACTS = (
 	Fact("intake_file_name", FactType.TEXT, "File name"),
+	Fact("queue_entry", FactType.TEXT, "Entry of the upload queue"),
 	Fact("bundle_size", FactType.NUMBER, "Files in the bundle"),
 	Fact("bundle_data_files", FactType.NUMBER, "Files in the bundle that carry an e-invoice"),
 	Fact("bundle_files", FactType.TEXT, "Files of the bundle"),
@@ -273,9 +285,10 @@ FACTS = (
 )
 
 
-def facts(file_name: str, bundle: Bundle) -> dict[str, object]:
+def facts(file_name: str, bundle: Bundle, queue_entry: str | None = None) -> dict[str, object]:
 	"""What the decision records about the file and its bundle; `bundle_files` lists each file with its role and
-	the hash of its content, as JSON."""
+	the hash of its content, as JSON; `queue_entry` is the entry of the upload queue the file waits in, if it came
+	that way."""
 	listed = [
 		{
 			"file": member.file,
@@ -288,6 +301,7 @@ def facts(file_name: str, bundle: Bundle) -> dict[str, object]:
 	]
 	return {
 		"intake_file_name": file_name,
+		"queue_entry": queue_entry,
 		"bundle_size": bundle.size,
 		"bundle_data_files": bundle.data_files,
 		"bundle_files": json.dumps(listed, sort_keys=True, ensure_ascii=False, separators=(",", ":")),

@@ -138,6 +138,14 @@
 						"observed": false
 					},
 					{
+						"type": "text",
+						"key": "queue_entry",
+						"label": "Entry of the upload queue",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
 						"type": "number",
 						"key": "bundle_size",
 						"label": "Files in the bundle",

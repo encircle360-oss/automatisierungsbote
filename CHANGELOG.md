@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- A waiting entry of Frappe's upload queue (Attachment Queue) for a Purchase Invoice is an incoming document of the documents pack, a case like a file in the intake with the same readers, rules, modes and decisions; its company is chosen as for a file in the intake itself, and it is active only where the intake is. A draft or an attachment files the entry through the framework's own `link_to_document`, with one copy of the file on the invoice and the file staying on the entry; a held document, a document that is no invoice and a deleted draft leave the entry waiting with a comment that says why, and nothing of a person's upload is deleted. The review of the framework fills supplier, number and date from the reading of the pack ([Documents pack](docs/en/documents.md#the-upload-queue-of-the-framework)).
+
 ## [0.8.0] - 2026-12-01
 
 ### Added

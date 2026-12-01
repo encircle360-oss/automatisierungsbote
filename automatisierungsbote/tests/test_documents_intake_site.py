@@ -45,6 +45,33 @@ def make_file(name: str, folder: str, content: bytes = PDF, **values) -> str:
 	)
 
 
+QUEUE = "Attachment Queue"
+MADE_ENTRIES: list[tuple[str, str]] = []
+
+
+def make_entry(
+	name: str = "q.pdf", content: bytes | None = None, document_type: str = "Purchase Invoice"
+) -> tuple[str, str]:
+	"""A file as the framework's upload makes it: a File in the Attachments folder, then an entry of the upload queue
+	that attaches it to itself. Its content is its own, since the framework attaches a file to an entry by its URL and
+	files of one content share one. Returns the entry and its File."""
+	content = content or invented.pdf([f"Rechnung {name} {frappe.generate_hash(length=8)}"])
+	file = frappe.get_doc(
+		{
+			"doctype": FILE,
+			"file_name": name,
+			"content": content,
+			"is_private": 1,
+			"folder": "Home/Attachments",
+		}
+	).insert(ignore_permissions=True)
+	entry = frappe.get_doc(
+		{"doctype": QUEUE, "document_type": document_type, "source_file": file.file_url}
+	).insert()
+	MADE_ENTRIES.append((entry.name, file.name))
+	return entry.name, file.name
+
+
 class Upload:
 	def __init__(self, filename: str, content: bytes):
 		self.filename = filename
@@ -68,6 +95,7 @@ class IntakeTestCase(EngineTestCase):
 		super().setUp()
 		frappe.db.savepoint(ISOLATION)
 		self.addCleanup(frappe.db.rollback, save_point=ISOLATION)
+		self.clear_queue()
 		self.use_registry(build([documents]))
 		marker = MARKER["value"]
 		self.company = helpers.make_company(f"Automatisierungsbote Eingang {marker} GmbH", marker[:5].upper())
@@ -78,6 +106,15 @@ class IntakeTestCase(EngineTestCase):
 			self.settings(name, model_steps_allowed=0)
 		self.make_settings(self.company, 1)
 		intake_site.ensure_folders()
+
+	@staticmethod
+	def clear_queue() -> None:
+		"""No entry of the upload queue waits for a Purchase Invoice when a test starts: what other tests of the site left
+		would be a case of every sweep here."""
+		if not frappe.db.table_exists(QUEUE):
+			return
+		for entry in frappe.get_all(QUEUE, {"document_type": "Purchase Invoice"}, pluck="name"):
+			frappe.delete_doc(QUEUE, entry, ignore_permissions=True, force=True)
 
 	def make_settings(self, company: str, model_steps: int) -> None:
 		frappe.get_doc(
@@ -126,6 +163,11 @@ class IntakeTestCase(EngineTestCase):
 
 	def document(self, name: str):
 		return frappe.get_doc(FILE, name)
+
+	def missed(self, company: str | None = None) -> list[str]:
+		with self.scheduled() as scheduled:
+			engine._sweep_company(site_registry.registry(), company or self.company)
+		return [subject for subject_type, subject, _generation in scheduled if subject_type == FILE]
 
 
 class FoldersTest(IntakeTestCase):
@@ -286,11 +328,6 @@ class SettleTest(IntakeTestCase):
 
 
 class SweepTest(IntakeTestCase):
-	def missed(self, company: str | None = None) -> list[str]:
-		with self.scheduled() as scheduled:
-			engine._sweep_company(site_registry.registry(), company or self.company)
-		return [subject for subject_type, subject, _generation in scheduled if subject_type == FILE]
-
 	def test_it_takes_the_files_without_a_decision_of_the_company_and_not_the_others(self):
 		with self.scheduled():
 			loose = make_file("1.pdf", intake.INTAKE)
@@ -420,3 +457,211 @@ class UploadTest(IntakeTestCase):
 			self.assertRaises(frappe.PermissionError),
 		):
 			self.upload(Upload("a.pdf", PDF))
+
+
+class QueueTest(IntakeTestCase):
+	"""The waiting entries of Frappe's upload queue for a Purchase Invoice are cases like files in the intake."""
+
+	def setUp(self):
+		super().setUp()
+		self.addCleanup(self.remove_entries)
+
+	@staticmethod
+	def remove_entries() -> None:
+		"""An evaluation commits, so the rollback of the test does not take what it made: the entries, their files and the
+		decisions about them are removed here, so that no sweep of another test finds them."""
+		while MADE_ENTRIES:
+			entry, file = MADE_ENTRIES.pop()
+			frappe.db.delete(DECISION, {"subject_type": FILE, "subject": file})
+			if frappe.db.exists(QUEUE, entry):
+				frappe.delete_doc(QUEUE, entry, ignore_permissions=True, force=True)
+			if frappe.db.exists(FILE, file):
+				frappe.delete_doc(FILE, file, ignore_permissions=True, force=True)
+
+	def test_a_waiting_entry_is_scheduled_like_a_file_in_the_intake_with_the_company_chosen_the_same_way(
+		self,
+	):
+		with self.scheduled() as scheduled:
+			entry, file = make_entry()
+		self.assertEqual(scheduled, [("File", file, 1)])
+		document = self.document(file)
+		self.assertEqual(intake_site.queue_entry_of(document), entry)
+		self.assertEqual(intake_site.company_of(document), self.company)
+		self.assertEqual(getdate(intake_site.date_of(document)), getdate(nowdate()))
+		self.assertTrue(intake_site.applies(document))
+
+	def test_an_upload_that_is_no_entry_yet_an_entry_of_another_document_type_and_a_filed_entry_are_no_cases(
+		self,
+	):
+		with self.scheduled() as scheduled:
+			loose = make_file("a.pdf", "Home/Attachments")
+			_entry, other = make_entry("j.pdf", document_type="Journal Entry")
+			filed, filed_file = make_entry("f.pdf")
+			frappe.db.set_value(QUEUE, filed, "created_document", "ACC-PINV-1")
+		self.assertNotIn(("File", loose, 1), scheduled)
+		self.assertNotIn(("File", other, 1), scheduled)
+		self.assertFalse(intake_site.applies(self.document(filed_file)))
+		self.assertIsNone(intake_site.queue_entry_of(self.document(other)))
+
+	def test_the_sweep_takes_the_waiting_entries_without_a_decision_and_not_the_filed_or_the_decided(self):
+		with self.scheduled():
+			_waiting, waiting_file = make_entry("1.pdf")
+			_decided, decided_file = make_entry("2.pdf")
+			filed, _filed_file = make_entry("3.pdf")
+			_journal, journal_file = make_entry("4.pdf", document_type="Journal Entry")
+			intake_file = make_file("5.pdf", intake.INTAKE)
+		frappe.db.set_value(QUEUE, filed, "created_document", "ACC-PINV-1")
+		engine.evaluate(FILE, decided_file, 1)
+		self.assertEqual(sorted(self.missed()), sorted([waiting_file, intake_file]))
+		self.assertNotIn(journal_file, self.missed())
+
+	def test_a_framework_without_the_upload_queue_has_no_queue_scope_and_no_error(self):
+		with self.scheduled():
+			intake_file = make_file("5.pdf", intake.INTAKE)
+		with mock.patch.object(frappe.db, "table_exists", return_value=False):
+			self.assertEqual(self.missed(), [intake_file])
+
+	def test_a_file_that_is_attached_to_another_record_is_no_entry(self):
+		with self.scheduled() as scheduled:
+			make_file("c.pdf", "Home/Attachments", attached_to_doctype="ToDo", attached_to_name="none")
+		self.assertEqual(scheduled, [])
+
+	def test_the_facts_of_an_entry_name_it_and_a_file_of_the_intake_has_none(self):
+		entry, file = make_entry()
+		self.assertEqual(intake_site.provide(self.document(file))["queue_entry"], entry)
+		self.assertEqual(intake_site.provide(self.document(file))["bundle_size"], 1)
+		with self.scheduled():
+			loose = make_file("l.pdf", intake.INTAKE)
+		self.assertIsNone(intake_site.provide(self.document(loose))["queue_entry"])
+
+	def test_an_entry_that_is_saved_again_is_handed_to_the_engine_once_it_has_a_file(self):
+		with self.scheduled():
+			entry, file = make_entry()
+		with self.scheduled() as scheduled:
+			intake_site.on_entry_saved(frappe.get_doc(QUEUE, entry))
+		self.assertEqual(scheduled, [("File", file, 1)])
+		with self.scheduled() as scheduled:
+			frappe.db.set_value(QUEUE, entry, "created_document", "ACC-PINV-1")
+			intake_site.on_entry_saved(frappe.get_doc(QUEUE, entry))
+			intake_site.on_entry_saved(
+				SimpleNamespace(document_type="Journal Entry", created_document=None, name=entry)
+			)
+			intake_site.on_entry_saved(
+				SimpleNamespace(document_type="Purchase Invoice", created_document=None, name="none")
+			)
+		self.assertEqual(scheduled, [])
+
+	def test_a_failing_hook_never_fails_the_save_of_an_entry(self):
+		with self.scheduled():
+			entry, _file = make_entry()
+		with mock.patch.object(engine, "on_document_event", side_effect=RuntimeError):
+			intake_site.on_entry_saved(frappe.get_doc(QUEUE, entry))
+
+	def test_a_document_held_for_a_person_says_so_at_the_entry_and_nothing_else_does(self):
+		entry, file = make_entry()
+		held = SimpleNamespace(
+			subject_type=FILE,
+			subject=file,
+			facts=json.dumps({"document_route": "hold", "hold_reason": "readings_disagree"}),
+		)
+		intake_site.note_on_entry(held)
+		comments = frappe.get_all(
+			"Comment", {"reference_doctype": QUEUE, "reference_name": entry}, pluck="content"
+		)
+		self.assertEqual(len(comments), 1)
+		self.assertIn("readings_disagree", comments[0])
+		booked = SimpleNamespace(
+			subject_type=FILE, subject=file, facts=json.dumps({"document_route": "book"})
+		)
+		intake_site.note_on_entry(booked)
+		with self.scheduled():
+			loose = make_file("l.pdf", intake.INTAKE)
+		intake_site.note_on_entry(SimpleNamespace(subject_type=FILE, subject=loose, facts=held.facts))
+		intake_site.note_on_entry(SimpleNamespace(subject_type="ToDo", subject="x", facts="{}"))
+		intake_site.note_on_entry(SimpleNamespace(subject_type=FILE, subject=file, facts="not json"))
+		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": QUEUE, "reference_name": entry}), 1)
+
+	def test_the_form_of_the_review_is_filled_from_what_the_rules_read_and_only_where_they_read_the_file(
+		self,
+	):
+		entry, file = make_entry()
+		self.assertEqual(documents_upload.queue_prefill(entry), {})
+		self.assertEqual(documents_upload.queue_prefill(None), {})
+		self.assertEqual(documents_upload.queue_prefill("no-such-entry"), {})
+		engine.evaluate(FILE, file, 1)
+		(name,) = frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}, pluck="name")
+		self.assertEqual(documents_upload.queue_prefill(entry), {})
+		read = {"supplier": "SUP-0001", "document_number": "RE-1", "document_date": "2026-03-02"}
+		frappe.db.set_value(DECISION, name, "facts", json.dumps(read))
+		self.assertEqual(
+			documents_upload.queue_prefill(entry),
+			{"supplier": "SUP-0001", "bill_no": "RE-1", "bill_date": "2026-03-02"},
+		)
+		frappe.db.set_value(
+			DECISION, name, "facts", json.dumps({"supplier": None, "document_number": "RE-2"})
+		)
+		self.assertEqual(documents_upload.queue_prefill(entry), {"bill_no": "RE-2"})
+		frappe.db.set_value(DECISION, name, "facts", "not json")
+		self.assertEqual(documents_upload.queue_prefill(entry), {})
+		frappe.db.set_value(DECISION, name, "facts", json.dumps(read))
+		with mock.patch.object(
+			frappe, "has_permission", side_effect=lambda doctype, *a, **k: doctype == QUEUE
+		):
+			self.assertEqual(documents_upload.queue_prefill(entry), {})
+		frappe.db.set_value(QUEUE, entry, "created_document", "ACC-PINV-1")
+		self.assertEqual(documents_upload.queue_prefill(entry), {})
+
+	def test_where_several_companies_allow_model_steps_the_entry_waits_and_says_why_once(self):
+		self.make_settings(self.other, 1)
+		with self.scheduled() as scheduled:
+			entry, file = make_entry()
+		self.assertEqual(scheduled, [])
+		self.assertIsNone(intake_site.company_of(self.document(file)))
+		reason = intake.QUEUE_COMPANY_UNKNOWN
+		self.assertEqual(
+			frappe.get_all("Comment", {"reference_doctype": QUEUE, "reference_name": entry}, pluck="content"),
+			[reason],
+		)
+		frappe.get_doc(QUEUE, entry).save()
+		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": QUEUE, "reference_name": entry}), 1)
+		self.assertFalse(frappe.db.get_value(QUEUE, entry, "created_document"))
+		self.assertEqual(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}), [])
+
+	def test_where_no_company_allows_model_steps_the_entry_waits_without_a_comment(self):
+		self.settings(self.company, model_steps_allowed=0)
+		with self.scheduled() as scheduled:
+			entry, _file = make_entry()
+		self.assertEqual(scheduled, [])
+		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": QUEUE, "reference_name": entry}), 0)
+
+	def test_a_person_can_delete_an_entry_the_rules_have_read_which_is_the_only_way_to_dismiss_one(self):
+		entry, file = make_entry()
+		engine.evaluate(FILE, file, 1)
+		self.assertTrue(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}))
+		frappe.delete_doc(QUEUE, entry)
+		self.assertFalse(frappe.db.exists(QUEUE, entry))
+		self.assertFalse(frappe.db.exists(FILE, file))
+		self.assertTrue(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}))
+
+	def test_after_a_person_deletes_an_entry_the_rules_read_nothing_breaks_and_the_decision_says_so(self):
+		entry, file = make_entry()
+		engine.evaluate(FILE, file, 1)
+		(name,) = frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}, pluck="name")
+		frappe.delete_doc(QUEUE, entry)
+		said = frappe.get_all(
+			"Comment", {"reference_doctype": DECISION, "reference_name": name}, pluck="content"
+		)
+		self.assertTrue(
+			any("The uploaded file was deleted on" in text and "by" in text for text in said), said
+		)
+		registry = site_registry.registry()
+		with self.scheduled() as scheduled:
+			engine._sweep_company(registry, self.company)
+		self.assertEqual([item for item in scheduled if item[1] == file], [])
+		self.assertEqual(engine._recheck_company(registry, self.company), (0, 0))
+		row = SimpleNamespace(subject_type=FILE, subject=file, name=name, rule=None, company=self.company)
+		self.assertFalse(engine._compare(registry, row))
+		with self.assertRaises(frappe.ValidationError) as refused:
+			engine.reevaluate(FILE, file)
+		self.assertIn("does not exist", str(refused.exception))
+		self.assertEqual(len(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file})), 1)

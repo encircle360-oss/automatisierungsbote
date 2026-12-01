@@ -59,6 +59,7 @@ DOCUMENT_ROWS = (
 	("What becomes of the document", "document_route"),
 	("Why the document is held for a person", "hold_reason"),
 )
+QUEUE_ROW = "Entry of the upload queue"
 ESSENTIAL = (
 	("Type of the document", "document_type"),
 	("Document number", "document_number"),
@@ -117,6 +118,7 @@ TEXTS = (
 	NONE_FILES,
 	DOCUMENT,
 	*(label for label, _key in DOCUMENT_ROWS),
+	QUEUE_ROW,
 	*LABELS.values(),
 	*CASES.values(),
 	*BLOCKERS.values(),
@@ -365,6 +367,8 @@ def describe_document(facts: Mapping[str, object]) -> DocumentView:
 		"hold_reason": _text(facts.get("hold_reason")),
 	}
 	rows = tuple(Row(label, values[key]) for label, key in DOCUMENT_ROWS if values[key] is not None)
+	if facts.get("queue_entry"):
+		rows = (Row(QUEUE_ROW, Link("Attachment Queue", _text(facts["queue_entry"]))), *rows)
 	unknown = tuple(label for label, key in ESSENTIAL if values[key] is None)
 	summary = Summary(
 		day=values["document_date"],

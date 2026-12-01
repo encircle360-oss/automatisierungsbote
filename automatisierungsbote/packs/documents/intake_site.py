@@ -11,6 +11,8 @@ from typing import Any
 from automatisierungsbote.packs.documents import intake, pages
 
 FILE = "File"
+QUEUE = intake.QUEUE
+INVOICE = "Purchase Invoice"
 COMPANY = "Company"
 SETTINGS = "Automation Company Settings"
 COMMENT_BY_ENGINE = "Comment"
@@ -111,9 +113,29 @@ def _latest_of(folder: str) -> Any:
 	return found[0][0] if found else None
 
 
+def queue_entry_of(document: Any) -> str | None:
+	"""The entry of Frappe's upload queue that a File is the file of, while that entry waits for a Purchase Invoice;
+	None for any other File. The DocType is found by the data: a File is attached to it only where it exists."""
+	import frappe
+
+	if document.get("attached_to_doctype") != QUEUE or not document.get("attached_to_name"):
+		return None
+	row = frappe.db.get_value(
+		QUEUE, document.attached_to_name, ["document_type", "created_document"], as_dict=True
+	)
+	return (
+		document.attached_to_name
+		if row and row.document_type == INVOICE and not row.created_document
+		else None
+	)
+
+
 def applies(document: Any) -> bool:
 	"""Whether a File is a case: a file in the intake that is not attached to a record, and, in a bundle folder, the
-	lead of its bundle, once a bundle a person made has settled. Only a file in a bundle folder asks the database."""
+	lead of its bundle, once a bundle a person made has settled; or the file of a waiting entry of the upload queue,
+	which is one file and has no bundle. Only a file in a bundle folder or of the queue asks the database."""
+	if document.get("attached_to_doctype") == QUEUE:
+		return queue_entry_of(document) is not None
 	if not intake.is_candidate(document):
 		return False
 	place = intake.placement(document.folder, _companies())
@@ -130,8 +152,12 @@ def applies(document: Any) -> bool:
 
 
 def company_of(document: Any) -> str | None:
-	"""The company of a file in the intake, or None when it is not known (`intake.choose_company`)."""
+	"""The company of a file in the intake, or None when it is not known (`intake.choose_company`). The file of an entry
+	of the upload queue is in no folder of the intake, so its company is chosen as that of a file in the intake
+	itself: the one company that allows model steps."""
 	companies = _companies()
+	if queue_entry_of(document):
+		return intake.choose_company(intake.Placement(None, None, False), _model_companies(companies)).company
 	place = intake.placement(document.folder, companies)
 	if place is None or place.clarify:
 		return None
@@ -171,13 +197,20 @@ def missed(company: str, start: Any) -> Any:
 				folder = f"{intake.INTAKE}/{other}"
 				loose = loose & (table.folder != folder) & table.folder.not_like(f"{_like(folder)}/%")
 		scope = scope | loose
-	return (
-		frappe.qb.from_(table)
-		.where(table.is_folder == 0)
-		.where(_unattached(table))
-		.where(table.creation >= start)
-		.where(scope)
-	)
+	chosen = _unattached(table) & scope
+	if frappe.db.table_exists(QUEUE) and (
+		intake.choose_company(intake.Placement(None, None, False), _model_companies(companies)).company
+		== company
+	):
+		entries = frappe.qb.DocType(QUEUE)
+		waiting = (
+			frappe.qb.from_(entries)
+			.select(entries.name)
+			.where(entries.document_type == INVOICE)
+			.where(entries.created_document.isnull() | (entries.created_document == ""))
+		)
+		chosen = chosen | ((table.attached_to_doctype == QUEUE) & table.attached_to_name.isin(waiting))
+	return frappe.qb.from_(table).where(table.is_folder == 0).where(table.creation >= start).where(chosen)
 
 
 def on_file_inserted(document: Any, method: str | None = None) -> None:
@@ -200,6 +233,95 @@ def on_file_inserted(document: Any, method: str | None = None) -> None:
 	except Exception as error:
 		frappe.logger("automatisierungsbote").info(
 			f"automatisierungsbote event=intake_failed subject={FILE}:{document.name} error={type(error).__name__}"
+		)
+
+
+def release_entry_file(entry: Any, method: str | None = None) -> None:
+	"""The hook of the deletion of an entry of the upload queue: its File is deleted with it, which Frappe would do after
+	this hook, but a decision about the File keeps Frappe from deleting a document (`Automation Decision` links it), and
+	deleting is the only way a person can dismiss an entry. The File is the person's own upload, which goes with the entry
+	they delete; the decision stays as the record of what the rules did."""
+	import frappe
+	from frappe.utils import format_date, nowdate
+
+	from automatisierungsbote.packs.documents import plans
+
+	for name in frappe.get_all(
+		FILE, {"attached_to_doctype": QUEUE, "attached_to_name": entry.name}, pluck="name"
+	):
+		for decision in frappe.get_all(
+			"Automation Decision", {"subject_type": FILE, "subject": name}, pluck="name"
+		):
+			frappe.get_doc("Automation Decision", decision).add_comment(
+				"Info",
+				frappe._(plans.QUEUE_FILE_DELETED).format(format_date(nowdate()), frappe.session.user),
+			)
+		frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
+
+
+def _say_once(entry: str, text: str) -> None:
+	"""A comment on an entry of the upload queue, unless it has that comment already."""
+	import frappe
+
+	if not frappe.db.exists(
+		"Comment", {"reference_doctype": QUEUE, "reference_name": entry, "content": text}
+	):
+		frappe.get_doc(QUEUE, entry).add_comment("Info", text)
+
+
+def on_entry_saved(entry: Any, method: str | None = None) -> None:
+	"""The hook of an entry of the upload queue that is saved: its file is a case for the engine like a file that arrives
+	in the intake. The framework attaches the File to the entry in its own hook on the update, so this one runs on the change,
+	which follows it. Never raises into the request, except a deadlock."""
+	import frappe
+
+	try:
+		if entry.document_type != INVOICE or entry.created_document:
+			return
+		name = frappe.db.get_value(FILE, {"attached_to_doctype": QUEUE, "attached_to_name": entry.name})
+		if not name:
+			return
+		choice = intake.choose_company(intake.Placement(None, None, False), _model_companies(_companies()))
+		if choice.reason == intake.COMPANY_UNKNOWN:
+			_say_once(entry.name, frappe._(intake.QUEUE_COMPANY_UNKNOWN))
+			return
+		from automatisierungsbote import engine
+
+		engine.on_document_event(frappe.get_doc(FILE, name), "after_insert")
+	except frappe.QueryDeadlockError:
+		raise
+	except Exception as error:
+		frappe.logger("automatisierungsbote").info(
+			f"automatisierungsbote event=intake_failed subject={QUEUE}:{entry.name} error={type(error).__name__}"
+		)
+
+
+def note_on_entry(decision: Any, method: str | None = None) -> None:
+	"""The hook of a new decision about the file of an entry of the upload queue: where the rules hold the document for a
+	person, the entry says so and why, because the person who opens it through the framework's review gets the plain
+	form. Never raises into the request, except a deadlock."""
+	import json
+
+	import frappe
+
+	try:
+		if decision.subject_type != FILE or not decision.subject:
+			return
+		entry = frappe.db.get_value(FILE, decision.subject, ["attached_to_doctype", "attached_to_name"])
+		if not entry or entry[0] != QUEUE or not entry[1]:
+			return
+		facts = json.loads(decision.facts or "{}")
+		if facts.get("document_route") != "hold":
+			return
+		reason = facts.get("hold_reason") or facts.get("bundle_hold") or ""
+		from automatisierungsbote.packs.documents import plans
+
+		frappe.get_doc(QUEUE, entry[1]).add_comment("Info", frappe._(plans.QUEUE_HELD_COMMENT).format(reason))
+	except frappe.QueryDeadlockError:
+		raise
+	except Exception as error:
+		frappe.logger("automatisierungsbote").info(
+			f"automatisierungsbote event=intake_failed subject={FILE}:{decision.subject} error={type(error).__name__}"
 		)
 
 
@@ -246,4 +368,4 @@ def bundle_of(document: Any) -> intake.Bundle:
 
 def provide(document: Any) -> dict[str, object]:
 	"""The facts of a file and its bundle (`intake.FACTS`)."""
-	return intake.facts(document.file_name, bundle_of(document))
+	return intake.facts(document.file_name, bundle_of(document), queue_entry_of(document))

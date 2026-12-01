@@ -2,6 +2,8 @@
 the incoming folder of a company, all in the transaction of the request, so that the evaluation that follows the
 commit sees the whole bundle."""
 
+import json
+
 import frappe
 from frappe import _
 from frappe.utils import now_datetime
@@ -10,6 +12,40 @@ from automatisierungsbote.packs.documents import intake, intake_site, pages
 
 PURCHASE_INVOICE = "Purchase Invoice"
 LIMIT_MB = pages.MAX_BYTES // (1024 * 1024)
+
+
+@frappe.whitelist(methods=["GET"])
+def queue_prefill(entry: str | None = None) -> dict[str, str]:
+	"""What the documents rules read of the file of a waiting entry of the upload queue that the framework's review is
+	opened for: the supplier they found, the number and the date of the document. Empty where the entry is filed or
+	unknown, where no decision of the rules reads its file, or where the user may not read decisions. Needs the right to
+	read the entry, which follows the right to read Purchase Invoices."""
+	if not entry or not frappe.db.exists(intake_site.QUEUE, entry):
+		return {}
+	frappe.has_permission(intake_site.QUEUE, "read", entry, throw=True)
+	if frappe.db.get_value(intake_site.QUEUE, entry, "created_document") or not frappe.has_permission(
+		"Automation Decision", "read"
+	):
+		return {}
+	file = frappe.db.get_value(
+		intake_site.FILE, {"attached_to_doctype": intake_site.QUEUE, "attached_to_name": entry}
+	)
+	facts = frappe.db.get_value(
+		"Automation Decision",
+		{"subject_type": intake_site.FILE, "subject": file},
+		"facts",
+		order_by="generation desc, creation desc",
+	)
+	try:
+		read = json.loads(facts or "{}")
+	except ValueError:
+		return {}
+	found = {
+		"supplier": read.get("supplier"),
+		"bill_no": read.get("document_number"),
+		"bill_date": read.get("document_date"),
+	}
+	return {key: str(value) for key, value in found.items() if value}
 
 
 @frappe.whitelist(methods=["POST"])

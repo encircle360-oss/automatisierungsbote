@@ -1555,6 +1555,9 @@ def _compare_rows(registry: Registry, rows: list, *, again: bool) -> int:
 
 def _compare(registry: Registry, row, *, again: bool = False) -> bool:
 	key = _key(row.subject_type, row.subject)
+	if not frappe.db.exists(*decisions.document_of(row)):
+		_log("comparison_subject_gone", subject=key, record=row.name)
+		return False
 	trigger = frappe.db.get_value(RULE, row.rule, "rule_trigger")
 	if registry.comparer_for(trigger) is None:
 		return False
