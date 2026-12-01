@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 3f2eb3e8e3b74b100b873ddd257f2aa41821e7e4fdabecabfb8370b050b89439 -->
+<!-- translated from docs/en/documents.md sha256 2e3a5a8c5c3b30bca907fdd1c652104a4f58dd43556c0146ec548066f5e35056 -->
 <!-- translated from docs/en/documents.md sha256 452f9c070bad894b9fdf489ef558cd4e3b4a0ff8c4d00aa68712154f38e4fb3f -->
 # Paket Belege
 
@@ -345,7 +345,7 @@ Der Vergleicher des Auslösers sagt der Maschine, was eine Person getan hat. Fü
 Wer eine Entscheidung des Pakets öffnet, liest in Worten, was die Regel tun würde oder getan hat (`views.py`; die Aktionen erklären `describe`, der Auslöser beschreibt den Beleg):
 
 - **Der Beleg:** seine Datei, Art, Nummer, Datum, Verkäufer und Summe, was aus ihm wird (buchen, anhängen, den Steuerfall vorschlagen, ablegen, für eine Person halten) und warum er gehalten wird, und was nicht bekannt ist.
-- **`documents.draft_invoice`:** der Lieferant (oder der anzulegende Lieferant, mit Name und USt-IdNr., die der Beleg druckt), Nummer und Daten, die Währung, der Steuerfall und seine Vorlage, Nettosumme, Steuer und Gesamtsumme, jede Zeile mit ihrem Konto und Betrag auf der Soll- oder Haben-Seite, jede Steuerzeile mit ihrem Konto, und in Sätzen, was die Rechnung verhindert, was mit der Steuer nicht stimmt, dass die Regel nur vorschlägt und welche Originaldateien und welcher Datensatz an die Rechnung gehängt werden.
+- **`documents.draft_invoice`:** der Lieferant (oder der anzulegende Lieferant, mit Name und USt-IdNr., die der Beleg druckt), Nummer und Daten, die Währung, der Steuerfall und seine Vorlage, Nettosumme, Steuer und Gesamtsumme, jede Zeile mit ihrem Konto und Betrag auf der Soll- oder Haben-Seite, jede Steuerzeile mit ihrem Konto, und in Sätzen die Steuer zu jedem Satz (was der Beleg druckt und was ERPNext rechnet, als fehlgeschlagen gezeigt, wo beides abweicht), die Artikelsteuervorlage, die die Positionen eines Satzes bekommen, was die Rechnung verhindert, was mit der Steuer nicht stimmt, dass die Regel nur vorschlägt und welche Originaldateien und welcher Datensatz an die Rechnung gehängt werden.
 - **`documents.attach_to_invoice`:** die Rechnung, der der Beleg hinzugefügt wird, und die Dateien, die hinzukommen, oder die Rechnung, die eine reine Steuer-Gutschrift nennt, mit dem Satz, dass ihr Steuerfall dort nur vorgeschlagen wird.
 - **`documents.file_away`:** die Art des Belegs, dass seine Dateien den Eingang verlassen und dass nichts gebucht wird.
 
