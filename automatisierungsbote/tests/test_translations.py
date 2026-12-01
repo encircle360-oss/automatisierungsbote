@@ -298,6 +298,9 @@ class TranslationsTest(TestCase):
 		self.assertEqual(sorted(field_labels() - in_context().keys()), [])
 		self.assertEqual(sorted(in_context().keys() - field_labels()), [])
 
+	def test_the_group_of_a_condition_fits_its_column(self):
+		self.assertEqual(in_context()[("Condition Group", "Automation Rule Condition")], "Gruppe")
+
 	def test_the_outcome_of_a_decision_in_german(self):
 		self.assertEqual(in_context()[("Outcome", "Automation Decision")], "Ergebnisklasse")
 
