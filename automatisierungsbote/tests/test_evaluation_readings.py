@@ -7,7 +7,8 @@ from unittest import TestCase
 
 from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.decision import ModelCall, ReadingRecord, StoredCall
-from automatisierungsbote.core.evaluation import Case, evaluate_case
+from automatisierungsbote.core.evaluation import Case, ReleasedRule, evaluate_case
+from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.questions import (
 	Classification,
@@ -499,3 +500,40 @@ class ReuseTest(TestCase):
 		evaluate_case(case, registry, [released(rule(model_step=STEP))])
 		self.assertEqual(len(other.questions), 2)
 		self.assertEqual(third.questions, [])
+
+
+class UnprovenModelsTest(TestCase):
+	"""A rule that is Automatic but whose set of models has no shadow record is passed to the core in the mode Shadow,
+	named as unproven: the case counts for the gate of the new set and nothing is executed."""
+
+	def decide(self, made, mode, unproven):
+		registry = make_registry(template=classification())
+		case = Case(
+			subject=SUBJECT,
+			generation=1,
+			triggers=(registry.trigger(TRIGGER),),
+			document=Document(),
+			automatic_allowed=True,
+			model=FIRST,
+			ask=Script(FIRST, SUPPLIER),
+			model_steps_allowed=True,
+		)
+		kept = released(made, mode)
+		held = ReleasedRule(kept.ref, kept.mode, kept.rule, unproven=unproven)
+		return evaluate_case(case, registry, [held]).decision
+
+	def test_the_case_is_a_shadow_decision_that_names_the_models_and_executes_nothing(self):
+		decision = self.decide(rule(model_step=STEP), Mode.SHADOW, FIRST)
+		self.assertEqual((decision.mode, decision.execute), (Mode.SHADOW, False))
+		self.assertEqual(decision.reasons[-1], Reason("gate_not_met_for_models", FIRST))
+		self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
+
+	def test_a_rule_that_is_proven_has_no_such_reason_and_executes_in_automatic(self):
+		decision = self.decide(rule(model_step=STEP), Mode.AUTOMATIC, "")
+		self.assertEqual((decision.mode, decision.execute), (Mode.AUTOMATIC, True))
+		self.assertNotIn("gate_not_met_for_models", codes(decision))
+
+	def test_a_rule_without_a_model_step_is_untouched(self):
+		decision = self.decide(rule(), Mode.AUTOMATIC, FIRST)
+		self.assertEqual((decision.mode, decision.execute), (Mode.AUTOMATIC, True))
+		self.assertNotIn("gate_not_met_for_models", codes(decision))
