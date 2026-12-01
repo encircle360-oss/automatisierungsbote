@@ -33,9 +33,19 @@ SUPPLIES = "Example Actions Supplies GmbH"
 FOLDER = f"{intake.INTAKE}/{COMPANY}"
 
 
+MADE_ENTRIES: list[tuple[str, str]] = []
+
+
 def clean_folder() -> None:
 	"""Gives the files of the tests to the Attachments folder and removes the folder of the company, so that no test of
-	another class finds a file in the intake."""
+	another class finds a file in the intake; the entries of the upload queue the tests made go with their files, so that
+	no sweep of another class finds a waiting entry."""
+	while MADE_ENTRIES:
+		entry, file = MADE_ENTRIES.pop()
+		if frappe.db.exists(QUEUE, entry):
+			frappe.delete_doc(QUEUE, entry, ignore_permissions=True, force=True)
+		if frappe.db.exists(FILE, file):
+			frappe.delete_doc(FILE, file, ignore_permissions=True, force=True)
 	for name in frappe.get_all(FILE, {"folder": FOLDER}, pluck="name"):
 		frappe.db.set_value(FILE, name, "folder", actions_site.FILED, update_modified=False)
 	if frappe.db.exists(FILE, FOLDER):
