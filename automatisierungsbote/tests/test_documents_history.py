@@ -183,7 +183,7 @@ class SummaryTest(TestCase):
 
 	def test_accounts_with_the_same_count_are_sorted_by_name(self):
 		found = summarise([line(1, TRAVEL), line(2, POST)], BEFORE)
-		self.assertEqual(found.accounts, ((POST, 1), (TRAVEL, 1)))
+		self.assertEqual(found.accounts, ((TRAVEL, 1), (POST, 1)))
 
 	def test_the_summary_takes_the_thresholds(self):
 		lines = [line(1), line(2), line(3, POST)]
@@ -225,9 +225,9 @@ class ProposalTest(TestCase):
 
 	def test_an_iban_printed_and_missing_is_proposed_as_an_iban(self):
 		found = master_data_proposals(
-			SUPPLIER, SupplierReading(account_numbers=("DE41 1234 5678 0000 0000 09",))
+			SUPPLIER, SupplierReading(account_numbers=("DE92 1234 5678 0000 0000 09",))
 		)
-		self.assertEqual(found, (MasterDataProposal("SUP-1", IBAN_FIELD, "DE41123456780000000009"),))
+		self.assertEqual(found, (MasterDataProposal("SUP-1", IBAN_FIELD, "DE92123456780000000009"),))
 
 	def test_a_number_that_is_no_iban_is_proposed_as_an_account_number(self):
 		found = master_data_proposals(SUPPLIER, SupplierReading(account_numbers=("acct 9",)))
@@ -243,10 +243,10 @@ class ProposalTest(TestCase):
 
 	def test_several_accounts_are_proposed_each_once_in_order_of_printing(self):
 		reading = SupplierReading(
-			account_numbers=("DE41123456780000000009", "ACCT9", "de41123456780000000009")
+			account_numbers=("DE92123456780000000009", "ACCT9", "de92123456780000000009")
 		)
 		found = master_data_proposals(SUPPLIER, reading)
-		self.assertEqual([item.value for item in found], ["DE41123456780000000009", "ACCT9"])
+		self.assertEqual([item.value for item in found], ["DE92123456780000000009", "ACCT9"])
 
 	def test_a_reading_with_nothing_printed_proposes_nothing(self):
 		self.assertEqual(master_data_proposals(SUPPLIER, SupplierReading(name="Example Supplies")), ())

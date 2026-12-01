@@ -145,6 +145,13 @@ class NoSupplierTest(TestCase):
 			(None, MatchReason.AMBIGUOUS, ("SUP-0001", "SUP-0003")),
 		)
 
+	def test_a_name_of_a_further_supplier_does_not_decide_between_suppliers_of_one_vat_id(self):
+		found = match_supplier(SupplierReading(name="Sample Services", vat_ids=("DE123456789",)), ALL)
+		self.assertEqual(
+			(found.supplier, found.reason, found.candidates),
+			(None, MatchReason.AMBIGUOUS, ("SUP-0001", "SUP-0003")),
+		)
+
 	def test_a_name_of_two_suppliers_is_ambiguous(self):
 		twins = (SupplierRecord("A", "Twin Ltd", None, ()), SupplierRecord("B", "Twin GmbH", None, ()))
 		found = match_supplier(SupplierReading(name="Twin"), twins)

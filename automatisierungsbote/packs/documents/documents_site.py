@@ -1,0 +1,111 @@
+"""The documents pack on an ERPNext site: the reads of Suppliers and their Bank Accounts and of the lines of their
+submitted Purchase Invoices, as the plain records of `supplier` and `history`. Frappe is imported inside the
+functions only.
+
+Everything here reads. A Supplier or a Customer is never created or changed, nor is a Bank Account: with a VAT ID,
+that can start a confirmation of the VAT ID outside the site. What the master data lack is only proposed
+(`master_data_proposals`)."""
+
+from collections.abc import Sequence
+from datetime import date
+from decimal import Decimal
+
+from automatisierungsbote.packs.documents import history
+from automatisierungsbote.packs.documents.history import NO_TAX, HistoryLine, MasterDataProposal
+from automatisierungsbote.packs.documents.supplier import (
+	SupplierMatch,
+	SupplierReading,
+	SupplierRecord,
+	match_supplier,
+)
+
+SUPPLIER = "Supplier"
+BANK_ACCOUNT = "Bank Account"
+PURCHASE_INVOICE = "Purchase Invoice"
+INVOICE_ITEM = "Purchase Invoice Item"
+
+
+def supplier_records() -> tuple[SupplierRecord, ...]:
+	"""Every Supplier with its VAT ID and the IBANs and account numbers of its Bank Accounts that are not disabled
+	and not the company's own: two reads, whatever the number of suppliers."""
+	import frappe
+
+	accounts: dict[str, list[str]] = {}
+	for row in frappe.get_all(
+		BANK_ACCOUNT,
+		filters={"party_type": SUPPLIER, "is_company_account": 0, "disabled": 0},
+		fields=["party", "iban", "bank_account_no"],
+		order_by="name",
+	):
+		accounts.setdefault(row.party, []).extend(
+			number for number in (row.iban, row.bank_account_no) if number
+		)
+	return tuple(
+		SupplierRecord(
+			row.name,
+			row.supplier_name or row.name,
+			row.tax_id or None,
+			tuple(accounts.get(row.name, ())),
+			bool(row.disabled),
+		)
+		for row in frappe.get_all(
+			SUPPLIER, fields=["name", "supplier_name", "tax_id", "disabled"], order_by="name"
+		)
+	)
+
+
+def find_supplier(reading: SupplierReading) -> SupplierMatch:
+	"""The supplier of the reading, or why there is none (`supplier.match_supplier`)."""
+	return match_supplier(reading, supplier_records())
+
+
+def _day(*values: object) -> date | None:
+	return next((value for value in values if isinstance(value, date)), None)
+
+
+def booked_lines(supplier: str, company: str) -> tuple[HistoryLine, ...]:
+	"""The lines of the supplier's submitted Purchase Invoices of the company, returns excluded, as history lines;
+	`history.summarise` keeps those before a date. A line counts from the date of the supplier's invoice (`bill_date`),
+	and from the posting date where that is missing; a document without a tax template has the tax case `none`."""
+	import frappe
+
+	invoices = {
+		row.name: row
+		for row in frappe.get_all(
+			PURCHASE_INVOICE,
+			filters={"supplier": supplier, "company": company, "docstatus": 1, "is_return": 0},
+			fields=["name", "bill_date", "posting_date", "taxes_and_charges"],
+			order_by="name",
+		)
+	}
+	if not invoices:
+		return ()
+	lines = frappe.get_all(
+		INVOICE_ITEM,
+		filters={"parent": ["in", list(invoices)], "parenttype": PURCHASE_INVOICE},
+		fields=["parent", "item_name", "expense_account", "base_net_amount"],
+		order_by="parent, idx",
+		parent_doctype=PURCHASE_INVOICE,
+	)
+	return tuple(
+		HistoryLine(
+			line.parent,
+			_day(invoices[line.parent].bill_date, invoices[line.parent].posting_date),
+			line.expense_account,
+			invoices[line.parent].taxes_and_charges or NO_TAX,
+			line.item_name or "",
+			Decimal(str(line.base_net_amount)) if line.base_net_amount is not None else None,
+		)
+		for line in lines
+		if line.expense_account
+	)
+
+
+def master_data_proposals(
+	supplier: str, reading: SupplierReading, suppliers: Sequence[SupplierRecord] | None = None
+) -> tuple[MasterDataProposal, ...]:
+	"""What the reading prints and the master data of the supplier lack (`history.master_data_proposals`); nothing
+	for a supplier the site does not have. Nothing is written."""
+	records = tuple(suppliers) if suppliers is not None else supplier_records()
+	record = next((found for found in records if found.name == supplier), None)
+	return history.master_data_proposals(record, reading, records) if record else ()

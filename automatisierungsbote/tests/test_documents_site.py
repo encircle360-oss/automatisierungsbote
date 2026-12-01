@@ -173,7 +173,7 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 	def test_the_lines_of_submitted_invoices_are_read_per_line(self):
 		purchase_invoice(SUPPLIES, DAY, [(self.office, 10), (self.post, 5)], taxed=True)
 		purchase_invoice(SUPPLIES, add_days(DAY, 5), [(self.office, 20)])
-		lines = documents_site.earlier_lines(SUPPLIES, COMPANY)
+		lines = documents_site.booked_lines(SUPPLIES, COMPANY)
 		self.assertEqual(
 			[(line.account, line.tax_case, line.net, line.text) for line in lines],
 			[
@@ -189,7 +189,7 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 		)
 
 	def test_a_draft_a_return_and_the_invoices_of_another_supplier_are_not_history(self):
-		before = len(documents_site.earlier_lines(PAPER, COMPANY))
+		before = len(documents_site.booked_lines(PAPER, COMPANY))
 		draft = frappe.get_doc(
 			{
 				"doctype": "Purchase Invoice",
@@ -201,7 +201,7 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 		).insert()
 		self.assertEqual(draft.docstatus, 0)
 		purchase_invoice(BARE, DAY, [(self.office, 4)])
-		self.assertEqual(len(documents_site.earlier_lines(PAPER, COMPANY)), before)
+		self.assertEqual(len(documents_site.booked_lines(PAPER, COMPANY)), before)
 
 	def test_the_proposals_name_what_the_document_prints_and_the_master_data_lack(self):
 		reading = SupplierReading(
@@ -233,7 +233,7 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 			account_numbers=(self.ibans[SUPPLIES],),
 			name="Example Documents Supplies",
 		)
-		documents_site.earlier_lines(SUPPLIES, COMPANY)
+		documents_site.booked_lines(SUPPLIES, COMPANY)
 		documents_site.master_data_proposals(
 			PAPER, SupplierReading(vat_ids=("DE866666666",), account_numbers=(iban(7104),))
 		)
