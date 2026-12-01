@@ -181,7 +181,9 @@ class TestRecord(TestCase):
 		self.assertEqual(lines.max_items, schema.MAX_LINES)
 
 	def test_the_instruction_lists_the_fields_and_shows_the_shape(self):
-		question = Question("documents.structure_text", 1, "record", {}, "prompt", fields=self.record.fields)
+		question = Question(
+			"documents.structure_text", 1, "record", {}, "prompt", fields=self.record.fields, tolerant=True
+		)
 		instruction = question.instructions()
 		self.assertIn('"payment.debited_iban"', instruction)
 		self.assertIn('"payment.accounts[].role"', instruction)
@@ -193,7 +195,9 @@ class TestRecord(TestCase):
 		self.assertEqual(set(shape["documents"]), {"count", "further"})
 
 	def test_a_filled_reading_is_read_as_it_is_and_an_unwise_answer_is_repaired(self):
-		question = Question("documents.structure_text", 1, "record", {}, "prompt", fields=self.record.fields)
+		question = Question(
+			"documents.structure_text", 1, "record", {}, "prompt", fields=self.record.fields, tolerant=True
+		)
 		answer = json.loads(json.dumps(READING))
 		answer["seller"]["phone"] = 123456
 		answer["payment"]["means"] = "Cheque"
@@ -208,7 +212,9 @@ class TestRecord(TestCase):
 		self.assertEqual(len(read.facts["reading.lines"]), 2)
 
 	def test_a_long_note_is_within_bounds(self):
-		question = Question("documents.structure_text", 1, "record", {}, "prompt", fields=self.record.fields)
+		question = Question(
+			"documents.structure_text", 1, "record", {}, "prompt", fields=self.record.fields, tolerant=True
+		)
 		answer = {"document": {"notes": [{"text": "x" * 1500}]}}
 		self.assertTrue(read_answer(question, json.dumps(answer), "reading").valid)
 
