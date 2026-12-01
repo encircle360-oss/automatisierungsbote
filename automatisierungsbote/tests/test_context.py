@@ -127,7 +127,7 @@ class TextTest(TestCase):
 		)
 
 	def test_the_hash_is_the_sha256_of_the_normalised_text(self):
-		expected = hashlib.sha256("Line one\nLine two".encode()).hexdigest()
+		expected = hashlib.sha256(b"Line one\nLine two").hexdigest()
 		self.assertEqual(text_hash("Line one\r\nLine two\n"), expected)
 		self.assertEqual(text_hash(""), hashlib.sha256(b"").hexdigest())
 

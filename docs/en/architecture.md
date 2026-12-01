@@ -61,6 +61,7 @@ The core describes a rule and its evaluation as values, without storing anything
 - **Hit-rate gate** (`core/gate.py`): whether a rule may go from shadow to automatic.
 - **Canonical form** (`core/canonical.py`): the JSON text and SHA-256 of a value, independent of the order of its keys, with exact decimals, and the JSON a person would write for a value, as the editors of the desk store it.
 - **Questions** (`core/questions.py`): the bounded question of a model step, its canonical form and the strict reading of its answer ([Model steps](model-steps.md)).
+- **Context of a model step** (`core/context.py`): the blocks of data a question may hold (`Block`: name, title, on by default, required), the selection of the blocks that are sent (the defaults, a required block never off, the ticks of the operator), the instruction made of the fixed task, the guidance of the template that the text of the operator extends or replaces, and the data blocks, and the canonical form and SHA-256 of a `Setup` (mode, version and hash of the text, blocks sent) that a decision can record. It is not wired into the registry, the settings or a form yet.
 - **Evaluation** (`core/evaluation.py`): the evaluation of one case from the facts of its providers to the decision, the decision withheld from execution, the comparison of a shadow decision, and the line of the engine's log ([Engine](engine.md)).
 
 ## Frappe side
