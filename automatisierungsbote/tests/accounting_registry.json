@@ -42,6 +42,46 @@
 		},
 		{
 			"kind": "fact provider",
+			"name": "bank.candidates",
+			"pack": "accounting",
+			"declaration": {
+				"type": "FactProvider",
+				"name": "bank.candidates",
+				"triggers": [
+					"bank.transaction_submitted"
+				],
+				"facts": [
+					{
+						"type": "text",
+						"key": "candidate_options",
+						"label": "Candidate options",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "candidate_context",
+						"label": "Candidate context",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "candidate_count",
+						"label": "Number of candidates",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					}
+				],
+				"provide": "provide",
+				"observe": null
+			}
+		},
+		{
+			"kind": "fact provider",
 			"name": "bank.transaction",
 			"pack": "accounting",
 			"declaration": {

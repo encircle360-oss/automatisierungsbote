@@ -1177,6 +1177,9 @@ liability or expense accounts,Verbindlichkeits- oder Aufwandskonten
 "{0} ({1}) stays as it is and keeps working. {2} ({3}) takes over its rows: retire {1} before you release {3}, or both rules match the same rows and leave each of them to a person.","{0} ({1}) bleibt, wie sie ist, und arbeitet weiter. {2} ({3}) übernimmt ihre Zeilen: setzen Sie {1} außer Kraft, bevor Sie {3} freigeben, sonst treffen beide Regeln dieselben Zeilen und überlassen jede davon einer Person."
 Taken over by another starter rule:,Von einer anderen Starterregel übernommen:
 Counterparty known as,Gegenseite bekannt als
+Candidate options,Kandidatenoptionen
+Candidate context,Kandidatenkontext
+Number of candidates,Anzahl der Kandidaten
 Own Bank Account,Eigenes Bankkonto
 Payment service,Zahlungsdienst
 Payee of liabilities,Empfänger von Verbindlichkeiten
