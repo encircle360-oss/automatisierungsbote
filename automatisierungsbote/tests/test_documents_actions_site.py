@@ -70,6 +70,7 @@ def make_entry(name: str = "upload.pdf") -> tuple[str, str]:
 	entry = frappe.get_doc(
 		{"doctype": QUEUE, "document_type": INVOICE, "source_file": file.file_url}
 	).insert()
+	MADE_ENTRIES.append((entry.name, file.name))
 	return entry.name, file.name
 
 
