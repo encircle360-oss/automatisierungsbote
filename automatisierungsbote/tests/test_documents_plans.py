@@ -215,10 +215,8 @@ class InvoiceTest(TestCase):
 		self.assertIsNone(plans.invoice({**found, "tax_computed": None}, {})["expected"])
 
 	def test_a_blocked_invoice_is_not_worked_out_by_erpnext(self):
-		reads = Reads()
-		found, _preview = made(
-			reads=reads, tax_template=None, tax_template_rows=None, tax_template_missing="domestic"
-		)
+		reads = Reads(templates=())
+		found, _preview = made(reads=reads)
 		self.assertEqual(reads.planned, [])
 		self.assertIsNone(found["tax_computed"])
 
@@ -310,7 +308,7 @@ class TaxRowsTest(TestCase):
 				self.assertEqual(preview["tax_template"], template)
 				kinds = [(row["add_deduct_tax"], row["charge_type"]) for row in preview["tax_rows"]]
 				self.assertEqual(kinds, [("Add", "On Net Total"), ("Deduct", "On Net Total")])
-				self.assertEqual((preview["expected"]["vat"], preview["totals"]["vat"]), ("0.00", "0.00"))
+				self.assertEqual(preview["totals"]["vat"], "0.00")
 		found, _ = made(value)
 		found |= chain_template("eu_service_rc")
 		seven = plans.invoice(found, {"reverse_charge_rate": 7})
@@ -379,11 +377,10 @@ class ItemTaxTemplateTest(TestCase):
 		self.assertEqual(preview["tax_problem"]["code"], "item_tax_template_unknown")
 
 	def test_what_erpnext_works_out_for_each_rate_stands_beside_what_the_document_prints(self):
-		value = two_rates()
-		value["vat_breakdown"][1]["tax_amount"] = "3.60"
-		found, preview = made(value, reads=localised(computed=TWO_RATES), answer=two_accounts())
+		computed = {**TWO_RATES, "by_rate": {"19": "19.00", "7": "3.40"}}
+		found, preview = made(two_rates(), reads=localised(computed=computed), answer=two_accounts())
 		by_rate = {entry["rate"]: entry for entry in preview["tax_by_rate"]}
-		self.assertEqual(by_rate["7"], {"rate": "7", "printed": "3.60", "worked": "3.50"})
+		self.assertEqual(by_rate["7"], {"rate": "7", "printed": "3.50", "worked": "3.40"})
 		structure = json.loads(found["document_record"])["document"]
 		tax = plans.taxes(found, {}, structure, preview["items"], 1, False)
 		self.assertEqual([entry.get("worked") for entry in tax.by_rate], [None, None])

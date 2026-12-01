@@ -9,9 +9,10 @@ names both amounts."""
 
 import json
 from collections.abc import Mapping
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from automatisierungsbote.packs.documents import comparison, intake, plans, record
+from automatisierungsbote.packs.documents import comparison, intake, plans, record, site_values
 
 INVOICE = "Purchase Invoice"
 FILE = "File"
@@ -37,6 +38,7 @@ QUEUE = intake.QUEUE
 FILED = "Home/Attachments"
 """Where a document that is no invoice is filed."""
 TOTAL_FIELDS = (("net", "net_total"), ("vat", "total_taxes_and_charges"), ("gross", "grand_total"))
+CENT = Decimal("0.01")
 SHADOW = "Shadow"
 
 
@@ -128,8 +130,67 @@ def _values(preview: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _taxes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-	"""The tax rows of the preview as the rows of the invoice."""
-	return [{key: value for key, value in row.items() if value is not None} for row in rows]
+	"""The tax rows of the preview as the rows of the invoice; the rate a row of a fixed amount stands for is the
+	preview's, not a field of the invoice."""
+	return [
+		{key: value for key, value in row.items() if value is not None and key != "for_rate"} for row in rows
+	]
+
+
+def _money(value: object) -> str:
+	return format(Decimal(str(value or 0)).quantize(CENT, rounding=ROUND_HALF_UP), "f")
+
+
+def _worked(document: Any, rows: list[dict[str, Any]]) -> dict[str, object]:
+	"""What ERPNext worked out for an invoice it computed: the totals, the tax each rate adds (from the tax of each item
+	and row ERPNext records, and for a row of a fixed amount the rate the preview made it for) and the tax of each
+	account."""
+	by_rate: dict[str, Decimal] = {}
+	for detail in getattr(document, "_item_wise_tax_details", None) or ():
+		if detail.tax.add_deduct_tax == "Add" and detail.tax.charge_type != "Actual":
+			key = site_values.rate_key(Decimal(str(detail.rate)))
+			by_rate[key] = by_rate.get(key, Decimal(0)) + Decimal(str(detail.amount))
+	for row, planned in zip(document.get("taxes"), rows, strict=False):
+		if row.charge_type == "Actual" and row.add_deduct_tax == "Add" and planned.get("for_rate"):
+			key = str(planned["for_rate"])
+			by_rate[key] = by_rate.get(key, Decimal(0)) + Decimal(str(row.tax_amount))
+	return {
+		"net": _money(document.net_total),
+		"vat": _money(document.total_taxes_and_charges),
+		"gross": _money(document.grand_total),
+		"by_rate": {key: _money(amount) for key, amount in by_rate.items()},
+		"rows": [
+			{"account": row.account_head, "add_deduct": row.add_deduct_tax, "amount": _money(row.tax_amount)}
+			for row in document.get("taxes")
+			if Decimal(str(row.tax_amount or 0))
+		],
+	}
+
+
+def erpnext_values(preview: Mapping[str, Any]) -> dict[str, object]:
+	"""What ERPNext works out for the invoice of a preview (`_worked`), or what ERPNext said where it could not
+	(`error`): the invoice is made as the draft would be, its missing values are set and ERPNext computes its taxes and
+	totals; nothing is saved."""
+	import frappe
+
+	plain = _plain(preview)
+	try:
+		document = frappe.get_doc(
+			{
+				"doctype": INVOICE,
+				**_values(plain),
+				"taxes_and_charges": plain["tax_template"],
+				"taxes": _taxes(plain["tax_rows"]),
+			}
+		)
+		document.flags.ignore_permissions = True
+		document.set_missing_values(for_validate=True)
+		document.calculate_taxes_and_totals()
+	except Exception as error:
+		return {"error": str(error)[:300] or type(error).__name__}
+	finally:
+		frappe.local.message_log = []
+	return _worked(document, plain["tax_rows"])
 
 
 def _require_files(preview: Mapping[str, Any]) -> None:

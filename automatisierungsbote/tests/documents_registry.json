@@ -2744,6 +2744,14 @@
 							"observed": false
 						},
 						{
+							"type": "text",
+							"key": "tax_computed",
+							"label": "What ERPNext works out for the invoice of the document",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
 							"type": "code",
 							"key": "assignment_state",
 							"label": "Whether the lines are assigned or held",

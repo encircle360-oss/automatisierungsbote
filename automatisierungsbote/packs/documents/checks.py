@@ -134,6 +134,14 @@ def lines_assigned(facts: Mapping[str, object], preview: Mapping[str, object]) -
 
 def totals_reproduce(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	printed, worked = preview.get("totals"), preview.get("expected")
+	if preview.get("computed_error"):
+		return _result(
+			TOTALS,
+			False,
+			"",
+			"totals_differ",
+			f"ERPNext could not work them out: {preview['computed_error']}",
+		)
 	if not isinstance(printed, Mapping) or not isinstance(worked, Mapping):
 		return _result(TOTALS, False, "", "totals_differ", "no totals")
 	differing = [

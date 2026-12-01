@@ -22,7 +22,7 @@ What the site gives the chain is `Reads`, so that everything here runs without a
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -40,6 +40,7 @@ from automatisierungsbote.packs.documents import (
 	history,
 	intake,
 	line_accounts,
+	plans,
 	record,
 	schema,
 	site_values,
@@ -112,6 +113,7 @@ STAGE_FACTS = (
 		"Where the tax template of the tax case comes from",
 		choices=TEMPLATE_SOURCES,
 	),
+	Fact("tax_computed", FactType.TEXT, "What ERPNext works out for the invoice of the document"),
 	Fact("assignment_state", FactType.CODE, "Whether the lines are assigned or held", choices=_ASSIGNMENTS),
 	Fact("assignment_reason", FactType.CODE, "Why the lines are held"),
 )
@@ -161,6 +163,9 @@ class Reads(Protocol):
 
 	def tax_rule_template(self, company: str, supplier_name: str, day: date) -> str | None:
 		"""The purchase tax template ERPNext's Tax Rules give the supplier on the day, or None."""
+
+	def compute_invoice(self, preview: Mapping[str, object]) -> Mapping[str, object]:
+		"""What ERPNext works out for the invoice of a preview (`plans.worked_out` reads it), or `{"error": ...}`."""
 
 
 MOVED = "company_moved"
@@ -301,7 +306,9 @@ class _State:
 	context: line_accounts.Context
 	routed: Routed
 	identified: site_values.Identified
+	reads: Reads
 	item_templates: Sequence[site_values.ItemTaxTemplate] = ()
+	facts: Mapping[str, object] = field(default_factory=dict)
 
 
 def _bundle_files(facts: Mapping[str, object]) -> list[dict[str, object]]:
@@ -393,7 +400,8 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 			supplier=match.supplier,
 		)
 		made |= line_accounts.request_facts(prepared, context)
-	return Stage(made, _State(result, prepared, context, routed, identified, items), ask)
+	state = _State(result, prepared, context, routed, identified, reads, items, {**facts, **made})
+	return Stage(made, state, ask)
 
 
 def _issued(structure: Mapping[str, object] | None) -> date | None:
@@ -445,7 +453,7 @@ def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str)
 	case = assignment.tax_case
 	template = state.identified.templates.get(case) if case else None
 	missing = case if case in site_values.NEEDS_TEMPLATE and template is None else None
-	return found | {
+	concluded = found | {
 		"assignment_state": assignment.state.value,
 		"assignment_reason": assignment.reasons[0].code if assignment.reasons else None,
 		"tax_case": assignment.tax_case,
@@ -456,6 +464,16 @@ def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str)
 		"tax_template_source": state.identified.sources.get(case) if template and case else None,
 		"booked_lines": lines_json(assignment) if assignment.lines else None,
 	}
+	return concluded | _computed(state, concluded)
+
+
+def _computed(state: _State, concluded: Mapping[str, object]) -> dict[str, object]:
+	"""What ERPNext works out for the invoice the decision drafts (`Reads.compute_invoice`): the invoice of the facts
+	as the action would make it with its default parameters, which change no tax; none where it cannot be made."""
+	plan = plans.invoice({**state.facts, **concluded}, {})
+	if plan["blockers"] or plan["tax_problem"]:
+		return {"tax_computed": None}
+	return {"tax_computed": _dump(plain(state.reads.compute_invoice(plan)))}
 
 
 def _item_templates_json(

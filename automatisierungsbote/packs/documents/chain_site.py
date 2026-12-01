@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 from automatisierungsbote.packs.documents import (
+	actions_site,
 	consensus,
 	document_facts,
 	documents_site,
@@ -340,6 +341,10 @@ class SiteReads:
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]:
 		return documents_site.seen_documents(company)
+
+	def compute_invoice(self, preview: Mapping[str, object]) -> Mapping[str, object]:
+		"""What ERPNext works out for the invoice of a preview, nothing saved (`actions_site.erpnext_values`)."""
+		return actions_site.erpnext_values(preview)
 
 	def tax_rule_template(self, company: str, supplier_name: str, day: date) -> str | None:
 		"""The purchase tax template ERPNext's own Tax Rules give the supplier on the day, as the form of a purchase

@@ -157,11 +157,16 @@ class InvoiceTest(TestCase):
 	def test_the_tax_rows_are_compared_by_account_effect_and_amount(self):
 		row = SAME["tax_rows"][0]
 		self.assertEqual(fields({**SAME, "tax_rows": []}), {"Tax rows": ("1", "0")})
+		fixed = {
+			**PREVIEW,
+			"tax_rows": [{**PREVIEW["tax_rows"][0], "charge_type": "Actual", "tax_amount": "19.00"}],
+		}
 		changed = fields(
 			{
 				**SAME,
 				"tax_rows": [{**row, "account_head": "x", "add_deduct_tax": "Deduct", "tax_amount": 1.0}],
-			}
+			},
+			fixed,
 		)
 		self.assertEqual(sorted(changed), ["Tax row 1: account", "Tax row 1: amount", "Tax row 1: effect"])
 
