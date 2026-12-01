@@ -3,12 +3,13 @@ master data the model is told of. Without a site: the bytes of the file are pass
 
 import io
 from datetime import date, datetime
+from decimal import Decimal
 from unittest import TestCase
 
 from PIL import Image
 
 from automatisierungsbote.packs.documents import document_facts as df
-from automatisierungsbote.packs.documents import intake, pages
+from automatisierungsbote.packs.documents import einvoice, intake, pages
 from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData, Entity
 from automatisierungsbote.tests import documents_files as files
 
@@ -156,3 +157,69 @@ class EInvoiceAloneTest(TestCase):
 		self.assertEqual(other[df.FILE_FACT], "P")
 		plain = df.facts("C", date(2026, 12, 1), [member("P", intake.DOCUMENT)], files.pdf([LONG]), None)
 		self.assertIs(plain["einvoice_only"], False)
+
+
+class EmbeddedEInvoiceTest(TestCase):
+	"""A PDF that carries an e-invoice: the XML is the data, and the text of the PDF only has to show its number and
+	its total."""
+
+	HYBRID = (member("P", intake.EMBEDDED),)
+
+	def xml(self, syntax=files.cii):
+		return einvoice.read(syntax()).data
+
+	def test_a_pdf_that_carries_an_einvoice_is_the_data_in_both_syntaxes(self):
+		for syntax in (files.cii, files.ubl):
+			with self.subTest(syntax=syntax.__name__):
+				found = df.facts(
+					"C", date(2026, 12, 1), self.HYBRID, files.pdf([LONG]), None, embedded=self.xml(syntax)
+				)
+				self.assertIs(found[df.EINVOICE_DATA_FACT], True)
+				self.assertIs(found[df.EINVOICE_FACT], False)
+				self.assertIsNone(found[df.TEXT_DIFFERS_FACT])
+				self.assertEqual((found[df.FILE_FACT], found[df.TEXT_FACT]), ("P", LONG))
+
+	def test_what_the_text_contradicts_is_named(self):
+		for text, wanted in (
+			(LONG, None),
+			("Rechnung RE-2026-0099 ueber 119,00 EUR", "number"),
+			("Rechnung RE-2026-0042 ueber 120,00 EUR", "total_gross"),
+			("Ein anderes Schreiben", "number, total_gross"),
+			("Invoice re 2026 0042, total EUR 119.00", None),
+		):
+			with self.subTest(text=text):
+				self.assertEqual(df.text_differs(self.xml(), text), wanted)
+		found = df.facts(
+			"C",
+			date(2026, 12, 1),
+			self.HYBRID,
+			files.pdf(["Rechnung RE-2026-0099"]),
+			None,
+			embedded=self.xml(),
+		)
+		self.assertEqual(found[df.TEXT_DIFFERS_FACT], "number, total_gross")
+		self.assertIs(found[df.EINVOICE_DATA_FACT], True)
+
+	def test_amounts_are_read_in_the_usual_notations(self):
+		found = df.amounts("1.234,56 EUR, 1,234.56, 1 234,56, 119.00, 7, 0,5 und 12.345")
+		self.assertTrue({Decimal("1234.56"), Decimal("119.00"), Decimal("7"), Decimal("0.5")} <= found)
+		self.assertIn(Decimal("12345"), found)
+		self.assertEqual(df.amounts(""), set())
+
+	def test_a_value_the_einvoice_does_not_give_is_not_compared(self):
+		value = self.xml()
+		value["document"]["number"] = ""
+		value["totals"]["total_gross"] = None
+		self.assertIsNone(df.text_differs(value, "Ein anderes Schreiben"))
+
+	def test_a_scan_that_carries_an_einvoice_is_the_data_without_a_text_to_compare(self):
+		found = df.facts("C", date(2026, 12, 1), self.HYBRID, files.pdf(["", ""]), None, embedded=self.xml())
+		self.assertIs(found[df.EINVOICE_DATA_FACT], True)
+		self.assertIsNone(found[df.TEXT_DIFFERS_FACT])
+
+	def test_without_an_einvoice_of_its_own_a_pdf_is_read(self):
+		plain = df.facts("C", date(2026, 12, 1), [member("P", intake.DOCUMENT)], files.pdf([LONG]), None)
+		self.assertIs(plain[df.EINVOICE_DATA_FACT], False)
+		alone = df.facts("C", date(2026, 12, 1), EInvoiceAloneTest.XML, None, None, xml_number="RE-1")
+		self.assertIs(alone[df.EINVOICE_DATA_FACT], True)
+		self.assertIsNone(alone[df.TEXT_DIFFERS_FACT])

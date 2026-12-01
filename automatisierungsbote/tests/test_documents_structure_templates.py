@@ -317,3 +317,11 @@ class TestOneTemplateWithTwoReadings(TestCase):
 			template.core_fields,
 		)
 		self.assertEqual(differ.detail(), "a vs b: document.type")
+
+
+class EInvoiceIsTheDataTest(TestCase):
+	def test_the_structure_is_not_asked_where_the_einvoice_is_the_data(self):
+		self.assertTrue(templates.einvoice_alone({"einvoice_is_data": True}))
+		self.assertTrue(templates.einvoice_alone({"einvoice_only": True}))
+		self.assertFalse(templates.einvoice_alone({"einvoice_is_data": False, "einvoice_only": False}))
+		self.assertFalse(templates.einvoice_alone({}))
