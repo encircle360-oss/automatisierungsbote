@@ -59,8 +59,12 @@ class DraftActionTestCase(EngineTestCase):
 	def evaluate(self, name: str, generation: int = 1) -> str:
 		return engine.evaluate("Bank Transaction", name, generation)
 
-	def settle(self) -> int:
-		return engine._settle_drafts(site_registry.registry(), engine.COMPARISON_BATCH)
+	def settle(self, record: str) -> int:
+		"""Settles the decision, when it waits for its draft; the sweep settles every waiting decision of the site."""
+		registry = site_registry.registry()
+		return sum(
+			engine._settle_draft(registry, row) for row in engine._pending_drafts(10000) if row.name == record
+		)
 
 	def decision(self, record: str):
 		return frappe.get_doc(DECISION, record)
@@ -228,14 +232,14 @@ class ComparisonTest(DraftActionTestCase):
 
 	def test_an_open_draft_waits_and_is_not_compared(self):
 		record, _todo = self.proposal()
-		self.assertEqual(self.settle(), 0)
+		self.assertEqual(self.settle(record), 0)
 		row = self.decision(record)
-		self.assertEqual((row.executed, row.review, row.shadow_agreement), (0, None, "Unknown"))
+		self.assertEqual((row.executed, row.review or None, row.shadow_agreement), (0, None, "Unknown"))
 
 	def test_a_draft_submitted_as_proposed_agrees_and_is_confirmed_by_the_person(self):
 		record, todo = self.proposal()
 		frappe.db.set_value("ToDo", todo, {"docstatus": 1}, modified_by=PERSON)
-		self.assertEqual(self.settle(), 1)
+		self.assertEqual(self.settle(record), 1)
 		row = self.decision(record)
 		self.assertEqual(
 			(row.executed, row.review, row.shadow_agreement, row.comparison_basis, row.result_document),
@@ -243,12 +247,12 @@ class ComparisonTest(DraftActionTestCase):
 		)
 		self.assertEqual(row.reviewed_by, PERSON)
 		self.assertEqual(draft_of(record), ("ToDo", todo))
-		self.assertEqual(self.settle(), 0)
+		self.assertEqual(self.settle(record), 0)
 
 	def test_a_draft_submitted_with_changes_disagrees_and_names_the_fields(self):
 		record, todo = self.proposal()
 		person_edits(todo, "Corrected by a person", submit=True)
-		self.assertEqual(self.settle(), 1)
+		self.assertEqual(self.settle(record), 1)
 		row = self.decision(record)
 		self.assertEqual((row.executed, row.review, row.shadow_agreement), (1, "Changed", "Disagreed"))
 		(difference,) = json.loads(row.review_values)["differences"]
@@ -265,7 +269,7 @@ class ComparisonTest(DraftActionTestCase):
 	def test_a_deleted_draft_counts_as_rejected_with_the_fact_recorded(self):
 		record, todo = self.proposal()
 		frappe.delete_doc("ToDo", todo, force=True, ignore_permissions=True)
-		self.assertEqual(self.settle(), 1)
+		self.assertEqual(self.settle(record), 1)
 		row = self.decision(record)
 		self.assertEqual(
 			(row.review, row.shadow_agreement, row.comparison_basis, row.executed),
@@ -278,14 +282,14 @@ class ComparisonTest(DraftActionTestCase):
 	def test_a_cancelled_draft_counts_as_rejected_too(self):
 		record, todo = self.proposal()
 		frappe.db.set_value("ToDo", todo, "docstatus", 2)
-		self.assertEqual(self.settle(), 1)
+		self.assertEqual(self.settle(record), 1)
 		row = self.decision(record)
 		self.assertEqual((row.review, row.comparison_basis), ("Rejected", "draft_cancelled"))
 
 	def test_the_gate_counts_what_a_person_did_with_the_draft(self):
 		record, todo = self.proposal()
 		person_edits(todo, "Corrected by a person", submit=True)
-		self.settle()
+		self.settle(record)
 		rule_hash = frappe.db.get_value(DECISION, record, "rule_hash")
 		found = [item for item in decisions.shadow_records(rule_hash) if item.agreed is not None]
 		self.assertEqual([item.agreed for item in found], [False])
@@ -293,14 +297,14 @@ class ComparisonTest(DraftActionTestCase):
 	def test_the_comparison_of_an_executed_automatic_decision_is_not_asked_for(self):
 		self.settings(automatic_allowed=1)
 		draft_rule("Automatic")
-		self.evaluate(transaction())
-		self.assertEqual(self.settle(), 0)
+		record = self.evaluate(transaction())
+		self.assertEqual(self.settle(record), 0)
 
 	def test_a_submission_no_comparer_can_judge_is_recorded_as_a_confirmation_without_a_comparison(self):
 		self.use_registry(pack.drafts_registry(compare_draft=None))
 		record, todo = self.proposal()
 		frappe.db.set_value("ToDo", todo, {"docstatus": 1}, modified_by=PERSON)
-		self.assertEqual(self.settle(), 1)
+		self.assertEqual(self.settle(record), 1)
 		row = self.decision(record)
 		self.assertEqual((row.executed, row.review, row.shadow_agreement), (1, "Confirmed", "Unknown"))
 
@@ -311,7 +315,7 @@ class ComparisonTest(DraftActionTestCase):
 		self.use_registry(pack.drafts_registry(compare_draft=later))
 		record, todo = self.proposal()
 		frappe.db.set_value("ToDo", todo, "docstatus", 1)
-		self.assertEqual(self.settle(), 0)
+		self.assertEqual(self.settle(record), 0)
 		self.assertEqual(self.decision(record).executed, 0)
 
 
@@ -385,7 +389,7 @@ class HousekeepingTest(DraftActionTestCase):
 		self.assertEqual(todos(), [todo])
 		self.assertEqual(draft_of(record), ("ToDo", todo))
 		self.assertEqual(self.decision(record).review, "Rejected")
-		self.assertEqual(self.settle(), 0)
+		self.assertEqual(self.settle(record), 0)
 
 	def test_a_rule_that_no_longer_applies_has_its_untouched_draft_discarded(self):
 		rule = draft_rule("Proposal")

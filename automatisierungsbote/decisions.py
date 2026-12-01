@@ -347,7 +347,7 @@ def release_draft(decision: str, draft: tuple[str, str], company: str, *, why: s
 	except frappe.ValidationError:
 		return False
 	state, changed = draft_stand(draft, user)
-	if state != DraftState.GONE and not discards(state, changed):
+	if state != DraftState.GONE and not discards(state, changed=changed):
 		return False
 	if state != DraftState.GONE:
 		action = _draft_of_rule(decision)
