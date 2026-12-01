@@ -93,11 +93,11 @@ def registry(reads: Reads) -> Registry:
 	return built
 
 
-def released(registry_: Registry, case_: str, mode: Mode):
+def released(registry_: Registry, case_: str, mode: Mode, suffix: str = "ext"):
 	"""A starter rule as a released rule of the mode, read as the site reads a rule document."""
 	item = next(rule for rule in starter.starter_rules() if rule.case == case_)
 	fields = {
-		"rule_key": item.key("ext"),
+		"rule_key": item.key(suffix),
 		"version": 1,
 		"trigger": item.trigger,
 		"action": item.action,
@@ -113,7 +113,7 @@ def released(registry_: Registry, case_: str, mode: Mode):
 	return ReleasedRule(RuleRef(made.key, made.version, rule_hash(made)), mode, made)
 
 
-def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=None, second=None):
+def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=None, extra=()):
 	"""The decision of a file for the starter rules, asked of one model that gives the answers in order."""
 	reads = reads or Reads(lines=NINETEEN)
 	built = registry(reads)
@@ -133,6 +133,7 @@ def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=Non
 	rules = [
 		released(built, name, mode) for name in (only or [rule.case for rule in starter.starter_rules()])
 	]
+	rules += [released(built, name, shadow, "shd") for name, shadow in extra]
 	return evaluate_case(case, built, rules), script
 
 
@@ -233,6 +234,20 @@ class EndToEndTest(TestCase):
 		decision = evaluated.decision
 		self.assertEqual((decision.mode, decision.execute, evaluated.action), (Mode.SHADOW, False, None))
 		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+
+
+class ShadowTest(TestCase):
+	def test_a_document_rule_in_shadow_beside_a_visible_proposal_asks_both_questions_once_and_changes_nothing(
+		self,
+	):
+		alone, _script = evaluate(mode=Mode.PROPOSAL, only=["invoice"])
+		beside, script = evaluate(mode=Mode.PROPOSAL, only=["invoice"], extra=[("invoice", Mode.SHADOW)])
+		self.assertEqual(beside.decision, alone.decision)
+		self.assertEqual(len(script.questions), 3)
+		(shadow,) = beside.shadows
+		self.assertEqual((shadow.mode, shadow.rules[0].key), (Mode.SHADOW, "documents.invoice.shd"))
+		self.assertEqual(shadow.model_call.then.template, "documents.line_accounts")
+		self.assertEqual(shadow.preview["items"][0]["amount"], "100.00")
 
 
 class StarterRulesTest(TestCase):
