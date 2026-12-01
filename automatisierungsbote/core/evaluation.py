@@ -10,8 +10,8 @@
    waits only for its answer counts as supported, and so does a rule that lacks a fact because its provider failed,
    so that the failure reaches a person.
 3. Fallback: a rule whose action is a fallback (`Action.fallback`) yields to every rule with another action that
-   matches or could match, a rule that is invalid included: it takes no part then, and the decision names it with
-   `fallback_yields`. Only when no such rule takes part do the fallback rules take part, as any rules do; two that
+   matches or could match, a rule that is invalid included, but not to a cross-check, which only ever confirms a
+   proposal: it takes no part then, and the decision names it with `fallback_yields`. Only when no such rule takes part do the fallback rules take part, as any rules do; two that
    match are several rules that match, and one that matches is at best a proposal (`outcome.py`). A fallback rule
    that does not match, or could match only on facts that nothing known supports, yields nothing and is not named.
    A fallback whose action declines its preview (`Action.declines`) has nothing to propose: the case is decided as
@@ -31,6 +31,23 @@
    the fields that differ. A reading of an earlier call of the case (`Case.previous`) that was a valid answer, or
    was read as none, is read again from its stored text instead of asking, when the template, its version, the
    facts sent, the model and the reading are the same. Every reading is recorded as it happened (`ModelCall`).
+   A model step can be declared a cross-check (`ModelStep.cross_check`). A cross-check that meets a deterministic rule
+   that matches does not yield with `model_step_yields` as long as the case may still be a proposal; see 4a.
+4a. Cross-check: when exactly one deterministic rule matches and the verdict on it is a proposal that a person sees
+   (the outcome proposal in the mode proposal, with a preview), the cross-check rules whose conditions match or wait
+   for their answer are the candidates for confirming it; the first of them in the order of the rules (key, then
+   version) is asked and the others yield (`cross_check_yields`). The facts are asked again of the providers that take
+   the proposal (`FactProvider.with_proposal`), so that the proposal is among the candidates of a question; the
+   question, its readings and its gate are those of any model step. The answer confirms the proposal when it is
+   settled, its action builds a preview that books what the proposal books (`Comparer.same_booking`) and the
+   conditions of the cross-check rule hold on the facts with the answer, among which is `confirms_proposal`. Then
+   the proposal is judged again in the mode of the cross-check rule (`outcome.confirmed_by`) with the reason
+   `proposal_confirmed`: executed in the mode Automatic when every check passes and the rule is allowed to execute,
+   a shadow decision of the cross-check rule in the mode Shadow, a proposal in the mode Proposal. Otherwise the
+   proposal stays as it was, with the reason `cross_check_not_confirmed` and why: `no_answer`, `differs` or
+   `conditions`. Either way the decision records both rules (`CrossCheck`) and the readings. A
+   cross-check is never asked for a case that a deterministic rule decides, executes or leaves to several rules, and
+   not when no rule matches: there it is a rule with a model step as any other, and `confirms_proposal` is false.
 5. Preview and checks: for exactly one matching rule its action builds the preview from the rule's parameters and,
    under `rule`, the key, version and company of the rule it runs for and, for a model step, the name of its answer
    (`with_rule`), and the checks of the action and those the rule adds run on the facts and the preview. A check
@@ -53,10 +70,24 @@ from functools import partial
 
 from automatisierungsbote.core.canonical import canonical_json, freeze
 from automatisierungsbote.core.conditions import CompiledConditions, Truth
-from automatisierungsbote.core.decision import Decision, ModelCall, ReadingRecord, StoredCall, Subject
+from automatisierungsbote.core.decision import (
+	CrossCheck,
+	Decision,
+	ModelCall,
+	ReadingRecord,
+	StoredCall,
+	Subject,
+)
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.names import is_name
-from automatisierungsbote.core.outcome import ModelAnswer, Outcome, RuleEvaluation, derive_outcome
+from automatisierungsbote.core.outcome import (
+	ModelAnswer,
+	Outcome,
+	Proposed,
+	RuleEvaluation,
+	confirmed_by,
+	derive_outcome,
+)
 from automatisierungsbote.core.questions import (
 	Choice,
 	Classification,
@@ -76,6 +107,7 @@ from automatisierungsbote.core.rules import (
 	Rule,
 	RuleRef,
 	answer_facts,
+	confirms_key,
 	rule_hash,
 	validate_rule,
 )
@@ -108,6 +140,7 @@ LOG_FIELDS = (
 	"max_tokens",
 	"timeout_seconds",
 	"agreement",
+	"cross_check",
 	"reason",
 	"count",
 	"error",
@@ -201,6 +234,22 @@ def _attempt(guard: Guard, step: str, call: Callable[[], object]) -> tuple[bool,
 		return False, None
 
 
+def _provided(
+	guard: Guard, step: str, call: Callable[[], object], declared: set[str]
+) -> dict[str, object] | None:
+	"""The facts a provider gave, only those it declares, or None when it failed, gave no mapping or a value without
+	a canonical form."""
+	ok, provided = _attempt(guard, step, call)
+	if not ok or not isinstance(provided, Mapping):
+		return None
+	try:
+		chosen = {key: value for key, value in provided.items() if key in declared}
+		freeze(chosen)
+	except Exception:
+		return None
+	return chosen
+
+
 def collect_facts(
 	registry: Registry, triggers: Iterable[Trigger], document: object, guard: Guard = isolated
 ) -> Collected:
@@ -216,20 +265,45 @@ def collect_facts(
 	for name in sorted(providers):
 		provider = providers[name]
 		declared = {fact.key for fact in provider.facts}
-		ok, provided = _attempt(guard, "facts", partial(provider.provide, document))
-		chosen = None
-		if ok and isinstance(provided, Mapping):
-			try:
-				chosen = {key: value for key, value in provided.items() if key in declared}
-				freeze(chosen)
-			except Exception:
-				chosen = None
+		chosen = _provided(guard, "facts", partial(provider.provide, document), declared)
 		if chosen is None:
 			failed.append(name)
 			unknown |= declared
 			continue
 		facts.update(chosen)
 	return Collected(freeze(facts), frozenset(unknown), tuple(failed))  # type: ignore[arg-type]
+
+
+def _proposal_facts(
+	registry: Registry,
+	triggers: Iterable[Trigger],
+	document: object,
+	proposed: Proposed,
+	collected: Collected,
+	guard: Guard,
+) -> tuple[Mapping[str, object], list[Reason]]:
+	"""The facts of a case with the proposal of its deterministic rules: those of the providers that take a proposal
+	asked again with it, in place of the facts they gave without it. A provider that fails leaves its facts out, and
+	the reason names it."""
+	providers = {
+		provider.name: provider
+		for trigger in triggers
+		for provider in registry.fact_providers_for(trigger.name)
+		if provider.with_proposal is not None
+	}
+	facts = dict(collected.facts)
+	reasons: list[Reason] = []
+	for name in sorted(providers):
+		provider = providers[name]
+		declared = {fact.key for fact in provider.facts}
+		chosen = _provided(guard, "facts", partial(provider.with_proposal, document, proposed), declared)
+		for key in declared:
+			facts.pop(key, None)
+		if chosen is None:
+			reasons.append(Reason("fact_provider_failed", name))
+		else:
+			facts.update(chosen)
+	return freeze(facts), reasons  # type: ignore[return-value]
 
 
 def _compiled(released: ReleasedRule, registry: Registry, triggers: set[str]) -> CompiledConditions | None:
@@ -496,6 +570,66 @@ def _takes_part(evaluation: RuleEvaluation) -> bool:
 	return evaluation.match == Truth.TRUE or (evaluation.match == Truth.UNKNOWN and evaluation.supported)
 
 
+@dataclass(frozen=True)
+class _Crossed:
+	"""What asking a cross-check gave: the facts of the question and of its answer, the call, the reasons to add,
+	whether the proposal is confirmed and, if not, why, and the preview of the cross-check's action."""
+
+	facts: Mapping[str, object]
+	call: ModelCall
+	reasons: tuple[Reason, ...]
+	confirmed: bool
+	detail: str
+	preview: Mapping[str, object] | None
+
+
+def _books_the_same(
+	registry: Registry,
+	trigger: str,
+	proposed: Mapping[str, object],
+	other: Mapping[str, object],
+	guard: Guard,
+) -> bool:
+	"""Whether the comparer of the trigger finds that the preview `other` books what `proposed` books. A comparer that
+	fails or gives no truth value tells that they differ. A cross-check is released only on a trigger whose comparer
+	can tell (`rules.validate_rule`)."""
+	same = registry.comparer_for(trigger).same_booking  # type: ignore[union-attr]
+	ok, found = _attempt(guard, "comparison", partial(same, proposed, other))  # type: ignore[arg-type]
+	return ok and found is True
+
+
+def _cross_check(
+	case: Case,
+	registry: Registry,
+	chosen: _Candidate,
+	proposed: Proposed,
+	collected: Collected,
+	guard: Guard,
+) -> _Crossed:
+	"""Asks the cross-check rule about the proposal and says whether its answer confirms it."""
+	released, _index, compiled = chosen
+	rule: Rule = released.rule  # type: ignore[assignment]
+	step: ModelStep = rule.model_step  # type: ignore[assignment]
+	facts, reasons = _proposal_facts(registry, case.triggers, case.document, proposed, collected, guard)
+	asked = _model_step(case, registry, rule, facts, guard)
+	if released.unproven:
+		reasons.append(Reason("gate_not_met_for_models", released.unproven))
+	if asked.reason is not None:
+		reasons.append(asked.reason)
+		return _Crossed(facts, asked.call, tuple(reasons), False, "no_answer", None)
+	facts = freeze({**facts, **asked.facts})  # type: ignore[assignment]
+	preview, _checks = _preview_and_checks(registry, released, facts, guard, case.company)
+	same = preview is not None and _books_the_same(registry, rule.trigger, proposed.preview, preview, guard)
+	facts = freeze({**facts, confirms_key(step.answer_as): same})  # type: ignore[assignment]
+	if not same:
+		detail = "differs"
+	elif compiled.evaluate(facts).truth != Truth.TRUE:
+		detail = "conditions"
+	else:
+		detail = ""
+	return _Crossed(facts, asked.call, tuple(reasons), not detail, detail, preview)
+
+
 def evaluate_case(
 	case: Case, registry: Registry, rules: Sequence[ReleasedRule], guard: Guard = isolated
 ) -> Evaluated:
@@ -541,10 +675,11 @@ def evaluate_case(
 				result.unknown | collected.unknown,
 				supported=result.supported or waits or bool(result.unknown & collected.unknown),
 				fallback=fallback,
+				cross_check=rule.cross_check,
 			)
 		)
 	yielded: set[int] = set()
-	if any(_takes_part(item) for item in evaluations if not item.fallback):
+	if any(_takes_part(item) for item in evaluations if not item.fallback and not item.cross_check):
 		for index, item in enumerate(evaluations):
 			if item.fallback and _takes_part(item):
 				yielded.add(index)
@@ -552,12 +687,16 @@ def evaluate_case(
 		matching = [item for item in matching if item[1] not in yielded]
 		pending = [item for item in pending if item[1] not in yielded]
 	deterministic = [item for item in matching if item[0].rule.model_step is None]  # type: ignore[union-attr]
+	crosses: list[_Candidate] = []
 	if deterministic:
-		for released, index, _compiled_conditions in sorted(
+		for item in sorted(
 			(item for item in matching + pending if item not in deterministic), key=lambda item: item[1]
 		):
-			yielded.add(index)
-			reasons.append(Reason("model_step_yields", f"{released.ref.key} v{released.ref.version}"))
+			yielded.add(item[1])
+			if item[0].rule.cross_check:  # type: ignore[union-attr]
+				crosses.append(item)
+			else:
+				reasons.append(Reason("model_step_yields", f"{item[0].ref.key} v{item[0].ref.version}"))
 		matching, pending = deterministic, []
 	single = matching[0] if len(matching) == 1 else pending[0] if not matching and len(pending) == 1 else None
 	facts: Mapping[str, object] = collected.facts
@@ -574,6 +713,8 @@ def evaluate_case(
 			if asked.reason is not None:
 				reasons.append(asked.reason)
 			facts = freeze({**collected.facts, **asked.facts})  # type: ignore[assignment]
+			if rule.cross_check and asked.reason is None:
+				facts = freeze({**facts, confirms_key(rule.model_step.answer_as): False})  # type: ignore[assignment]
 			if evaluation.match != Truth.TRUE:
 				again = compiled.evaluate(facts)
 				evaluation = replace(
@@ -594,10 +735,46 @@ def evaluate_case(
 				]
 				preview, checks = None, ()
 		evaluations[index] = evaluation
-	verdict = derive_outcome(
-		[item for index, item in enumerate(evaluations) if index not in yielded],
-		automatic_allowed=case.automatic_allowed,
-	)
+	standing = [item for position, item in enumerate(evaluations) if position not in yielded]
+	verdict = derive_outcome(standing, automatic_allowed=case.automatic_allowed)
+	cross_check = None
+	if crosses:
+		offered = (
+			single is not None
+			and preview is not None
+			and verdict.outcome == Outcome.PROPOSAL
+			and verdict.mode == Mode.PROPOSAL
+			and verdict.rules == (single[0].ref,)
+		)
+		if offered:
+			chosen, *others = sorted(crosses, key=lambda item: (item[0].ref.key, item[0].ref.version))
+			reasons += [
+				Reason("cross_check_yields", f"{item[0].ref.key} v{item[0].ref.version}") for item in others
+			]
+			proposed = Proposed(single[0].ref, single[0].rule.action, preview, verdict.reasons)  # type: ignore[union-attr]
+			crossed = _cross_check(case, registry, chosen, proposed, collected, guard)
+			facts, model_call = crossed.facts, crossed.call
+			reasons += crossed.reasons
+			cross_check = CrossCheck(
+				single[0].ref, chosen[0].ref, crossed.confirmed, verdict.reasons, crossed.preview
+			)
+			if crossed.confirmed:
+				lifted = confirmed_by(evaluations[single[1]], chosen[0].mode)
+				standing = [lifted if item is evaluations[single[1]] else item for item in standing]
+				confirmed = derive_outcome(standing, automatic_allowed=case.automatic_allowed)
+				ref = chosen[0].ref
+				verdict = replace(
+					confirmed,
+					rules=(ref,) if confirmed.mode == Mode.SHADOW else confirmed.rules,
+					reasons=(*confirmed.reasons, Reason("proposal_confirmed", f"{ref.key} v{ref.version}")),
+				)
+			else:
+				reasons.append(Reason("cross_check_not_confirmed", crossed.detail))
+		else:
+			reasons += [
+				Reason("model_step_yields", f"{item[0].ref.key} v{item[0].ref.version}")
+				for item in sorted(crosses, key=lambda item: item[1])
+			]
 	verdict = replace(verdict, reasons=verdict.reasons + tuple(reasons))
 	decision = Decision.from_verdict(
 		case.subject,
@@ -607,6 +784,7 @@ def evaluate_case(
 		checks=checks,
 		preview=preview,
 		model_call=model_call,
+		cross_check=cross_check,
 	)
 	if decision.execute and invalid:
 		decision = withheld(decision)

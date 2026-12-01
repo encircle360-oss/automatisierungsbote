@@ -15,6 +15,7 @@ from automatisierungsbote.packs.accounting.comparison import (
 	Voucher,
 	VoucherLine,
 	compare_settlement,
+	same_booking,
 )
 from automatisierungsbote.packs.accounting.results import Code
 
@@ -478,3 +479,83 @@ class PaymentToThePartyTest(TestCase):
 			with self.subTest(references=references):
 				preview = {"voucher": voucher | {"references": references}}
 				self.assertEqual(verdict(preview, settled(payment_entry()))[1:2], (Code.FIELD_INVALID,))
+
+
+def choice_preview(voucher=None, candidate=None) -> dict:
+	"""The preview of the booking of the candidate a model chose."""
+	return {
+		"action": "bank.candidate_choice",
+		"status": "certain",
+		"voucher": voucher,
+		"candidate": candidate,
+	}
+
+
+class SameBookingTest(TestCase):
+	"""A cross-check confirms the proposal of the rules when its preview books what the proposal books."""
+
+	def test_the_same_payment_of_the_same_invoice_is_the_same_booking(self):
+		self.assertTrue(same_booking(payment_preview(), payment_preview()))
+		self.assertTrue(same_booking(payment_preview(), choice_preview(payment_preview()["voucher"])))
+
+	def test_a_payment_to_the_party_allocated_to_the_invoice_is_the_same_booking_as_the_payment_of_it(self):
+		to_party = party_preview(("ACC-SINV-2027-00007", "119"))
+		self.assertTrue(same_booking(payment_preview(), to_party))
+		self.assertTrue(same_booking(to_party, payment_preview()))
+		self.assertFalse(same_booking(party_preview(), payment_preview()))
+		self.assertFalse(same_booking(to_party, party_preview(("ACC-SINV-2027-00008", "119"))))
+
+	def test_another_invoice_amount_party_account_or_date_books_something_else(self):
+		for changes in (
+			{"invoice": "ACC-SINV-2027-00008"},
+			{"allocated_amount": Decimal(100)},
+			{"paid_amount": Decimal(100)},
+			{"party": "Other Customer"},
+			{"bank_ledger_account": "Kasse"},
+			{"posting_date": date(2027, 1, 12)},
+			{"payment_type": "Pay"},
+		):
+			with self.subTest(changes=changes):
+				self.assertFalse(same_booking(payment_preview(), payment_preview(**changes)))
+
+	def test_a_journal_entry_books_the_same_by_its_lines(self):
+		self.assertTrue(same_booking(fee_preview(), fee_preview()))
+		self.assertFalse(
+			same_booking(fee_preview(), fee_preview(lines=fee_preview()["voucher"]["lines"][:1]))
+		)
+		self.assertFalse(same_booking(fee_preview(), fee_preview(lines="none")))
+		self.assertFalse(same_booking(fee_preview(), payment_preview()))
+
+	def test_the_tax_payment_counts_by_the_sum_of_its_accounts(self):
+		split = fee_preview(
+			lines=[
+				{"account": "Bank fees", "debit": Decimal("4.00"), "credit": Decimal(0)},
+				{"account": "Bank fees", "debit": Decimal("3.50"), "credit": Decimal(0)},
+				{"account": "Giro", "debit": Decimal(0), "credit": Decimal("7.50")},
+			]
+		)
+		proposed = split | {"action": "bank.tax_payment"}
+		self.assertTrue(same_booking(proposed, fee_preview()))
+		self.assertFalse(same_booking(split, fee_preview()))
+
+	def test_a_preview_that_names_the_proposal_as_its_candidate_stands_for_it(self):
+		naming = choice_preview(None, {"n": "3", "type": "rule_engine_proposal"})
+		self.assertTrue(same_booking(payment_preview(), naming))
+		self.assertFalse(
+			same_booking(payment_preview(), choice_preview(None, {"n": "1", "type": "purchase_invoice"}))
+		)
+		self.assertFalse(same_booking(payment_preview(), choice_preview(None, None)))
+		self.assertFalse(same_booking(payment_preview(), choice_preview(None, "3")))
+
+	def test_a_proposal_without_a_voucher_is_confirmed_by_nothing(self):
+		naming = choice_preview(None, {"n": "3", "type": "rule_engine_proposal"})
+		self.assertFalse(same_booking({"voucher": None}, naming))
+		self.assertFalse(same_booking({"action": "bank.fee"}, fee_preview()))
+
+	def test_previews_and_vouchers_that_cannot_be_read_book_nothing_the_same(self):
+		self.assertFalse(same_booking(None, payment_preview()))
+		self.assertFalse(same_booking(payment_preview(), "preview"))
+		self.assertFalse(same_booking(payment_preview(), {"voucher": "payment"}))
+		self.assertFalse(same_booking(payment_preview(), {"voucher": {"doctype": "Sales Invoice"}}))
+		self.assertFalse(same_booking(payment_preview(), payment_preview(paid_amount="119")))
+		self.assertFalse(same_booking(payment_preview(), payment_preview(references="x")))

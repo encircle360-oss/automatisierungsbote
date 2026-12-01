@@ -84,7 +84,7 @@ A decision is the log of one evaluation of one document, as the core decides it 
 | Prompt Template, Template Version, Model, Model Answer, Duration in Milliseconds, Facts Sent, Raw Answer | the model call, for a rule with a model step: the template and its version, the model by title and model id (both, joined by ` + `, with a second model), whether the answer was valid, the duration, the facts sent and the raw answer as it came ([Model steps](model-steps.md#what-is-recorded)). The canonical form also lists every reading with its model, duration, validity or reason, raw answer and repairs, and the form shows them as a table |
 | Handling, Reviewed By, Reviewed At, Own Values, Reason for the Review | whether a person confirmed, changed or rejected the decision, who and when, the values the person chose, and the reason of a rejection; for a confirmation or a change, what the person confirmed despite and what the confirmation created, as JSON: `{"despite": [{"check", "code", "detail", "text"}], "remedied": [{"check", "doctype", "name"}]}`, the text being the sentence the person read |
 | Undone By, Undone At, Reason for the Undo | who took an executed decision back, when and why; for a decision by hand, who undid its voucher where it was posted |
-| Shadow Agreement, Compared At, Basis of the Comparison, Compared Document Type, Compared Document | for a decision in shadow, whether what the rule would have done agreed with what was done, when that was found, on what basis and against which document |
+| Shadow Agreement, Compared At, Basis of the Comparison, Compared Document Type, Compared Document | for a decision in shadow, whether what the rule would have done agreed with what was done, when that was found, on what basis and against which document; for a decision of an action that works on a draft, the draft it waits for until a person submits, deletes or cancels it, and then the same comparison ([Drafts](#drafts)) |
 | Canonical Form, Digest | the decision as the core made it, as canonical JSON with every rule it rests on, and its SHA-256 |
 
 A decision that rests on several rules, because several match or several could, links none of them; its canonical form holds every one with its key, version and hash.
@@ -110,6 +110,18 @@ The button Verify on a decision, open to everyone who may read it, checks the de
 A decision made in the mode Shadow says what the rule would have done, without doing it. Whether that agreed with what was done instead is recorded once on the decision: Unknown until it is compared, then Agreed or Disagreed, with the time, a reason code as the basis of the comparison, and the document it was compared with. The comparison is recorded only by the code of the app, the engine and the packs; there is no button for it and no method of the desk or of REST. Only a shadow decision that was not executed is compared. The same comparison a second time changes nothing; another result is refused unless the compared document has since been cancelled or deleted, which allows a new comparison. The compared document is named, not linked, so that it can be deleted as usual.
 
 The hit-rate gate counts only shadow decisions that are Agreed or Disagreed and whose checks passed, apart from the checks that only decide whether a person confirms (`Check.confirmation_only`); a decision that is still Unknown is not counted.
+
+### Drafts
+
+An action that works on a draft makes a document that is not submitted yet, which is the proposal itself ([Engine](engine.md#draft-actions)). The decision records it without a field of its own: while it waits for the draft, the decision is a proposal that is not executed, reviewed or compared, and Compared Document Type and Compared Document name the draft, as a name and not as a link, so that a person can delete the draft. A comment on the draft names the decision with a link. At most one decision of a document names a draft: a newer decision takes it over, and a draft left behind stays with the decision that named it last.
+
+What the decision records once the draft is settled:
+
+- **Submitted:** executed, with the submitted document as Result Document; reviewed as Confirmed by the person who submitted it when the draft agrees with the proposal, and as Changed when it does not, with the fields that differ as Own Values (`{"differences": [{"field", "proposed", "submitted"}]}`, which the form lists); and the comparison, Agreed or Disagreed with its basis and the submitted document as the compared document. Confirm submits an untouched draft as it stands and records the same result; a draft a person changed is submitted from the draft itself, and Change is refused for the action.
+- **Deleted or cancelled:** reviewed as Rejected by the acting user with the reason "The draft ... was deleted." or "... was cancelled.", the comparison Disagreed with the basis `draft_deleted` or `draft_cancelled`, and no document named.
+- **Rejected by a person, or the case handled by hand or no longer proposed:** a draft nobody changed is discarded and no longer named; any other draft stays, and the decision keeps naming it.
+
+The hit-rate gate counts the decisions of a draft action that were compared, as it counts shadow decisions.
 
 ### Decisions by hand
 

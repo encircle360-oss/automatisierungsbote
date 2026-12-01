@@ -188,6 +188,48 @@ class Proposal:
 	parties: tuple[str, ...] = ()
 
 
+def _voucher_booking(voucher: Mapping[str, object]) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+	"""The readable line of a voucher of a preview, the documents of the invoices it allocates to and the parties it
+	books."""
+	if voucher.get("doctype") == "Payment Entry":
+		references = voucher.get("references")
+		if isinstance(references, list | tuple):
+			invoices = [item.get("invoice") for item in references if isinstance(item, Mapping)]
+		else:
+			invoices = [voucher.get("invoice")]
+		named = tuple(str(item) for item in invoices if item)
+		kind = "receipt from" if voucher.get("payment_type") == "Receive" else "payment to"
+		party = str(voucher.get("party") or "")
+		line = f"{kind} {voucher.get('party_type') or ''} {party}".replace("  ", " ").strip()
+		paid = voucher.get("paid_amount")
+		if isinstance(paid, Decimal):
+			line += f", {_money(paid)}"
+		if named:
+			line += f", against {', '.join(named)}"
+		return line, named, (party,) if party else ()
+	lines = voucher.get("lines")
+	rows = [line for line in lines if isinstance(line, Mapping)] if isinstance(lines, list | tuple) else []
+	debit = ", ".join(str(line["account"]) for line in rows if line.get("debit") and line.get("account"))
+	credit = ", ".join(str(line["account"]) for line in rows if line.get("credit") and line.get("account"))
+	parties = tuple(dict.fromkeys(str(line["party"]) for line in rows if line.get("party")))
+	return f"posting {debit} against {credit}" if debit and credit else "", (), parties
+
+
+def proposal_of(rule: str, preview: Mapping[str, object]) -> Proposal:
+	"""The proposal of the rules as the list of candidates takes it, from the key of the rule and the preview its
+	action built: a readable line of the voucher, the reasons of the preview with their parameters, the documents of
+	the invoices the voucher allocates to and its parties."""
+	voucher = preview.get("voucher")
+	booking, numbers, parties = _voucher_booking(voucher) if isinstance(voucher, Mapping) else ("", (), ())
+	listed = preview.get("reasons")
+	reasons = tuple(
+		(str(item["code"]), item["params"] if isinstance(item.get("params"), Mapping) else {})
+		for item in (listed if isinstance(listed, list | tuple) else ())
+		if isinstance(item, Mapping) and item.get("code")
+	)
+	return Proposal(rule, "proposal", booking, reasons, numbers, parties)
+
+
 def _fold(text: str) -> str:
 	return text.casefold().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
 

@@ -7,8 +7,11 @@ readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 dynamic = ["version"]
-# frappe and erpnext are installed and managed by bench, see [tool.bench.frappe-dependencies]
-dependencies = []
+# frappe and erpnext are installed and managed by bench, see [tool.bench.frappe-dependencies].
+# The page renderer is one of the libraries Frappe installs only as a dependency of another one; it is declared
+# here so that dropping or re-pinning it there fails at install, not at the first document. The pin is exact
+# and equal to requirements-dev.txt, and satisfies the range the library that brings it asks for.
+dependencies = ["pypdfium2==5.15.2"]
 
 [project.urls]
 Homepage = "https://github.com/encircle360-oss/automatisierungsbote"
@@ -75,6 +78,7 @@ testpaths = [
     "automatisierungsbote/tests/test_gate.py",
     "automatisierungsbote/tests/test_evaluation.py",
     "automatisierungsbote/tests/test_evaluation_readings.py",
+    "automatisierungsbote/tests/test_evaluation_cross_check.py",
     "automatisierungsbote/tests/test_jobs.py",
     "automatisierungsbote/tests/test_fallback.py",
     "automatisierungsbote/tests/test_questions.py",
@@ -88,6 +92,8 @@ testpaths = [
     "automatisierungsbote/tests/test_records_decisions.py",
     "automatisierungsbote/tests/test_records_by_hand.py",
     "automatisierungsbote/tests/test_records_drafts.py",
+    "automatisierungsbote/tests/test_drafts.py",
+    "automatisierungsbote/tests/test_presentation_drafts.py",
     "automatisierungsbote/tests/test_records_settings.py",
     "automatisierungsbote/tests/test_records_integrity.py",
     "automatisierungsbote/tests/test_presentation.py",
@@ -136,6 +142,8 @@ testpaths = [
     "automatisierungsbote/tests/test_documents_einvoice.py",
     "automatisierungsbote/tests/test_documents_schema.py",
     "automatisierungsbote/tests/test_documents_reading_checks.py",
+    "automatisierungsbote/tests/test_documents_consensus.py",
+    "automatisierungsbote/tests/test_documents_record.py",
     "automatisierungsbote/tests/test_documents_structure_templates.py",
     "automatisierungsbote/tests/test_documents_supplier.py",
     "automatisierungsbote/tests/test_documents_history.py",

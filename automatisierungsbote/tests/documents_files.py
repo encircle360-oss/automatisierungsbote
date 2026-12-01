@@ -2,6 +2,7 @@
 and an invoice in the two syntaxes of EN 16931. Every name, number and account is made up."""
 
 import io
+import math
 
 from pypdf import PdfWriter
 
@@ -13,14 +14,29 @@ def _escape(text: str) -> str:
 	return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def pdf(pages: list[str], size: tuple[int, int] = (595, 842)) -> bytes:
-	"""A PDF with one page per text; an empty text is a page without a text layer."""
+Cell = tuple[int, int, str] | tuple[int, int, str, int]
+
+
+def _content(page: str | list[Cell]) -> bytes:
+	"""The content stream of a page: one text, or cells placed at (x, y) and rotated by an angle in degrees."""
+	if isinstance(page, str):
+		return f"BT /F1 12 Tf 72 700 Td ({_escape(page)}) Tj ET".encode() if page else b""
+	parts = []
+	for x, y, text, *angle in page:
+		radians = math.radians(angle[0] if angle else 0)
+		cos, sin = round(math.cos(radians), 6), round(math.sin(radians), 6)
+		parts.append(f"BT /F1 12 Tf {cos} {sin} {-sin} {cos} {x} {y} Tm ({_escape(text)}) Tj ET")
+	return "\n".join(parts).encode()
+
+
+def pdf(pages: list[str | list[Cell]], size: tuple[int, int] = (595, 842)) -> bytes:
+	"""A PDF with one page per text or per list of cells; an empty text is a page without a text layer."""
 	objects: list[bytes] = [b"<< /Type /Catalog /Pages 2 0 R >>", b""]
 	kids = []
 	for number, text in enumerate(pages):
 		page_id, stream_id = 4 + 2 * number, 5 + 2 * number
 		kids.append(f"{page_id} 0 R")
-		stream = f"BT /F1 12 Tf 72 700 Td ({_escape(text)}) Tj ET".encode() if text else b""
+		stream = _content(text)
 		objects.append(
 			f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {size[0]} {size[1]}] /Contents {stream_id} 0 R "
 			f"/Resources << /Font << /F1 3 0 R >> >> >>".encode()
@@ -55,6 +71,15 @@ def locked(document: bytes, user_password: str) -> bytes:
 	"""The PDF protected by a password that is needed to open it."""
 	writer = PdfWriter(clone_from=io.BytesIO(document))
 	writer.encrypt(user_password, "owner-secret", algorithm="RC4-128")
+	out = io.BytesIO()
+	writer.write(out)
+	return out.getvalue()
+
+
+def owner_locked(document: bytes) -> bytes:
+	"""The PDF that anybody can open, encrypted with AES-256 and an owner password only."""
+	writer = PdfWriter(clone_from=io.BytesIO(document))
+	writer.encrypt("", "owner-secret", algorithm="AES-256")
 	out = io.BytesIO()
 	writer.write(out)
 	return out.getvalue()

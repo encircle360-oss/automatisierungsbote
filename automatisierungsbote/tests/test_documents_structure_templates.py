@@ -4,10 +4,12 @@ import json
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.core import context
+from automatisierungsbote.core import context, evaluation
+from automatisierungsbote.core.evaluation import isolated
 from automatisierungsbote.core.questions import Image, Question, QuestionKind, images_of, read_answer
+from automatisierungsbote.core.readings import Given, settle
 from automatisierungsbote.core.registry import Kind, PromptTemplate, Registry
-from automatisierungsbote.packs.documents import pages, schema
+from automatisierungsbote.packs.documents import consensus, pages, schema
 from automatisierungsbote.packs.documents import structure_templates as templates
 from automatisierungsbote.packs.documents.structure_templates import (
 	BankAccount,
@@ -260,3 +262,58 @@ class TestPageImages(TestCase):
 		)
 		self.assertIn("2 images", question.instructions())
 		self.assertEqual([item["page"] for item in question.form()["images"]], [1, 2])
+
+
+class TestOneTemplateWithTwoReadings(TestCase):
+	"""The pack asks the structure of a document once, in a text reading and a reading of the page images."""
+
+	def test_it_declares_a_text_reading_and_a_reading_of_the_images(self):
+		template = templates.structure(load)
+		self.assertEqual((template.name, template.version), ("documents.structure", 1))
+		self.assertEqual([(r.name, r.images) for r in template.readings], [("text", False), ("pages", True)])
+		self.assertEqual(template.answer.fields, schema.record().fields)
+		self.assertEqual(template.core_fields, consensus.ENGINE_FIELDS)
+		self.assertEqual(template.required, ("document_text", "document_file", "page_count"))
+		self.assertTrue(set(template.required) <= set(template.facts))
+
+	def test_the_registry_takes_it(self):
+		registry = Registry()
+		registry.declare(templates.structure(load), pack="documents")
+		self.assertEqual(registry.names(Kind.PROMPT_TEMPLATE), ("documents.structure",))
+
+	def test_each_reading_renders_its_own_request_and_only_the_pages_send_images(self):
+		template = templates.structure(load)
+		sent = {"document_text": "Invoice RE-1", "document_file": "file-1", "page_count": 2}
+		text, pages_reading = template.readings
+		self.assertIn("The text layer of the PDF follows", text.render(sent))
+		self.assertIn("The 2 images are all pages", pages_reading.render(sent))
+		self.assertEqual(len(template.images(sent)), 2)
+
+	def test_the_engine_asks_two_questions_that_carry_the_same_facts(self):
+		template = templates.structure(load)
+		facts = {"document_text": "Invoice RE-1", "document_file": "file-1", "page_count": 2}
+		questions = evaluation._questions(template, facts, {}, isolated)
+		self.assertEqual(len(questions), 2)
+		self.assertEqual(questions[0].images, ())
+		self.assertEqual(len(questions[1].images), 2)
+		self.assertEqual(questions[0].facts_sent, questions[1].facts_sent)
+
+	def test_the_readings_have_to_agree_where_the_instruction_fixes_the_text(self):
+		def given(label, kind):
+			return Given(label, {"reading.document.type": kind, "reading.document.number": label})
+
+		template = templates.structure(load)
+		agree = settle(
+			QuestionKind.RECORD,
+			"reading",
+			[given("a", "invoice"), given("b", "invoice")],
+			template.core_fields,
+		)
+		self.assertTrue(agree.settled)
+		differ = settle(
+			QuestionKind.RECORD,
+			"reading",
+			[given("a", "invoice"), given("b", "credit_note")],
+			template.core_fields,
+		)
+		self.assertEqual(differ.detail(), "a vs b: document.type")

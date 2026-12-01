@@ -9,6 +9,8 @@ FIELD_PROBLEMS = {
 	"name_invalid": "{0}: {1} is not a plain name of lower case words joined by _ and by dots.",
 	"version_invalid": "The version of a rule is a whole number from 1 up.",
 	"parameters_invalid": "The parameters are not a JSON object whose numbers are exact.",
+	"cross_check_invalid": "The parameter cross_check is either true or not there.",
+	"cross_check_without_model_step": "Only a rule with a model step can be a cross-check.",
 	"checks_invalid": "Additional Checks: {1} is not a plain name, or it is named twice.",
 	"model_step_incomplete": "A model step needs its prompt template, the version of the template and the name "
 	"of its answer.",
@@ -96,6 +98,13 @@ DECISION_PROBLEMS = {
 	"subject_handled": "Another decision about the document was executed and is not undone.",
 	"done_by_hand": "A decision done by hand is not undone here: cancel or unreconcile its voucher where it was posted.",
 }
+DRAFT_NOT_OPEN = "The draft {0} {1} is no longer an open draft, so the proposal cannot be confirmed."
+DRAFT_CHANGED = "A person changed the draft {0} {1}. Open it, check it and submit it there."
+DRAFT_CHANGE_REFUSED = "The proposal is a draft. Open the draft, correct it and submit it there."
+DRAFT_NOTE = "Automatisierungsbote made this draft for the decision {0}."
+DRAFT_DISCARD_REJECTED = "The proposal was rejected."
+DRAFT_DISCARD_BY_HAND = "A person handled the document by hand."
+DRAFT_DISCARD_SETTLED = "The rule no longer proposes it."
 SUPERSEDED_BY = "A newer decision about the document supersedes this one: {0}. Handle that decision instead."
 
 # Why a user cannot act for the app (records.settings), with the user as {0}.
@@ -119,6 +128,8 @@ RELEASE_PROBLEMS = {
 	"template_fact_unknown": "The prompt template sends the fact {0}, which the trigger does not declare.",
 	"template_without_answer": "The prompt template {0} declares no answer, so no rule can ask it.",
 	"choice_parameter_invalid": "The parameter {0} is not a list of the values the model may choose from.",
+	"cross_check_unsupported": "The trigger {0} has no comparer that tells whether two proposals book the same, so "
+	"no rule on it can be a cross-check.",
 	"answer_as_taken": "The answer cannot take the name {0}, because the trigger declares a fact of that name.",
 	"conditions_empty": "A rule needs at least one group of conditions.",
 	"group_empty": "Condition group {0} has no rows.",

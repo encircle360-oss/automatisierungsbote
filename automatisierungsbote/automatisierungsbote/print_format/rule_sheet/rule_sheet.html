@@ -87,6 +87,9 @@ print; every value goes through the filter e, which escapes it. -#}
 		<tr><th>{{ s.labels.template | e }}</th><td class="ab-code">{{ s.model_step.template | e }}</td></tr>
 		<tr><th>{{ s.labels.template_version | e }}</th><td>{{ s.model_step.version | e }}</td></tr>
 		<tr><th>{{ s.labels.answer_as | e }}</th><td class="ab-code">{{ s.model_step.answer_as | e }}</td></tr>
+		{%- if s.model_step.cross_check %}
+		<tr><th>{{ s.labels.cross_check | e }}</th><td>{{ s.model_step.cross_check | e }}</td></tr>
+		{%- endif %}
 		<tr><th>{{ s.labels.facts_sent | e }}</th><td>{{ s.model_step.facts | join(", ") | e }}</td></tr>
 		<tr><th>{{ s.labels.answers | e }}</th><td>{{ s.model_step.answers | e }}</td></tr>
 	</table>

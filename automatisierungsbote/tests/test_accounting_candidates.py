@@ -21,6 +21,7 @@ from automatisierungsbote.packs.accounting.candidates import (
 	entries_of,
 	facts,
 	key,
+	proposal_of,
 )
 from automatisierungsbote.packs.accounting.history import Shape
 from automatisierungsbote.packs.accounting.records import BankRow, InvoiceKind
@@ -576,3 +577,87 @@ class CandidateOfTest(TestCase):
 	def test_the_entry_of_a_frozen_fact_is_found_as_well(self):
 		provided, found = self.provided()
 		self.assertEqual(candidate_of(freeze(provided), "1"), found[0])
+
+
+class ProposalOfTest(TestCase):
+	"""The proposal of the rules as the list takes it, from the preview its action built."""
+
+	def preview(self, voucher, reasons=()):
+		return {"action": "bank.invoice_payment", "voucher": voucher, "reasons": list(reasons)}
+
+	def test_the_payment_of_an_invoice(self):
+		voucher = {
+			"doctype": "Payment Entry",
+			"payment_type": "Pay",
+			"party_type": "Supplier",
+			"party": "SUP-0001",
+			"invoice": "ACC-PINV-1",
+			"paid_amount": Decimal("119.00"),
+		}
+		reasons = [{"code": "invoice_number_found", "params": {"numbers": "re-1", "kind": "purchase"}}]
+		self.assertEqual(
+			proposal_of("bank.history", self.preview(voucher, reasons)),
+			Proposal(
+				"bank.history",
+				"proposal",
+				"payment to Supplier SUP-0001, 119.00, against ACC-PINV-1",
+				(("invoice_number_found", {"numbers": "re-1", "kind": "purchase"}),),
+				("ACC-PINV-1",),
+				("SUP-0001",),
+			),
+		)
+
+	def test_the_receipt_on_a_party_with_several_invoices_and_the_receipt_on_account(self):
+		voucher = {
+			"doctype": "Payment Entry",
+			"payment_type": "Receive",
+			"party_type": "Customer",
+			"party": "CUS-0001",
+			"paid_amount": Decimal("50"),
+			"references": [
+				{"invoice": "ACC-SINV-1", "allocated_amount": Decimal(30)},
+				{"invoice": "ACC-SINV-2", "allocated_amount": Decimal(20)},
+				"odd",
+			],
+		}
+		found = proposal_of("bank.history", self.preview(voucher))
+		self.assertEqual(
+			(found.booking, found.numbers, found.parties),
+			(
+				"receipt from Customer CUS-0001, 50.00, against ACC-SINV-1, ACC-SINV-2",
+				("ACC-SINV-1", "ACC-SINV-2"),
+				("CUS-0001",),
+			),
+		)
+		on_account = proposal_of("bank.history", self.preview(voucher | {"references": []}))
+		self.assertEqual(
+			(on_account.booking, on_account.numbers), ("receipt from Customer CUS-0001, 50.00", ())
+		)
+		bare = proposal_of("bank.history", self.preview({"doctype": "Payment Entry"}))
+		self.assertEqual((bare.booking, bare.numbers, bare.parties), ("payment to", (), ()))
+
+	def test_a_posting_to_accounts(self):
+		voucher = {
+			"doctype": "Journal Entry",
+			"lines": [
+				{"account": "Bank fees", "debit": Decimal("7.50"), "credit": Decimal(0), "party": None},
+				{"account": "Giro", "debit": Decimal(0), "credit": Decimal("7.50"), "party": "EMP-1"},
+				{"account": "Giro", "debit": Decimal(0), "credit": Decimal(0), "party": "EMP-1"},
+				"odd",
+			],
+		}
+		found = proposal_of("bank.fee", self.preview(voucher))
+		self.assertEqual(
+			(found.booking, found.numbers, found.parties), ("posting Bank fees against Giro", (), ("EMP-1",))
+		)
+		self.assertEqual(
+			proposal_of("bank.fee", self.preview({"doctype": "Journal Entry", "lines": 1})).booking, ""
+		)
+		credit_only = {"doctype": "Journal Entry", "lines": [{"account": "Giro", "credit": Decimal(1)}]}
+		self.assertEqual(proposal_of("bank.fee", self.preview(credit_only)).booking, "")
+
+	def test_a_preview_without_a_voucher_or_reasons_gives_a_proposal_without_a_booking(self):
+		found = proposal_of("bank.history", {"action": "bank.history", "voucher": None, "reasons": "x"})
+		self.assertEqual(found, Proposal("bank.history", "proposal", "", (), (), ()))
+		odd = {"reasons": [{"code": "a", "params": "x"}, {"params": {}}, "b"]}
+		self.assertEqual(proposal_of("bank.history", odd).reasons, (("a", {}),))

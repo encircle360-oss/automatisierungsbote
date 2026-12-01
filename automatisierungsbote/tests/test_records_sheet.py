@@ -448,3 +448,29 @@ class EntryLabelsTest(TestCase):
 		registry = Registry()
 		registry.declare(Action("todo.create", dict, str, str), pack="test")
 		self.assertEqual(entry_labels(registry, FORMATTER), {"todo.create": "todo.create"})
+
+
+class CrossCheckSheetTest(TestCase):
+	def sheet(self, parameters):
+		fields = rule(
+			prompt_template="bank.row_kind", template_version=1, answer_as="kind", parameters=parameters
+		)
+		return rule_sheet(fields, (row(1, "kind", "equals", "fee"),), REGISTRY, FORMATTER)
+
+	def test_the_sheet_of_a_cross_check_says_so(self):
+		german = Formatter(lambda text_: {"Yes": "Ja"}.get(text_, text_))
+		self.assertEqual(self.sheet('{"cross_check": true}')["model_step"]["cross_check"], "Yes")
+		fields = rule(
+			prompt_template="bank.row_kind",
+			template_version=1,
+			answer_as="kind",
+			parameters='{"cross_check": true}',
+		)
+		found = rule_sheet(fields, (row(1, "kind", "equals", "fee"),), REGISTRY, german)
+		self.assertEqual(found["model_step"]["cross_check"], "Ja")
+		self.assertEqual(found["labels"]["cross_check"], "Cross-Check")
+
+	def test_the_sheet_of_any_other_model_step_does_not(self):
+		for parameters in (None, "", "{}", '{"cross_check": false}'):
+			with self.subTest(parameters=parameters):
+				self.assertEqual(self.sheet(parameters)["model_step"]["cross_check"], "")

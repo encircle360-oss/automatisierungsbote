@@ -43,11 +43,22 @@ from zoneinfo import ZoneInfo
 
 from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.decision import Decision, Origin
+from automatisierungsbote.core.drafts import DRAFT_CANCELLED, DRAFT_DELETED
 from automatisierungsbote.core.gate import GateSubject, ShadowRecord
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.outcome import Outcome
-from automatisierungsbote.records.values import AGREEMENTS, ANSWERS, MODES, ORIGINS, OUTCOMES, to_stored
+from automatisierungsbote.core.results import Comparison
+from automatisierungsbote.records.values import (
+	AGREEMENTS,
+	ANSWERS,
+	MODES,
+	ORIGINS,
+	OUTCOMES,
+	REVIEWS,
+	Review,
+	to_stored,
+)
 
 PROPOSAL = OUTCOMES[Outcome.PROPOSAL]
 CANDIDATE = OUTCOMES[Outcome.CANDIDATE]
@@ -502,6 +513,90 @@ def verify_stored(
 	]:
 		problems.append(IntegrityProblem("field_differs", "checks"))
 	return tuple(problems)
+
+
+def draft_of(fields: Mapping[str, object]) -> tuple[str, str] | None:
+	"""The draft a decision still waits for, as (document type, name): a proposal in the mode Proposal that is not
+	executed, reviewed or compared and names a document in its compared fields, which a decision of a draft action
+	uses for the draft from the moment it is made until a person submits, deletes or cancels it; None otherwise."""
+	if (
+		fields.get("mode") != PROPOSAL_MODE
+		or fields.get("executed")
+		or fields.get("review")
+		or fields.get("shadow_agreement") not in (None, "", AGREEMENTS[None])
+	):
+		return None
+	doctype, name = fields.get("compared_type"), fields.get("compared_document")
+	return (str(doctype), str(name)) if doctype and name else None
+
+
+def draft_submission(
+	comparison: Comparison | None,
+	draft: tuple[str, str],
+	*,
+	by: str,
+	at: datetime,
+	now: datetime,
+) -> dict[str, object]:
+	"""The fields a decision gets when a person submitted its draft (`by`, `at`): executed, with the submitted document
+	as its result; reviewed as confirmed when the comparer says the draft agrees with the proposal or cannot judge it,
+	and as changed, with the fields that differ as the own values, when it disagrees; and the comparison, when a comparer
+	made one, which the hit-rate gate reads."""
+	values: dict[str, object] = {
+		"executed": 1,
+		"result_type": draft[0],
+		"result_document": draft[1],
+		"review": REVIEWS[Review.CONFIRMED],
+		"reviewed_by": by,
+		"reviewed_at": at,
+	}
+	if comparison is None:
+		return values
+	values |= {
+		"shadow_agreement": AGREEMENTS[comparison.agreed],
+		"comparison_basis": comparison.reason.code,
+		"compared_type": comparison.compared_with[0],  # type: ignore[index]
+		"compared_document": comparison.compared_with[1],  # type: ignore[index]
+		"compared_at": now,
+	}
+	if comparison.agreed is False:
+		values["review"] = REVIEWS[Review.CHANGED]
+		if comparison.differences:
+			values["review_values"] = canonical_json(
+				{
+					"differences": [
+						{"field": item.field, "proposed": item.proposed, "submitted": item.submitted}
+						for item in comparison.differences
+					]
+				}
+			)
+	return values
+
+
+DRAFT_REJECTIONS = {
+	DRAFT_DELETED: "The draft {doctype} {name} was deleted.",
+	DRAFT_CANCELLED: "The draft {doctype} {name} was cancelled.",
+}
+"""What a decision says when its draft was deleted or cancelled, which counts as a rejection."""
+
+
+def draft_rejection(code: str, draft: tuple[str, str], *, by: str, at: datetime) -> dict[str, object]:
+	"""The fields a decision gets when its draft was deleted or cancelled instead of submitted: rejected, by the user
+	the engine acted as, with the fact as the reason, and disagreeing for the hit-rate gate, with the code as the
+	basis. The draft is no longer named; a code that is no rejection raises ValueError."""
+	if code not in DRAFT_REJECTIONS:
+		raise ValueError("draft_rejection_unknown")
+	return {
+		"review": REVIEWS[Review.REJECTED],
+		"reviewed_by": by,
+		"reviewed_at": at,
+		"review_reason": DRAFT_REJECTIONS[code].format(doctype=draft[0], name=draft[1]),
+		"shadow_agreement": AGREEMENTS[False],
+		"comparison_basis": code,
+		"compared_type": None,
+		"compared_document": None,
+		"compared_at": at,
+	}
 
 
 def comparison_problem(

@@ -244,3 +244,9 @@ def provide(document) -> dict[str, object]:
 	allow model steps, which leaves them unknown."""
 	found = load(document.name)
 	return {} if found is None else candidates.facts(found)
+
+
+def provide_with_proposal(document, proposed) -> dict[str, object]:
+	"""The candidate facts of a Bank Transaction with the proposal the rules left for it among the candidates."""
+	found = load(document.name, candidates.proposal_of(proposed.rule.key, proposed.preview))
+	return {} if found is None else candidates.facts(found)

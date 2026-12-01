@@ -95,8 +95,10 @@ LINK_TYPES = frozenset({ParameterType.LINK, ParameterType.LINKS})
 """The types of a parameter whose values name documents."""
 
 
-RESERVED_PARAMETERS = frozenset({"rule"})
-"""The parameters the engine passes to every action itself (`evaluation.with_rule`)."""
+RESERVED_PARAMETERS = frozenset({"rule", "cross_check"})
+"""The parameters of a rule that are the engine's: `rule` it passes to every action itself (`evaluation.with_rule`),
+and `cross_check` declares the rule a cross-check of a proposal (`rules.ModelStep.cross_check`); an action declares
+no parameter of these names."""
 
 
 class RegistryError(Exception):
@@ -341,13 +343,18 @@ class FactProvider:
 
 	`observe(company, fact, limit)`, when given, offers the values of its observed facts (`Fact.observed`): it returns, as
 	`observed.Seen`, the values of that fact on the latest documents of the company that the triggers evaluate, at
-	most `limit` documents, read as `provide` reads them; it only reads."""
+	most `limit` documents, read as `provide` reads them; it only reads.
+
+	`with_proposal(document, proposed)`, when given, returns the same facts as `provide` for a case whose
+	deterministic rules left a proposal (`outcome.Proposed`), so that the facts can take the proposal into account;
+	the engine asks it, instead of `provide`, for the question of a cross-check."""
 
 	name: str
 	triggers: tuple[str, ...]
 	facts: tuple[Fact, ...]
 	provide: Callable[[Any], Facts]
 	observe: Callable[[str, str, int], Iterable[Any]] | None = None
+	with_proposal: Callable[[Any, Any], Facts] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.FACT_PROVIDER, self.name)
@@ -364,6 +371,9 @@ class FactProvider:
 		object.__setattr__(self, "facts", facts)
 		_check_callable(Kind.FACT_PROVIDER, self.name, "provide function", self.provide)
 		_check_optional_callable(Kind.FACT_PROVIDER, self.name, "observe function", self.observe)
+		_check_optional_callable(
+			Kind.FACT_PROVIDER, self.name, "function with a proposal", self.with_proposal
+		)
 
 	def observes(self, key: str) -> bool:
 		"""Whether the form may offer the values of a fact from the rows: the fact is observed and the provider has
@@ -523,6 +533,32 @@ class ParameterSuggestion:
 
 
 @dataclass(frozen=True)
+class Draft:
+	"""How an action works on a draft: a document that is not submitted yet, which a person can open, correct and
+	submit, and which is the proposal itself.
+
+	- `prepare(preview, existing)` makes the draft for the preview, or adds to the draft `existing` (a reference, or
+	  None) that an earlier evaluation of the case made, and returns the reference `{"doctype", "name"}` of the
+	  draft; it must leave a document with the docstatus 0 and never submit it.
+	- `submit(reference)` submits the draft as it stands and returns the reference of the submitted document.
+	- `discard(reference, reason)` removes a draft nobody changed, such as the files it holds, when its decision is
+	  settled another way.
+
+	The engine runs all three as the acting user of the company. It prepares in the modes Proposal and Automatic and
+	never in Shadow, and submits only in the mode Automatic and only when every check passed; a person who opens the
+	draft and submits it does so with the person's own rights."""
+
+	prepare: Callable[[Preview, Any], Any]
+	submit: Callable[[Any], Any]
+	discard: Callable[[Any, str], Any]
+
+	def __post_init__(self) -> None:
+		for label in ("prepare", "submit", "discard"):
+			if not callable(getattr(self, label)):
+				raise InvalidEntry(f"the {label} function of a draft is not callable")
+
+
+@dataclass(frozen=True)
 class Action:
 	"""What a rule does, in three steps.
 
@@ -533,6 +569,11 @@ class Action:
 	`compared` says whether the shadow decisions of the action are compared with what was done: an action that only
 	shows something on its proposal and never does anything has nothing a person's work could agree with, so it
 	declares `compared=False`, and the engine never asks a comparer about its decisions.
+
+	`draft`, when given, makes it an action that works on a draft (`Draft`): the engine prepares the draft instead of
+	executing, in the modes Proposal and Automatic, and submits it only in the mode Automatic when every check
+	passed. `execute` stays the one step that does both and is not called by the engine for such an action. A draft
+	action is compared, because its shadow and proposal decisions earn the gate record from what a person submits.
 
 	`parameters` declares the parameters the action takes, so that the form of a rule can edit them; a rule may
 	still hold others, which the action ignores or reads on its own.
@@ -572,6 +613,7 @@ class Action:
 	declines: Callable[[Preview], Any] | None = None
 	explain_decline: Callable[[str, str], Any] | None = None
 	suggest_parameters: Callable[[str, list[Mapping[str, object]]], Mapping[str, Any]] | None = None
+	draft: Draft | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -597,6 +639,10 @@ class Action:
 		_check_optional_callable(Kind.ACTION, self.name, "suggestion of parameters", self.suggest_parameters)
 		if self.declines is not None and not self.fallback:
 			raise InvalidEntry(f"{owner} declines a preview but is no fallback")
+		if self.draft is not None and not isinstance(self.draft, Draft):
+			raise InvalidEntry(f"the draft of {owner} is not a draft")
+		if self.draft is not None and not self.compared:
+			raise InvalidEntry(f"{owner} works on a draft and so must be compared")
 		if self.summary is not None and (not isinstance(self.summary, str) or not self.summary.strip()):
 			raise InvalidEntry(f"the summary of {owner} is not a text")
 		if self.title is not None and not _is_text(self.title):
@@ -838,13 +884,22 @@ class Comparer:
 	returns a `Comparison`: agreed or disagreed with the document it compared with, or pending while nothing has
 	been done yet. It only reads. A trigger has at most one comparer.
 
+	`compare_draft(document, preview)`, when given, is asked about the draft of a decision once a person submitted it:
+	it receives the submitted document and the preview and returns a `Comparison` with the document itself, agreed or
+	disagreed, naming in `differences` the fields in which the submitted document differs from the proposal; pending
+	leaves the decision waiting. It is how an action that works on a draft earns its record.
+
 	`explain(code)`, when given, returns the `display.Sentence` of the reason a comparison gives.
 
 	`describe(doctype, name)`, when given, returns the `display.VoucherView` of the document a person posted, which the
 	form of a decision shows next to the proposal, or None; `suggest(document)` returns the name of the action whose
 	form the document a person posted for the subject has, or a `Suggestion` with the action and its parameters, or
 	None, for a rule made from the decision. Both read the site, only for a reader the app has let read what they
-	show, and write nothing."""
+	show, and write nothing.
+
+	`same_booking(proposed, other)`, when given, tells whether the preview `other` of a cross-check books what the
+	preview `proposed` of the deterministic rules books, or stands for it; it reads the previews only. A rule is a
+	cross-check only on a trigger whose comparer has it."""
 
 	name: str
 	trigger: str
@@ -852,6 +907,8 @@ class Comparer:
 	explain: Callable[[str], Any] | None = None
 	describe: Callable[[str, str], Any] | None = None
 	suggest: Callable[[Any], str | Suggestion | None] | None = None
+	same_booking: Callable[[Preview, Preview], bool] | None = None
+	compare_draft: Callable[[Any, Preview], Comparison] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.COMPARER, self.name)
@@ -863,6 +920,8 @@ class Comparer:
 		_check_optional_callable(Kind.COMPARER, self.name, "explanation", self.explain)
 		_check_optional_callable(Kind.COMPARER, self.name, "description", self.describe)
 		_check_optional_callable(Kind.COMPARER, self.name, "suggestion", self.suggest)
+		_check_optional_callable(Kind.COMPARER, self.name, "same-booking function", self.same_booking)
+		_check_optional_callable(Kind.COMPARER, self.name, "comparison of a draft", self.compare_draft)
 
 
 type Declaration = Trigger | FactProvider | Action | Check | PromptTemplate | Comparer
