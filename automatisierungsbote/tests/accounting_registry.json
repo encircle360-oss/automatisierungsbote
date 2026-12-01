@@ -2602,7 +2602,17 @@
 				"timeout_seconds": 600,
 				"images": null,
 				"readings": [],
-				"core_fields": null
+				"core_fields": null,
+				"blocks": [
+					"bank_row",
+					"bank_company",
+					"bank_candidates",
+					"bank_earlier_bookings",
+					"bank_rule_proposal",
+					"bank_document_readings"
+				],
+				"guidance": "- A wrong choice costs about ten times what a right one earns, and none costs nothing. Answer none whenever no candidate is clearly supported by the row.\n- Several open invoices of one party with the same amount can be told apart only by what the text of the row says: a number, a period or an order reference that separates them. The age of an invoice (days_before_payment) and the payments the counterparty made before (recent_payments) are facts to weigh, never rules: this company settles the older invoice at times and the newer at others, so age or earlier payments alone never decide. If nothing in the row separates them, answer none.\n- The proposal of the rule engine (rule_engine_proposal) and the earlier bookings (earlier_booking) are candidates like the others, not an authority: check each against the row. The reasons of the rule engine may come from another state of the open invoices than the list shows; trust the list.\n- A candidate of the type supplier_party or customer_party, and an earlier booking on a party, means to book the payment on that party's account without naming an invoice: choose one when the party is clear but no invoice fits. An earlier booking on an account means to post to that account.\n- A row whose counterparty is one of the company's own accounts is a transfer between own accounts.",
+				"compose": "compose_request"
 			}
 		},
 		{
@@ -2640,7 +2650,10 @@
 				"timeout_seconds": 30,
 				"images": null,
 				"readings": [],
-				"core_fields": null
+				"core_fields": null,
+				"blocks": [],
+				"guidance": "",
+				"compose": null
 			}
 		},
 		{
@@ -2657,6 +2670,84 @@
 				"suggest": "suggest",
 				"same_booking": "same_booking",
 				"compare_draft": null
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "bank_candidates",
+			"pack": "accounting",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "bank_candidates",
+				"title": "Open invoices and parties",
+				"provide": "candidates_piece",
+				"default": true,
+				"required": true
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "bank_company",
+			"pack": "accounting",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "bank_company",
+				"title": "Company master data",
+				"provide": "company_piece",
+				"default": true,
+				"required": false
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "bank_document_readings",
+			"pack": "accounting",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "bank_document_readings",
+				"title": "Document reading",
+				"provide": "document_readings_piece",
+				"default": true,
+				"required": false
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "bank_earlier_bookings",
+			"pack": "accounting",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "bank_earlier_bookings",
+				"title": "Earlier bookings of the party",
+				"provide": "earlier_bookings_piece",
+				"default": true,
+				"required": false
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "bank_row",
+			"pack": "accounting",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "bank_row",
+				"title": "Bank row",
+				"provide": "row_piece",
+				"default": true,
+				"required": true
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "bank_rule_proposal",
+			"pack": "accounting",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "bank_rule_proposal",
+				"title": "Proposal of the rules",
+				"provide": "rule_proposal_piece",
+				"default": true,
+				"required": false
 			}
 		}
 	],

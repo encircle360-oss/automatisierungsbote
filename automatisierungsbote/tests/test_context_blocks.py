@@ -211,6 +211,10 @@ class TemplateTest(TestCase):
 		setup = made.default_setup(declared(PARTY, NOTE, EXTRA))
 		self.assertEqual(setup, Setup(blocks=("kind_party", "kind_note")))
 
+	def test_the_default_setup_needs_every_block_the_template_takes_to_be_declared(self):
+		with self.assertRaises(InvalidEntry):
+			template().default_setup(declared(PARTY, NOTE))
+
 	def test_the_request_is_composed_from_the_blocks_of_the_setup(self):
 		made = template()
 		blocks = declared(PARTY, NOTE, EXTRA)

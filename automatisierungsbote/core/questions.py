@@ -44,7 +44,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import ClassVar
 
-from automatisierungsbote.core.canonical import CanonicalError, decimal_text, freeze
+from automatisierungsbote.core.canonical import CanonicalError, decimal_text, freeze, plain
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.names import is_name
 
@@ -535,6 +535,7 @@ class Question:
 	tolerant: bool = False
 	evidence: Evidence | None = None
 	images: tuple[Image, ...] = field(default=(), repr=False)
+	setup: Mapping[str, object] | None = field(default=None, repr=False)
 
 	def __post_init__(self) -> None:
 		if not is_name(self.template) or not _is_count(self.template_version, 1):
@@ -559,6 +560,13 @@ class Question:
 		except CanonicalError as error:
 			raise InvalidQuestion(f"the facts sent have no canonical form: {error}") from None
 		object.__setattr__(self, "tolerant", self.kind == QuestionKind.RECORD and bool(self.tolerant))
+		if self.setup is not None:
+			try:
+				object.__setattr__(self, "setup", freeze(self.setup))
+			except CanonicalError:
+				raise InvalidQuestion("the setup a question was asked with has no canonical form") from None
+			if not isinstance(self.setup, Mapping):
+				raise InvalidQuestion("the setup a question was asked with is a mapping")
 		if self.kind in (QuestionKind.EXTRACTION, QuestionKind.RECORD):
 			(Extraction if self.kind == QuestionKind.EXTRACTION else Record)(self.fields)
 			if self.allowed:
@@ -577,6 +585,8 @@ class Question:
 		limits = {"max_tokens": self.max_tokens, "timeout_seconds": self.timeout_seconds}
 		if self.images:
 			limits = {"images": [item.form() for item in self.images]} | limits
+		if self.setup is not None:
+			limits = {"setup": plain(self.setup)} | limits
 		if self.kind in (QuestionKind.EXTRACTION, QuestionKind.RECORD):
 			tolerant = {"tolerant": True} if self.tolerant else {}
 			return (

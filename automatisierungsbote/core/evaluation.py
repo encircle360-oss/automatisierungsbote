@@ -67,9 +67,11 @@ the checks may read any fact of the trigger, so a matching rule is then at most 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
+from types import MappingProxyType
 
 from automatisierungsbote.core.canonical import canonical_json, freeze
 from automatisierungsbote.core.conditions import CompiledConditions, Truth
+from automatisierungsbote.core.context import Setup
 from automatisierungsbote.core.decision import (
 	CrossCheck,
 	Decision,
@@ -99,7 +101,7 @@ from automatisierungsbote.core.questions import (
 	read_answer,
 )
 from automatisierungsbote.core.readings import Given, model_set_identity, settle
-from automatisierungsbote.core.registry import PromptTemplate, Registry, Trigger
+from automatisierungsbote.core.registry import ContextBlock, PromptTemplate, Registry, Trigger
 from automatisierungsbote.core.results import CheckResult, Comparison, Reason
 from automatisierungsbote.core.rules import (
 	InvalidRule,
@@ -111,6 +113,7 @@ from automatisierungsbote.core.rules import (
 	rule_hash,
 	validate_rule,
 )
+from automatisierungsbote.core.setups import EMPTY, Parsed, SetupError
 
 ENGINE_EVENTS = ("on_submit", "after_insert")
 """The document events the engine is hooked to; a trigger on another event never fires. `after_insert` is for
@@ -192,7 +195,9 @@ class Case:
 	its company, the model of the company for the record of a model step that asks nothing, the adapter that asks
 	the model, and whether the company allows model steps. A company may name a second model, and then
 	`second_model` is its identity and `second_ask` its adapter; every reading is asked of both. `previous` is the
-	model call an earlier decision of the case recorded, whose readings are used again where they still fit."""
+	model call an earlier decision of the case recorded, whose readings are used again where they still fit.
+	`setups` are the setups the operator stored for the questions of the company, which a question that takes one is
+	asked with."""
 
 	subject: Subject
 	generation: int
@@ -206,6 +211,7 @@ class Case:
 	second_model: str = ""
 	second_ask: Ask | None = None
 	previous: StoredCall | None = None
+	setups: Parsed = EMPTY
 
 
 @dataclass(frozen=True)
@@ -378,10 +384,47 @@ class _Asked:
 
 
 def _questions(
-	template: PromptTemplate, facts: Mapping[str, object], parameters: Mapping[str, object], guard: Guard
+	registry: Registry,
+	template: PromptTemplate,
+	facts: Mapping[str, object],
+	parameters: Mapping[str, object],
+	guard: Guard,
+	setups: Parsed = EMPTY,
 ) -> tuple[Question, ...] | Reason:
 	"""The question of a template on the facts of a case, one for each of its readings, or the reason it cannot be
 	asked. Every reading sends the same facts and renders its own request."""
+	sent: object = freeze({key: facts[key] for key in template.facts if key in facts})
+	if template.redact is not None:
+		ok, sent = _attempt(guard, "prompt", partial(template.redact, sent))
+		try:
+			sent = freeze(dict(sent))  # type: ignore[call-overload]
+		except Exception:
+			ok = False
+		if not ok:
+			return Reason("model_prompt_failed", "redact")
+	setup: Setup | None = None
+	declared: Mapping[str, ContextBlock] = {}
+	if template.takes_setup:
+		try:
+			declared = registry.blocks_of(template.name)
+			setup = setups.entry(template.name).resolve(declared.values()).setup
+		except SetupError:
+			return Reason("model_setup_invalid", template.name)
+	return build_questions(template, facts, sent, parameters, guard, setup, declared)  # type: ignore[arg-type]
+
+
+def build_questions(
+	template: PromptTemplate,
+	facts: Mapping[str, object],
+	sent: Mapping[str, object],
+	parameters: Mapping[str, object],
+	guard: Guard,
+	setup: Setup | None = None,
+	declared: Mapping[str, ContextBlock] = MappingProxyType({}),
+) -> tuple[Question, ...] | Reason:
+	"""The question of a template for the facts that are sent (`sent`, after the redaction), one for each of its
+	readings, or the reason it cannot be asked. The allowed answers come from `facts`; a template that takes a
+	setup renders its request from the blocks of `setup`, and the question records the setup it is asked with."""
 	answer = template.answer
 	allowed: tuple[str, ...] | None = ()
 	fields = ()
@@ -394,22 +437,16 @@ def _questions(
 			return Reason("model_choices_unknown", answer.fact or answer.parameter or "")
 	else:
 		fields = answer.fields  # type: ignore[union-attr]
-	sent: object = freeze({key: facts[key] for key in template.facts if key in facts})
-	if template.redact is not None:
-		ok, sent = _attempt(guard, "prompt", partial(template.redact, sent))
-		try:
-			sent = freeze(dict(sent))  # type: ignore[call-overload]
-		except Exception:
-			ok = False
-		if not ok:
-			return Reason("model_prompt_failed", "redact")
 	images = images_of(template.images, sent)  # type: ignore[arg-type]
 	if images is None:
 		return Reason("model_prompt_failed", "images")
 	readings = template.effective_readings()
 	questions = []
 	for reading in readings:
-		ok, prompt = _attempt(guard, "prompt", partial(reading.render or template.render, sent))
+		render = reading.render or template.render
+		if setup is not None:
+			render = partial(template.request, setup=setup, declared=declared, reading=reading)
+		ok, prompt = _attempt(guard, "prompt", partial(render, sent))
 		if not ok or not isinstance(prompt, str) or not prompt.strip():
 			return Reason("model_prompt_failed", "render" if len(readings) == 1 else f"render.{reading.name}")
 		questions.append(
@@ -417,7 +454,7 @@ def _questions(
 				template=template.name,
 				template_version=template.version,
 				kind=answer.kind,  # type: ignore[union-attr]
-				facts_sent=sent,  # type: ignore[arg-type]
+				facts_sent=sent,
 				prompt=prompt,
 				allowed=allowed,
 				fields=fields,
@@ -426,6 +463,7 @@ def _questions(
 				tolerant=isinstance(answer, Record) and answer.tolerant,
 				evidence=answer.evidence if isinstance(answer, Choice) else None,
 				images=images if reading.images else (),
+				setup=setup.form(template.name, template.version) if setup is not None else None,
 			)
 		)
 	return tuple(questions)
@@ -436,13 +474,16 @@ def _reused(
 ) -> RawAnswer | None:
 	"""The stored text of a reading of an earlier call, when it asked the same question of the same model: one that
 	was a valid answer, or that was read as none, which reading it again reads as none again. A reading that failed
-	for a reason that may pass, such as a timeout, is asked again."""
+	for a reason that may pass, such as a timeout, is asked again. A call asked with another setup, or none, is not
+	the same question."""
 	if previous is None or (previous.template, previous.template_version) != (
 		template.name,
 		template.version,
 	):
 		return None
 	if previous.facts_sent != canonical_json(question.facts_sent):
+		return None
+	if previous.setup != (canonical_json(question.setup) if question.setup is not None else ""):
 		return None
 	for record in previous.readings:
 		kept = record.answer == ModelAnswer.VALID or record.reason == "model_answer_invalid"
@@ -485,7 +526,7 @@ def _model_step(
 	missing = [key for key in template.required if facts.get(key) is None]
 	if missing:
 		return unanswered(Reason("model_facts_missing", ", ".join(missing)))
-	questions = _questions(template, facts, rule.parameters, guard)
+	questions = _questions(registry, template, facts, rule.parameters, guard, case.setups)
 	if isinstance(questions, Reason):
 		return unanswered(questions)
 	first = questions[0]

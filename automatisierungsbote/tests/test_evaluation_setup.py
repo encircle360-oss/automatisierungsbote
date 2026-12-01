@@ -6,6 +6,7 @@ import json
 from unittest import TestCase
 
 from automatisierungsbote.core import canonical
+from automatisierungsbote.core.canonical import plain
 from automatisierungsbote.core.context import Mode, text_hash
 from automatisierungsbote.core.decision import StoredCall
 from automatisierungsbote.core.evaluation import Case, evaluate_case
@@ -115,7 +116,7 @@ class DefaultSetupTest(TestCase):
 		question, decision = asked()
 		recorded = decision.model_call.question["setup"]
 		self.assertEqual(
-			recorded,
+			plain(recorded),
 			{
 				"template": TEMPLATE,
 				"template_version": 1,
@@ -126,7 +127,9 @@ class DefaultSetupTest(TestCase):
 			},
 		)
 		self.assertEqual(question.setup, recorded)
-		self.assertEqual(json.loads(decision.canonical_json())["model_call"]["question"]["setup"], recorded)
+		self.assertEqual(
+			json.loads(decision.canonical_json())["model_call"]["question"]["setup"], plain(recorded)
+		)
 
 	def test_the_facts_sent_are_recorded_as_before(self):
 		_, decision = asked()
@@ -169,7 +172,9 @@ class StoredSetupTest(TestCase):
 		self.assertEqual(
 			question.prompt, f"task\n{GUIDANCE}\nkind_party: Example Supplies Ltd\nkind_reference: RE-1"
 		)
-		self.assertEqual(decision.model_call.question["setup"]["blocks"], ["kind_party", "kind_reference"])
+		self.assertEqual(
+			list(decision.model_call.question["setup"]["blocks"]), ["kind_party", "kind_reference"]
+		)
 
 	def test_a_required_block_stays_on(self):
 		question, decision = asked(parsed=setups(blocks={"kind_party": False}, version=1))
@@ -178,7 +183,7 @@ class StoredSetupTest(TestCase):
 
 	def test_a_block_that_no_longer_exists_is_ignored(self):
 		_, decision = asked(parsed=setups(blocks={"kind_gone": True}, version=1))
-		self.assertEqual(decision.model_call.question["setup"]["blocks"], ["kind_party", "kind_note"])
+		self.assertEqual(list(decision.model_call.question["setup"]["blocks"]), ["kind_party", "kind_note"])
 		self.assertEqual(decision.facts["party_kind"], "supplier")
 
 	def test_a_block_without_content_is_asked_without_it_but_recorded_as_sent(self):

@@ -73,6 +73,8 @@ CORE_REASONS: Mapping[str, str] = {
 	"fallback_proposal_only": "The action of the rule is a fallback, which is only ever proposed, so a person "
 	"confirms.",
 	"model_choices_unknown": "The model step was not asked: the values it may choose from are not known.",
+	"model_setup_invalid": "The model step was not asked: the setup of the question ({detail}) cannot be read. "
+	"Correct it in the settings of the company.",
 	"model_prompt_failed": "The model step was not asked: its question could not be put.",
 	"model_adapter_missing": "The model step was not asked: this site has no way to ask a model.",
 	"model_steps_not_allowed": "The model step was not asked: the settings of the company do not allow model "

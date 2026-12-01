@@ -3,6 +3,7 @@ setup, and nothing is executed. What a trial costs, how a stored decision is rea
 with what the decision said."""
 
 import json
+from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
@@ -18,9 +19,9 @@ from automatisierungsbote.core.trial import (
 	answer_text,
 	calls,
 	clamp,
-	old_from_json,
 	run_case,
 )
+from automatisierungsbote.records.trial import old_from_json
 from automatisierungsbote.tests.test_evaluation import DESCRIPTION, PARTY, REFERENCE, render
 from automatisierungsbote.tests.test_evaluation_readings import FIRST, SECOND, SUPPLIER, Script
 from automatisierungsbote.tests.test_evaluation_setup import BLOCKS, GUIDANCE, compose, template
@@ -91,6 +92,10 @@ class AnswerTextTest(TestCase):
 		facts = {"doc.total": Decimal("119.00"), "doc.number": "RE-1", "doc.lines": ()}
 		self.assertEqual(answer_text(facts, "doc"), '{"lines": [], "number": "RE-1", "total": "119"}')
 
+	def test_a_field_that_is_an_object_is_shown_with_its_own_fields(self):
+		facts = {"doc.seller": {"name": "Example Supplies", "vat": Decimal("19.0")}}
+		self.assertEqual(answer_text(facts, "doc"), '{"seller": {"name": "Example Supplies", "vat": "19"}}')
+
 	def test_no_answer_is_no_text(self):
 		self.assertEqual(answer_text({}, "doc"), "")
 		self.assertEqual(answer_text(None, "doc"), "")
@@ -127,6 +132,18 @@ class OldTest(TestCase):
 		self.assertEqual((found.reason, found.booked), ("", "Payment Entry PE-0001"))
 		self.assertEqual(found.setup["text_version"], 2)
 
+	def test_the_values_of_the_facts_come_back_as_the_core_built_them(self):
+		sent = {"amount": {"$decimal": "-119"}, "booking_date": {"$date": "2026-05-20"}, "description": "x"}
+		found = old_from_json("DEC-1", stored_decision(facts_sent=sent))
+		self.assertEqual(
+			dict(found.facts_sent),
+			{"amount": Decimal("-119"), "booking_date": date(2026, 5, 20), "description": "x"},
+		)
+
+	def test_facts_that_cannot_be_restored_are_no_decision_to_read(self):
+		found = old_from_json("DEC-1", stored_decision(facts_sent={"amount": {"$unknown": "1"}}))
+		self.assertIsNone(found)
+
 	def test_a_decision_without_an_answer_says_why(self):
 		reading = {"reading": "text", "reason": "model_answer_invalid"}
 		found = old_from_json(
@@ -137,6 +154,12 @@ class OldTest(TestCase):
 	def test_a_decision_without_an_answer_and_without_a_reading_has_a_reason_of_its_own(self):
 		found = old_from_json("DEC-1", stored_decision(answer="no_answer", answer_facts={}))
 		self.assertEqual(found.reason, "no_answer")
+		for readings in ("text", [{"reading": "text"}], ["text"]):
+			with self.subTest(readings=readings):
+				found = old_from_json(
+					"DEC-1", stored_decision(answer="no_answer", answer_facts={}, readings=readings)
+				)
+				self.assertEqual(found.reason, "no_answer")
 
 	def test_a_decision_made_before_setups_has_none(self):
 		found = old_from_json("DEC-1", stored_decision(question={}))
@@ -166,7 +189,7 @@ class RunCaseTest(TestCase):
 		self.assertIn("Weigh the reference.", prompt)
 		self.assertIn("kind_party: Example Supplies Ltd", prompt)
 		self.assertNotIn("kind_note", prompt)
-		self.assertEqual(script.questions[0].setup["blocks"], ["kind_party"])
+		self.assertEqual(list(script.questions[0].setup["blocks"]), ["kind_party"])
 		self.assertEqual(
 			(result.name, result.old_answer, result.new_answer, result.same, result.calls),
 			("DEC-1", "supplier", "supplier", True, 1),
