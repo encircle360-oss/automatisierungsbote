@@ -632,6 +632,12 @@ def _declared_facts(
 	return _provided(guard, step, call, {item.key for item in then.facts})
 
 
+def _skipped(template: PromptTemplate, facts: Mapping[str, object], guard: Guard) -> bool:
+	"""Whether the template says the first question is not asked for these facts; a test that fails asks it."""
+	ok, found = _attempt(guard, "skip", partial(template.skip, facts))  # type: ignore[arg-type]
+	return ok and found is True
+
+
 def _model_step(
 	case: Case, registry: Registry, rule: Rule, facts: Mapping[str, object], guard: Guard
 ) -> _Asked:
@@ -658,6 +664,10 @@ def _model_step(
 		return unanswered(Reason("model_adapter_missing", step.template), _Round([], []))
 	if not case.model_steps_allowed:
 		return unanswered(Reason("model_steps_not_allowed"), _Round([], []))
+	if template.skip is not None and _skipped(template, facts, guard):
+		return _follow_up(
+			case, registry, rule, template, facts, {}, _Round([], []), models, identities, guard
+		)
 	done = _round(
 		case,
 		registry,

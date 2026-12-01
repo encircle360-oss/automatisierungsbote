@@ -8,9 +8,10 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.packs.documents import chain, consensus, plans, record
+from automatisierungsbote.packs.documents import chain, consensus, plans, record, site_values
 from automatisierungsbote.tests import documents_data as data
-from automatisierungsbote.tests.test_documents_chain import BUNDLE, COMPANY, answered, facts, run
+from automatisierungsbote.tests import documents_taxes as taxes
+from automatisierungsbote.tests.test_documents_chain import BUNDLE, COMPANY, Reads, answered, facts, run
 from automatisierungsbote.tests.test_documents_consensus import document
 
 
@@ -20,6 +21,37 @@ def made(value=None, reads=None, answer=None, parameters=None, **changes):
 	found = {**stage.facts, **chain.conclude(stage.state, answer or answered(), "assignment"), **facts()}
 	found |= {"company_currency": "EUR", "books_closed_through": None} | changes
 	return found, plans.invoice(found, parameters or {})
+
+
+def two_accounts():
+	return {
+		"assignment.tax_case": "domestic",
+		"assignment.lines": [
+			{"line": "1", "account": "4930", "asset": "no", "reason": "r"},
+			{"line": "2", "account": "4930", "asset": "no", "reason": "r"},
+		],
+	}
+
+
+def chain_template(case):
+	"""The facts of a decision whose tax case is a reverse charge, with the template that fits it."""
+	from automatisierungsbote.packs.documents import chain, site_values
+
+	template = site_values.identify(taxes.TEMPLATES).templates[case]
+	return {
+		"tax_case": case,
+		"tax_template": template.name,
+		"tax_template_rows": chain._rows_json(template),
+		"tax_template_missing": None,
+	}
+
+
+def without_tax():
+	value = document(totals__total_vat="0.00", totals__total_gross="100.00")
+	value["vat_breakdown"] = [
+		{"category": "exempt", "rate": "0", "taxable_amount": "100.00", "tax_amount": "0.00"}
+	]
+	return value
 
 
 def line(name, **more):
@@ -53,7 +85,13 @@ class InvoiceTest(TestCase):
 			(item["qty"], item["rate"], item["amount"], item["uom"], item["expense_account"]),
 			("1", "100.00", "100.00", "Nos", "4930 - Office supplies - MH"),
 		)
-		self.assertEqual((preview["tax_template"], preview["tax_rate"]), ("Input Tax 19", "19"))
+		self.assertEqual(preview["tax_template"], "Domestic Input Tax")
+		(row,) = preview["tax_rows"]
+		self.assertEqual(
+			(row["account_head"], row["charge_type"], row["tax_amount"], row["add_deduct_tax"]),
+			("1576 - Abziehbare Vorsteuer 19 % - EXT", "Actual", "19.00", "Add"),
+		)
+		self.assertIsNone(preview["tax_problem"])
 		self.assertEqual(preview["totals"], preview["expected"])
 		self.assertEqual(preview["files"], [{"file": "FILE-1", "name": "invoice.pdf", "role": "document"}])
 		self.assertEqual(record.load(preview["record"])["document"]["document"]["number"], "RE-2026-0042")
@@ -144,9 +182,16 @@ class InvoiceTest(TestCase):
 		self.assertEqual(preview["totals"]["vat"], "19.01")
 		self.assertEqual(preview["expected"]["vat"], "19.00")
 
-	def test_the_tax_of_a_template_the_site_does_not_know_is_worked_out_as_none(self):
-		preview = made(tax_template_rate=None, tax_template=None, tax_case=None)[1]
-		self.assertEqual((preview["tax_rate"], preview["expected"]["vat"]), (None, "0.00"))
+	def test_where_no_template_is_identified_the_tax_is_not_known_and_the_case_names_itself(self):
+		_found, preview = made(tax_template=None, tax_template_rows=None, tax_template_missing="domestic")
+		self.assertEqual(preview["tax_rows"], [])
+		self.assertEqual(preview["tax_problem"], {"code": "tax_template_unknown", "detail": "domestic"})
+		self.assertEqual(preview["expected"]["vat"], preview["totals"]["vat"])
+
+	def test_a_rate_the_template_has_no_row_for_is_named(self):
+		value = document(rate="16")
+		_found, preview = made(value)
+		self.assertEqual(preview["tax_problem"], {"code": "tax_rate_unknown", "detail": "16"})
 
 	def test_the_marker_of_no_template_is_no_template(self):
 		self.assertIsNone(made(tax_template="none", tax_case="no_tax")[1]["tax_template"])
@@ -167,6 +212,161 @@ class InvoiceTest(TestCase):
 		self.assertFalse(made()[1]["proposal_only"])
 
 
+def two_rates():
+	"""An invoice over 100.00 at 19 % and 50.00 at 7 %."""
+	value = document()
+	value["lines"] = [line("Paper", net="100.00"), line("Books", net="50.00", rate="7")]
+	value["totals"].update(total_net="150.00", total_vat="22.50", total_gross="172.50")
+	value["vat_breakdown"] = [
+		{"category": "standard", "rate": "19", "taxable_amount": "100.00", "tax_amount": "19.00"},
+		{"category": "reduced", "rate": "7", "taxable_amount": "50.00", "tax_amount": "3.50"},
+	]
+	return value
+
+
+class TaxRowsTest(TestCase):
+	def test_a_document_with_two_rates_reproduces_each_rate_on_the_account_of_that_rate(self):
+		_found, preview = made(two_rates(), answer=two_accounts())
+		rows = {row["account_head"]: row["tax_amount"] for row in preview["tax_rows"]}
+		self.assertEqual(
+			rows,
+			{
+				"1576 - Abziehbare Vorsteuer 19 % - EXT": "19.00",
+				"1571 - Abziehbare Vorsteuer 7 % - EXT": "3.50",
+			},
+		)
+		self.assertEqual(preview["expected"], {"net": "150.00", "vat": "22.50", "gross": "172.50"})
+		self.assertEqual(preview["blockers"], [])
+
+	def test_items_that_do_not_add_up_to_what_the_document_taxes_at_a_rate_block_the_invoice(self):
+		value = two_rates()
+		value["lines"][1]["vat_rate"] = "19"
+		_found, preview = made(value, answer=two_accounts())
+		self.assertIn("vat_breakdown_differs", preview["blockers"])
+
+	def test_a_credit_note_has_its_tax_rows_negative(self):
+		value = two_rates()
+		value["document"]["type"] = "credit_note"
+		_found, preview = made(value, answer=two_accounts())
+		self.assertEqual(sorted(row["tax_amount"] for row in preview["tax_rows"]), ["-19.00", "-3.50"])
+		self.assertEqual(preview["expected"]["vat"], "-22.50")
+
+	def test_a_reverse_charge_adds_and_deducts_the_tax_at_the_rate_of_the_parameter(self):
+		value = document(totals__total_vat="0.00", totals__total_gross="100.00")
+		value["vat_breakdown"] = [
+			{"category": "reverse_charge", "rate": "0", "taxable_amount": "100.00", "tax_amount": "0.00"}
+		]
+		for case, template in (
+			("eu_service_rc", "Reverse Charge 13b"),
+			("eu_goods", "Intra-community Acquisition"),
+		):
+			with self.subTest(case=case):
+				found, _ = made(value)
+				found |= chain_template(case)
+				preview = plans.invoice(found, {})
+				self.assertEqual(preview["tax_template"], template)
+				kinds = [(row["add_deduct_tax"], row["charge_type"]) for row in preview["tax_rows"]]
+				self.assertEqual(kinds, [("Add", "On Net Total"), ("Deduct", "On Net Total")])
+				self.assertEqual((preview["expected"]["vat"], preview["totals"]["vat"]), ("0.00", "0.00"))
+		found, _ = made(value)
+		found |= chain_template("eu_service_rc")
+		seven = plans.invoice(found, {"reverse_charge_rate": 7})
+		self.assertEqual({row["rate"] for row in seven["tax_rows"]}, {"7"})
+		odd = plans.invoice(found, {"reverse_charge_rate": 16})
+		self.assertEqual(odd["tax_problem"], {"code": "tax_rate_unknown", "detail": "16"})
+
+	def test_a_document_without_tax_needs_no_row(self):
+		value = without_tax()
+		_found, preview = made(value, answer=answered("no_tax"), tax_template="none", tax_template_rows=None)
+		self.assertEqual((preview["tax_rows"], preview["tax_problem"]), ([], None))
+		self.assertEqual(preview["expected"]["vat"], "0.00")
+
+	def test_the_rates_the_document_prints_at_zero_need_no_row(self):
+		value = document()
+		value["vat_breakdown"].append(
+			{"category": "zero", "rate": "0", "taxable_amount": "0.00", "tax_amount": "0.00"}
+		)
+		_found, preview = made(value)
+		self.assertEqual(len(preview["tax_rows"]), 1)
+
+
+def localised(**more):
+	"""The reads of a company set up as ERPNext's German localisation does: templates without rates, and an item tax
+	template per rate."""
+	return Reads(templates=taxes.LOCALISED, item_templates=taxes.item_templates(taxes.LOCALISED), **more)
+
+
+class ItemTaxTemplateTest(TestCase):
+	def test_a_company_that_carries_its_rates_in_item_tax_templates_gets_the_rows_and_an_item_template_per_rate(
+		self,
+	):
+		_found, preview = made(two_rates(), reads=localised(), answer=two_accounts())
+		self.assertEqual(
+			[(row["account_head"], row["charge_type"], row["rate"]) for row in preview["tax_rows"]],
+			[
+				("1576 - Abziehbare Vorsteuer 19 % - EXT", "On Net Total", "0"),
+				("1571 - Abziehbare Vorsteuer 7 % - EXT", "On Net Total", "0"),
+			],
+		)
+		self.assertEqual([item["item_tax_template"] for item in preview["items"]], ["19 %", "7 %"])
+		self.assertEqual(preview["expected"], {"net": "150.00", "vat": "22.50", "gross": "172.50"})
+		self.assertEqual(
+			sorted(preview["tax_by_rate"], key=lambda entry: -Decimal(entry["rate"])),
+			[
+				{"rate": "19", "printed": "19.00", "worked": "19.00"},
+				{"rate": "7", "printed": "3.50", "worked": "3.50"},
+			],
+		)
+		self.assertEqual(preview["blockers"], [])
+
+	def test_a_company_that_carries_its_rates_on_the_rows_sets_no_item_template(self):
+		_found, preview = made(two_rates(), answer=two_accounts())
+		self.assertEqual({item["item_tax_template"] for item in preview["items"]}, {None})
+
+	def test_where_no_item_template_gives_a_rate_no_draft_with_tax_nil_is_made(self):
+		only_nineteen = taxes.item_templates(taxes.LOCALISED)[:1] + taxes.item_templates(taxes.LOCALISED)[2:]
+		reads = Reads(templates=taxes.LOCALISED, item_templates=only_nineteen)
+		_found, preview = made(two_rates(), reads=reads, answer=two_accounts())
+		self.assertEqual(preview["tax_problem"], {"code": "item_tax_template_unknown", "detail": "7"})
+		self.assertEqual(preview["tax_rows"], [])
+
+	def test_a_company_with_no_item_templates_at_all_holds_the_invoice_with_the_reason(self):
+		reads = Reads(templates=taxes.LOCALISED, item_templates=())
+		_found, preview = made(two_rates(), reads=reads, answer=two_accounts())
+		self.assertEqual(preview["tax_problem"]["code"], "item_tax_template_unknown")
+
+	def test_the_tax_of_each_rate_is_worked_out_and_a_difference_to_the_printed_tax_is_named(self):
+		found, preview = made(two_rates(), reads=localised(), answer=two_accounts())
+		structure = json.loads(found["document_record"])["document"]
+		for entry in structure["vat_breakdown"]:
+			if entry["rate"] == "7":
+				entry["tax_amount"] = "3.60"
+		tax = plans.taxes(found, {}, structure, preview["items"], 1, False)
+		by_rate = {entry["rate"]: entry for entry in tax.by_rate}
+		self.assertEqual(by_rate["7"], {"rate": "7", "printed": "3.60", "worked": "3.50"})
+		self.assertEqual(tax.vat, Decimal("22.50"))
+
+	def test_a_reverse_charge_of_such_a_company_gets_the_item_template_of_its_rate(self):
+		value = document(totals__total_vat="0.00", totals__total_gross="100.00")
+		value["vat_breakdown"] = [
+			{"category": "reverse_charge", "rate": "0", "taxable_amount": "100.00", "tax_amount": "0.00"}
+		]
+		found, _ = made(value, reads=localised())
+		template = site_values.identify(taxes.LOCALISED).templates["eu_service_rc"]
+		found |= {
+			"tax_case": "eu_service_rc",
+			"tax_template": template.name,
+			"tax_template_rows": chain._rows_json(template),
+			"tax_item_templates": chain._item_templates_json(template, taxes.item_templates(taxes.LOCALISED)),
+			"tax_template_missing": None,
+		}
+		preview = plans.invoice(found, {})
+		self.assertEqual({item["item_tax_template"] for item in preview["items"]}, {"19 %"})
+		self.assertEqual([row["rate"] for row in preview["tax_rows"]], ["0", "0", "0", "0"])
+		found["tax_item_templates"] = "{}"
+		self.assertEqual(plans.invoice(found, {})["tax_problem"]["code"], "item_tax_template_unknown")
+
+
 class BlockersTest(TestCase):
 	def test_no_record_no_lines_and_held_lines_keep_the_invoice_from_being_made(self):
 		self.assertEqual(plans.invoice({}, {})["blockers"], ["record_missing"])
@@ -181,7 +381,7 @@ class BlockersTest(TestCase):
 		held = json.dumps(
 			[{"number": 1, "name": "x", "net": "1.00", "account": None, "held": "line_no_account"}]
 		)
-		self.assertEqual(plans.invoice({**found, "booked_lines": held}, {})["blockers"], ["lines_held"])
+		self.assertIn("lines_held", plans.invoice({**found, "booked_lines": held}, {})["blockers"])
 
 	def test_a_charge_of_the_document_and_a_discount_of_a_return_are_not_taken_over(self):
 		charged = document()

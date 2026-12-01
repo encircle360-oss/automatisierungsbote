@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 b4fdbc04035146d1fb5c581b50051e587ab2c04ed6f5158ed4330abe6316f5e7 -->
+<!-- translated from docs/en/documents.md sha256 639250930bb0f824f9be77c0585305179e2db953a285d7e4c4809d06d5697c1c -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -224,7 +224,7 @@ Das Blatt ist der Baustein `rule_sheet` (`SHEET_BLOCK`), standardmäßig an, dam
 
 ### Was noch fehlt
 
-Das Pack liest ein Bündel aus einer XML-Datei allein nicht (es wird keine Datei gelesen, also werden die Fragen nicht gestellt), bucht nicht in Fremdwährung und legt keinen Lieferanten an ([Aktionen](#aktionen)).
+Das Pack bucht nicht in Fremdwährung und legt keinen Lieferanten an ([Aktionen](#aktionen)).
 
 ## Die zwei Fragen als eine Kette
 
@@ -241,9 +241,14 @@ Die Faktenquelle `documents.document` (`document_facts.py`, `chain_site.py`) gib
 | `document_file` | Die File, die gelesen wird: die erste Datei des Bündels, die ein PDF oder ein Bild ist. |
 | `document_text` | Ihre Textebene, wenn sie ein Text ist und nicht der Rest eines Scans. |
 | `page_total`, `page_count` | Die Seiten des Belegs und wie viele davon als Bilder gesendet werden (höchstens 8). |
+| `einvoice_only` | Ob das Bündel eine E-Rechnung und sonst nichts ist ([unten](#eine-e-rechnung-allein)). |
 | `company_master_data` | Die Stammdaten des Unternehmens, die dem Modell gesagt werden: Name, USt-IdNr., Anschriften und eigene Bankkonten, dazu die anderen Unternehmen der Site als Gruppe. |
 
-Ein Bündel nur aus einer XML-Datei hat keine Datei zum Lesen; die Fragen werden ihm nicht gestellt, und es bleibt bei einer Person. Dasselbe gilt für ein PDF ohne Textebene. `chain_site.file_bytes` gibt die Bytes einer File für die Vorlage zurück, die die Seiten liest, und nur einem Benutzer, der die File lesen darf.
+Ein PDF ohne Textebene wird nicht gefragt: Es bleibt bei einer Person. `chain_site.file_bytes` gibt die Bytes einer File für die Vorlage zurück, die die Seiten liest, und nur einem Benutzer, der die File lesen darf.
+
+### Eine E-Rechnung allein
+
+Ein Bündel, das eine eigenständige XML-Datei hat, die eine E-Rechnung ist, und keine Datei, die ihre Ansicht ist, ist eine E-Rechnung und sonst nichts: die XML allein oder die XML mit Anhängen, die keine Ansicht von ihr sind. Ein PDF oder Bild ist die Ansicht der XML, wenn sein Text die Nummer der Rechnung druckt, Leerzeichen, Satzzeichen und Schreibweise beiseite; jede andere Datei ist ein Anhang. Für ein solches Bündel (`einvoice_only`) wird kein Modell nach der Struktur gefragt: Die Vorlage sagt es mit `skip` ([Modellschritte](model-steps.md#eine-frage-die-einer-frage-folgt)), die E-Rechnung wird vom eigenen Leser des Pakets als Daten gelesen, und der Konsens sichert sie ohne Lesungen. Das Konto jeder Zeile wird gefragt wie bei jedem Beleg. Der Rechnungsentwurf hat die XML und jede andere Datei des Bündels als Original angehängt. Eine XML, die keine E-Rechnung in bekannter Syntax ist oder ihre Prüfungen nicht besteht, hält das Bündel (`xml_unreadable`). Ein PDF mit eingebetteter XML ist keine E-Rechnung allein: Es wird zweimal gelesen, und die XML gewinnt, wo sie nur in dem abweicht, was die Seite nicht bestreitet.
 
 ### Die Stufe zwischen den Fragen
 
@@ -262,7 +267,24 @@ Nach der zweiten Antwort gelten die festen Regeln wieder für sie (`line_account
 
 ### Die Steuervorlage
 
-Eine Steuervorlage wird nach ihren Zeilen eingeordnet, nie nach ihrem Namen (`site_values.py`). Eine Vorlage ohne Zeilen bucht keine Steuer; eine Vorlage mit einer Zeile, die einen Satz auf die Nettosumme addiert, ist inländische Vorsteuer zu diesem Satz; ein Reverse Charge addiert und zieht denselben Satz ab, aber seine Zeilen sagen nicht, welches Reverse Charge es ist, sodass er nicht eingeordnet bleibt. Ein Beleg wird mit der inländischen Vorlage des einen Satzes gebucht, den er druckt, wenn genau eine Vorlage diesen Satz hat; passen zwei oder druckt der Beleg zwei Sätze, wird keine Vorlage gewählt, und der Fall wird verglichen, wie er ist, sodass `tax_case_is_latest` falsch ist.
+Eine Steuervorlage wird nie an ihrem Namen erkannt: Ein Unternehmen kann die Vorlagen umbenennen, und die Standardvorlagen heißen nach ihrem Gebrauch, nicht nach dem, was sie buchen. Sie wird an dem erkannt, was ihre Zeilen buchen (`site_values.py`): die Konten, ob eine Zeile addiert oder abzieht, und die Sätze.
+
+| Steuerfall | Was die Vorlage bucht |
+|---|---|
+| ohne Steuer | keine Vorlage nötig |
+| inländisch (`domestic`) | nur Vorsteuer: Zeilen, die einen Satz auf die Nettosumme zu Konten der Wurzelart Asset addieren |
+| innergemeinschaftlicher Erwerb von Waren (`eu_goods`) | Vorsteuer addiert und geschuldete Steuer abgezogen zu denselben Sätzen, auf den Konten des Erwerbs |
+| Leistung aus der EU, Leistung aus einem Drittland (`eu_service_rc`, `third_country_rc`) | Vorsteuer addiert und geschuldete Steuer abgezogen zu denselben Sätzen, auf den Konten des § 13b UStG |
+
+Die Konten des Erwerbs und des § 13b UStG sind an ihrer Nummer in den deutschen Standardkontenrahmen von ERPNext erkannt (SKR03, SKR04 und „Standard with numbers“: `ACCOUNT_ROLES`) und, wo die Nummer keine Standardnummer ist, an den Wörtern 13b und innergem. in ihrem Namen. Die Einfuhr von Waren mit ihrer Einfuhrumsatzsteuer und alles andere, was die Zeilen nicht sagen, wird nicht erkannt. Vorlagen, die dasselbe buchen, sind eine Wahl: Die Vorlage, die der Lieferant zuletzt verwendet hat, wird genommen, wo sie darunter ist, damit derselbe Fall als derselbe verglichen wird, sonst die erste nach Namen. Vorlagen, die für einen Fall Verschiedenes buchen, lassen den Fall ohne Vorlage.
+
+Auf den deutschen Standardkontenrahmen (den Vorlagen, die ERPNext für Deutschland anlegt) sind die Fälle inländisch, innergemeinschaftlicher Erwerb und § 13b UStG auf SKR03, SKR04 und „Standard with numbers“ erkannt, die beiden Leistungen durch dieselbe Vorlage, weil die Standardvorlagen für eine Leistung aus der EU und aus einem Drittland gleich buchen. Nicht erkannt sind die Einfuhr von Waren (ein Fall, den die festen Regeln ohnehin halten) und, auf einem Kontenrahmen ohne Standardnummern, dessen Kontennamen weder 13b noch innergem. tragen, die Reverse Charges. Wo für einen Steuerfall keine Vorlage erkannt ist oder die Vorlage keine Zeile für einen Satz hat, den der Beleg druckt, wird keine Rechnung gemacht, und die Prüfung `documents.tax_template_known` schlägt fehl mit dem Grund `tax_template_unknown` (der Steuerfall), `tax_rate_unknown` (der Satz) oder `item_tax_template_unknown` (der Satz, wo das Unternehmen seine Sätze in Artikelsteuervorlagen führt): Der Beleg wird gehalten mit dem Grund, der nennt, was fehlt, und nie mit einer Steuer von null gebucht; eine Person legt die Vorlage an und lässt den Beleg neu bewerten. Eine falsche Vorlage wird nie gewählt. Die Prüfung schützt die Bücher: Auch die Bestätigung einer Person macht den Entwurf nicht.
+
+**Wo die Sätze liegen.** Die Standardkontenrahmen von ERPNext führen den Satz an den Zeilen der Vorlage. Die deutsche Lokalisierung nicht: Dort nennen die Zeilen der Einkaufssteuer-Vorlage die Steuerkonten mit dem Satz 0 (der Satz liegt im Konto, `Account.tax_rate`), und jede Artikelzeile nennt eine Artikelsteuervorlage des Unternehmens („19 %“, „7 %“, „0 %“), die jedes dieser Konten auf seinen Satz abbildet; ERPNext leitet daraus den `item_tax_rate` des Artikels ab, und eine Rechnung nur mit der Belegvorlage und ohne Artikelsteuervorlage bekommt eine Steuer von 0,00. Das Paket liest das aus den Daten, nicht aus Namen: Eine Vorlage, deren Zeilen alle den Satz 0 haben und ein Konto mit einem Satz (`site_values.rates_in_accounts`), ist von der zweiten Art, und die Artikelsteuervorlage eines Satzes ist die des Unternehmens, die jedem Konto der Vorlage den Satz seiner Zeile gibt, wo diese Zeile zu dem Satz gehört, und sonst 0 (`site_values.item_templates`). Die Erkennung der Steuerfälle liest den Satz der Zeile und, wo er 0 ist, den Satz ihres Kontos.
+
+**Die Steuerzeilen.** Ein Beleg mit inländischer Steuer bekommt eine Zeile je Steuersatz, den er druckt, zu der Steuer, die der Beleg für diesen Satz druckt (eine Zeile der Berechnungsart `Actual`), auf dem Konto der Zeile der Vorlage, die diesen Satz addiert, sodass jeder Satz den Beleg genau wiedergibt; die Positionen eines Satzes müssen sich zu dem addieren, was der Beleg zu ihm besteuert (sonst verhindert `vat_breakdown_differs` die Rechnung). Ein Reverse Charge bekommt die zwei Zeilen der Vorlage zum Satz des Parameters *Satz des Reverse Charge* (standardmäßig 19; der Beleg druckt keinen), die dieselbe Steuer addieren und abziehen, sodass die Summen bleiben, was der Beleg druckt. Bei einer Gutschrift sind die Zeilen negativ.
+
+Führt das Unternehmen seine Sätze in Artikelsteuervorlagen, stehen die Zeilen der Vorlage, wie das Unternehmen sie gemacht hat (Satz 0, `On Net Total`), und jede Position bekommt die Artikelsteuervorlage ihres Steuersatzes (`item_tax_template`; die Belegvorlage genügt nicht). ERPNext rechnet die Steuer dann je Satz aus, und die Prüfung `documents.totals_reproduce` vergleicht sie je Satz mit dem, was der Beleg druckt, und die Summen ebenso (`tax_by_rate` in der Vorschau). Ein Reverse Charge eines solchen Unternehmens behält die Zeilen der Vorlage, mit der Artikelsteuervorlage des Satzes des Parameters an jeder Position. Ein Entwurf wird nie gemacht, wo eine Position keine Artikelsteuervorlage für ihren Satz hat: `item_tax_template_unknown` hält den Beleg.
 
 ### Zeit und Gegenprobe
 
@@ -276,13 +298,13 @@ Die drei Aktionen (`actions.py` erklärt sie, `plans.py` macht ihre Vorschauen o
 
 - der Lieferant, den die Stammdaten nennen (ein Lieferant wird nie angelegt oder geändert), Nummer und Datum des Lieferanten, die Währung, das Buchungsdatum nach der Regel (der Parameter *Am Tag des Belegeingangs buchen*; sonst das Datum des Belegs), die Fälligkeit, die der Beleg nennt (sonst das Buchungsdatum), und seine Zahlungsbedingungen in den Bemerkungen;
 - eine Position je Zeile, mit ihrem Konto, und was die Zeile getrennt druckt: der Listenpreis (`price_list_rate`), der Rabatt je Einheit (`discount_amount`) und der Nettopreis (`rate`), nie ein Rabatt, der in einem Betrag versteckt ist. Ergeben Menge, Preis und Rabatt nicht genau den Nettobetrag in der Genauigkeit eines Preises, ist die Zeile ein Stück zu ihrem Nettobetrag, und ihre Beschreibung sagt, was gedruckt war. Ein Zuschlag auf einer Zeile steht in ihrer Beschreibung. Ein Rabatt des ganzen Belegs ist der Rabatt der Rechnung (auf die Nettosumme angewandt); ein Zuschlag des ganzen Belegs und ein Rabatt auf einer Gutschrift werden nicht übernommen und verhindern, dass die Rechnung gemacht wird;
-- die Steuervorlage des Steuerfalls, mit ihren Zeilen;
+- die Steuerzeilen des Steuerfalls ([Die Steuervorlage](#die-steuervorlage)), eine je Steuersatz des Belegs, sodass ein Beleg mit mehreren Sätzen seine Aufteilung wiedergibt;
 - eine Gutschrift ist eine Rücksendung: ihre Mengen sind negativ, das Vorzeichen kommt aus der Art des Belegs und nie aus dem Gedruckten;
 - ein Beleg, gesichert ohne Zeilen, hat eine Position je Steuersatz und Konto und die Bemerkung „Die Zeilen des Belegs wurden nicht übernommen: eine Zeile je Steuersatz.“;
 - die Originaldateien des Bündels werden an die Rechnung gehängt (sie verlassen den Eingang als angehängte Dateien) und der Datensatz des Belegs als `document-record.json`;
 - das Feld `automation_decision` wird auf die Entscheidung gesetzt ([unten](#das-feld-an-der-eingangsrechnung)).
 
-ERPNext muss genau die Summen ausrechnen, die der Beleg druckt: Nettosumme, Steuer und Bruttosumme. Die Vorschau rechnet sie vorab aus (`expected`, das Netto der Positionen abzüglich des Rabatts, die Steuer der Vorlage darauf, je auf den Cent gerundet), und die Prüfung `documents.totals_reproduce` schlägt mit beiden Beträgen fehl, wo sie sich unterscheiden; nach dem Entwurf werden die Summen, die ERPNext ausgerechnet hat, zurückgelesen, und wo sie abweichen, wird der Entwurf nicht gemacht und der Grund nennt beide Beträge. Eine Rundungszeile wird nie gemacht. Eingereicht wird der Entwurf nur im Modus Automatisch, wenn jede Prüfung bestanden ist (der Entwurfsmechanismus [der Maschine](engine.md#entwurfs-aktionen)).
+ERPNext muss genau die Summen ausrechnen, die der Beleg druckt: Nettosumme, Steuer und Bruttosumme. Die Vorschau rechnet sie vorab aus (`expected`, das Netto der Positionen abzüglich des Rabatts, die Steuer der Zeilen, je auf den Cent gerundet), und die Prüfung `documents.totals_reproduce` schlägt mit beiden Beträgen fehl, wo sie sich unterscheiden; nach dem Entwurf werden die Summen, die ERPNext ausgerechnet hat, zurückgelesen, und wo sie abweichen, wird der Entwurf nicht gemacht und der Grund nennt beide Beträge. Eine Rundungszeile wird nie gemacht. Eingereicht wird der Entwurf nur im Modus Automatisch, wenn jede Prüfung bestanden ist (der Entwurfsmechanismus [der Maschine](engine.md#entwurfs-aktionen)).
 
 **`documents.attach_to_invoice`** hängt einen schon gesehenen Beleg (die Kopie einer Rechnung, dieselbe Rechnung in anderer Form, den Erstattungsbeleg, der die Nummer seiner Gutschrift druckt) mit dem Datensatz des Belegs an die vorhandene Rechnung, statt ihn zu buchen. Eine reine Steuer-Gutschrift, die die Rechnung davor nennt, wird an diese Rechnung gehängt (die Rechnung desselben Lieferanten mit dieser Nummer), und ein Kommentar sagt, dass ihr Steuerfall Reverse Charge nach dem Sitz des Ausstellers ist: ein Vorschlag an der Rechnung, nie eine Änderung. Die Aktion ändert keine Rechnung, eine gebuchte erst recht nicht. Rückgängig gibt sie die Dateien zurück, wo die Rechnung sie hergibt.
 
@@ -290,7 +312,7 @@ ERPNext muss genau die Summen ausrechnen, die der Beleg druckt: Nettosumme, Steu
 
 **`documents.file_away`** verschiebt, was keine Rechnung ist (Proforma-Rechnung, Auftragsbestätigung, Mahnung, alles andere), in den Ordner Attachments mit einem Kommentar, der den Grund nennt, und bucht nichts. Rückgängig verschiebt sie die Dateien zurück.
 
-Parameter von `documents.draft_invoice`: *Am Tag des Belegeingangs buchen*, *Nur vorschlagen* (die Regel handelt nie von selbst, welchen Modus sie auch hat) und *Mengeneinheit* (Nos, wenn leer).
+Parameter von `documents.draft_invoice`: *Am Tag des Belegeingangs buchen*, *Nur vorschlagen* (die Regel handelt nie von selbst, welchen Modus sie auch hat), *Satz des Reverse Charge* (19, wenn leer) und *Mengeneinheit* (Nos, wenn leer).
 
 ## Prüfungen
 
@@ -308,7 +330,7 @@ Jede Prüfung hat einen Grund, mit dem eine Person etwas anfangen kann, und eine
 | `documents.currency_is_company_currency` | `currency_differs` | Bücher |
 | `documents.bundle_not_held` (alle drei Aktionen) | `bundle_held` (mit dem Code des Haltens) | Bücher |
 | `documents.attach_target_known` (Anhängen) | `attach_target_missing` | Bücher |
-| `documents.tax_template_known` | `tax_template_unknown` | nur Automatik |
+| `documents.tax_template_known` | `tax_template_unknown` (der Steuerfall), `tax_rate_unknown` (der Satz) | nur Automatik |
 | `documents.automatic_allowed` | `proposal_only_rule` | nur Automatik |
 
 Der Zeitraum ist geschlossen bis zum späteren aus dem Tag, der in den Konteneinstellungen gesperrt ist, und dem Ende des letzten eingereichten Periodenabschlusses des Unternehmens. Ein Beleg in Fremdwährung wird in diesem Paket gehalten. Die Codes der Gründe sind Teil des öffentlichen Vertrags.
@@ -338,8 +360,10 @@ Die Regeln werden im Modus Schatten geliefert. Eine Regel im Schatten macht nich
 | Die Datei | Was geschieht |
 |---|---|
 | Eine Rechnung eines Lieferanten, den die Bücher kennen, jeder Teil des Tors hält | Ein Rechnungsentwurf mit Original und Datensatz; von der Maschine nur im Modus Automatisch eingereicht. |
+| Eine E-Rechnung allein (eine XML, mit oder ohne Anhänge) | Als Daten gelesen, kein Modell nach der Struktur gefragt; dieselben Ausgänge wie oben, mit der XML als Original angehängt. |
 | Eine Rechnung eines neuen Lieferanten, mit anderem Konto oder Steuerfall oder gesichert ohne Zeilen | Ein Vorschlag mit einem vorbefüllten Entwurf, den die Person korrigiert und einreicht; der Vergleich hält fest, was die Person geändert hat. |
 | Eine Rechnung eines Lieferanten, den die Bücher nicht kennen | Ein Vorschlag ohne Entwurf, der den anzulegenden Lieferanten nennt; ist er angelegt, Erneut auswerten. |
+| Eine Rechnung, deren Steuerfall keine erkannte Vorlage oder keine Zeile für einen Satz hat | Ein Vorschlag, der den Fall oder den Satz nennt, mit einem Entwurf ohne Steuerzeilen, den die Person vervollständigt. |
 | Eine Rechnung, die die Prüfungen stoppen (Summen, die nicht aufgehen, ein geschlossener Zeitraum, eine andere Währung, ein gehaltenes Bündel) | Ein Vorschlag, der die fehlgeschlagene Prüfung und, wo er sie hat, beide Beträge nennt; kein Entwurf. |
 | Eine Kopie oder andere Form einer vorhandenen Rechnung | Datei und Datensatz werden an diese Rechnung gehängt; die Rechnung wird nicht geändert. |
 | Eine reine Steuer-Gutschrift | Die Datei wird an die Rechnung gehängt, die sie nennt, mit einem Kommentar, der den Steuerfall vorschlägt; die Rechnung wird nicht geändert. |
@@ -352,4 +376,4 @@ Die Eingangsrechnung hat das Feld `automation_decision` (Automation Decision), s
 
 ## Was noch bleibt
 
-Die Prüfansicht eines Entwurfs (die Felder gegen ihre Lesungen, die Seite des Belegs) und der Weg aus einem Postfach gehören nicht zu dieser Seite. Ein Bündel aus einer XML-Datei allein wird noch nicht gelesen; ein Beleg in Fremdwährung wird gehalten; eine Rechnung mit mehreren Steuersätzen und einer Steuervorlage geht in den Summen nicht auf und wird von der Prüfung gestoppt; eine Reverse-Charge-Vorlage wird nicht von selbst gewählt, weil ihre Zeilen nicht sagen, welches Reverse Charge sie ist.
+Die Prüfansicht eines Entwurfs (die Felder gegen ihre Lesungen, die Seite des Belegs) und der Weg aus einem Postfach gehören nicht zu dieser Seite. Ein Beleg in Fremdwährung wird gehalten. Die Einfuhr von Waren halten die festen Regeln, und für sie wird keine Vorlage erkannt.

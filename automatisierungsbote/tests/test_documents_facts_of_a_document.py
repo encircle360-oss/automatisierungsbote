@@ -107,3 +107,52 @@ class FactsTest(TestCase):
 	def test_every_fact_it_gives_is_declared(self):
 		found = df.facts("C", date(2026, 12, 1), [member("F", intake.DOCUMENT)], files.pdf([LONG]), MASTER)
 		self.assertEqual(set(found), {fact.key for fact in df.FACTS})
+
+
+class EInvoiceAloneTest(TestCase):
+	XML = (member("X", intake.DATA, "rechnung.xml"),)
+
+	def test_a_bundle_of_an_xml_alone_is_an_einvoice_and_nothing_else(self):
+		self.assertTrue(df.einvoice_only(self.XML, "RE-1", None))
+		self.assertFalse(df.einvoice_only([member("P", intake.DOCUMENT)], "RE-1", LONG))
+		self.assertFalse(df.einvoice_only([], None, None))
+		self.assertFalse(df.einvoice_only([member("E", intake.EMBEDDED)], "RE-1", LONG))
+
+	def test_a_pdf_that_prints_the_number_of_the_xml_is_its_view_and_one_that_does_not_is_an_attachment(self):
+		members = [*self.XML, member("P", intake.DOCUMENT)]
+		self.assertFalse(df.einvoice_only(members, "RE-2026-0042", LONG))
+		self.assertFalse(df.einvoice_only(members, "re 2026 0042", LONG))
+		self.assertTrue(df.einvoice_only(members, "RE-2026-9999", LONG))
+		self.assertTrue(df.einvoice_only(members, None, LONG))
+		self.assertTrue(df.einvoice_only(members, "RE-2026-0042", None))
+
+	def test_the_number_is_shown_only_where_both_are_given(self):
+		self.assertTrue(df.shows("A-1", "invoice a1 of"))
+		self.assertFalse(df.shows("", "anything"))
+		self.assertFalse(df.shows(None, None))
+
+	def test_the_facts_say_it(self):
+		alone = df.facts("C", date(2026, 12, 1), self.XML, None, None, xml_number="RE-1")
+		self.assertIs(alone["einvoice_only"], True)
+		self.assertIsNone(alone[df.FILE_FACT])
+		view = df.facts(
+			"C",
+			date(2026, 12, 1),
+			[*self.XML, member("P", intake.DOCUMENT)],
+			files.pdf([LONG]),
+			None,
+			xml_number="RE-2026-0042",
+		)
+		self.assertIs(view["einvoice_only"], False)
+		other = df.facts(
+			"C",
+			date(2026, 12, 1),
+			[*self.XML, member("P", intake.DOCUMENT)],
+			files.pdf([LONG]),
+			None,
+			xml_number="RE-5",
+		)
+		self.assertIs(other["einvoice_only"], True)
+		self.assertEqual(other[df.FILE_FACT], "P")
+		plain = df.facts("C", date(2026, 12, 1), [member("P", intake.DOCUMENT)], files.pdf([LONG]), None)
+		self.assertIs(plain["einvoice_only"], False)

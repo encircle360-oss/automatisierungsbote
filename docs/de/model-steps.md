@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 50d66f47cbf21a66af1cc50a68c87c35dbddf364a8fe6cb2471cd9d2686c00de -->
+<!-- translated from docs/en/model-steps.md sha256 54c664b84924ed13b56fcb3e2a9f4bf22af6ac314bad5126c42eedd615fc83a8 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -123,6 +123,8 @@ Eine Regel hat einen Modellschritt, ein Fall kann aber zwei Fragen nacheinander 
 - `conclude(state, answer)` bekommt diesen Stand und die Fakten der gesicherten Antwort der Folgefrage, oder keine, wo sie nicht gestellt wurde oder keine gab, und gibt die Fakten zurück, die von ihr abhängen.
 
 Die Folgefrage wird gestellt wie jede Frage: jede Lesung von ihr an jedes Modell des Unternehmens, jede für sich, streng gelesen, nach den Lesungen der zweiten Vorlage gesichert (`core_fields` eingeschlossen) und festgehalten, wie sie geschah. Sie wird nur gestellt, wenn die erste Antwort gesichert ist und die Stufe es sagt. Sie hat keine eigene Folgefrage und folgt nur einer Vorlage. Eine Regel, deren Modellschritt die erste Vorlage ist, prüft die Fakten beider Antworten, die die Stufe hinzufügt und die `conclude` hinzufügt; die Antwort der Folgefrage trägt einen anderen Namen als den des Schritts, und jeder Fakt, den `Then` erklärt, hat einen Typ, sodass die Bedingungen einer Regel gegen sie geprüft werden wie gegen jeden Fakt. Das Register lehnt eine Folgevorlage ab, die nicht erklärt ist, in einer anderen Version steht als der, für die die Frage gebaut wurde, oder deren Fakten auch eine Faktenquelle erklärt.
+
+**Die erste Frage überspringen.** Eine Vorlage mit Folgefrage kann `skip(facts)` erklären: Sagt es für die Fakten eines Falls wahr, wird die erste Frage nicht gestellt, weil das, was sie gäbe, anders bekannt ist (ein Beleg, der eine E-Rechnung und sonst nichts ist), die Stufe bekommt keine Lesung, und die Folgefrage wird wie bisher gestellt. Der Aufruf der Entscheidung hat dann keine eigene Lesung, und eine Vorlage ohne Folgefrage kann nicht übersprungen werden.
 
 **Was festgehalten wird.** Der Modellaufruf der Entscheidung ist der der ersten Frage, mit dem Aufruf der Folgefrage daneben (`then` in der kanonischen Form des Modellaufrufs, nur wo es einen gibt; die Form eines Aufrufs ohne ihn ist wie sie war). Er hält Vorlage und Version der Folgefrage, die gesendeten Fakten, die Lesungen und die Fakten ihrer Antwort. Der Aufruf ist nur dann eine gültige Antwort, wenn es die Folgefrage auch ist oder sie nicht gestellt wurde; eine Folgefrage ohne Antwort lässt die Fakten der ersten Antwort und der Stufe stehen, fügt ihren Grund hinzu und macht den Aufruf zu keiner Antwort, sodass der Fall höchstens ein Vorschlag ist.
 

@@ -103,6 +103,14 @@
 						"choices": [],
 						"document_type": null,
 						"observed": false
+					},
+					{
+						"type": "boolean",
+						"key": "einvoice_only",
+						"label": "The document is an e-invoice and nothing else",
+						"choices": [],
+						"document_type": null,
+						"observed": false
 					}
 				],
 				"provide": "provide",
@@ -225,6 +233,16 @@
 						"key": "proposal_only",
 						"label": "Only propose",
 						"help": "A person always confirms what the rule makes: the rule never acts on its own, whatever its mode.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "number",
+						"key": "reverse_charge_rate",
+						"label": "Rate of the reverse charge",
+						"help": "The German rate in percent at which a reverse charge adds and deducts the tax; the document prints none. 19 if empty.",
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
@@ -463,7 +481,7 @@
 				],
 				"title": "The tax template of the tax case is known",
 				"explain": "explain",
-				"confirmation_only": true,
+				"confirmation_only": false,
 				"remedy": null
 			}
 		},
@@ -635,7 +653,8 @@
 				"compose": "compose",
 				"derives": [],
 				"derive": null,
-				"then": null
+				"then": null,
+				"skip": null
 			}
 		},
 		{
@@ -2621,9 +2640,25 @@
 							"observed": false
 						},
 						{
-							"type": "number",
-							"key": "tax_template_rate",
-							"label": "What the tax template adds to the net total, in percent",
+							"type": "text",
+							"key": "tax_template_rows",
+							"label": "The rows of the tax template of the tax case",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "tax_item_templates",
+							"label": "The item tax template of each rate of the tax template",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "tax_template_missing",
+							"label": "The tax case no tax template was identified for",
 							"choices": [],
 							"document_type": null,
 							"observed": false
@@ -2768,7 +2803,8 @@
 					],
 					"prepare": "then.<locals>.prepare",
 					"conclude": "then.<locals>.finish"
-				}
+				},
+				"skip": "einvoice_alone"
 			}
 		},
 		{

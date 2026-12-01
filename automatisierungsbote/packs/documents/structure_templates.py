@@ -303,6 +303,12 @@ def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
 	)
 
 
+def einvoice_alone(facts: Facts) -> bool:
+	"""Whether the document is an e-invoice and nothing else (`document_facts.einvoice_only`): its XML is the data, and
+	no model reads the structure."""
+	return facts.get("einvoice_only") is True
+
+
 def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptTemplate:
 	"""The one template of the pack that reads a document: a text reading and a reading of the page images of the same
 	question, which the engine asks of every model and settles on `consensus.ENGINE_FIELDS`; the consensus of the
@@ -328,6 +334,7 @@ def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptT
 		guidance=GUIDANCE,
 		compose=compose_text,
 		then=then,
+		skip=einvoice_alone if then is not None else None,
 	)
 
 

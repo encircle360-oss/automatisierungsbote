@@ -534,3 +534,60 @@ class ShadowTest(TestCase):
 		result, _alone = self.run_beside(again, previous=stored)
 		self.assertEqual(again.questions, [])
 		self.assertEqual(result.shadows[0].facts["second"], "yes")
+
+
+class SkippedTest(TestCase):
+	"""A first question that its template says is not asked for the facts of a case: the stage receives no reading, the
+	follow-up is asked as before, and the decision records the follow-up only."""
+
+	def skipping(self, test):
+		return chain_registry(lead(skip=test))
+
+	def test_a_skipped_first_question_is_not_asked_and_the_stage_gets_no_reading(self):
+		seen = []
+
+		def preparing(facts, given):
+			seen.append(list(given))
+			return Stage({SEEN: "from the stage"})
+
+		registry = chain_registry(lead(skip=lambda facts: True, then=follow_up(prepare=preparing)))
+		script = Script(FIRST, YES)
+		decision = asking(script, registry=registry)
+		self.assertEqual(seen, [[]])
+		self.assertEqual([item.prompt for item in script.questions], ["is from the stage right"])
+		self.assertEqual((decision.facts["second"], decision.facts[OK]), ("yes", True))
+		self.assertNotIn("kind", decision.facts)
+		call = decision.model_call
+		self.assertEqual((call.template, call.readings, call.answer), (LEAD, (), ModelAnswer.VALID))
+		self.assertEqual(call.then.template, FOLLOW)
+
+	def test_a_skip_that_says_no_or_fails_asks_the_first_question(self):
+		for test in (lambda facts: False, lambda facts: 1 / 0, lambda facts: "yes"):
+			with self.subTest(test=test):
+				script = Script(FIRST, SUPPLIER, YES)
+				decision = asking(script, registry=self.skipping(test))
+				self.assertEqual(len(script.questions), 2)
+				self.assertEqual(decision.facts["kind"], "supplier")
+
+	def test_a_skipped_first_question_still_needs_the_models_of_the_company(self):
+		registry = self.skipping(lambda facts: True)
+		case = Case(
+			subject=SUBJECT,
+			generation=1,
+			triggers=(registry.trigger(TRIGGER),),
+			document=Document(),
+			automatic_allowed=True,
+			model=FIRST,
+			ask=Script(FIRST),
+			model_steps_allowed=False,
+		)
+		decision = evaluate_case(case, registry, [released(rule(model_step=STEP))]).decision
+		self.assertEqual(decision.reasons[-1], Reason("model_steps_not_allowed"))
+
+	def test_a_template_is_skipped_only_where_a_follow_up_stands_in_its_place(self):
+		with self.assertRaises(InvalidEntry):
+			PromptTemplate(
+				LEAD, 1, (PARTY,), render, answer=Classification(("a", "b")), skip=lambda facts: True
+			)
+		with self.assertRaises(InvalidEntry):
+			lead(skip="no")

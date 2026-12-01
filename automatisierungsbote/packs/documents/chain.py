@@ -37,6 +37,7 @@ from automatisierungsbote.packs.documents import (
 	credit_notes,
 	duplicates,
 	fixed_rules,
+	history,
 	line_accounts,
 	record,
 	schema,
@@ -89,7 +90,9 @@ STAGE_FACTS = (
 	Fact("booked_lines", FactType.TEXT, "The lines as they are assigned to accounts"),
 	Fact("tax_case", FactType.CODE, "The tax case of the document"),
 	Fact("tax_template", FactType.TEXT, "The tax template of the tax case"),
-	Fact("tax_template_rate", FactType.NUMBER, "What the tax template adds to the net total, in percent"),
+	Fact("tax_template_rows", FactType.TEXT, "The rows of the tax template of the tax case"),
+	Fact("tax_item_templates", FactType.TEXT, "The item tax template of each rate of the tax template"),
+	Fact("tax_template_missing", FactType.CODE, "The tax case no tax template was identified for"),
 	Fact("assignment_state", FactType.CODE, "Whether the lines are assigned or held", choices=_ASSIGNMENTS),
 	Fact("assignment_reason", FactType.CODE, "Why the lines are held"),
 )
@@ -124,6 +127,8 @@ class Reads(Protocol):
 	def company_lines(self, company: str) -> Sequence[HistoryLine]: ...
 
 	def tax_templates(self, company: str) -> Sequence[site_values.TaxTemplate]: ...
+
+	def item_tax_templates(self, company: str) -> Sequence[site_values.ItemTaxTemplate]: ...
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]: ...
 
@@ -239,8 +244,8 @@ class _State:
 	prepared: line_accounts.Prepared
 	context: line_accounts.Context
 	routed: Routed
-	template_of: Mapping[str, str]
-	rate_of: Mapping[str, Decimal]
+	identified: site_values.Identified
+	item_templates: Sequence[site_values.ItemTaxTemplate] = ()
 
 
 def _bundle_files(facts: Mapping[str, object]) -> list[dict[str, object]]:
@@ -249,19 +254,6 @@ def _bundle_files(facts: Mapping[str, object]) -> list[dict[str, object]]:
 	except ValueError:
 		return []
 	return [item for item in listed if isinstance(item, dict)] if isinstance(listed, list) else []
-
-
-def _rates(structure: Mapping[str, object]) -> list[Decimal]:
-	"""The VAT rates the document prints in its VAT breakdown, those that are numbers."""
-	found = []
-	for row in structure.get("vat_breakdown") or ():  # type: ignore[attr-defined]
-		try:
-			rate = fixed_rules.decimal(row.get("rate")) if isinstance(row, Mapping) else None
-		except fixed_rules.Unreadable:
-			continue
-		if rate is not None:
-			found.append(rate)
-	return found
 
 
 def _day(value: object) -> date:
@@ -301,26 +293,33 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 		"document_record": record.dump(record.build(result, _bundle_files(facts))),
 	}
 	context = line_accounts.Context()
-	template_of: Mapping[str, str] = {}
-	rate_of: dict[str, Decimal] = {NO_TAX: Decimal(0)}
+	identified = site_values.Identified({}, ())
+	items: Sequence[site_values.ItemTaxTemplate] = ()
 	ask = routed.route is Route.BOOK
 	if ask:
-		templates = reads.tax_templates(company)
-		template_of = site_values.tax_template_map(templates, _rates(structure))
-		rate_of |= {
-			template.name: rate
-			for template in templates
-			if (rate := site_values.net_rate(template)) is not None
-		}
+		lines = reads.supplier_lines(match.supplier, company) if match.supplier else ()
+		identified = site_values.identify(reads.tax_templates(company), _last_templates(lines, structure))
+		items = reads.item_tax_templates(company)
 		context = line_accounts.Context(
 			chart=reads.chart(company),
-			supplier_lines=reads.supplier_lines(match.supplier, company) if match.supplier else (),
+			supplier_lines=lines,
 			company_lines=reads.company_lines(company),
-			tax_templates=template_of or line_accounts.Context().tax_templates,
+			tax_templates=identified.names,
 			supplier=match.supplier,
 		)
 		made |= line_accounts.request_facts(prepared, context)
-	return Stage(made, _State(result, prepared, context, routed, template_of, rate_of), ask)
+	return Stage(made, _State(result, prepared, context, routed, identified, items), ask)
+
+
+def _last_templates(lines: Sequence[HistoryLine], structure: Mapping[str, object] | None) -> set[str]:
+	"""The tax template the supplier's latest earlier lines were booked with: a template is taken from among equivalent
+	ones when the supplier used it last, so that the same case compares as the same."""
+	try:
+		before = date.fromisoformat(str((structure or {}).get("document", {}).get("issue_date")))  # type: ignore[union-attr]
+	except ValueError:
+		return set()
+	latest = history.latest_tax_case(lines, before)
+	return {latest} if latest else set()
 
 
 def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str) -> dict[str, object]:
@@ -335,15 +334,52 @@ def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str)
 	found: dict[str, object] = {key: assignment.gate[key] for key in GATE_KEYS}
 	if state.routed.route is not Route.BOOK:
 		return found
-	template = state.template_of.get(assignment.tax_case) if assignment.tax_case else None
+	case = assignment.tax_case
+	template = state.identified.templates.get(case) if case else None
+	missing = case if case in site_values.NEEDS_TEMPLATE and template is None else None
 	return found | {
 		"assignment_state": assignment.state.value,
 		"assignment_reason": assignment.reasons[0].code if assignment.reasons else None,
 		"tax_case": assignment.tax_case,
-		"tax_template": template,
-		"tax_template_rate": state.rate_of.get(template) if template else None,
+		"tax_template": template.name if template else (NO_TAX if case == fixed_rules.NO_TAX else None),
+		"tax_template_rows": _rows_json(template) if template else None,
+		"tax_item_templates": _item_templates_json(template, state.item_templates) if template else None,
+		"tax_template_missing": missing,
 		"booked_lines": lines_json(assignment) if assignment.lines else None,
 	}
+
+
+def _item_templates_json(
+	template: site_values.TaxTemplate, candidates: Sequence[site_values.ItemTaxTemplate]
+) -> str | None:
+	"""The item tax template of each rate of a template whose rows carry no rate (`site_values.rates_in_accounts`) as
+	JSON by rate; None where the rows carry the rates."""
+	if not site_values.rates_in_accounts(template):
+		return None
+	return _dump(
+		{
+			site_values.rate_key(rate): name
+			for rate, name in site_values.item_templates(template, candidates).items()
+		}
+	)
+
+
+def _rows_json(template: site_values.TaxTemplate) -> str:
+	"""The rows of a tax template as JSON, for the action that builds the tax rows of the invoice from them."""
+	return _dump(
+		[
+			{
+				"account": row.account,
+				"add_deduct": row.add_deduct,
+				"rate": format(row.effective, "f"),
+				"row_rate": format(row.rate, "f"),
+				"charge_type": row.charge_type,
+				"description": row.description,
+				"cost_center": row.cost_center,
+			}
+			for row in template.rows
+		]
+	)
 
 
 def then(reads: Reads) -> Then:
