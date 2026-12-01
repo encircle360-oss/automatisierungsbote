@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 9f3514290d3178f180fd9a31b5977a47bf1f408e2defbb14eb7c1b7d81e00f5c -->
+<!-- translated from CHANGELOG.md sha256 c5007f9be30c990005080a07b04f3de6c06a50c9a646d035d7c51c094f618388 -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
