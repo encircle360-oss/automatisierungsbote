@@ -142,6 +142,7 @@ class ModelCall:
 	question: Mapping[str, object] = field(default_factory=dict, repr=False)
 	answer_facts: Mapping[str, object] = field(default_factory=dict, repr=False)
 	readings: tuple[ReadingRecord, ...] = field(default=(), repr=False)
+	then: ModelCall | None = field(default=None, repr=False)
 
 	def __post_init__(self) -> None:
 		if not is_name(self.template) or not _count(self.template_version, 1) or not _text(self.model):
@@ -160,6 +161,29 @@ class ModelCall:
 		if not all(isinstance(item, ReadingRecord) for item in readings):
 			raise InvalidDecision("the readings of a model call are readings")
 		object.__setattr__(self, "readings", readings)
+		if self.then is not None and (not isinstance(self.then, ModelCall) or self.then.then is not None):
+			raise InvalidDecision(
+				"the follow-up of a model call is a model call without a follow-up of its own"
+			)
+
+	def content(self) -> dict[str, object]:
+		"""The call as plain data, for the canonical form of a decision; the follow-up is there only when the call has
+		one, so that the form of a call without one stays as it was."""
+		found: dict[str, object] = {
+			"template": self.template,
+			"template_version": self.template_version,
+			"model": self.model,
+			"facts_sent": self.facts_sent,
+			"raw_answer": self.raw_answer,
+			"answer": str(self.answer),
+			"duration_ms": self.duration_ms,
+			"question": self.question,
+			"answer_facts": self.answer_facts,
+			"readings": [reading.content() for reading in self.readings],
+		}
+		if self.then is not None:
+			found["then"] = self.then.content()
+		return found
 
 
 @dataclass(frozen=True)
@@ -174,22 +198,32 @@ class StoredCall:
 	facts_sent: str
 	readings: tuple[ReadingRecord, ...]
 	setup: str = ""
+	then: StoredCall | None = None
 
 	@classmethod
 	def of(cls, call: ModelCall) -> StoredCall:
 		"""The stored form of a call that was just made, for an evaluation of the same case that follows at once."""
 		setup = call.question.get("setup")
 		kept = canonical_json(setup) if isinstance(setup, Mapping) else ""
-		return cls(call.template, call.template_version, canonical_json(call.facts_sent), call.readings, kept)
+		follow = cls.of(call.then) if call.then is not None else None
+		return cls(
+			call.template, call.template_version, canonical_json(call.facts_sent), call.readings, kept, follow
+		)
 
 	@classmethod
 	def from_json(cls, text: object) -> StoredCall | None:
 		"""The model call of a decision from its canonical JSON, or None when it has none or does not read as one. A
-		decision of the form before readings has its one valid answer as a reading named `text`."""
+		decision of the form before readings has its one valid answer as a reading named `text`. The follow-up call,
+		where there is one, is read the same way."""
 		try:
 			call = json.loads(text)["model_call"]  # type: ignore[arg-type]
-			if call is None:
-				return None
+			return None if call is None else cls._from_call(call)
+		except ValueError, TypeError, KeyError, InvalidDecision:
+			return None
+
+	@classmethod
+	def _from_call(cls, call: dict) -> StoredCall | None:
+		try:
 			facts_sent = call["facts_sent"]
 			if not isinstance(facts_sent, dict):
 				return None
@@ -214,7 +248,15 @@ class StoredCall:
 					setup, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
 				)
 			)
-			return cls(call["template"], call["template_version"], stored, readings, kept)
+			follow = call.get("then")
+			return cls(
+				call["template"],
+				call["template_version"],
+				stored,
+				readings,
+				kept,
+				cls._from_call(follow) if isinstance(follow, dict) else None,
+			)
 		except ValueError, TypeError, KeyError, InvalidDecision:
 			return None
 
@@ -425,20 +467,7 @@ class Decision:
 				],
 				"reasons": [{"code": item.code, "detail": item.detail} for item in self.reasons],
 				"preview": self.preview,
-				"model_call": None
-				if call is None
-				else {
-					"template": call.template,
-					"template_version": call.template_version,
-					"model": call.model,
-					"facts_sent": call.facts_sent,
-					"raw_answer": call.raw_answer,
-					"answer": str(call.answer),
-					"duration_ms": call.duration_ms,
-					"question": call.question,
-					"answer_facts": call.answer_facts,
-					"readings": [reading.content() for reading in call.readings],
-				},
+				"model_call": None if call is None else call.content(),
 			}
 		)
 

@@ -13,6 +13,7 @@ from automatisierungsbote.core.jobs import (
 	exhausted,
 	job_limits,
 	model_seconds,
+	question_seconds,
 )
 
 
@@ -43,3 +44,8 @@ class JobLimitsTest(TestCase):
 		self.assertEqual(job_limits(model_seconds(900, 2, 2)), (LONG_QUEUE, 3600 + MARGIN))
 		self.assertEqual(job_limits(model_seconds(30, 2, 2)), (SHORT_QUEUE, SHORT_TIMEOUT))
 		self.assertEqual(job_limits(model_seconds(100, 2, 2)), (LONG_QUEUE, 400 + MARGIN))
+
+	def test_a_question_that_is_followed_by_another_takes_the_time_of_both(self):
+		self.assertEqual(question_seconds(600, 2), model_seconds(600, 2))
+		self.assertEqual(question_seconds(600, 2, (900, 1)), model_seconds(600, 2) + model_seconds(900, 1))
+		self.assertEqual(question_seconds(600, 2, (900, 1), 1), 1200 + 900)

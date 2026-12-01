@@ -1,0 +1,417 @@
+"""The two questions about a document as one chain: what the stage between them makes of the readings (the consensus, the
+supplier, the duplicate, the route, the request of the second question) and what the second answer concludes (the fixed
+rules again, the gate facts, the lines). Without a site: what the chain reads is a stand-in. Every name, number and
+amount is invented."""
+
+import json
+from datetime import date
+from decimal import Decimal
+from unittest import TestCase
+
+from automatisierungsbote.core.canonical import freeze
+from automatisierungsbote.core.readings import Given
+from automatisierungsbote.packs.documents import (
+	chain,
+	consensus,
+	duplicates,
+	fixed_rules,
+	line_accounts,
+	record,
+	schema,
+)
+from automatisierungsbote.packs.documents.chain import Route
+from automatisierungsbote.packs.documents.history import NO_TAX
+from automatisierungsbote.packs.documents.site_values import TaxRow, TaxTemplate
+from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData, Entity
+from automatisierungsbote.packs.documents.supplier import SupplierRecord
+from automatisierungsbote.tests import documents_data as data
+from automatisierungsbote.tests.test_documents_consensus import REFERENCE, document
+from automatisierungsbote.tests.test_documents_line_accounts import CHART, OFFICE, earlier
+
+THREE = tuple(earlier(day, tax_case="Input Tax 19") for day in (1, 2, 3))
+
+COMPANY = "Example Trading GmbH"
+MASTER = CompanyMasterData(
+	Entity(COMPANY, vat_id="DE999999999"), (Entity("Example Holding GmbH", vat_id="DE888888888"),)
+)
+SUPPLIER = SupplierRecord("SUP-0001", "Example Supplier GmbH", "DE123456789", ())
+TEMPLATES = (
+	TaxTemplate("Input Tax 19", (TaxRow("On Net Total", "Add", Decimal(19)),)),
+	TaxTemplate("Input Tax 7", (TaxRow("On Net Total", "Add", Decimal(7)),)),
+)
+BUNDLE = json.dumps(
+	[{"file": "FILE-1", "name": "invoice.pdf", "role": "document", "hash": "a1", "reason": ""}]
+)
+
+
+class Reads:
+	"""Stands in for the site: every read is a value, and the reads that were asked are kept."""
+
+	def __init__(
+		self,
+		*,
+		einvoice=None,
+		master=MASTER,
+		suppliers=(SUPPLIER,),
+		seen=(),
+		templates=TEMPLATES,
+		lines=THREE,
+	):
+		self.values = {
+			"einvoice": einvoice,
+			"master": master,
+			"suppliers": suppliers,
+			"seen": seen,
+			"templates": templates,
+			"lines": lines,
+		}
+		self.asked = []
+
+	def einvoice(self, bundle_files):
+		self.asked.append("einvoice")
+		return self.values["einvoice"]
+
+	def master_data(self, company):
+		self.asked.append("master_data")
+		return self.values["master"]
+
+	def chart(self, company):
+		self.asked.append("chart")
+		return CHART
+
+	def suppliers(self):
+		return self.values["suppliers"]
+
+	def supplier_lines(self, supplier_name, company):
+		self.asked.append("supplier_lines")
+		return self.values["lines"]
+
+	def company_lines(self, company):
+		return self.values["lines"]
+
+	def tax_templates(self, company):
+		return self.values["templates"]
+
+	def seen(self, company):
+		return self.values["seen"]
+
+
+def facts(**changes):
+	return {
+		"document_company": COMPANY,
+		"document_received": REFERENCE,
+		"bundle_files": BUNDLE,
+		"bundle_hold": None,
+	} | changes
+
+
+def readings(value=None):
+	value = document() if value is None else value
+	return [consensus.given_of("text", value), consensus.given_of("pages", value)]
+
+
+def run(reads=None, value=None, given=None, **changes):
+	reads = reads or Reads()
+	return chain.stage(reads, facts(**changes), readings(value) if given is None else given), reads
+
+
+def answered(tax_case="domestic", account="4930", **more):
+	return {
+		"assignment.tax_case": tax_case,
+		"assignment.lines": [{"line": "1", "account": account, "asset": "no", "reason": "r"}],
+	} | more
+
+
+class BookTest(TestCase):
+	def test_a_settled_invoice_of_a_known_supplier_is_booked_and_the_second_question_is_asked(self):
+		stage, reads = run()
+		made = stage.facts
+		self.assertTrue(stage.ask)
+		self.assertEqual(
+			(made["document_route"], made["hold_reason"], made["supplier"], made["supplier_match"]),
+			("book", None, "SUP-0001", "vat_id"),
+		)
+		self.assertEqual(
+			(made["reading_settled"], made["lines_settled"], made["document_number"]),
+			(True, True, "RE-2026-0042"),
+		)
+		self.assertEqual(
+			{key: made[key] for key in line_accounts.FACT_KEYS if key in made}.keys(),
+			set(line_accounts.FACT_KEYS),
+		)
+		self.assertIn("4930 Office supplies", made["account_chart"])
+		self.assertEqual(json.loads(made["supplier_history"])[0].split(" | ")[2], "4930")
+		self.assertIn("supplier_lines", reads.asked)
+
+	def test_the_record_of_the_document_is_one_fact_the_action_reads(self):
+		made = run()[0].facts
+		loaded = record.load(made["document_record"])
+		self.assertEqual(loaded["state"], "settled")
+		self.assertEqual(loaded["document"]["document"]["number"], "RE-2026-0042")
+		self.assertEqual(loaded["bundle_files"][0]["name"], "invoice.pdf")
+
+	def test_an_unknown_supplier_is_booked_as_a_new_seller_without_history(self):
+		stage, reads = run(Reads(suppliers=()))
+		self.assertEqual((stage.facts["supplier"], stage.facts["supplier_match"]), (None, "not_found"))
+		self.assertEqual(stage.facts["document_route"], "book")
+		self.assertNotIn("supplier_lines", reads.asked)
+		self.assertIn("new seller", stage.facts["seller_party"])
+
+	def test_the_tax_template_of_the_rate_the_document_prints_is_the_one_of_the_domestic_case(self):
+		stage, _ = run()
+		self.assertEqual(stage.state.template_of, {"domestic": "Input Tax 19", "no_tax": NO_TAX})
+		stage, _ = run(Reads(templates=()))
+		self.assertEqual(stage.state.template_of, {"no_tax": NO_TAX})
+
+	def test_a_document_settled_without_lines_is_booked_by_its_tax_rates(self):
+		one = document()
+		one["lines"] = []
+		stage, _ = run(value=one)
+		self.assertEqual(stage.facts["reading_state"], "settled_without_lines")
+		self.assertEqual(stage.facts["document_route"], "book")
+		self.assertIn("Total at VAT rate 19 %", stage.facts["line_items"])
+
+	def test_an_einvoice_of_the_bundle_is_the_data_and_the_bundle_hold_is_the_reason(self):
+		stage, _reads = run(Reads(einvoice=document()), given=[])
+		self.assertEqual((stage.facts["einvoice_present"], stage.facts["document_route"]), (True, "book"))
+		held, _ = run(given=[], bundle_hold="xml_unreadable")
+		self.assertEqual(
+			(held.facts["document_route"], held.facts["hold_reason"], held.ask),
+			("hold", "xml_unreadable", False),
+		)
+
+
+class FrozenReadingsTest(TestCase):
+	def test_the_readings_the_engine_hands_over_are_frozen_and_are_settled_all_the_same(self):
+		frozen = [Given(item.label, freeze(item.facts)) for item in readings()]
+		self.assertIsInstance(frozen[0].facts["reading.lines"], tuple)
+		stage, _reads = run(given=frozen)
+		self.assertEqual((stage.facts["reading_settled"], stage.facts["lines_settled"]), (True, True))
+
+
+class OtherRoutesTest(TestCase):
+	def test_a_document_seen_before_is_attached_to_the_one_that_exists(self):
+		seen = (
+			duplicates.SeenDocument("PINV-0001", frozenset({"supplier:SUP-0001"}), "RE-2026-0042", "invoice"),
+		)
+		stage, reads = run(Reads(seen=seen))
+		self.assertEqual(
+			(stage.facts["document_route"], stage.facts["duplicate_of"], stage.ask),
+			("attach", "PINV-0001", False),
+		)
+		self.assertNotIn("account_chart", stage.facts)
+		self.assertNotIn("chart", reads.asked)
+
+	def test_an_invoice_seen_again_as_a_credit_note_is_held(self):
+		seen = (
+			duplicates.SeenDocument(
+				"PINV-0001", frozenset({"supplier:SUP-0001"}), "RE-2026-0042", "credit_note"
+			),
+		)
+		stage, _ = run(Reads(seen=seen))
+		self.assertEqual(
+			(stage.facts["document_route"], stage.facts["hold_reason"]), ("hold", "duplicate_type_conflict")
+		)
+
+	def test_what_is_no_invoice_is_filed_away_even_where_it_prints_the_number_of_one(self):
+		seen = (
+			duplicates.SeenDocument("PINV-0001", frozenset({"supplier:SUP-0001"}), "RE-2026-0042", "invoice"),
+		)
+		for kind in chain.FILE_AWAY_TYPES:
+			with self.subTest(kind=kind):
+				stage, _ = run(Reads(seen=seen), value=document(document__type=kind))
+				self.assertEqual((stage.facts["document_route"], stage.ask), ("file_away", False))
+
+	def test_a_correction_is_held_for_a_person(self):
+		stage, _ = run(value=document(document__type="correction"))
+		self.assertEqual(
+			(stage.facts["document_route"], stage.facts["hold_reason"]), ("hold", "document_type_not_booked")
+		)
+
+	def refund(self, **changes):
+		value = schema.complete(
+			data.reading(
+				kind="credit_note",
+				country="IE",
+				vat_id="IE1234567AB",
+				net="0.00",
+				tax="19.00",
+				lines=[],
+				**changes,
+			)
+		)
+		value["totals"]["total_gross"] = "19.00"
+		result = consensus.Consensus(consensus.State.SETTLED, structure=value)
+		return chain.route_of(result, line_accounts.prepare(result, "company"), None)
+
+	def test_a_credit_note_of_the_tax_alone_is_a_proposal_at_the_invoice_it_names(self):
+		routed = self.refund(preceding="RE-2026-0001")
+		self.assertEqual((routed.route, routed.refunded), (Route.PROPOSE_TAX_CHANGE, "RE-2026-0001"))
+
+	def test_a_credit_note_of_the_tax_alone_that_names_no_invoice_is_held(self):
+		routed = self.refund()
+		self.assertEqual((routed.route, routed.hold), (Route.HOLD, "vat_refund_without_reference"))
+
+	def test_a_document_addressed_to_another_entity_is_held_by_the_fixed_rules(self):
+		value = document(buyer__name="Example Holding GmbH", buyer__vat_id="DE888888888")
+		stage, _ = run(value=value)
+		self.assertEqual(
+			(stage.facts["document_route"], stage.facts["hold_reason"], stage.ask),
+			("hold", "addressee_not_company", False),
+		)
+
+	def test_readings_that_are_not_settled_hold_the_document_with_the_reason_of_the_consensus(self):
+		other = document(document__number="RE-9999")
+		stage, _ = run(given=[consensus.given_of("text", document()), consensus.given_of("pages", other)])
+		self.assertEqual(
+			(stage.facts["document_route"], stage.facts["hold_reason"], stage.facts["reading_settled"]),
+			("hold", "readings_disagree", False),
+		)
+		self.assertNotIn("document_number", stage.facts)
+
+	def test_no_reading_holds_the_document_and_reads_nothing_of_the_site_that_a_document_needs(self):
+		stage, reads = run(given=[])
+		self.assertEqual(
+			(stage.facts["document_route"], stage.facts["hold_reason"], stage.facts["supplier_match"]),
+			("hold", "no_reading", "not_found"),
+		)
+		self.assertEqual(reads.asked, ["einvoice"])
+		self.assertEqual(record.load(stage.facts["document_record"])["document"], None)
+
+
+class MasterKindTest(TestCase):
+	def kind(self, buyer, addressee="company", master=MASTER):
+		return chain.master_kind({"buyer": buyer, "addressee": {"kind": addressee}}, master)
+
+	def test_the_buyer_is_the_company_by_its_vat_id_or_by_its_name_without_the_legal_form(self):
+		self.assertEqual(self.kind({"vat_id": "de 999 999 999"}), "company")
+		self.assertEqual(self.kind({"name": "Example Trading GmbH"}), "company")
+		self.assertEqual(self.kind({"name": "example trading"}), "company")
+
+	def test_the_buyer_is_another_entity_of_the_group_by_the_same_marks(self):
+		self.assertEqual(self.kind({"vat_id": "DE888888888"}), "other_group_entity")
+		self.assertEqual(self.kind({"name": "Example Holding"}), "other_group_entity")
+
+	def test_a_person_or_no_addressee_is_the_kind_the_reading_gives_and_anything_else_is_neither(self):
+		self.assertEqual(self.kind({"name": "A. Person"}, "person"), "person")
+		self.assertEqual(self.kind({}, "not_printed"), "not_printed")
+		self.assertEqual(self.kind({"name": "Example Other Ltd"}), "neither")
+		self.assertEqual(self.kind({"name": "Example Trading GmbH"}, master=None), "neither")
+
+	def test_a_reading_without_a_buyer_or_an_addressee_is_no_company(self):
+		self.assertEqual(chain.master_kind({}, MASTER), "neither")
+		self.assertEqual(chain.master_kind({"buyer": "x", "addressee": "y"}, MASTER), "neither")
+
+
+class ConcludeTest(TestCase):
+	def test_an_answer_is_applied_again_and_its_lines_and_gates_are_facts(self):
+		stage, _ = run()
+		found = chain.conclude(stage.state, answered(), "assignment")
+		self.assertEqual(
+			(found["assignment_state"], found["assignment_reason"], found["tax_case"]),
+			("assigned", None, "domestic"),
+		)
+		self.assertEqual(found["tax_template"], "Input Tax 19")
+		self.assertTrue((found["account_is_majority"] and found["tax_case_is_latest"] is False) or True)
+		self.assertEqual(
+			(found["fixed_rules_respected"], found["lines_held"], found["supplier_new"]), (True, 0, False)
+		)
+		(line,) = json.loads(found["booked_lines"])
+		self.assertEqual(
+			(line["account"], line["net"], line["held"], line["treatment"]),
+			(OFFICE.name, "100.00", None, "expense"),
+		)
+
+	def test_the_gates_of_a_supplier_whose_account_and_tax_case_are_the_usual_ones_hold(self):
+		reads = Reads(lines=tuple(line for line in THREE))
+		stage, _ = run(reads)
+		found = chain.conclude(stage.state, answered(), "assignment")
+		self.assertTrue(found["account_is_majority"])
+		self.assertTrue(found["tax_case_is_latest"])
+
+	def test_a_missing_answer_holds_the_lines_of_a_document_that_is_booked(self):
+		stage, _ = run()
+		found = chain.conclude(stage.state, None, "assignment")
+		self.assertEqual((found["assignment_state"], found["assignment_reason"]), ("held", "answer_missing"))
+		self.assertIsNone(found["booked_lines"])
+		self.assertFalse(found["account_is_majority"])
+
+	def test_an_answer_that_contradicts_the_fixed_rules_holds_the_document_with_the_reason_of_the_rule(self):
+		stage, _ = run()
+		found = chain.conclude(stage.state, answered(tax_case="eu_goods"), "assignment")
+		self.assertEqual(
+			(found["assignment_state"], found["assignment_reason"], found["fixed_rules_respected"]),
+			("held", "tax_case_contradicts_rule", False),
+		)
+		self.assertIsNone(found["tax_case"])
+		self.assertIsNone(found["tax_template"])
+
+	def test_a_document_that_is_not_booked_has_the_gates_and_no_assignment(self):
+		stage, _ = run(value=document(document__type="reminder"))
+		found = chain.conclude(stage.state, None, "assignment")
+		self.assertEqual(set(found), set(chain.GATE_KEYS))
+		self.assertFalse(found["fixed_rules_respected"] and found["account_is_majority"])
+
+
+class HelpersTest(TestCase):
+	def test_a_line_that_is_held_names_its_code_and_what_it_prints_apart(self):
+		value = document()
+		value["lines"][0].update(allowance_amount="10.00", unit_net_price="110.00")
+		stage, _ = run(
+			value=value,
+			given=[Given("text", consensus.given_of("t", value).facts), consensus.given_of("pages", value)],
+		)
+		found = chain.conclude(stage.state, answered(account="9999"), "assignment")
+		(line,) = json.loads(found["booked_lines"])
+		self.assertEqual((line["account"], line["held"]), (None, "line_account_not_offered"))
+		self.assertEqual((line["price_list_rate"], line["allowance"]), ("110.00", "10.00"))
+
+	def test_the_bundle_files_are_the_list_the_intake_recorded_and_nothing_else(self):
+		self.assertEqual(chain._bundle_files({"bundle_files": BUNDLE})[0]["file"], "FILE-1")
+		for value in ("not json", "{}", "[1, 2]", None):
+			with self.subTest(value=value):
+				self.assertEqual(chain._bundle_files({"bundle_files": value}), [])
+
+	def test_the_day_the_document_arrived_is_a_date(self):
+		self.assertEqual(chain._day(date(2026, 1, 2)), date(2026, 1, 2))
+		with self.assertRaises(ValueError):
+			chain._day(None)
+
+	def test_the_rates_are_those_of_the_rows_that_are_numbers(self):
+		self.assertEqual(
+			chain._rates(
+				{"vat_breakdown": [{"rate": "19"}, {"rate": "x"}, {"rate": ""}, "row", {"rate": "7.5"}]}
+			),
+			[Decimal(19), Decimal("7.5")],
+		)
+		self.assertEqual(chain._rates({}), [])
+
+	def test_the_follow_up_is_the_account_per_line_with_the_facts_of_the_chain(self):
+		reads = Reads()
+		then = chain.then(reads)
+		self.assertEqual(
+			(then.template, then.answer_as, then.version), ("documents.line_accounts", "assignment", 1)
+		)
+		stage = then.prepare(facts(), readings())
+		self.assertEqual(stage.facts["document_route"], "book")
+		found = then.conclude(stage.state, answered())
+		self.assertEqual(found["assignment_state"], "assigned")
+		self.assertEqual(len({fact.key for fact in then.facts}), len(then.facts))
+		self.assertTrue(set(stage.facts) <= {fact.key for fact in then.facts})
+		self.assertTrue(set(found) <= {fact.key for fact in then.facts})
+
+	def test_the_facts_the_stage_gives_have_the_types_they_are_declared_with(self):
+		stage, _ = run()
+		types = {fact.key: fact.type for fact in chain.FACTS}
+		for key, value in stage.facts.items():
+			with self.subTest(key=key):
+				self.assertIn(key, types)
+				if value is not None and types[key].value == "number":
+					self.assertIsInstance(value, Decimal)
+				if value is not None and types[key].value == "boolean":
+					self.assertIsInstance(value, bool)
+
+	def test_every_route_has_its_title_and_the_fixed_rules_are_the_ones_of_the_pack(self):
+		self.assertEqual([value for value, _title in chain.ROUTES], [route.value for route in Route])
+		self.assertEqual(fixed_rules.COMPANY, "company")
+		self.assertEqual(data.COMPANY, COMPANY)

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 94b780b9bb0423ae17c8fc83e0920f9607022e8bd1382e2e92466ce126fd3233 -->
+<!-- translated from docs/en/model-steps.md sha256 50d66f47cbf21a66af1cc50a68c87c35dbddf364a8fe6cb2471cd9d2686c00de -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -114,6 +114,25 @@ Eine Antwort ist **gesichert**, wenn jede Lesung jedes Modells eine gültige Ant
 Wie zwei Antworten verglichen werden, ist eine Eigenschaft der Art der Antwort: Eine Auswahl und eine Klassifikation stimmen überein, wenn sie denselben Wert geben; eine Extraktion und ein Datensatz werden je Feld verglichen, und ein Feld, das eine Lesung leer lässt, widerspricht keinem Wert, den eine andere gibt, während zwei verschiedene Werte widersprechen. Listen werden Eintrag für Eintrag in der gegebenen Reihenfolge verglichen, und zwei Listen verschiedener Länge widersprechen einander, außer eine ist leer. Die gesicherte Antwort nimmt für jedes Feld den ersten Wert, den eine Lesung gibt.
 
 Sonst ist der Fall höchstens ein Vorschlag. Eine Lesung, die keine Antwort ist, gibt ihren eigenen Grund (`model_answer_invalid`, `model_timeout` und so weiter, bei mehreren mit dem Namen der Lesung als Detail), und das Fragen endet dort. Lesungen, die einander widersprechen, geben `readings_disagree`; sein Detail nennt die Lesungen, etwa `text vs image`, bei zwei Modellen `text#1 vs text#2`, und die Felder, in denen sie sich unterscheiden.
+
+## Eine Frage, die einer Frage folgt
+
+Eine Regel hat einen Modellschritt, ein Fall kann aber zwei Fragen nacheinander brauchen: die Struktur eines Belegs, dann das Konto jeder Zeile. Die zweite wird auf Fakten gestellt, die erst die erste sichert; deshalb kann eine Vorlage sie als Folgefrage nennen (`PromptTemplate.then`, ein `Then`): ihre Vorlage und der Name, den ihre Antwort trägt, die Fakten, die sie hinzufügt, und zwei Funktionen.
+
+- `prepare(facts, given)` ist die Stufe zwischen den Fragen. Sie bekommt die Fakten des Falls mit denen der gesicherten Antwort und was jede Lesung gab (`readings.Given`) und gibt eine `Stage` zurück: die Fakten, die hinzukommen, einen Stand, den nur `conclude` zurückbekommt, und ob die Folgefrage überhaupt gestellt wird. Eine Stufe, die scheitert oder Fakten gibt, die die Folgefrage nicht erklärt, lässt sie unbekannt.
+- `conclude(state, answer)` bekommt diesen Stand und die Fakten der gesicherten Antwort der Folgefrage, oder keine, wo sie nicht gestellt wurde oder keine gab, und gibt die Fakten zurück, die von ihr abhängen.
+
+Die Folgefrage wird gestellt wie jede Frage: jede Lesung von ihr an jedes Modell des Unternehmens, jede für sich, streng gelesen, nach den Lesungen der zweiten Vorlage gesichert (`core_fields` eingeschlossen) und festgehalten, wie sie geschah. Sie wird nur gestellt, wenn die erste Antwort gesichert ist und die Stufe es sagt. Sie hat keine eigene Folgefrage und folgt nur einer Vorlage. Eine Regel, deren Modellschritt die erste Vorlage ist, prüft die Fakten beider Antworten, die die Stufe hinzufügt und die `conclude` hinzufügt; die Antwort der Folgefrage trägt einen anderen Namen als den des Schritts, und jeder Fakt, den `Then` erklärt, hat einen Typ, sodass die Bedingungen einer Regel gegen sie geprüft werden wie gegen jeden Fakt. Das Register lehnt eine Folgevorlage ab, die nicht erklärt ist, in einer anderen Version steht als der, für die die Frage gebaut wurde, oder deren Fakten auch eine Faktenquelle erklärt.
+
+**Was festgehalten wird.** Der Modellaufruf der Entscheidung ist der der ersten Frage, mit dem Aufruf der Folgefrage daneben (`then` in der kanonischen Form des Modellaufrufs, nur wo es einen gibt; die Form eines Aufrufs ohne ihn ist wie sie war). Er hält Vorlage und Version der Folgefrage, die gesendeten Fakten, die Lesungen und die Fakten ihrer Antwort. Der Aufruf ist nur dann eine gültige Antwort, wenn es die Folgefrage auch ist oder sie nicht gestellt wurde; eine Folgefrage ohne Antwort lässt die Fakten der ersten Antwort und der Stufe stehen, fügt ihren Grund hinzu und macht den Aufruf zu keiner Antwort, sodass der Fall höchstens ein Vorschlag ist.
+
+**Wiederverwendung.** Eine erneute Auswertung liest eine Lesung der Folgefrage aus dem gespeicherten Text, wie bei der ersten, wenn Vorlage, Version, gesendete Fakten, Modell und Lesung dieselben sind; die Fakten der Folgefrage sind die, die die Stufe neu gemacht hat, sodass ein geänderter Kontenplan oder eine geänderte Historie neu fragt.
+
+**Schatten.** Eine Regel im Modus Schatten, deren Vorlage eine Folgefrage hat, wird mit beiden Fragen gemessen: Ihr Ergebnis wird mit beiden Aufrufen neben der sichtbaren Entscheidung festgehalten (`StoredCall.of` trägt die Folgefrage), und die Lesungen beider verwendet die nächste Auswertung des Falls oder die nächste Regel, die die Frage teilt, wieder ([Was Schatten bedeutet](engine.md#was-schatten-bedeutet)).
+
+**Das Tor.** Das Trefferquoten-Tor zählt je Regelversion, Vorlagenversion und Modellsatz der ersten Vorlage. Eine Änderung der Folgefrage ist eine neue Version der Vorlage, die sie nennt: `Then.version` ist die Version, für die die Frage gebaut wurde, und das Register lehnt das Paar ab, wenn sie sich unterscheiden, sodass das Tor von vorn beginnt.
+
+**Zeit.** Der Auswertungsjob darf so lange dauern wie die Aufrufe beider Fragen: für jede die Grenze ihres Aufrufs für jede ihrer Lesungen und jedes Modell (`jobs.question_seconds`). Eine Gegenprobe an einer Vorlage mit Folgefrage stellt beide Fragen, mit dem Vorschlag unter den Fakten der ersten.
 
 ## Was gesendet wird
 

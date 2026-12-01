@@ -1,0 +1,78 @@
+"""The facts of the document a file is, without Frappe: the company and the day it arrived, the file that is read, its
+text layer and the number of its pages, and what the model is told of the company.
+
+The file that is read is the first file of the bundle that is a document: a PDF, with or without an e-invoice
+inside, or an image (`intake.DOCUMENT`, `intake.EMBEDDED`). A bundle of an XML alone has no such file, so the
+questions about the document are not asked of it and it stays with a person. The text layer is a fact only where it
+is a text and not the remains of a scan (`text.TextLayer.has_text`); the pages are counted from the layer, and an
+image is one page. Reading the file is the site's, which passes its bytes in."""
+
+from collections.abc import Sequence
+from datetime import date, datetime
+
+from automatisierungsbote.core.fact_types import FactType
+from automatisierungsbote.core.registry import Fact
+from automatisierungsbote.packs.documents import intake, pages, structure_templates, text
+from automatisierungsbote.packs.documents.chain import COMPANY_FACT, RECEIVED_FACT
+from automatisierungsbote.packs.documents.structure_templates import COMPANY_FACT as MASTER_FACT
+from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData
+
+FILE_FACT = "document_file"
+TEXT_FACT = "document_text"
+
+FACTS = (
+	Fact(COMPANY_FACT, FactType.TEXT, "Company the document belongs to"),
+	Fact(RECEIVED_FACT, FactType.DATE, "Day the document arrived"),
+	Fact(FILE_FACT, FactType.TEXT, "File that is read"),
+	Fact(TEXT_FACT, FactType.TEXT, "Text layer of the document"),
+	Fact("page_count", FactType.NUMBER, "Pages that are sent as images"),
+	Fact("page_total", FactType.NUMBER, "Pages of the document"),
+	Fact(MASTER_FACT, FactType.TEXT, "Master data of the company"),
+)
+
+
+def read_member(members: Sequence[intake.Member]) -> intake.Member | None:
+	"""The file of the bundle that is read: its first document, a PDF or an image."""
+	return next((member for member in members if member.role in (intake.DOCUMENT, intake.EMBEDDED)), None)
+
+
+def day_of(value: object) -> date | None:
+	"""The day of a date or a moment; None for anything else."""
+	if isinstance(value, datetime):
+		return value.date()
+	return value if isinstance(value, date) else None
+
+
+def page_facts(content: bytes) -> dict[str, object]:
+	"""The text layer and the pages of a file: the text where the layer is a text, the pages the document has and
+	how many of them are sent as images. An image is one page, a file that cannot be read has no page."""
+	layer = text.read(content)
+	if layer.reason == text.NOT_A_PDF:
+		total = 1 if pages.render(content).images else 0
+		return {TEXT_FACT: None, "page_total": total or None, "page_count": total or None}
+	total = len(layer.pages)
+	return {
+		TEXT_FACT: layer.text if layer.has_text else None,
+		"page_total": total or None,
+		"page_count": min(total, pages.PAGE_CAP) or None,
+	}
+
+
+def facts(
+	company: str,
+	received: object,
+	members: Sequence[intake.Member],
+	content: bytes | None,
+	master: CompanyMasterData | None,
+) -> dict[str, object]:
+	"""The facts of the document: the company and the day, the master data of the company as the block the model is
+	given, and, where the bundle has a file to read and its bytes were read, the file, its text and its pages."""
+	found: dict[str, object] = {
+		COMPANY_FACT: company,
+		RECEIVED_FACT: day_of(received),
+		MASTER_FACT: structure_templates.company_block(master) or None,
+	}
+	member = read_member(members)
+	if member is None or content is None:
+		return found | {FILE_FACT: None, TEXT_FACT: None, "page_count": None, "page_total": None}
+	return found | {FILE_FACT: member.file} | page_facts(content)

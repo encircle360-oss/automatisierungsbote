@@ -114,6 +114,25 @@ How two answers are compared is a property of the kind of the answer: a choice a
 
 Otherwise the case is at most a proposal. A reading that is no answer gives its own reason (`model_answer_invalid`, `model_timeout` and so on, with the name of the reading as the detail where there are several), and the asking stops there. Readings that contradict each other give `readings_disagree`; its detail names the readings, such as `text vs image`, or with two models `text#1 vs text#2`, and the fields where they differ.
 
+## A question that follows a question
+
+A rule has one model step, but a case may need two questions in sequence: the structure of a document, then the account of each of its lines. The second is asked on facts that only the first settles, so a template can name it as its follow-up (`PromptTemplate.then`, a `Then`): its template and the name its answer takes, the facts it adds and two functions.
+
+- `prepare(facts, given)` is the stage between the questions. It receives the facts of the case with those of the settled answer and what each reading gave (`readings.Given`), and returns a `Stage`: the facts to add, a state that only `conclude` gets back, and whether the follow-up is asked at all. A stage that fails, or gives facts the follow-up does not declare, leaves them unknown.
+- `conclude(state, answer)` receives that state and the facts of the settled answer of the follow-up, or none where it was not asked or gave none, and returns the facts that depend on it.
+
+The follow-up is asked as every question is: every reading of it of every model of the company, each on its own, strictly read, settled by the readings of the second template (`core_fields` included), recorded as it happened. It is asked only when the first answer is settled and only when the stage says so. It has no follow-up of its own, and it is the follow-up of one template only. A rule whose model step is the first template tests the facts of both answers, those the stage adds and those `conclude` adds; the follow-up's answer takes a name other than the one of the step, and every fact `Then` declares is typed, so the conditions of a rule are checked against them as against any fact. The registry refuses a follow-up template that is not declared, is at another version than the one the question was built for, or whose facts a fact provider declares too.
+
+**What is recorded.** The model call of the decision is the first question's, with the follow-up call beside it (`then` in the canonical form of the model call, only where there is one; the form of a call without one is as it was). It holds the follow-up's template and version, the facts it sent, the readings and the facts of its answer. The call is a valid answer only when the follow-up is too, or was not asked; a follow-up that gives no answer leaves the facts of the first answer and of the stage in place, adds its reason, and makes the call no answer, so that the case is at most a proposal.
+
+**Reuse.** An evaluation again reads a reading of the follow-up from the stored text, as for the first, when the template, its version, the facts it sent, the model and the reading are the same; the follow-up's facts are those the stage made again, so a changed chart or history asks again.
+
+**Shadow.** A rule in the mode Shadow whose template has a follow-up is measured with both questions: its result is recorded beside the visible decision with both calls (`StoredCall.of` carries the follow-up), and the readings of both are used again by the next evaluation of the case or the next rule that shares the question ([What Shadow means](engine.md#what-shadow-means)).
+
+**The gate.** The hit-rate gate counts per rule version, template version and model set of the first template. A change of the follow-up is a new version of the template that names it: `Then.version` is the version the question was built for, and the registry refuses the pair when they differ, so the gate starts again.
+
+**Time.** The evaluation job may take as long as the calls of both questions: for each the limit of its call for each of its readings and each model (`jobs.question_seconds`). A cross-check on a template with a follow-up asks both questions, with the proposal among the facts of the first.
+
 ## What is sent
 
 A template sends nothing but the facts it names. It may give a redaction, `redact(facts)`, which receives those facts and returns what is sent instead, such as a derived fact in place of a raw one; the template then renders only what is sent. The request holds fixed instructions of the core, which say how to answer and name the allowed values or fields, and the prompt the template renders. Nothing else of the case leaves the site.

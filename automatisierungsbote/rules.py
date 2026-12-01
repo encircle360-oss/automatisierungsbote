@@ -455,7 +455,10 @@ def _checks(entries) -> list[dict]:
 def _templates() -> list[dict]:
 	registry = site_registry.registry()
 	found = []
+	followers = registry.follow_ups()
 	for name in registry.names(Kind.PROMPT_TEMPLATE):
+		if name in followers:
+			continue
 		template = registry.prompt_template(name)
 		found.append({"value": name, "label": _titled(name, template.title), "version": template.version})
 	return found

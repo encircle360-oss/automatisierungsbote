@@ -11,7 +11,9 @@ from datetime import date
 from decimal import Decimal
 
 from automatisierungsbote.packs.documents import history
+from automatisierungsbote.packs.documents.duplicates import SeenDocument
 from automatisierungsbote.packs.documents.history import NO_TAX, HistoryLine, MasterDataProposal
+from automatisierungsbote.packs.documents.site_values import seen_document
 from automatisierungsbote.packs.documents.supplier import (
 	SupplierMatch,
 	SupplierReading,
@@ -98,6 +100,62 @@ def booked_lines(supplier: str, company: str) -> tuple[HistoryLine, ...]:
 		)
 		for line in lines
 		if line.expense_account
+	)
+
+
+def company_lines(company: str, limit: int) -> tuple[HistoryLine, ...]:
+	"""The lines of the latest `limit` submitted Purchase Invoices of the company, returns excluded, as history lines,
+	oldest first."""
+	import frappe
+
+	invoices = {
+		row.name: row
+		for row in frappe.get_all(
+			PURCHASE_INVOICE,
+			filters={"company": company, "docstatus": 1, "is_return": 0},
+			fields=["name", "bill_date", "posting_date", "taxes_and_charges"],
+			order_by="posting_date desc, name desc",
+			limit=limit,
+		)
+	}
+	if not invoices:
+		return ()
+	lines = frappe.get_all(
+		INVOICE_ITEM,
+		filters={"parent": ["in", list(invoices)], "parenttype": PURCHASE_INVOICE},
+		fields=["parent", "item_name", "expense_account", "base_net_amount"],
+		order_by="parent, idx",
+		parent_doctype=PURCHASE_INVOICE,
+	)
+	found = [
+		HistoryLine(
+			line.parent,
+			_day(invoices[line.parent].bill_date, invoices[line.parent].posting_date),
+			line.expense_account,
+			invoices[line.parent].taxes_and_charges or NO_TAX,
+			line.item_name or "",
+			Decimal(str(line.base_net_amount)) if line.base_net_amount is not None else None,
+		)
+		for line in lines
+		if line.expense_account
+	]
+	return tuple(sorted(found, key=lambda line: (line.posted, line.document)))
+
+
+def seen_documents(company: str) -> tuple[SeenDocument, ...]:
+	"""The purchase invoices of the company that are not cancelled, as documents seen, oldest first: those a document
+	of the same seller and number is attached to instead of being booked again."""
+	import frappe
+
+	records = {record.name: record for record in supplier_records()}
+	return tuple(
+		seen_document(row, records.get(row.supplier))
+		for row in frappe.get_all(
+			PURCHASE_INVOICE,
+			filters={"company": company, "docstatus": ["<", 2], "bill_no": ["is", "set"]},
+			fields=["name", "supplier", "bill_no", "is_return"],
+			order_by="creation, name",
+		)
 	)
 
 

@@ -1403,3 +1403,105 @@ Save the settings to make the setup take effect.,"Speichere die Einstellungen, d
 Automatic rules asking this question: {0}. This version was tried on the latest cases.,"Automatische Regeln, die diese Frage stellen: {0}. Diese Version wurde an den letzten Fällen probiert."
 Automatic rules asking this question: {0}. A change applies to their next cases at once; this version has not been tried on the latest cases yet.,"Automatische Regeln, die diese Frage stellen: {0}. Eine Änderung gilt sofort für ihre nächsten Fälle; diese Version wurde noch nicht an den letzten Fällen probiert."
 Automatic rules asking the changed questions: {0}. The change applies to their next cases at once. Choose No to go back and try it on the latest cases; Yes applies it.,"Automatische Regeln, die die geänderten Fragen stellen: {0}. Die Änderung gilt sofort für ihre nächsten Fälle. Wähle Nein, um zurückzugehen und sie an den letzten Fällen zu probieren; Ja übernimmt sie."
+A core value is given by too few readings,Ein Kernwert wird von zu wenigen Lesungen gegeben
+A core value no reading gives is missing,"Ein Kernwert, den keine Lesung gibt, fehlt"
+Account number,Kontonummer
+Ambiguous,Nicht eindeutig
+An XML file of the bundle cannot be read or fails its checks,Eine XML-Datei des Bündels ist nicht lesbar oder besteht ihre Prüfungen nicht
+Assigned,Zugeordnet
+Attach to the document that exists,An den vorhandenen Beleg anhängen
+Book as a purchase invoice,Als Eingangsrechnung buchen
+Card,Karte
+Cash,Bar
+Company the document belongs to,"Unternehmen, zu dem der Beleg gehört"
+Conflict,Widerspruch
+Correction,Korrektur
+Credit note,Gutschrift
+Currency of the document,Währung des Belegs
+Day the document arrived,"Tag, an dem der Beleg eingegangen ist"
+Direct debit,Lastschrift
+Document date,Belegdatum
+"Document header, totals and VAT rows","Kopf des Belegs, Summen und Steuerzeilen"
+Document number,Belegnummer
+Earlier bookings of the supplier,Frühere Buchungen des Lieferanten
+Every account is the supplier's majority account,Jedes Konto ist das Mehrheitskonto des Lieferanten
+File away: it is no invoice,Ablegen: es ist keine Rechnung
+File that is read,"Datei, die gelesen wird"
+Fixed and allowed tax cases,Feste und erlaubte Steuerfälle
+Further documents in the file,Weitere Belege in der Datei
+Held,Gehalten
+Hold for a person,Für eine Person halten
+How the company booked before,Wie das Unternehmen bisher gebucht hat
+How the document is paid,Wie der Beleg bezahlt wird
+"How the supplier was found, or why it was not",Wie der Lieferant gefunden wurde oder warum nicht
+Invoice,Rechnung
+Lines held,Gehaltene Zeilen
+Lines of the document,Zeilen des Belegs
+Master data of the company,Stammdaten des Unternehmens
+Name,Name
+Name of the seller,Name des Verkäufers
+No reading has lines,Keine Lesung hat Zeilen
+No reading passes its checks,Keine Lesung besteht ihre Prüfungen
+Not found,Nicht gefunden
+Not printed,Nicht gedruckt
+Not settled,Nicht gesichert
+Observations of the consensus,Beobachtungen des Konsenses
+Offered accounts,Angebotene Konten
+Only one kind of reading has lines,Nur eine Art von Lesung hat Zeilen
+Order confirmation,Auftragsbestätigung
+Other business,Anderes Unternehmen
+Other group entity,Andere Gesellschaft der Gruppe
+Pages of the document,Seiten des Belegs
+Pages that are sent as images,"Seiten, die als Bilder gesendet werden"
+Paypal,PayPal
+Proforma,Proforma
+Propose the tax case at the invoice it refunds the tax of,"Den Steuerfall an der Rechnung vorschlagen, deren Steuer sie erstattet"
+Receipt,Quittung
+Reminder,Mahnung
+Rule sheet,Regelblatt
+Seller and addressee,Verkäufer und Adressat
+Settled with its lines,Gesichert mit seinen Zeilen
+Settled without its lines,Gesichert ohne seine Zeilen
+State of the readings,Stand der Lesungen
+Tax number of the seller,Steuernummer des Verkäufers
+Text layer of the document,Textebene des Belegs
+The answer respects the fixed rules,Die Antwort hält die festen Regeln ein
+The data of the document are an e-invoice,Die Daten des Belegs sind eine E-Rechnung
+The document this one has been seen as before,"Der Beleg, als der dieser schon einmal gesehen wurde"
+The file holds several documents,Die Datei enthält mehrere Belege
+The lines as they are assigned to accounts,"Die Zeilen, wie sie Konten zugeordnet sind"
+The lines do not add up to the totals,Die Zeilen ergeben nicht die Summen
+The lines of the document are settled,Die Zeilen des Belegs sind gesichert
+The number of the invoice a credit note of the tax alone refunds,"Die Nummer der Rechnung, deren Steuer eine reine Steuer-Gutschrift erstattet"
+"The page contradicts the e-invoice in the number, the date or the totals","Die Seite widerspricht der E-Rechnung in Nummer, Datum oder Summen"
+The readings contradict each other in a core field,Die Lesungen widersprechen sich in einem Kernfeld
+The readings contradict each other in the lines,Die Lesungen widersprechen sich in den Zeilen
+The readings of the document are settled,Die Lesungen des Belegs sind gesichert
+The settled document fails its checks,Der gesicherte Beleg besteht seine Prüfungen nicht
+The settled record of the document,Der gesicherte Datensatz des Belegs
+The supplier has fewer than two earlier lines,Der Lieferant hat weniger als zwei frühere Zeilen
+The supplier of the master data the seller is,"Der Lieferant der Stammdaten, der der Verkäufer ist"
+The tax case is the supplier's latest earlier tax case,Der Steuerfall ist der letzte frühere Steuerfall des Lieferanten
+The tax case of the document,Der Steuerfall des Belegs
+The tax template of the tax case,Die Steuervorlage des Steuerfalls
+There is no reading,Es gibt keine Lesung
+There is no usable text reading or no usable reading of the page images,Es gibt keine brauchbare Textlesung oder keine brauchbare Lesung der Seitenbilder
+Total VAT,Umsatzsteuer gesamt
+Total with VAT,Summe mit Umsatzsteuer
+Total without VAT,Summe ohne Umsatzsteuer
+Transfer,Überweisung
+Type of the document,Art des Belegs
+VAT ID of the seller,USt-IdNr. des Verkäufers
+Vat id,USt-IdNr.
+Version of the rule sheet,Version des Regelblatts
+What becomes of the document,Was aus dem Beleg wird
+Whether the lines are assigned or held,Ob die Zeilen zugeordnet oder gehalten sind
+Who the document is addressed to,An wen der Beleg gerichtet ist
+Why the document is held for a person,Warum der Beleg für eine Person gehalten wird
+Why the document is not settled or has no lines,Warum der Beleg nicht gesichert ist oder keine Zeilen hat
+Why the lines are held,Warum die Zeilen gehalten werden
+Without lines the VAT breakdown gives no line per tax rate,Ohne Zeilen ergibt die Steueraufteilung keine Zeile je Steuersatz
+Document: account per line,Beleg: Konto je Zeile
+"Structure of a document, read from its text and its page images","Struktur eines Belegs, gelesen aus Text und Seitenbildern"
+Lines,Zeilen
+Fixed decisions and tax cases,Feste Entscheidungen und Steuerfälle

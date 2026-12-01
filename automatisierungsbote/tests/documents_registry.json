@@ -23,6 +23,79 @@
 		},
 		{
 			"kind": "fact provider",
+			"name": "documents.document",
+			"pack": "documents",
+			"declaration": {
+				"type": "FactProvider",
+				"name": "documents.document",
+				"triggers": [
+					"documents.file_received"
+				],
+				"facts": [
+					{
+						"type": "text",
+						"key": "document_company",
+						"label": "Company the document belongs to",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "date",
+						"key": "document_received",
+						"label": "Day the document arrived",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "document_file",
+						"label": "File that is read",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "document_text",
+						"label": "Text layer of the document",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "page_count",
+						"label": "Pages that are sent as images",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "page_total",
+						"label": "Pages of the document",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "company_master_data",
+						"label": "Master data of the company",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					}
+				],
+				"provide": "provide",
+				"observe": null,
+				"with_proposal": null
+			}
+		},
+		{
+			"kind": "fact provider",
 			"name": "documents.intake",
 			"pack": "documents",
 			"declaration": {
@@ -85,6 +158,2428 @@
 				"provide": "provide",
 				"observe": null,
 				"with_proposal": null
+			}
+		},
+		{
+			"kind": "prompt template",
+			"name": "documents.line_accounts",
+			"pack": "documents",
+			"declaration": {
+				"type": "PromptTemplate",
+				"name": "documents.line_accounts",
+				"version": 1,
+				"facts": [
+					"document_summary",
+					"seller_party",
+					"line_items",
+					"supplier_history",
+					"company_history",
+					"tax_decision",
+					"account_chart",
+					"rule_sheet",
+					"rule_sheet_version"
+				],
+				"render": "render",
+				"answer": {
+					"type": "Record",
+					"fields": [
+						{
+							"type": "code",
+							"name": "tax_case",
+							"required": false,
+							"max_length": 200,
+							"minimum": null,
+							"maximum": null,
+							"places": null,
+							"earliest": null,
+							"latest": null,
+							"description": "the tax case of the document, one of the cases the record allows, or unknown",
+							"values": [
+								"domestic",
+								"eu_goods",
+								"eu_service_rc",
+								"third_country_rc",
+								"no_tax",
+								"third_country_goods",
+								"unknown"
+							]
+						},
+						{
+							"type": "text",
+							"name": "tax_reason",
+							"required": false,
+							"max_length": 400,
+							"minimum": null,
+							"maximum": null,
+							"places": null,
+							"earliest": null,
+							"latest": null,
+							"description": "one short sentence",
+							"values": null
+						},
+						{
+							"type": "Many",
+							"name": "lines",
+							"fields": [
+								{
+									"type": "text",
+									"name": "line",
+									"required": false,
+									"max_length": 10,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the number of the line in the record",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "account",
+									"required": false,
+									"max_length": 120,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the key of one offered account, or empty to hold the line",
+									"values": null
+								},
+								{
+									"type": "code",
+									"name": "asset",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "whether the line is a durable movable good",
+									"values": [
+										"yes",
+										"no",
+										"unknown"
+									]
+								},
+								{
+									"type": "text",
+									"name": "reason",
+									"required": false,
+									"max_length": 400,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "one short sentence",
+									"values": null
+								}
+							],
+							"max_items": 500,
+							"min_items": 0,
+							"description": "one entry for every line of the record, in order"
+						}
+					],
+					"tolerant": true
+				},
+				"required": [
+					"line_items",
+					"tax_decision",
+					"account_chart"
+				],
+				"redact": null,
+				"title": "Document: account per line",
+				"max_tokens": 32000,
+				"timeout_seconds": 600,
+				"images": null,
+				"readings": [],
+				"core_fields": null,
+				"blocks": [
+					"rule_sheet",
+					"document_summary",
+					"seller_party",
+					"line_items",
+					"supplier_history",
+					"company_history",
+					"tax_decision",
+					"account_chart"
+				],
+				"guidance": "How to decide:\n- The company's earlier bookings are the strongest guide: the same supplier and the same kind of purchase go to the same account. supplier_history lists the latest earlier lines of this supplier, company_history how the company booked before.\n- Some things are decided already and shown in the record as \"fixed\". Never contradict them. A tax case marked fixed is final; where the record says choose among, those are the only tax cases you may answer. A line marked \"hardware\" is a fixed asset with a one-year useful life whatever its amount: you only choose its asset account from the offered list.\n- The tax cases are domestic, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods for a person.\n- For every other line, `asset` says only whether the line is a durable movable good (yes) or a service, consumable or licence (no), or unknown. The limit of the amount is applied afterwards by a rule, not by you.\n- A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge = line net. A line marked \"not_settled\" does not add up: leave its account empty.\n- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. If the record does not let you decide a line with confidence, answer account \"\" for that line: a wrong account is worse than none. Answer the tax case unknown where the rule sheet says so or where you cannot tell.\n- reason: one short sentence for the tax case and for each line.",
+				"compose": "compose",
+				"derives": [],
+				"derive": null,
+				"then": null
+			}
+		},
+		{
+			"kind": "prompt template",
+			"name": "documents.structure",
+			"pack": "documents",
+			"declaration": {
+				"type": "PromptTemplate",
+				"name": "documents.structure",
+				"version": 1,
+				"facts": [
+					"document_text",
+					"document_file",
+					"page_count",
+					"page_total",
+					"company_master_data"
+				],
+				"render": "render_text",
+				"answer": {
+					"type": "Record",
+					"fields": [
+						{
+							"type": "Group",
+							"name": "document",
+							"fields": [
+								{
+									"type": "text",
+									"name": "number",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the document's own number (invoice or credit note number), never a customer, order or reference number (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "issue_date",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the date the document was issued (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "type",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "what the document is",
+									"values": [
+										"invoice",
+										"credit_note",
+										"correction",
+										"proforma",
+										"order_confirmation",
+										"receipt",
+										"reminder",
+										"other"
+									]
+								},
+								{
+									"type": "text",
+									"name": "currency",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the currency of the document (the ISO 4217 code)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "buyer_reference",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the buyer's reference, routing identifier or cost centre as printed (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "order_reference",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the buyer's order number (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "contract_reference",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the contract or agreement number (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "preceding_invoice_number",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "for a credit note or correction: the number of the invoice it refers to (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "preceding_invoice_date",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the date of that invoice (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "delivery_date",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "a single date of delivery or service (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "period_start",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the first day of the invoiced period (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "period_end",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the last day of the invoiced period (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
+									"values": null
+								},
+								{
+									"type": "Many",
+									"name": "notes",
+									"fields": [
+										{
+											"type": "text",
+											"name": "text",
+											"required": false,
+											"max_length": 2000,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "one free-text remark",
+											"values": null
+										}
+									],
+									"max_items": 50,
+									"min_items": 0,
+									"description": "remarks that belong to no other field, one entry each; no letterhead, page numbers or register footer"
+								}
+							],
+							"description": ""
+						},
+						{
+							"type": "Group",
+							"name": "seller",
+							"fields": [
+								{
+									"type": "text",
+									"name": "name",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the legal name of the party that issued the document (on a marketplace invoice, the seller of record)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "trading_name",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the trading name or brand where it differs from the legal name",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "street",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "street and house number",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "address_line_2",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "further address lines (c/o, building, floor, P.O. box), joined by a space",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "postcode",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "postal code (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "city",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "city",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "country",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the country, only if the address prints one (as a code or as a name) (the ISO 3166-1 alpha-2 code)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "vat_id",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the VAT identification number, with its country prefix (as printed, with its country prefix)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "tax_number",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the national tax number, not the VAT ID (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "registration",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the commercial register and number and the legal form details as printed",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "contact_name",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the contact person",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "email",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the seller's e-mail address",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "phone",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the seller's telephone number",
+									"values": null
+								}
+							],
+							"description": ""
+						},
+						{
+							"type": "Group",
+							"name": "buyer",
+							"fields": [
+								{
+									"type": "text",
+									"name": "name",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the name of the invoice recipient as printed",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "street",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "street and house number",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "address_line_2",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "further address lines (c/o, building, floor, P.O. box), joined by a space",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "postcode",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "postal code (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "city",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "city",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "country",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the country, only if the address prints one (as a code or as a name) (the ISO 3166-1 alpha-2 code)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "vat_id",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the buyer's VAT identification number (as printed, with its country prefix)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "customer_number",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the customer number the seller gave the buyer (as printed)",
+									"values": null
+								}
+							],
+							"description": ""
+						},
+						{
+							"type": "Group",
+							"name": "addressee",
+							"fields": [
+								{
+									"type": "text",
+									"name": "kind",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "who the document is addressed to, decided by comparing the printed addressee with the company master data: company is the company; other_group_entity another entity of its group; person a natural person, also at a private address; other_business any other business; not_printed when no addressee is printed",
+									"values": [
+										"company",
+										"other_group_entity",
+										"person",
+										"other_business",
+										"not_printed"
+									]
+								},
+								{
+									"type": "text",
+									"name": "name_as_printed",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the addressee's name exactly as printed",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "evidence",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the printed line, a name or an address line, the decision rests on",
+									"values": null
+								}
+							],
+							"description": ""
+						},
+						{
+							"type": "Group",
+							"name": "payee",
+							"fields": [
+								{
+									"type": "text",
+									"name": "name",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "only if payment goes to a party other than the seller: its name",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "identifier",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "that party's identifier as printed (as printed)",
+									"values": null
+								}
+							],
+							"description": ""
+						},
+						{
+							"type": "Group",
+							"name": "delivery",
+							"fields": [
+								{
+									"type": "text",
+									"name": "name",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "only if a delivery address different from the buyer's is printed: its name",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "street",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "street and house number",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "address_line_2",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "further address lines (c/o, building, floor, P.O. box), joined by a space",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "postcode",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "postal code (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "city",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "city",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "country",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the country, only if the address prints one (as a code or as a name) (the ISO 3166-1 alpha-2 code)",
+									"values": null
+								}
+							],
+							"description": ""
+						},
+						{
+							"type": "Group",
+							"name": "payment",
+							"fields": [
+								{
+									"type": "text",
+									"name": "means",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "how the document says it is paid",
+									"values": [
+										"transfer",
+										"direct_debit",
+										"card",
+										"cash",
+										"paypal",
+										"other"
+									]
+								},
+								{
+									"type": "text",
+									"name": "status",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "paid when stated as already paid; debit_announced when the amount will be debited; payable when it is to be transferred",
+									"values": [
+										"paid",
+										"debit_announced",
+										"payable"
+									]
+								},
+								{
+									"type": "text",
+									"name": "status_text",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the printed statement that the amount is paid or will be debited",
+									"values": null
+								},
+								{
+									"type": "Many",
+									"name": "accounts",
+									"fields": [
+										{
+											"type": "text",
+											"name": "iban",
+											"required": false,
+											"max_length": 200,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "the IBAN exactly as printed, in full (as printed, in full)",
+											"values": null
+										},
+										{
+											"type": "text",
+											"name": "bic",
+											"required": false,
+											"max_length": 200,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "the BIC or SWIFT code (as printed)",
+											"values": null
+										},
+										{
+											"type": "text",
+											"name": "account_holder",
+											"required": false,
+											"max_length": 2000,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "the account holder",
+											"values": null
+										},
+										{
+											"type": "text",
+											"name": "bank_name",
+											"required": false,
+											"max_length": 2000,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "the bank's name",
+											"values": null
+										},
+										{
+											"type": "text",
+											"name": "role",
+											"required": false,
+											"max_length": 200,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "payee is the account of the seller or payee that the amount is transferred to; debited_own_account an account of the company in its master data that is debited or receives a refund; other any other account",
+											"values": [
+												"payee",
+												"debited_own_account",
+												"other"
+											]
+										}
+									],
+									"max_items": 20,
+									"min_items": 0,
+									"description": "every bank account the document prints, one entry each, the company's own accounts too"
+								},
+								{
+									"type": "text",
+									"name": "mandate_reference",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the SEPA direct debit mandate reference (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "creditor_identifier",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the SEPA creditor identifier (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "debited_iban",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "for a direct debit: the IBAN of the customer's account that will be debited, as printed; never the seller's own account (as printed, in full)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "payment_reference",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the payment reference to quote",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "terms_text",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the payment terms as printed (net days, wording of a discount)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "due_date",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the due date (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "discount_percent",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the early-payment discount in percent (a number in percent without the percent sign, such as 19 or 7.5)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "discount_days",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the days within which the discount applies (digits with a dot as decimal separator and no thousands separator)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "discount_amount",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the discount amount, if printed (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "discount_date",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the last day for the discount, if printed (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
+									"values": null
+								}
+							],
+							"description": ""
+						},
+						{
+							"type": "Group",
+							"name": "totals",
+							"fields": [
+								{
+									"type": "text",
+									"name": "sum_of_line_net",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the sum of the net amounts of the lines (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "allowances",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the total of the document-level allowances and discounts (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "charges",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the total of the document-level charges, such as shipping or fees (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "total_net",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the total without VAT (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "total_vat",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the total VAT (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "total_gross",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the total including VAT (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "prepaid",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the amount already paid (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "rounding",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the rounding amount (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "amount_due",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the amount to be paid (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								}
+							],
+							"description": ""
+						},
+						{
+							"type": "Group",
+							"name": "documents",
+							"fields": [
+								{
+									"type": "text",
+									"name": "count",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "how many further documents the file holds besides the one described in the other sections; 0 for a file of one document (digits with a dot as decimal separator and no thousands separator)",
+									"values": null
+								},
+								{
+									"type": "Many",
+									"name": "further",
+									"fields": [
+										{
+											"type": "text",
+											"name": "kind",
+											"required": false,
+											"max_length": 200,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "what the further document is",
+											"values": [
+												"invoice",
+												"credit_note",
+												"correction",
+												"proforma",
+												"order_confirmation",
+												"receipt",
+												"reminder",
+												"other"
+											]
+										},
+										{
+											"type": "text",
+											"name": "page_from",
+											"required": false,
+											"max_length": 200,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "the first page of the further document (digits with a dot as decimal separator and no thousands separator)",
+											"values": null
+										},
+										{
+											"type": "text",
+											"name": "page_to",
+											"required": false,
+											"max_length": 200,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "the last page of the further document (digits with a dot as decimal separator and no thousands separator)",
+											"values": null
+										},
+										{
+											"type": "text",
+											"name": "number",
+											"required": false,
+											"max_length": 200,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "the number of the further document (as printed)",
+											"values": null
+										},
+										{
+											"type": "text",
+											"name": "gross",
+											"required": false,
+											"max_length": 200,
+											"minimum": null,
+											"maximum": null,
+											"places": null,
+											"earliest": null,
+											"latest": null,
+											"description": "the total including VAT of the further document (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+											"values": null
+										}
+									],
+									"max_items": 50,
+									"min_items": 0,
+									"description": "one entry for every document of the file after the first, in order of the pages"
+								}
+							],
+							"description": ""
+						},
+						{
+							"type": "Many",
+							"name": "vat_breakdown",
+							"fields": [
+								{
+									"type": "text",
+									"name": "category",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the VAT category of the row",
+									"values": [
+										"standard",
+										"reduced",
+										"zero",
+										"exempt",
+										"reverse_charge",
+										"intra_community",
+										"export",
+										"not_subject"
+									]
+								},
+								{
+									"type": "text",
+									"name": "rate",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the VAT rate of the row in percent, such as 19 (a number in percent without the percent sign, such as 19 or 7.5)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "taxable_amount",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the net amount the row taxes (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "tax_amount",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the VAT of the row (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "exemption_reason",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the printed wording of an exemption, reverse charge or intra-community supply",
+									"values": null
+								}
+							],
+							"max_items": 50,
+							"min_items": 0,
+							"description": "one row for every VAT category and rate, as the VAT summary of the document shows it"
+						},
+						{
+							"type": "Many",
+							"name": "lines",
+							"fields": [
+								{
+									"type": "text",
+									"name": "position",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the line number as printed, the running number where none is printed (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "item_name",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the name of the item or service",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "description",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "further description text of the line",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "seller_item_number",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the seller's article number (as printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "quantity",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the quantity (digits with a dot as decimal separator and no thousands separator)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "unit",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the unit of the quantity as printed (piece, h, kg ...)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "unit_net_price",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the net price per unit (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "allowance_amount",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the discount on the line (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "charge_amount",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the surcharge on the line (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "line_net_amount",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the net amount of the line (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "vat_rate",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the VAT rate of the line in percent (a number in percent without the percent sign, such as 19 or 7.5)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "vat_category",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the VAT category of the line",
+									"values": [
+										"standard",
+										"reduced",
+										"zero",
+										"exempt",
+										"reverse_charge",
+										"intra_community",
+										"export",
+										"not_subject"
+									]
+								},
+								{
+									"type": "text",
+									"name": "period_start",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the first day of the line's service period (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "period_end",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the last day of the line's service period (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "order_line_reference",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the line of the order this line refers to (as printed)",
+									"values": null
+								}
+							],
+							"max_items": 500,
+							"min_items": 0,
+							"description": "every line of the document in order; not subtotals, carry-overs or the rows of the VAT summary"
+						},
+						{
+							"type": "Many",
+							"name": "uncertain",
+							"fields": [
+								{
+									"type": "text",
+									"name": "field",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "the path of the field, such as seller.vat_id or lines[3].quantity",
+									"values": null
+								},
+								{
+									"type": "text",
+									"name": "note",
+									"required": false,
+									"max_length": 2000,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "why it is uncertain (illegible, ambiguous ...)",
+									"values": null
+								}
+							],
+							"max_items": 100,
+							"min_items": 0,
+							"description": "the fields you filled or left empty without being sure"
+						}
+					],
+					"tolerant": true
+				},
+				"required": [
+					"document_text",
+					"document_file",
+					"page_count"
+				],
+				"redact": null,
+				"title": "Structure of a document, read from its text and its page images",
+				"max_tokens": 16000,
+				"timeout_seconds": 600,
+				"images": "page_images.<locals>.images",
+				"readings": [
+					{
+						"type": "Reading",
+						"name": "text",
+						"render": "render_text",
+						"images": false,
+						"compose": "compose_text"
+					},
+					{
+						"type": "Reading",
+						"name": "pages",
+						"render": "render_pages",
+						"images": true,
+						"compose": "compose_pages"
+					}
+				],
+				"core_fields": [
+					"document.type",
+					"document.issue_date",
+					"document.currency",
+					"addressee.kind"
+				],
+				"blocks": [
+					"document_text",
+					"document_pages",
+					"company_master_data"
+				],
+				"guidance": "- seller is the party that issued the document, buyer the party it is addressed to. payee and delivery stay empty unless the document names another payee or another delivery address.\n- totals: sum_of_line_net is the sum of the lines, total_net the amount without VAT after the allowances and charges of the whole document, total_vat the VAT, total_gross the amount with VAT, amount_due what is still to be paid after what was paid in advance.\n- vat_breakdown has one row for every VAT category and rate as the VAT summary of the document shows it; where the document has no summary, leave the list empty.\n- lines has every line of the document in order, and not its subtotals, carry-overs or the rows of the VAT summary.\n- payment.accounts has every bank account the document prints, each with its role. payment.debited_iban is the customer's account that is debited for a direct debit, where the document prints one.\n- addressee says who the document is addressed to, as printed; its kind follows from comparing it with the master data of the company, where they are given.",
+				"compose": "compose_text",
+				"derives": [],
+				"derive": null,
+				"then": {
+					"type": "Then",
+					"template": "documents.line_accounts",
+					"answer_as": "assignment",
+					"version": 1,
+					"facts": [
+						{
+							"type": "boolean",
+							"key": "reading_settled",
+							"label": "The readings of the document are settled",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "boolean",
+							"key": "lines_settled",
+							"label": "The lines of the document are settled",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "reading_state",
+							"label": "State of the readings",
+							"choices": [
+								[
+									"settled",
+									"Settled with its lines"
+								],
+								[
+									"settled_without_lines",
+									"Settled without its lines"
+								],
+								[
+									"held",
+									"Held"
+								],
+								[
+									"not_settled",
+									"Not settled"
+								]
+							],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "reading_reason",
+							"label": "Why the document is not settled or has no lines",
+							"choices": [
+								[
+									"xml_unreadable",
+									"An XML file of the bundle cannot be read or fails its checks"
+								],
+								[
+									"bundle_too_large",
+									"The bundle has more files than are read"
+								],
+								[
+									"several_documents_in_file",
+									"The file holds several documents"
+								],
+								[
+									"xml_differs_from_page",
+									"The page contradicts the e-invoice in the number, the date or the totals"
+								],
+								[
+									"no_reading",
+									"There is no reading"
+								],
+								[
+									"readings_unusable",
+									"No reading passes its checks"
+								],
+								[
+									"reading_kind_missing",
+									"There is no usable text reading or no usable reading of the page images"
+								],
+								[
+									"readings_disagree",
+									"The readings contradict each other in a core field"
+								],
+								[
+									"core_field_weak",
+									"A core value is given by too few readings"
+								],
+								[
+									"core_field_missing",
+									"A core value no reading gives is missing"
+								],
+								[
+									"settled_checks_failed",
+									"The settled document fails its checks"
+								],
+								[
+									"lines_missing",
+									"No reading has lines"
+								],
+								[
+									"lines_not_confirmed",
+									"Only one kind of reading has lines"
+								],
+								[
+									"lines_disagree",
+									"The readings contradict each other in the lines"
+								],
+								[
+									"lines_checks_failed",
+									"The lines do not add up to the totals"
+								],
+								[
+									"no_rate_lines",
+									"Without lines the VAT breakdown gives no line per tax rate"
+								]
+							],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "document_type",
+							"label": "Type of the document",
+							"choices": [
+								[
+									"invoice",
+									"Invoice"
+								],
+								[
+									"credit_note",
+									"Credit note"
+								],
+								[
+									"correction",
+									"Correction"
+								],
+								[
+									"proforma",
+									"Proforma"
+								],
+								[
+									"order_confirmation",
+									"Order confirmation"
+								],
+								[
+									"receipt",
+									"Receipt"
+								],
+								[
+									"reminder",
+									"Reminder"
+								],
+								[
+									"other",
+									"Other"
+								]
+							],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "document_number",
+							"label": "Document number",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "date",
+							"key": "document_date",
+							"label": "Document date",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "document_currency",
+							"label": "Currency of the document",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "number",
+							"key": "total_net",
+							"label": "Total without VAT",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "number",
+							"key": "total_vat",
+							"label": "Total VAT",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "number",
+							"key": "total_gross",
+							"label": "Total with VAT",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "seller_name",
+							"label": "Name of the seller",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "seller_vat_id",
+							"label": "VAT ID of the seller",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "seller_tax_number",
+							"label": "Tax number of the seller",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "addressee_kind",
+							"label": "Who the document is addressed to",
+							"choices": [
+								[
+									"company",
+									"Company"
+								],
+								[
+									"other_group_entity",
+									"Other group entity"
+								],
+								[
+									"person",
+									"Person"
+								],
+								[
+									"other_business",
+									"Other business"
+								],
+								[
+									"not_printed",
+									"Not printed"
+								]
+							],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "payment_means",
+							"label": "How the document is paid",
+							"choices": [
+								[
+									"transfer",
+									"Transfer"
+								],
+								[
+									"direct_debit",
+									"Direct debit"
+								],
+								[
+									"card",
+									"Card"
+								],
+								[
+									"cash",
+									"Cash"
+								],
+								[
+									"paypal",
+									"Paypal"
+								],
+								[
+									"other",
+									"Other"
+								]
+							],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "number",
+							"key": "further_documents",
+							"label": "Further documents in the file",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "boolean",
+							"key": "einvoice_present",
+							"label": "The data of the document are an e-invoice",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "number",
+							"key": "observation_count",
+							"label": "Observations of the consensus",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "document_route",
+							"label": "What becomes of the document",
+							"choices": [
+								[
+									"book",
+									"Book as a purchase invoice"
+								],
+								[
+									"attach",
+									"Attach to the document that exists"
+								],
+								[
+									"propose_tax_change",
+									"Propose the tax case at the invoice it refunds the tax of"
+								],
+								[
+									"file_away",
+									"File away: it is no invoice"
+								],
+								[
+									"hold",
+									"Hold for a person"
+								]
+							],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "hold_reason",
+							"label": "Why the document is held for a person",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "supplier",
+							"label": "The supplier of the master data the seller is",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "supplier_match",
+							"label": "How the supplier was found, or why it was not",
+							"choices": [
+								[
+									"vat_id",
+									"Vat id"
+								],
+								[
+									"account_number",
+									"Account number"
+								],
+								[
+									"name",
+									"Name"
+								],
+								[
+									"ambiguous",
+									"Ambiguous"
+								],
+								[
+									"conflict",
+									"Conflict"
+								],
+								[
+									"not_found",
+									"Not found"
+								]
+							],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "duplicate_of",
+							"label": "The document this one has been seen as before",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "refunded_invoice",
+							"label": "The number of the invoice a credit note of the tax alone refunds",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "document_record",
+							"label": "The settled record of the document",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "booked_lines",
+							"label": "The lines as they are assigned to accounts",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "tax_case",
+							"label": "The tax case of the document",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "tax_template",
+							"label": "The tax template of the tax case",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "assignment_state",
+							"label": "Whether the lines are assigned or held",
+							"choices": [
+								[
+									"assigned",
+									"Assigned"
+								],
+								[
+									"held",
+									"Held"
+								]
+							],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "code",
+							"key": "assignment_reason",
+							"label": "Why the lines are held",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "document_summary",
+							"label": "Document header, totals and VAT rows",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "seller_party",
+							"label": "Seller and addressee",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "line_items",
+							"label": "Lines of the document",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "supplier_history",
+							"label": "Earlier bookings of the supplier",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "company_history",
+							"label": "How the company booked before",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "tax_decision",
+							"label": "Fixed and allowed tax cases",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "account_chart",
+							"label": "Offered accounts",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "rule_sheet",
+							"label": "Rule sheet",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "rule_sheet_version",
+							"label": "Version of the rule sheet",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "boolean",
+							"key": "account_is_majority",
+							"label": "Every account is the supplier's majority account",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "boolean",
+							"key": "tax_case_is_latest",
+							"label": "The tax case is the supplier's latest earlier tax case",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "boolean",
+							"key": "fixed_rules_respected",
+							"label": "The answer respects the fixed rules",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "number",
+							"key": "lines_held",
+							"label": "Lines held",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "boolean",
+							"key": "supplier_new",
+							"label": "The supplier has fewer than two earlier lines",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						}
+					],
+					"prepare": "then.<locals>.prepare",
+					"conclude": "then.<locals>.finish"
+				}
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "account_chart",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "account_chart",
+				"title": "Offered accounts",
+				"provide": "_content.<locals>.block",
+				"default": true,
+				"required": true
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "company_history",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "company_history",
+				"title": "How the company booked before",
+				"provide": "_content.<locals>.block",
+				"default": true,
+				"required": false
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "company_master_data",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "company_master_data",
+				"title": "Company master data",
+				"provide": "_master",
+				"default": true,
+				"required": false
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "document_pages",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "document_pages",
+				"title": "Document pages",
+				"provide": "pages_head",
+				"default": true,
+				"required": true
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "document_summary",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "document_summary",
+				"title": "Document",
+				"provide": "_content.<locals>.block",
+				"default": true,
+				"required": false
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "document_text",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "document_text",
+				"title": "Document text",
+				"provide": "_document_text",
+				"default": true,
+				"required": true
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "line_items",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "line_items",
+				"title": "Lines",
+				"provide": "_content.<locals>.block",
+				"default": true,
+				"required": true
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "rule_sheet",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "rule_sheet",
+				"title": "Rule sheet",
+				"provide": "_sheet_block",
+				"default": true,
+				"required": false
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "seller_party",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "seller_party",
+				"title": "Seller and addressee",
+				"provide": "_content.<locals>.block",
+				"default": true,
+				"required": false
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "supplier_history",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "supplier_history",
+				"title": "Earlier bookings of the supplier",
+				"provide": "_history_block",
+				"default": true,
+				"required": false
+			}
+		},
+		{
+			"kind": "context block",
+			"name": "tax_decision",
+			"pack": "documents",
+			"declaration": {
+				"type": "ContextBlock",
+				"name": "tax_decision",
+				"title": "Fixed decisions and tax cases",
+				"provide": "_content.<locals>.block",
+				"default": true,
+				"required": true
 			}
 		}
 	]

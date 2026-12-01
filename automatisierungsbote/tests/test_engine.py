@@ -19,7 +19,7 @@ from frappe.utils import add_to_date, now_datetime
 
 from automatisierungsbote import decisions, engine, rules, site_registry
 from automatisierungsbote.core.evaluation import StepFailed
-from automatisierungsbote.core.jobs import ATTEMPT_LIMIT, job_limits, model_seconds
+from automatisierungsbote.core.jobs import ATTEMPT_LIMIT, job_limits, question_seconds
 from automatisierungsbote.core.questions import TIMEOUT_LIMIT
 from automatisierungsbote.core.registry import MAX_READINGS, Reading, Registry
 from automatisierungsbote.guard import writing
@@ -231,7 +231,9 @@ class HookTest(EngineTestCase):
 	def test_a_registry_that_cannot_be_read_gives_the_job_the_longest_limit_a_call_may_have(self):
 		with mock.patch.object(site_registry, "registry", side_effect=RuntimeError("broken")):
 			engine._enqueue("Bank Transaction", "ACC-BTN-2026-00001", 1)
-		queue, timeout = job_limits(model_seconds(TIMEOUT_LIMIT, MAX_READINGS))
+		queue, timeout = job_limits(
+			question_seconds(TIMEOUT_LIMIT, MAX_READINGS, (TIMEOUT_LIMIT, MAX_READINGS))
+		)
 		self.assertEqual((self.enqueued[-1]["queue"], self.enqueued[-1]["timeout"]), (queue, timeout))
 
 	def test_nothing_is_scheduled_outside_the_scope_of_a_company(self):

@@ -564,6 +564,11 @@ class OptionsTest(RuleTestCase):
 			[
 				{"value": choice_template.CANDIDATE_CHOICE, "label": choice_template.TITLE, "version": 1},
 				{"value": labels.ROW_KIND, "label": labels.TITLE, "version": 1},
+				{
+					"value": "documents.structure",
+					"label": "Structure of a document, read from its text and its page images",
+					"version": 1,
+				},
 			],
 		)
 		facts = {item["value"]: item for item in options["facts"]}

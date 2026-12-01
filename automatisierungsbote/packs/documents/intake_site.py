@@ -216,9 +216,9 @@ def _content(name: str, size: object) -> bytes | None:
 	return content.encode() if isinstance(content, str) else content
 
 
-def provide(document: Any) -> dict[str, object]:
-	"""The facts of a file and its bundle (`intake.FACTS`): the files of its folder when it lies in a bundle folder,
-	each read once, at most `intake.MAX_FILES` of them."""
+def bundle_of(document: Any) -> intake.Bundle:
+	"""The bundle a file is the lead of: the files of its folder when it lies in a bundle folder, each read once, at most
+	`intake.MAX_FILES` of them, with the role of each."""
 	import frappe
 
 	place = intake.placement(document.folder, _companies())
@@ -241,4 +241,9 @@ def provide(document: Any) -> dict[str, object]:
 		intake.Entry(name, file_name, _content(name, size))
 		for name, file_name, size in rows[: intake.MAX_FILES]
 	]
-	return intake.facts(document.file_name, intake.read_bundle(entries, len(rows)))
+	return intake.read_bundle(entries, len(rows))
+
+
+def provide(document: Any) -> dict[str, object]:
+	"""The facts of a file and its bundle (`intake.FACTS`)."""
+	return intake.facts(document.file_name, bundle_of(document))

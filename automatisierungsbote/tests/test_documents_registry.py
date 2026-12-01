@@ -7,7 +7,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core.registry import Kind, Registry, build
 from automatisierungsbote.packs import PACKS, documents
-from automatisierungsbote.packs.documents import intake, intake_site
+from automatisierungsbote.packs.documents import chain_site, document_facts, intake, intake_site
 from automatisierungsbote.tests.test_accounting_registry import plain
 
 PINNED = Path(__file__).with_name("documents_registry.json")
@@ -60,10 +60,35 @@ class DeclarationsTest(TestCase):
 
 	def test_the_names_it_declares(self):
 		self.assertEqual(self.registry.names(Kind.TRIGGER), ("documents.file_received",))
-		self.assertEqual(self.registry.names(Kind.FACT_PROVIDER), ("documents.intake",))
-		for kind in (Kind.ACTION, Kind.CHECK, Kind.PROMPT_TEMPLATE, Kind.COMPARER):
+		self.assertEqual(self.registry.names(Kind.FACT_PROVIDER), ("documents.document", "documents.intake"))
+		self.assertEqual(
+			self.registry.names(Kind.PROMPT_TEMPLATE), ("documents.line_accounts", "documents.structure")
+		)
+		for kind in (Kind.ACTION, Kind.CHECK, Kind.COMPARER):
 			self.assertEqual(self.registry.names(kind), ())
 		self.assertEqual(self.registry.problems(), ())
+
+	def test_every_block_of_the_two_questions_is_declared_for_the_dialog_of_the_model_setup(self):
+		declared = set(self.registry.names(Kind.CONTEXT_BLOCK))
+		for name in ("documents.structure", "documents.line_accounts"):
+			self.assertTrue(set(self.registry.prompt_template(name).blocks) <= declared)
+			self.assertEqual(
+				list(self.registry.blocks_of(name)), list(self.registry.prompt_template(name).blocks)
+			)
+		self.assertTrue(self.registry.prompt_template("documents.structure").takes_setup)
+		self.assertTrue(self.registry.prompt_template("documents.line_accounts").takes_setup)
+
+	def test_the_structure_is_followed_by_the_account_per_line_and_every_fact_of_the_chain_is_declared_once(
+		self,
+	):
+		then = self.registry.prompt_template("documents.structure").then
+		follow = self.registry.prompt_template("documents.line_accounts")
+		self.assertEqual(
+			(then.template, then.answer_as, then.version), (follow.name, "assignment", follow.version)
+		)
+		self.assertEqual(len({fact.key for fact in then.facts}), len(then.facts))
+		self.assertTrue(set(follow.facts) <= {fact.key for fact in then.facts})
+		self.assertFalse({fact.key for fact in then.facts} & {fact.key for fact in self.registry.facts()})
 
 	def test_the_trigger_is_the_insert_of_a_file_with_a_computed_company_and_date(self):
 		(trigger,) = self.registry.triggers_for("File", "after_insert")
@@ -73,15 +98,20 @@ class DeclarationsTest(TestCase):
 		self.assertIs(trigger.missed, intake_site.missed)
 		self.assertEqual(self.registry.triggers_for("File", "on_submit"), ())
 
-	def test_the_facts_are_those_of_the_intake(self):
+	def test_the_facts_are_those_of_the_intake_and_of_the_document(self):
 		self.assertEqual(
 			self.registry.facts("documents.file_received"),
-			tuple(sorted(intake.FACTS, key=lambda fact: fact.key)),
+			tuple(sorted((*intake.FACTS, *document_facts.FACTS), key=lambda fact: fact.key)),
 		)
+		self.assertIs(self.registry.fact_provider("documents.document").provide, chain_site.provide)
 		self.assertIs(self.registry.fact_provider("documents.intake").provide, intake_site.provide)
 
 	def test_a_part_is_added_by_a_function_in_the_gathered_declarations(self):
-		self.assertEqual(documents.declarations(), documents.intake_declarations())
+		declared = documents.declarations()
+		self.assertEqual(declared[: len(documents.intake_declarations())], documents.intake_declarations())
+		self.assertEqual(
+			len(declared), len(documents.intake_declarations()) + len(documents.question_declarations())
+		)
 
 	def test_a_file_is_filtered_by_its_own_fields_before_the_site_is_asked(self):
 		folder = Doc(doctype="File", is_folder=1, folder=intake.INTAKE)

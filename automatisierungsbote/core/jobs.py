@@ -24,6 +24,15 @@ def model_seconds(call_seconds: int, readings: int, models: int = MODELS) -> int
 	return call_seconds * readings * models
 
 
+def question_seconds(
+	call_seconds: int, readings: int, follow: tuple[int, int] | None = None, models: int = MODELS
+) -> int:
+	"""The seconds the model calls of one question may take: a call of `call_seconds` for each of its `readings` and each
+	model, and, for a question that is followed by another, `follow` as (call seconds, readings) of that one."""
+	own = model_seconds(call_seconds, readings, models)
+	return own if follow is None else own + model_seconds(*follow, models)
+
+
 def job_limits(model_seconds: int) -> tuple[str, int]:
 	"""The queue and the timeout in seconds of an evaluation job whose model calls may take `model_seconds` in all."""
 	timeout = max(SHORT_TIMEOUT, model_seconds + MARGIN)

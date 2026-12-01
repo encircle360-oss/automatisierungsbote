@@ -1,0 +1,207 @@
+"""The chain of the documents pack on an ERPNext site: what the facts of a document and the stage between the two
+questions read. Everything here reads, as the acting user of the company the engine runs as; the bytes of a file are
+read only where the user may read the File. Frappe is imported inside the functions only.
+
+`file_bytes` is the function that returns the bytes of a File for the template that reads the page images, `provide`
+is the fact provider of a document, and `SiteReads` is what the stage reads. What a row means is decided by
+`site_values.py`."""
+
+import json
+from collections.abc import Mapping, Sequence
+from decimal import Decimal
+from typing import Any
+
+from automatisierungsbote.packs.documents import (
+	document_facts,
+	documents_site,
+	duplicates,
+	einvoice,
+	intake,
+	intake_site,
+	line_accounts,
+	pages,
+	site_values,
+)
+from automatisierungsbote.packs.documents.history import HistoryLine
+from automatisierungsbote.packs.documents.structure_templates import BankAccount, CompanyMasterData
+from automatisierungsbote.packs.documents.supplier import SupplierRecord
+
+FILE = "File"
+COMPANY = "Company"
+ACCOUNT = "Account"
+BANK_ACCOUNT = "Bank Account"
+ADDRESS = "Address"
+TAX_TEMPLATE = "Purchase Taxes and Charges Template"
+INVOICE = "Purchase Invoice"
+INVOICE_ITEM = "Purchase Invoice Item"
+COMPANY_LINES = 5000
+"""How many of the latest lines of the company's invoices the digest of how it booked before is made of."""
+
+
+def file_bytes(name: str) -> bytes:
+	"""The bytes of a File, for a user who may read it; a File too large to read or that cannot be read is an error."""
+	import frappe
+
+	document = frappe.get_doc(FILE, name)
+	document.check_permission("read")
+	size = document.file_size
+	if isinstance(size, int) and size > pages.MAX_BYTES:
+		raise ValueError("the file is too large to read")
+	content = document.get_content()
+	return content.encode() if isinstance(content, str) else content
+
+
+def _address_line(row: Any) -> str:
+	parts = (
+		row.address_line1,
+		row.address_line2,
+		f"{row.pincode or ''} {row.city or ''}".strip(),
+		row.country,
+	)
+	return ", ".join(part for part in parts if part)
+
+
+def master_data(company: str) -> CompanyMasterData | None:
+	"""The company and the other companies of the site as the master data the model is told of: names, VAT IDs,
+	addresses and the own bank accounts of the company."""
+	import frappe
+
+	rows = {
+		row.name: row
+		for row in frappe.get_all(
+			COMPANY,
+			fields=["name", "company_name", "tax_id", "email", "phone_no", "website"],
+			order_by="name",
+		)
+	}
+	if company not in rows:
+		return None
+	links = frappe.get_all(
+		"Dynamic Link",
+		filters={"link_doctype": COMPANY, "link_name": company, "parenttype": ADDRESS},
+		pluck="parent",
+		parent_doctype=ADDRESS,
+	)
+	addresses = (
+		[
+			_address_line(address)
+			for address in frappe.get_all(
+				ADDRESS,
+				filters={"name": ["in", links], "disabled": 0},
+				fields=["address_line1", "address_line2", "pincode", "city", "country"],
+				order_by="name",
+			)
+		]
+		if links
+		else []
+	)
+	accounts = [
+		BankAccount(row.iban or row.bank_account_no, row.bank or "")
+		for row in frappe.get_all(
+			BANK_ACCOUNT,
+			filters={"company": company, "is_company_account": 1, "disabled": 0},
+			fields=["iban", "bank_account_no", "bank"],
+			order_by="name",
+		)
+		if row.iban or row.bank_account_no
+	]
+	own = site_values.entity(dict(rows[company]), addresses, accounts)
+	group = [site_values.entity(dict(row)) for name, row in rows.items() if name != company]
+	return site_values.master_data(own, group)
+
+
+def _bundle_content(file: str) -> bytes | None:
+	try:
+		return file_bytes(file)
+	except Exception:
+		return None
+
+
+def provide(document: Any) -> dict[str, object]:
+	"""The facts of the document a file is: the company and the day, the file that is read with its text and pages, and
+	the master data of the company."""
+	bundle = intake_site.bundle_of(document)
+	member = document_facts.read_member(bundle.members)
+	company = intake_site.company_of(document)
+	return document_facts.facts(
+		company or "",
+		intake_site.date_of(document),
+		bundle.members,
+		_bundle_content(member.file) if member else None,
+		master_data(company) if company else None,
+	)
+
+
+def _structure_of(file: str) -> Mapping[str, object] | None:
+	content = _bundle_content(file)
+	return einvoice.read(content).data if content is not None else None
+
+
+class SiteReads:
+	"""What the stage between the two questions reads of the site, as the acting user."""
+
+	def einvoice(self, bundle_files: str) -> Mapping[str, object] | None:
+		"""The e-invoice of the bundle: the structure of the first file that carries one."""
+		try:
+			listed = json.loads(bundle_files)
+		except ValueError:
+			return None
+		for entry in listed if isinstance(listed, list) else ():
+			if isinstance(entry, dict) and entry.get("role") in intake.CARRYING:
+				data = _structure_of(str(entry.get("file")))
+				if data is not None:
+					return data
+		return None
+
+	def master_data(self, company: str) -> CompanyMasterData | None:
+		return master_data(company)
+
+	def chart(self, company: str) -> Sequence[line_accounts.ChartAccount]:
+		import frappe
+
+		return tuple(
+			site_values.chart_account(row)
+			for row in frappe.get_all(
+				ACCOUNT,
+				filters={"company": company},
+				fields=["name", "account_number", "account_name", "root_type", "is_group", "disabled"],
+				order_by="account_number, name",
+			)
+		)
+
+	def suppliers(self) -> Sequence[SupplierRecord]:
+		return documents_site.supplier_records()
+
+	def supplier_lines(self, supplier_name: str, company: str) -> Sequence[HistoryLine]:
+		return documents_site.booked_lines(supplier_name, company)
+
+	def company_lines(self, company: str) -> Sequence[HistoryLine]:
+		return documents_site.company_lines(company, COMPANY_LINES)
+
+	def tax_templates(self, company: str) -> Sequence[site_values.TaxTemplate]:
+		import frappe
+
+		found = []
+		for name in frappe.get_all(
+			TAX_TEMPLATE, filters={"company": company, "disabled": 0}, pluck="name", order_by="name"
+		):
+			rows = frappe.get_all(
+				"Purchase Taxes and Charges",
+				filters={"parent": name, "parenttype": TAX_TEMPLATE},
+				fields=["charge_type", "add_deduct_tax", "rate"],
+				order_by="idx",
+				parent_doctype=TAX_TEMPLATE,
+			)
+			found.append(
+				site_values.TaxTemplate(
+					name,
+					tuple(
+						site_values.TaxRow(row.charge_type, row.add_deduct_tax, Decimal(str(row.rate or 0)))
+						for row in rows
+					),
+				)
+			)
+		return found
+
+	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]:
+		return documents_site.seen_documents(company)

@@ -24,7 +24,7 @@ from automatisierungsbote.core.conditions import (
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.questions import Choice, allowed_values, answer_fact_types
-from automatisierungsbote.core.registry import Registry, RegistryError
+from automatisierungsbote.core.registry import PromptTemplate, Registry, RegistryError
 
 CONTENT_FORMAT = 1
 """The version of the canonical content; a change of its layout raises it, so old and new hashes never collide."""
@@ -228,9 +228,25 @@ def answer_facts(step: ModelStep | None, registry: Registry, trigger: str) -> di
 	added = answer_fact_types(template.answer, step.answer_as) | {
 		item.key: item.type for item in template.derives
 	}
+	if template.then is not None:
+		added = added | _follow_up_types(template, registry, step)
 	if step.cross_check:
 		added = added | {confirms_key(step.answer_as): FactType.BOOLEAN}
 	return {} if added.keys() & registry.fact_types(trigger).keys() else added
+
+
+def _follow_up_types(template: PromptTemplate, registry: Registry, step: ModelStep) -> dict[str, FactType]:
+	"""The facts the follow-up question of a template adds: those it declares and those of the answer of its template.
+	Nothing where the follow-up template is not declared or declares no answer."""
+	then = template.then
+	try:
+		follow = registry.prompt_template(then.template)  # type: ignore[union-attr]
+	except RegistryError:
+		return {}
+	types = {fact.key: fact.type for fact in then.facts}  # type: ignore[union-attr]
+	if follow.answer is not None:
+		types |= answer_fact_types(follow.answer, then.answer_as)  # type: ignore[union-attr]
+	return types
 
 
 def condition_fact_types(registry: Registry, trigger: str, step: ModelStep | None) -> dict[str, FactType]:
@@ -292,6 +308,33 @@ def _confirms_proposals(registry: Registry, trigger: str) -> bool:
 	return comparer is not None and comparer.same_booking is not None
 
 
+def _follow_up_problems(template: PromptTemplate, registry: Registry, step: ModelStep) -> list[RuleProblem]:
+	"""What is wrong with the follow-up question of the template of a model step: its template is not declared, has no
+	answer, or its answer takes the name the step gives its own."""
+	then = template.then
+	try:
+		follow = registry.prompt_template(then.template)  # type: ignore[union-attr]
+	except RegistryError as error:
+		return [RuleProblem("template_unknown", str(error), then.template)]  # type: ignore[union-attr]
+	if follow.answer is None:
+		return [
+			RuleProblem(
+				"template_without_answer",
+				f"the prompt template {then.template!r} declares no answer",  # type: ignore[union-attr]
+				then.template,  # type: ignore[union-attr]
+			)
+		]
+	if then.answer_as == step.answer_as:  # type: ignore[union-attr]
+		return [
+			RuleProblem(
+				"answer_as_taken",
+				f"the follow-up answer takes the name {step.answer_as!r} of the answer of the step",
+				step.answer_as,
+			)
+		]
+	return []
+
+
 def _model_step_problems(
 	rule: Rule, registry: Registry, fact_types: Mapping[str, object]
 ) -> list[RuleProblem]:
@@ -345,7 +388,12 @@ def _model_step_problems(
 				parameter,
 			)
 		)
-	taken = sorted(answer_fact_types(answer, step.answer_as).keys() & fact_types.keys())
+	if template.then is not None:
+		problems += _follow_up_problems(template, registry, step)
+	added = answer_fact_types(answer, step.answer_as)
+	if template.then is not None:
+		added = added | _follow_up_types(template, registry, step)
+	taken = sorted(added.keys() & fact_types.keys())
 	if taken:
 		problems.append(
 			RuleProblem(

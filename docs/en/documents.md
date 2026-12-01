@@ -4,7 +4,7 @@
 
 The documents pack (`automatisierungsbote/packs/documents/`) is the chain from a file that arrives in the incoming folder to a purchase invoice. This page describes the intake (the folders, how a file becomes a case, which company and which day it belongs to, how files that arrive together are one case, and what happens to a file today) and how the readings of a document are settled into a record. The parts that apply the fixed rules and book are described where they are built.
 
-The pack is called "Documents" ("Belege" in German). It is registered in `packs/documents/__init__.py`, which names what each part of the chain declares in one function (`intake_declarations` for the intake), so that a part is added by naming its function in `declarations`. Today it declares the trigger `documents.file_received` and the fact provider `documents.intake`; it declares no template, action, check or rule yet.
+The pack is called "Documents" ("Belege" in German). It is registered in `packs/documents/__init__.py`, which names what each part of the chain declares in one function (`intake_declarations` for the intake), so that a part is added by naming its function in `declarations`. It declares the trigger `documents.file_received`, the fact providers `documents.intake` and `documents.document`, the prompt templates `documents.structure` and `documents.line_accounts` and the context blocks of both (`question_declarations`); it declares no action, check or rule yet.
 
 ## The folders
 
@@ -223,4 +223,46 @@ The sheet is the block `rule_sheet` (`SHEET_BLOCK`), on by default, so that an o
 
 ### What is still missing
 
-The pack does not register the template, its blocks or the facts: registering a template needs the fact provider that declares the facts it names, and that provider needs the reads of the site. What an action of the next package provides: the fact provider with `FACTS`; the company-wide read of earlier lines (`documents_site.booked_lines` reads one supplier); the chart with the root types of the accounts; the tax template each tax case is booked with; the supplier of the master data; the German texts of the facts and the sentences of the reason codes; and the function that loads the bytes of a file. The action builds the facts with `request_facts`, reads the answer with `answer_of` and decides with `apply_answer`.
+The template is registered with the chain below. What the next package provides: the actions that draft the invoice, attach a duplicate and file a document away, the checks, the comparer and the starter rules, the German texts of the reason codes, and the field that links the invoice to its decision.
+
+## The two questions as one chain
+
+A model step asks one question per case, and a document needs two: its structure, then the account of each line. The second question is the follow-up of the first ([Model steps](model-steps.md#a-question-that-follows-a-question)): `documents.structure` names `documents.line_accounts` as its `then`, and `chain.py` is what lies between them. A rule takes `documents.structure` as its model step, with the answer named `reading`, and tests the facts of both answers.
+
+### Facts of the document
+
+The fact provider `documents.document` (`document_facts.py`, `chain_site.py`) gives what the first question sends and the stage needs:
+
+| Fact | Meaning |
+|---|---|
+| `document_company` | The company the file belongs to. |
+| `document_received` | The day it arrived, the day the readings are judged on. |
+| `document_file` | The File that is read: the first file of the bundle that is a PDF or an image. |
+| `document_text` | Its text layer, where that is a text and not the remains of a scan. |
+| `page_total`, `page_count` | The pages the document has, and how many of them are sent as images (at most 8). |
+| `company_master_data` | The master data of the company the model is told of: its name, VAT ID, addresses and own bank accounts, and the other companies of the site as the group. |
+
+A bundle of an XML file alone has no file to read, so the questions are not asked of it and it stays with a person; the same holds for a PDF without a text layer. `chain_site.file_bytes` returns the bytes of a File for the template that reads the pages, and only for a user who may read the File.
+
+### The stage between the questions
+
+When the readings of the structure are settled, the engine hands the stage (`chain.stage`) what each reading gave. It makes:
+
+- the consensus of the readings, with the e-invoice of the bundle where there is one ([above](#readings-and-the-consensus)), and its facts;
+- the supplier the seller is (`supplier`, `supplier_match`; the supplier is only read, never made or changed) and whether the document has been seen before (`duplicate_of`);
+- the route of the document, `document_route`: `book` for an invoice, receipt or credit note, `attach` for one seen before, `propose_tax_change` for a credit note of the tax alone that names an invoice, `file_away` for what is no invoice (a proforma invoice, an order confirmation, a reminder, anything else) and `hold` for everything else, with `hold_reason`: a consensus that is not settled, an invoice and a credit note under one number, a document the fixed rules hold (the addressee is not the company, the seat of the issuer is unclear, the VAT is unreadable), a credit note of the tax alone without an invoice, and a type that is booked by no route, such as a correction. The type decides before the duplicate, so a reminder that prints the number of an invoice is filed away and not attached;
+- for a document that is booked, the request of the second question, with the chart of the company, the earlier lines of the supplier and of the company, and the tax template of each tax case.
+
+The second question is asked only for a document that is booked. The addressee of a document is the company when the buyer it prints has the company's VAT ID or name (legal form aside); the model's reading of the kind of addressee must say so as well.
+
+### What the answer concludes
+
+After the second answer the fixed rules apply to it again (`line_accounts.apply_answer`), and the conclusion adds the gate facts (`account_is_majority`, `tax_case_is_latest`, `fixed_rules_respected`, `lines_held`, `supplier_new`, and `lines_settled`, which a line that does not add up makes false), the tax case (`tax_case`) with its template (`tax_template`) and the state of the assignment (`assignment_state`, `assignment_reason`). A document that is not booked has the gates only, all false. The settled record of the document (`document_record`) and the lines as assigned (`booked_lines`, each with what it prints apart, its account and why it is held) are facts too: the facts of a decision are the whole input of the action that drafts the invoice.
+
+### The tax template
+
+A tax template is classified by its rows, never by its name (`site_values.py`). A template without rows books no tax; a template with one row that adds a rate on the net total is domestic input tax at that rate; a reverse charge adds and deducts the same rate, but its rows do not say which reverse charge it is, so it stays unclassified. A document is booked with the domestic template of the one rate it prints where exactly one template has that rate; where two fit, or the document prints two rates, no template is chosen and the case is compared as it is, so that `tax_case_is_latest` is false.
+
+### Time and the cross-check
+
+The job of an evaluation may take as long as the calls of both questions together: the limit of each template for each of its readings and each of the models of the company, so up to 2 400 + 1 200 seconds with the limits the two templates ship (`engine._longest_call`). A cross-check on `documents.structure` asks both questions.
