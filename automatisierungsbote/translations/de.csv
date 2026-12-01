@@ -1729,7 +1729,7 @@ Version,Version,Automation Rule
 What It Does,Was sie tut,Automation Rule
 What Starts It,Was sie auslöst,Automation Rule
 Comparison,Vergleich,Automation Rule Condition
-Condition Group,Bedingungsgruppe,Automation Rule Condition
+Condition Group,Gruppe,Automation Rule Condition
 Fact,Fakt,Automation Rule Condition
 Second Value,Zweiter Wert,Automation Rule Condition
 Value,Wert,Automation Rule Condition
