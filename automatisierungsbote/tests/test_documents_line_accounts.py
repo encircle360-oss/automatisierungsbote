@@ -623,7 +623,7 @@ class TemplateTest(TestCase):
 
 	def test_the_default_request_is_the_golden_one(self):
 		facts = accounts.request_facts(prepared(), context())
-		self.assertEqual(accounts.render(facts), GOLDEN.read_text(encoding="utf-8"))
+		self.assertEqual(accounts.render(facts) + "\n", GOLDEN.read_text(encoding="utf-8"))
 
 	def test_name_version_title_and_limits(self):
 		template = accounts.TEMPLATE
