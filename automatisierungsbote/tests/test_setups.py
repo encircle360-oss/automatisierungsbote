@@ -13,6 +13,7 @@ from automatisierungsbote.core.setups import (
 	OPERATOR_HEAD,
 	REPLACED_HEAD,
 	Entry,
+	Notice,
 	Parsed,
 	Problem,
 	Request,
@@ -20,6 +21,7 @@ from automatisierungsbote.core.setups import (
 	bump,
 	dump,
 	guidance_slot,
+	notice,
 	parse,
 	ticks,
 	unknown,
@@ -349,3 +351,31 @@ class UnknownTest(TestCase):
 
 	def test_nothing_is_unknown_when_everything_exists(self):
 		self.assertEqual(unknown({TEMPLATE: Entry(blocks={"bank_company": False})}, {TEMPLATE: BLOCKS}), ())
+
+
+class NoticeTest(TestCase):
+	def test_no_automatic_rule_means_no_warning(self):
+		for entry in (Entry(), Entry(version=2), Entry(version=2, tried=2)):
+			with self.subTest(entry=entry):
+				self.assertEqual(notice(0, entry), Notice.NONE)
+
+	def test_an_automatic_rule_and_no_trial_for_the_current_version_warns(self):
+		self.assertEqual(notice(2, Entry()), Notice.UNTRIED)
+		self.assertEqual(notice(1, Entry(version=3, tried=2)), Notice.UNTRIED)
+		self.assertEqual(notice(1, Entry(version=3)), Notice.UNTRIED)
+
+	def test_a_trial_for_the_current_version_ends_the_warning(self):
+		self.assertEqual(notice(1, Entry(version=3, tried=3)), Notice.TRIED)
+
+	def test_the_version_a_trial_ran_for_is_a_whole_number_and_never_counts_as_a_change(self):
+		with self.assertRaises(SetupError):
+			Entry(tried=-1)
+		with self.assertRaises(SetupError):
+			Entry(tried="1")
+		self.assertTrue(Entry(text="a", tried=1).same_content(Entry(text="a", tried=5)))
+		made = bump({TEMPLATE: Entry(text="a", version=2, tried=2, changed_at="e")}, {TEMPLATE: Entry(text="b")}, STAMP)
+		self.assertEqual((made[TEMPLATE].version, made[TEMPLATE].tried), (3, 2))
+		kept = bump({TEMPLATE: Entry(text="a", version=2, tried=2, changed_at="e")}, {TEMPLATE: Entry(text="a", tried=0)}, STAMP)
+		self.assertEqual(kept[TEMPLATE].tried, 2)
+		self.assertEqual(parse(dump({TEMPLATE: Entry(text="a", version=2, tried=2)})).entry(TEMPLATE).tried, 2)
+		self.assertEqual(Entry(version=1, tried=1).form()["tried"], 1)
