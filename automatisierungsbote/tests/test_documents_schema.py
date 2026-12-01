@@ -62,7 +62,17 @@ class TestDefinition(TestCase):
 	def test_the_sections_derive_from_the_definition(self):
 		self.assertEqual(
 			set(schema.SECTIONS),
-			{"document", "seller", "buyer", "addressee", "payee", "delivery", "payment", "totals", "documents"},
+			{
+				"document",
+				"seller",
+				"buyer",
+				"addressee",
+				"payee",
+				"delivery",
+				"payment",
+				"totals",
+				"documents",
+			},
 		)
 		self.assertEqual(set(schema.LISTS), {"vat_breakdown", "lines", "uncertain"})
 		self.assertEqual(schema.SECTIONS["addressee"], ("kind", "name_as_printed", "evidence"))
@@ -72,13 +82,14 @@ class TestDefinition(TestCase):
 			{"further": ("kind", "page_from", "page_to", "number", "gross")},
 		)
 		self.assertEqual(
-			schema.SECTION_LISTS["payment"]["accounts"], ("iban", "bic", "account_holder", "bank_name", "role")
+			schema.SECTION_LISTS["payment"]["accounts"],
+			("iban", "bic", "account_holder", "bank_name", "role"),
 		)
 		self.assertIn("debited_iban", schema.SECTIONS["payment"])
 
 	def test_the_leaves_are_counted(self):
 		self.assertEqual(schema.LEAF_COUNT, len(schema.LEAVES))
-		self.assertEqual(schema.LEAF_COUNT, 125)
+		self.assertEqual(schema.LEAF_COUNT, 100)
 		self.assertEqual(schema.LIST_COUNT, 6)
 
 	def test_every_leaf_has_a_path_a_kind_and_a_description(self):
@@ -95,9 +106,7 @@ class TestDefinition(TestCase):
 			self.assertEqual(leaf.kind == schema.Kind.ENUM, leaf.values is not None, path)
 
 	def test_leaves_of_a_kind(self):
-		self.assertEqual(
-			schema.paths_of(schema.Kind.IBAN), ("payment.debited_iban", "payment.accounts.iban")
-		)
+		self.assertEqual(schema.paths_of(schema.Kind.IBAN), ("payment.accounts.iban", "payment.debited_iban"))
 		self.assertEqual(schema.paths_of(schema.Kind.VAT_ID), ("seller.vat_id", "buyer.vat_id"))
 
 	def test_the_code_tables_only_name_words_of_the_closed_lists(self):
@@ -227,12 +236,16 @@ class TestMapping(TestCase):
 	def test_the_fixed_rules_read_the_structure_as_it_is(self):
 		rules = fixed_rules.fixed_rules(schema.complete(READING), "company")
 		self.assertFalse(rules.held)
-		held = fixed_rules.fixed_rules(schema.complete({**READING, "addressee": {"kind": "person"}}), "company")
+		held = fixed_rules.fixed_rules(
+			schema.complete({**READING, "addressee": {"kind": "person"}}), "company"
+		)
 		self.assertEqual(held.codes, (fixed_rules.Code.ADDRESSEE_NOT_COMPANY,))
 
 	def test_the_credit_note_and_duplicate_modules_read_the_structure_as_it_is(self):
 		reading = schema.complete({**READING, "document": {"number": "G-1", "type": "credit_note"}})
-		self.assertEqual(credit_notes.sign_decision(reading).code, fixed_rules.Code.CREDIT_NOTE_SIGN_FROM_TYPE)
+		self.assertEqual(
+			credit_notes.sign_decision(reading).code, fixed_rules.Code.CREDIT_NOTE_SIGN_FROM_TYPE
+		)
 		self.assertEqual(credit_notes.signed_totals(reading)["total_gross"], Decimal("-119.00"))
 		self.assertEqual(
 			duplicates.seller_keys(schema.complete(READING)),
