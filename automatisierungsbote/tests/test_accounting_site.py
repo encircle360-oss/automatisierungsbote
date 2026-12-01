@@ -1805,7 +1805,8 @@ class PickerTest(AccountingSiteTestCase):
 		)
 		with acting_as(MANAGER_OF_ALL):
 			self.assertEqual(
-				bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, None, only), {"value": None}
+				bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, None, only),
+				{"value": PAYOUT_IBAN},
 			)
 
 	def test_a_reader_of_the_settings_is_refused(self):

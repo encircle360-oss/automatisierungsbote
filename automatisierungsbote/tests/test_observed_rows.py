@@ -125,8 +125,11 @@ class ObservedRowsTest(AccountingSiteTestCase):
 			rules.apply_observed(
 				TRIGGER, "counterparty_iban", COMPANY, "equals", json.dumps([DRAFT_IBAN]), TYPED_IBAN
 			)
-		with acting_as(MANAGER_OF_ALL), self.assertRaises(frappe.ValidationError):
-			rules.apply_observed(TRIGGER, "counterparty_iban", COMPANY, "equals", one, None)
+		with acting_as(MANAGER_OF_ALL):
+			self.assertEqual(
+				rules.apply_observed(TRIGGER, "counterparty_iban", COMPANY, "equals", one, None),
+				{"value": SEEN_IBAN},
+			)
 
 	def test_an_event_code_is_offered_in_full(self):
 		offered = {item["value"]: item for item in self.offered("service_event_code", "equals")["values"]}
