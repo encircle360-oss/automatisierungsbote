@@ -178,9 +178,12 @@ class RoutedDocumentTest(IntakeTestCase):
 					frappe.get_doc("Automation Rule", {"rule_key": key, "docstatus": 0}).submit()
 		frappe.db.set_value("Company", self.other, "tax_id", "DE999999999")
 		self.gateway = Gateway(schema.complete(documents_data.reading()))
-		patcher = mock.patch.object(flow_adapter, "completion", side_effect=self.gateway)
-		patcher.start()
-		self.addCleanup(patcher.stop)
+		for patcher in (
+			mock.patch.object(flow_adapter, "completion", side_effect=self.gateway),
+			mock.patch.object(flow_adapter, "_vision_accepted", return_value=True),
+		):
+			patcher.start()
+			self.addCleanup(patcher.stop)
 
 	def test_the_reading_of_the_first_company_decides_the_document_in_the_company_it_is_addressed_to(self):
 		with as_user(user("accounts_user")), self.scheduled():
