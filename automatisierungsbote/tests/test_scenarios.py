@@ -257,6 +257,8 @@ class ScenarioTestCase(IntegrationTestCase):
 					RULE, {"rule_key": f"bank.{case}.ext"}, "name", order_by="version desc"
 				)
 				rule = frappe.get_doc(RULE, name)
+				if rule.prompt_template:
+					continue
 				if rule.docstatus == 0:
 					rule.submit()
 				cls.rules[case] = rule.name

@@ -113,7 +113,9 @@ class CandidateChoiceSiteTest(AccountingSiteTestCase):
 		facts, preview = self.choose(name, option)
 		self.assertEqual(preview["status"], "certain", preview["reasons"])
 		self.assertEqual((preview["voucher"]["party"], preview["voucher"]["references"]), (supplier, []))
-		self.assertEqual(self.failed(CANDIDATE_CHOICE, preview, facts), {})
+		self.assertEqual(
+			self.failed(CANDIDATE_CHOICE, preview, facts), {"bank.automatic_allowed": "proposal_only"}
+		)
 		with acting_as(ACTOR):
 			reference = self.registry.action(CANDIDATE_CHOICE).execute(preview)
 		self.assertEqual(
