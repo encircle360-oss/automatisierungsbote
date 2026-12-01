@@ -269,14 +269,14 @@ function trial_html(state) {
 
 function poll_trial(dialog, index, key, tries) {
 	frappe
-		.call({ method: `${MODEL_SETUP}.trial_result`, args: { key }, quiet: true })
+		.call({ method: `${MODEL_SETUP}.trial_result`, args: { key }, type: "GET", quiet: true, silent: true })
 		.then(({ message }) => {
 			dialog.fields_dict[field_name("result", index)].$wrapper.html(trial_html(message));
 			const running = message.state === "queued" || message.state === "running";
 			if (running && tries < TRIAL_POLLS && dialog.$wrapper.is(":visible")) {
 				setTimeout(() => poll_trial(dialog, index, key, tries + 1), TRIAL_WAIT);
 			}
-		});
+		}, () => {});
 }
 
 function try_question(dialog, question, index, data, frm) {

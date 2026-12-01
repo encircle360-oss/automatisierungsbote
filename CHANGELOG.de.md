@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 4f4d4d3431e6a036c85b329836e127649aed7f08e1425155efdc0193944bc9be -->
+<!-- translated from CHANGELOG.md sha256 973227af1ca48d8c66042acbae73edca0bb40d438ec6385236145bd057b8429b -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Behoben
 
 - Die Textebene eines PDF hält die Zellen einer Tabelle auseinander: Ein Kopfblock mit den Bezeichnungen `Invoice no.:`, `Customer no.:` und `Date:` übereinander und ihren Werten in der nächsten Spalte kommt nicht mehr als `Invoice no.:Customer no.:Date:` und `INV20250011001631.01.2025` zurück, so dass eine Lesung des Textes Bezeichnungen von Werten unterscheiden kann. Schräg gesetzter Text wird in Leserichtung gelesen, und eine mit AES und nur einem Besitzerpasswort verschlüsselte Datei wird gelesen ([Architektur](docs/de/architecture.md#dokumente-lesen)).
+- Die Methoden, die etwas ändern (`rules.change_state`, `rules.change_mode`, `rules.amend`), nehmen nur POST an, wie die übrigen schreibenden, damit eine Anfrage einer fremden Seite sie nicht als GET senden kann, das Frappe nicht mit dem CSRF-Token schützt. Die Hinweise und Abfragen, die nur informieren, der Hinweis über den Listen der Entscheidungen und der Regeln, die Abfrage eines Versuchs, die Suche nach einer späteren Entscheidung und die Zahl der erneut ausgewerteten Dokumente, werden mit GET gelesen und sagen nichts, wenn sie scheitern, wo ein Scheitern einen Fehlerdialog öffnete. Ein Test liest die Verben, die jedes Skript sendet, und die Verben, die jede Methode zulässt, aus den Quellen und scheitert bei einem Widerspruch, etwa einer Methode, die nur für GET erklärt ist und die ein Formular mit POST aufruft, was Frappe mit „Not permitted“ ablehnt; ein Site-Test ruft die Methoden des Dialogs Modell-Einrichtung, des Versuchs, der Hinweise, der Werteauswahl der Bedingungen und des Hochladens von Belegen über die HTTP-Schicht mit dem Verb auf, das die Skripte benutzen.
 
 ### Hinzugefügt
 

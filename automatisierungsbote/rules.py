@@ -275,7 +275,7 @@ def _locked(rule: str):
 	return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def change_state(rule: str, change: str, reason: str = "") -> str:
 	"""Suspend, resume or retire a released version, or discard a draft; returns the new state."""
 	doc = _locked(rule)
@@ -296,7 +296,7 @@ def change_state(rule: str, change: str, reason: str = "") -> str:
 	return doc.state
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def change_mode(rule: str, mode: str, reason: str = "") -> str:
 	"""Change the mode of a version with a reason; to automatic only from shadow when the gate passes."""
 	doc = _locked(rule)
@@ -386,7 +386,7 @@ def gate(rule: str) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def amend(rule: str) -> str:
 	"""A new version of the key as a draft, with the content of this version and the next version number; returns
 	its name. The version amended stays as it is until the new one is released."""

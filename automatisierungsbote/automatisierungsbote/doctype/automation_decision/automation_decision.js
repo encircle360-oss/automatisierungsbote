@@ -681,7 +681,7 @@ function ask(frm, method, title) {
 // Without it in time, the form says that a reload shows it under What happened.
 function offer_later(frm, tries) {
 	const name = frm.doc.name;
-	frappe.call({ method: DECISIONS + ".later_decision", args: { decision: name } }).then(({ message }) => {
+	frappe.call({ method: DECISIONS + ".later_decision", args: { decision: name }, type: "GET", quiet: true, silent: true }).then(({ message }) => {
 		if (frm.doc.name !== name) {
 			return;
 		}

@@ -165,6 +165,7 @@ testpaths = [
     "automatisierungsbote/tests/test_documents_upload_script.py",
     "automatisierungsbote/tests/test_layout.py",
     "automatisierungsbote/tests/test_scripts.py",
+    "automatisierungsbote/tests/test_request_verbs.py",
     "automatisierungsbote/tests/test_about_files.py",
     "automatisierungsbote/tests/test_app_files.py",
     "automatisierungsbote/tests/test_doctype_files.py",
