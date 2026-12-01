@@ -39,6 +39,23 @@ class WaitingDraftTest(TestCase):
 		self.assertFalse([text for text in texts(happened()) if "draft" in text.lower()])
 
 
+class LeftDraftTest(TestCase):
+	def test_a_draft_that_stays_after_the_proposal_was_rejected_is_named(self):
+		items = happened(
+			review="Rejected",
+			reviewed_by="anna@example.com",
+			reviewed_at=datetime(2026, 12, 3, 9, 0),
+			review_reason="Not needed",
+			**DRAFT,
+		)
+		found = [item for item in items if item["link"] == LINK]
+		self.assertEqual([item["text"] for item in found], ["The draft stands as a person left it:"])
+
+	def test_a_decision_without_a_named_draft_leaves_none(self):
+		items = happened(review="Rejected", reviewed_by="anna@example.com", review_reason="Not needed")
+		self.assertFalse([item for item in items if item["link"] == LINK])
+
+
 class SubmittedDraftTest(TestCase):
 	def test_a_draft_submitted_as_proposed_says_so_and_agrees(self):
 		items = happened(
@@ -117,6 +134,7 @@ class SentencesTest(TestCase):
 			"The draft was submitted as proposed, so the decision agrees.",
 			"The draft was submitted with changes, so the decision disagrees.",
 			"The submitted draft differs from the proposal in:",
+			"The draft stands as a person left it:",
 			"{field}: proposed {proposed}, submitted {submitted}",
 			"nothing",
 		):

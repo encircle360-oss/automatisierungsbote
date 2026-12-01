@@ -11,6 +11,10 @@ and automatic, an executed action.
   parameters name no longer fits (`parameter_links`). Every call into a pack runs in a
   savepoint of its own; the decision and the execution share one, so that a failed execution leaves no half of it
   behind and the decision becomes a proposal with the error as its reason.
+  An action that works on a draft (`registry.Draft`) has its draft made when the decision is recorded, in the modes
+  Proposal and Automatic, and submitted only in the mode Automatic when every check passed; a draft an earlier
+  evaluation made is prepared again in place when nobody changed it and left as it is when somebody did
+  (`core.drafts`), and a draft the case no longer has a use for is discarded when nobody changed it.
   The job never raises: an error of the engine itself rolls back what the job did and leaves an Error Log entry
   with ids only.
 - `sweep` runs every 15 minutes (hooks.scheduler_events). It schedules the first evaluation of every document a
@@ -18,7 +22,8 @@ and automatic, an executed action.
   decision by hand that was undone, oldest first and in bounded batches; it evaluates again the documents
   whose latest decision is open (`_recheck`), without writing, and records the next generation only when the result
   differs in substance (`core.recheck`); and it asks the comparers of the packs about shadow decisions that are not
-  compared yet, and again about those whose compared document is gone.
+  compared yet, and again about those whose compared document is gone; and it settles the decisions whose draft a
+  person submitted, deleted or cancelled (`_settle_drafts`).
 - `reevaluate` is for the reviewer and the manager in the desk, `run_sweep` and `health` for the manager.
 
 A generation is the count of the evaluations of one document. The hook and the sweep ask for generation 1 of a
@@ -58,6 +63,7 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 )
 from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.decision import Decision, StoredCall, Subject
+from automatisierungsbote.core.drafts import DraftState, Step, plan, rejection
 from automatisierungsbote.core.evaluation import (
 	ENGINE_EVENTS,
 	FAILURE_CODES,
@@ -76,18 +82,19 @@ from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.questions import TIMEOUT_LIMIT
 from automatisierungsbote.core.recheck import differs, rechecked
-from automatisierungsbote.core.registry import MAX_READINGS, Kind, Registry, Trigger
-from automatisierungsbote.core.results import Reason
+from automatisierungsbote.core.registry import MAX_READINGS, Action, Kind, Registry, RegistryError, Trigger
+from automatisierungsbote.core.results import Comparison, Reason
 from automatisierungsbote.core.rules import RuleRef, condition_fact_types
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 from automatisierungsbote.records.decisions import (
 	PERSON,
+	document_reference,
 	next_generation,
 	recheck_problem,
 	reevaluation_problem,
 )
 from automatisierungsbote.records.reports import last_mode_change
-from automatisierungsbote.records.rules import model_step_of, rule_from_fields
+from automatisierungsbote.records.rules import model_step_of, rule_from_fields, rule_name
 from automatisierungsbote.records.settings import scope_problem
 from automatisierungsbote.records.values import (
 	AGREEMENTS,
@@ -161,6 +168,8 @@ SWEEP = "automatisierungsbote_sweep"
 RECHECK = "automatisierungsbote_recheck"
 MODE_CHANGE = "automatisierungsbote_mode_change"
 COMPARE = "automatisierungsbote_compare"
+DRAFT = "automatisierungsbote_draft"
+SETTLE = "automatisierungsbote_settle"
 
 
 def _logger():
@@ -594,19 +603,181 @@ def _standing(subject_type: str, subject: str) -> bool:
 	)
 
 
+@dataclass(frozen=True)
+class _Draft:
+	"""What the engine does about the draft of the decision it records: the action, the draft an earlier decision made
+	and the decision that names it (`existing`, `holder`), and the draft the decision names once it is recorded
+	(`reference`: the draft kept or the one made for a proposal; none for a decision that is executed, which makes and
+	submits its draft in its execution)."""
+
+	action: Action
+	existing: dict[str, str] | None = None
+	holder: str | None = None
+	reference: dict[str, str] | None = None
+
+
+def _reference(row) -> dict[str, str] | None:
+	return {"doctype": row.compared_type, "name": row.compared_document} if row else None
+
+
+def _draft_action(registry: Registry, decision: Decision) -> Action | None:
+	"""The action of the one rule a decision rests on, when it works on a draft."""
+	if len(decision.rules) != 1:
+		return None
+	ref = decision.rules[0]
+	name = frappe.db.get_value(RULE, rule_name(ref.key, ref.version), "action")
+	try:
+		action = registry.action(name) if name else None
+	except RegistryError:
+		return None
+	return action if action is not None and action.draft is not None else None
+
+
+def _wants_draft(registry: Registry, decision: Decision) -> bool:
+	"""Whether the draft of a decision is made: when it is executed, and for a proposal a person could confirm, which
+	is one with a preview and no failed check that protects the books."""
+	if decision.execute:
+		return True
+	if decision.mode != Mode.PROPOSAL or decision.outcome != Outcome.PROPOSAL or not decision.preview:
+		return False
+	confirmation = registry.confirmation_checks()
+	return all(result.passed or result.check in confirmation for result in decision.checks)
+
+
+def _with_reason(decision: Decision, reason: Reason) -> Decision:
+	"""The decision with one more reason; one that was to be executed becomes a proposal."""
+	if decision.execute:
+		return withheld(decision, reason)
+	return replace(decision, reasons=(*decision.reasons, reason))
+
+
+def _earlier_draft(registry: Registry, subject: Subject, key: str):
+	"""The decision of a document that still waits for the draft it names, after the decisions whose draft a person
+	submitted, deleted or cancelled have been settled; None when there is none."""
+	found = None
+	for row in decisions.open_drafts(subject.document_type, subject.name):
+		try:
+			settled = _settle_draft(registry, row)
+		except Exception as error:
+			_log("comparison_failed", subject=key, record=row.name, error=type(error).__name__)
+			settled = False
+		if not settled and found is None:
+			found = row
+	return found
+
+
+def _drafted(
+	registry: Registry, decision: Decision, earlier, company: str, key: str
+) -> tuple[Decision, _Draft | None]:
+	"""What happens to the draft of the case when `decision` is recorded. A case that wants no draft (another action,
+	another mode, a failed check, a document handled already) gets none, and the draft of an earlier decision is
+	released. Otherwise a draft nobody changed is prepared again in place and a draft a person changed is left as it
+	is, with the reason `draft_changed` and nothing submitted. A proposal gets its draft made here, so that a failure
+	is a reason of the decision; an executed decision gets it from its execution."""
+	action = _draft_action(registry, decision)
+	subject = decision.subject
+	if (
+		action is None
+		or _standing(subject.document_type, subject.name)
+		or not _wants_draft(registry, decision)
+	):
+		return decision, None
+	existing = _reference(earlier)
+	state, changed = (
+		decisions.draft_stand((earlier.compared_type, earlier.compared_document), acting_user(company))
+		if earlier
+		else (None, False)
+	)
+	chosen = plan(state, changed=changed)
+	holder = earlier.name if earlier else None
+	if chosen.step == Step.STOP:
+		return _with_reason(decision, chosen.reason), None  # type: ignore[arg-type]
+	if chosen.step == Step.KEEP:
+		return _with_reason(decision, chosen.reason), _Draft(action, existing, holder, existing)  # type: ignore[arg-type]
+	prepared = existing if chosen.step == Step.REFRESH else None
+	if decision.execute:
+		return decision, _Draft(action, prepared, holder)
+	made = _prepare(action, decision, prepared, key)
+	if isinstance(made, Reason):
+		return _with_reason(decision, made), None
+	return decision, _Draft(action, prepared, holder, made)
+
+
+def _prepare(action: Action, decision: Decision, existing, key: str) -> dict[str, str] | Reason:
+	"""The draft of a proposal, made or brought up to date as the acting user in a savepoint of its own; the reason
+	`draft_failed` when the action could not."""
+	count = _message_count()
+	frappe.db.savepoint(DRAFT)
+	try:
+		reference = action.draft.prepare(freeze(decision.preview), existing)  # type: ignore[union-attr]
+		doctype, name = document_reference(reference)
+	except Exception as error:
+		if not rollback_to(DRAFT):
+			raise
+		_drop_messages(count)
+		_log("draft_failed", subject=key, generation=decision.generation, error=type(error).__name__)
+		return Reason("draft_failed", _detail(error))
+	frappe.db.release_savepoint(DRAFT)
+	return {"doctype": doctype, "name": name}
+
+
+def _take(record: str, work: _Draft, earlier, key: str) -> None:
+	"""Has the decision just recorded name its draft, with a note on the draft that names the decision, and takes the
+	draft over from the decision that named it before; a draft that is not the one the earlier decision named is
+	released with it."""
+	if work.reference is not None:
+		decisions.record_draft(record, work.reference)
+		if work.reference != work.existing:
+			decisions.note_draft(
+				(work.reference["doctype"], work.reference["name"]), record, messages.DRAFT_NOTE
+			)
+		_log("draft_named", subject=key, record=record)
+	if work.holder and work.reference == work.existing:
+		decisions.forget_draft(work.holder)
+	elif work.holder and work.reference is not None:
+		_release(earlier, key)
+
+
+def _release(earlier, key: str) -> None:
+	"""Lets go of the draft of an earlier decision that the case has no use for any more: an open draft nobody changed
+	is discarded; any other stays, named by its decision. Never raises."""
+	if earlier is None:
+		return
+	try:
+		released = decisions.release_draft(
+			earlier.name,
+			(earlier.compared_type, earlier.compared_document),
+			earlier.company,
+			why=messages.DRAFT_DISCARD_SETTLED,
+		)
+	except Exception as error:
+		_log("draft_failed", subject=key, record=earlier.name, error=type(error).__name__)
+		return
+	_log("draft_released" if released else "draft_kept", subject=key, record=earlier.name)
+
+
 def _decide(registry: Registry, evaluated: Evaluated, company: str, key: str) -> str | None:
 	decision = evaluated.decision
 	subject = decision.subject
+	earlier = _earlier_draft(registry, subject, key)
 	if decision.execute and _standing(subject.document_type, subject.name):
 		decision = withheld(decision, Reason("subject_handled"))
 	frappe.db.savepoint(RECORD)
+	work = None
 	try:
+		decision, work = _drafted(registry, decision, earlier, company, key)
 		record = decisions.record(decision, company=company)
 	except decisions.DecisionExists:
+		if work is not None:
+			rollback_to(RECORD)
 		_log("decision_exists", subject=key, generation=decision.generation)
 		return None
+	if work is None:
+		_release(earlier, key)
+	else:
+		_take(record, work, earlier, key)
 	if decision.execute:
-		record, decision = _execute(registry, record, decision, evaluated, company, key)
+		record, decision = _execute(registry, record, decision, evaluated, company, key, work)
 	_log(
 		"decided",
 		subject=key,
@@ -636,9 +807,16 @@ def _callbacks_kept() -> Iterator[Callable[[], None]]:
 
 
 def _execute(
-	registry: Registry, record: str, decision: Decision, evaluated: Evaluated, company: str, key: str
+	registry: Registry,
+	record: str,
+	decision: Decision,
+	evaluated: Evaluated,
+	company: str,
+	key: str,
+	work: _Draft | None = None,
 ) -> tuple[str, Decision]:
-	"""Executes the action of a certain decision as the acting user. When it fails, the decision and everything the
+	"""Executes the action of a certain decision as the acting user. An action that works on a draft makes its draft
+	here, or brings the one of the case up to date, and submits it. When it fails, the decision and everything the
 	action did are rolled back together and the decision is recorded again as a proposal with the error; nothing is
 	tried again."""
 	count = _message_count()
@@ -647,8 +825,14 @@ def _execute(
 			action = registry.action(evaluated.action)
 			rule = frappe.db.get_value(DECISION, record, "rule")
 			parameter_links.refuse_execution(action.parameters, rule, company)
-			reference = action.execute(evaluated.preview)
+			if action.draft is None:
+				reference = action.execute(evaluated.preview)
+			else:
+				existing = work.existing if work else None
+				reference = action.draft.submit(action.draft.prepare(evaluated.preview, existing))
 			decisions.record_execution(record, reference)
+			if action.draft is not None:
+				_submitted(record, reference, work)
 			return record, decision
 		except Exception as error:
 			if not rollback_to(RECORD):
@@ -658,6 +842,17 @@ def _execute(
 			_log("execution_failed", subject=key, generation=decision.generation, error=type(error).__name__)
 			failed = withheld(decision, Reason("execution_failed", _detail(error)))
 			return decisions.record(failed, company=company), failed
+
+
+def _submitted(record: str, reference: object, work: _Draft | None) -> None:
+	"""A draft the engine submitted: a note on it that names the decision, unless the draft is the one an earlier
+	decision made, which already has one; the earlier decision no longer names it."""
+	doctype, name = document_reference(reference)
+	existing = work.existing if work else None
+	if existing is None or existing != {"doctype": doctype, "name": name}:
+		decisions.note_draft((doctype, name), record, messages.DRAFT_NOTE)
+	if work is not None and work.holder:
+		decisions.forget_draft(work.holder)
 
 
 def _detail(error: Exception) -> str:
@@ -687,6 +882,7 @@ def sweep() -> None:
 	try:
 		_compare_pending(registry, COMPARISON_BATCH)
 		_compare_again(registry, COMPARISON_BATCH)
+		_settle_drafts(registry, COMPARISON_BATCH)
 	except Exception as error:
 		_log("sweep_failed", step="comparison", error=type(error).__name__)
 
@@ -1356,6 +1552,111 @@ def _compare(registry: Registry, row, *, again: bool = False) -> bool:
 	return True
 
 
+# Drafts
+
+
+def _pending_drafts(limit: int, company: str | None = None) -> list:
+	"""The decisions of an action that works on a draft that still wait for it: proposals that are not executed,
+	reviewed or compared and name a draft, oldest first."""
+	decision = frappe.qb.DocType(DECISION)
+	query = (
+		frappe.qb.from_(decision)
+		.where(decision.mode == MODES[Mode.PROPOSAL])
+		.where(decision.executed == 0)
+		.where(decision.review.isnull() | (decision.review == ""))
+		.where(decision.compared_document.isnotnull() & (decision.compared_document != ""))
+		.where(decision.rule.isnotnull() & (decision.rule != ""))
+		.where(
+			decision.shadow_agreement.isnull()
+			| (decision.shadow_agreement == "")
+			| (decision.shadow_agreement == AGREEMENTS[None])
+		)
+	)
+	if company:
+		query = query.where(decision.company == company)
+	return (
+		query.select(
+			decision.name,
+			decision.subject_type,
+			decision.subject,
+			decision.company,
+			decision.rule,
+			decision.preview,
+			decision.compared_type,
+			decision.compared_document,
+		)
+		.orderby(decision.creation)
+		.orderby(decision.name)
+		.limit(limit)
+		.run(as_dict=True)
+	)
+
+
+def _draft_comparison(registry: Registry, row, document, key: str) -> Comparison | None:
+	"""What the comparer of the rule's trigger says about the draft a person submitted, or None when it has no way to
+	say; raises `StepFailed` when it fails or answers with something else."""
+	trigger = frappe.db.get_value(RULE, row.rule, "rule_trigger")
+	comparer = registry.comparer_for(trigger) if trigger else None
+	if comparer is None or comparer.compare_draft is None:
+		return None
+	preview = freeze(restore(json.loads(row.preview)))
+	result = _step(key, "comparison", partial(comparer.compare_draft, document, preview))
+	if not isinstance(result, Comparison):
+		raise StepFailed("comparison", type(result).__name__)
+	return result
+
+
+def _settle_draft(registry: Registry, row) -> bool:
+	"""Settles the decision whose draft a person submitted, deleted or cancelled. A draft that was deleted or
+	cancelled counts as rejected; a draft that was submitted is compared with the proposal, which names the fields
+	that differ, and the decision records it as executed by that person. Returns False while the draft is open or
+	the comparison is still pending."""
+	key = _key(row.subject_type, row.subject)
+	user = acting_user(row.company)
+	draft = (row.compared_type, row.compared_document)
+	state, _changed = decisions.draft_stand(draft, user)
+	code = rejection(state)
+	if code:
+		done = decisions.record_draft_rejected(row.name, code, draft, by=user)
+		_log("draft_rejected", subject=key, record=row.name, reason=code)
+		return done
+	if state == DraftState.OPEN:
+		return False
+	with _as(user):
+		document = frappe.get_doc(*draft)
+		comparison = _draft_comparison(registry, row, document, key)
+	if comparison is not None and comparison.agreed is None:
+		return False
+	done = decisions.record_draft_submitted(
+		row.name, comparison, draft, by=document.modified_by, at=document.modified
+	)
+	_log(
+		"draft_submitted",
+		subject=key,
+		record=row.name,
+		agreement=str(comparison.agreement) if comparison else None,
+		reason=comparison.reason.code if comparison else None,
+	)
+	return done
+
+
+def _settle_drafts(registry: Registry, limit: int, company: str | None = None) -> int:
+	"""Settles the decisions that wait for a draft, at most `limit`, oldest first; returns how many it settled. One
+	that fails is logged and asked again by the next sweep."""
+	settled = 0
+	for row in _pending_drafts(limit, company):
+		frappe.db.savepoint(SETTLE)
+		try:
+			done = _settle_draft(registry, row)
+		except Exception as error:
+			rollback_to(SETTLE)
+			_log("comparison_failed", record=row.name, error=type(error).__name__)
+			continue
+		frappe.db.release_savepoint(SETTLE)
+		settled += done
+	return settled
+
+
 # The desk
 
 
@@ -1395,7 +1696,8 @@ def run_sweep(company: str) -> dict:
 		"changed": changed,
 		"evaluated_again": _evaluate_after_mode_change(registry, company),
 		"compared": _compare_pending(registry, COMPARISON_BATCH, company)
-		+ _compare_again(registry, COMPARISON_BATCH, company),
+		+ _compare_again(registry, COMPARISON_BATCH, company)
+		+ _settle_drafts(registry, COMPARISON_BATCH, company),
 	}
 
 
