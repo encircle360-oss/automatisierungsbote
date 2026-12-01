@@ -406,6 +406,7 @@ def invoice_values(name: str) -> dict[str, Any]:
 				"discount_amount": item.discount_amount,
 				"rate": item.rate,
 				"expense_account": item.expense_account,
+				"item_tax_template": item.item_tax_template,
 				"amount": item.amount,
 			}
 			for item in document.get("items")

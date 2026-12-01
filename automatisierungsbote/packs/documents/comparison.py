@@ -104,6 +104,7 @@ def _item_differences(
 		_amount_difference(f"{prefix}: discount", want.get("discount_amount"), have.get("discount_amount")),
 		_difference(f"{prefix}: price", want.get("rate"), have.get("rate")),
 		_difference(f"{prefix}: account", want.get("expense_account"), have.get("expense_account")),
+		_difference(f"{prefix}: tax template", want.get("item_tax_template"), have.get("item_tax_template")),
 		_difference(f"{prefix}: amount", want.get("amount"), have.get("amount")),
 	]
 
