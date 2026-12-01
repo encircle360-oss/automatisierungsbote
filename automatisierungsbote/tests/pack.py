@@ -42,9 +42,9 @@ LENGTH = "note.length"
 ACTION = "todo.create"
 CHECK = "todo.described"
 TEMPLATE = "note.summary"
-INSERTED_TRIGGER = "note.inserted"
-"""A trigger on the insert of a Note, which has no company and no date: the content names the company and the
-date of expiry is the date, the way a pack computes them for a document type of that kind."""
+INSERTED_TRIGGER = "todo.inserted"
+"""A trigger on the insert of a ToDo, which has no company: the description names the company and the due date is
+the date, the way a pack computes them for a document type of that kind."""
 TRANSACTION_TRIGGER = "transaction.submitted"
 TRANSACTION_PROVIDER = "transaction.facts"
 DESCRIPTION = "transaction.description"
@@ -273,31 +273,35 @@ def register_links(registry: Registry) -> None:
 	)
 
 
-def note_company(document) -> str | None:
-	return (document.content or "").strip() or None
+def todo_company(document) -> str | None:
+	return (document.description or "").strip() or None
 
 
-def note_date(document):
-	return document.expire_notice_on
+def todo_date(document):
+	return document.date
 
 
-def notes_of(company: str, start):
-	"""The query of the sweep for the notes of a company that expire from `start`."""
-	table = frappe.qb.DocType("Note")
-	return frappe.qb.from_(table).where(table.content == company).where(table.expire_notice_on >= start)
+def todos_of(company: str, start):
+	"""The query of the sweep for the ToDos of a company that are due from `start`."""
+	table = frappe.qb.DocType("ToDo")
+	return frappe.qb.from_(table).where(table.description == company).where(table.date >= start)
 
 
-def register_inserted(registry: Registry, *, missed=notes_of) -> None:
-	"""The trigger on the insert of a Note with a computed company and date, beside the declarations of
+def applies_to_todo(document) -> bool:
+	return document.doctype == "ToDo"
+
+
+def register_inserted(registry: Registry, *, missed=todos_of) -> None:
+	"""The trigger on the insert of a ToDo with a computed company and date, beside the declarations of
 	`register`."""
 	registry.declare(
 		Trigger(
 			INSERTED_TRIGGER,
-			"Note",
+			"ToDo",
 			"after_insert",
-			applies,
-			company_of=note_company,
-			date_of=note_date,
+			applies_to_todo,
+			company_of=todo_company,
+			date_of=todo_date,
 			missed=missed,
 		),
 		pack=NAME,
@@ -305,7 +309,7 @@ def register_inserted(registry: Registry, *, missed=notes_of) -> None:
 
 
 def inserted_registry(**replacements) -> Registry:
-	"""The registry of the engine tests with the trigger on the insert of a Note; a test may replace the query of
+	"""The registry of the engine tests with the trigger on the insert of a ToDo; a test may replace the query of
 	its sweep."""
 	built = engine_registry()
 	register_inserted(built, **replacements)
