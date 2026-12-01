@@ -139,14 +139,18 @@ class InvoiceRecord:
 	text: str = ""
 
 	@property
+	def original_number(self) -> str:
+		"""The number the text of an opening invoice starts with, as written, where it is long enough to be one
+		and has a digit; else empty."""
+		first = self.text.split(" ")[0]
+		return first if re.search(r"\d", first) and len(key(first)) >= MIN_NUMBER_LENGTH else ""
+
+	@property
 	def keys(self) -> frozenset[str]:
-		"""The forms of the invoice that count as its number: its quoted number, the name of its document and, when
-		its text starts with a long enough number, that number."""
-		first = _alnum(self.text.split(" ")[0])
-		found = {_alnum(self.number), _alnum(self.document)}
-		if re.search(r"\d", first) and len(first) >= MIN_NUMBER_LENGTH:
-			found.add(first)
-		return frozenset(key for key in found if key)
+		"""The forms of the invoice that count as its number: its quoted number, the name of its document and the
+		original number of its text."""
+		found = {key(self.number), key(self.document), key(self.original_number)}
+		return frozenset(item for item in found if item)
 
 
 @dataclass(frozen=True)
@@ -188,8 +192,8 @@ def _fold(text: str) -> str:
 	return text.casefold().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
 
 
-def _alnum(text: str) -> str:
-	"""A text as a key: lower case, umlauts as two letters, only letters and digits."""
+def key(text: str) -> str:
+	"""A number or a text as a key: lower case, umlauts as two letters, only letters and digits."""
 	return re.sub(r"[^a-z0-9]+", "", _fold(text))
 
 
@@ -232,7 +236,7 @@ def _invoice_entries(
 	account_parties: Collection[str],
 	proposal: Proposal | None,
 ) -> list[dict[str, object]]:
-	named_by_rules = {_alnum(number) for number in proposal.numbers} if proposal else set()
+	named_by_rules = {key(number) for number in proposal.numbers} if proposal else set()
 	settled = set(paid)
 	listed = []
 	for invoice in invoices:
@@ -249,7 +253,7 @@ def _invoice_entries(
 			continue
 		age = (day - invoice.invoice_date).days
 		reasons, score = [], 0
-		if any(len(key) >= MIN_NUMBER_LENGTH and key in blob for key in keys):
+		if any(len(item) >= MIN_NUMBER_LENGTH and item in blob for item in keys):
 			reasons.append(NUMBER_IN_TEXT)
 			score += 10
 		if amount in (abs(invoice.gross), invoice.outstanding) and age <= MAX_AGE_AMOUNT:
@@ -471,7 +475,7 @@ def build(
 		deposit=deposit,
 		amount=abs(amount),
 		currency=currency,
-		blob=_alnum(text),
+		blob=key(text),
 		text_words=set(_words(text)),
 		paid=paid,
 		paid_before=paid_before,
