@@ -682,9 +682,10 @@ class StartCompanyTest(IntakeTestCase):
 		return mock.patch.object(intake_site, "default_company", return_value=company)
 
 	def test_a_file_in_the_intake_starts_in_the_default_company_of_its_uploader(self):
-		with self.default(self.other), self.scheduled():
-			name = make_file("a.pdf", intake.INTAKE)
-		self.assertEqual(intake_site.company_of(self.document(name)), self.other)
+		with self.default(self.other):
+			with self.scheduled():
+				name = make_file("a.pdf", intake.INTAKE)
+			self.assertEqual(intake_site.company_of(self.document(name)), self.other)
 		with self.default(self.company):
 			self.assertEqual(intake_site.company_of(self.document(name)), self.company)
 
@@ -706,10 +707,11 @@ class StartCompanyTest(IntakeTestCase):
 		self.assertTrue(any("default company of the person" in text for text in comments))
 
 	def test_an_entry_of_the_upload_queue_starts_in_the_default_company_of_the_person_who_uploaded_it(self):
-		with self.default(self.other), self.scheduled() as scheduled:
-			_entry, file = make_entry()
-		self.assertEqual(scheduled, [("File", file, 1)])
-		self.assertEqual(intake_site.company_of(self.document(file)), self.other)
+		with self.default(self.other):
+			with self.scheduled() as scheduled:
+				_entry, file = make_entry()
+			self.assertEqual(scheduled, [("File", file, 1)])
+			self.assertEqual(intake_site.company_of(self.document(file)), self.other)
 
 	def test_an_entry_whose_uploader_has_no_default_among_the_companies_waits_and_says_why(self):
 		with self.default(None), self.scheduled() as scheduled:
@@ -729,11 +731,12 @@ class StartCompanyTest(IntakeTestCase):
 		self.assertEqual(intake_site.default_company(document), erpnext.get_default_company(document.owner))
 
 	def test_the_sweep_of_each_company_takes_the_files_that_start_in_it_and_not_the_others(self):
-		with self.default(self.other), self.scheduled():
-			mine = make_file("1.pdf", intake.INTAKE)
-			_entry, queued = make_entry()
-		self.assertEqual(sorted(self.missed(self.other)), sorted([mine, queued]))
-		self.assertEqual(self.missed(self.company), [])
+		with self.default(self.other):
+			with self.scheduled():
+				mine = make_file("1.pdf", intake.INTAKE)
+				_entry, queued = make_entry()
+			self.assertEqual(sorted(self.missed(self.other)), sorted([mine, queued]))
+			self.assertEqual(self.missed(self.company), [])
 		with self.default(self.company):
 			self.assertEqual(sorted(self.missed(self.company)), sorted([mine, queued]))
 			self.assertEqual(self.missed(self.other), [])
