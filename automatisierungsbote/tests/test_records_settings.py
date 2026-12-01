@@ -11,6 +11,7 @@ from automatisierungsbote.records.settings import (
 	acting_user_problem,
 	model_identity,
 	model_open_to,
+	model_set_identity,
 	scope_problem,
 )
 
@@ -77,6 +78,17 @@ class ModelTest(TestCase):
 		for model_id in (None, "", "  "):
 			with self.subTest(model_id=model_id):
 				self.assertEqual(model_identity("Example Model", model_id), "Example Model")
+
+	def test_the_models_of_a_company_are_recorded_as_a_set_and_one_model_as_it_always_was(self):
+		first, second = "First Model (custom/first-1)", "Second Model (custom/second-1)"
+		self.assertEqual(model_set_identity((first,)), first)
+		self.assertEqual(model_set_identity((first, second)), f"{first} + {second}")
+		self.assertEqual(model_set_identity((second, first)), model_set_identity((first, second)))
+		self.assertEqual(model_set_identity((first, first)), first)
+		self.assertEqual(model_set_identity((first, "", second)), model_set_identity((first, second)))
+		self.assertEqual(model_set_identity(("", "")), "")
+		self.assertEqual(model_set_identity(()), "")
+		self.assertNotEqual(model_set_identity((first, second)), model_set_identity((first,)))
 
 	def test_a_model_without_roles_is_open_to_every_user_and_one_with_roles_to_those_holding_one(self):
 		self.assertTrue(model_open_to([], [ENGINE]))
