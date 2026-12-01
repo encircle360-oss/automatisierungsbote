@@ -416,18 +416,23 @@ def _earlier(lines: Sequence[HistoryLine], before: date | None) -> tuple[History
 	return history.earlier_lines(lines, before) if before else ()
 
 
+def _history_entry(line: HistoryLine, account: Callable[[str], str], tax: Callable[[str], str]) -> str:
+	net = "-" if line.net is None else format(line.net, "f")
+	columns = (
+		line.posted.isoformat(),
+		line.text[:HISTORY_TEXT_LENGTH],
+		account(line.account),
+		tax(line.tax_case),
+	)
+	return " | ".join((*columns, f"net {net}"))
+
+
 def supplier_history(prepared: Prepared, context: Context) -> str:
 	"""The latest earlier lines of the supplier, strictly before the date of the document, each as `date | text |
 	account | tax case | net`, as JSON."""
 	account, tax = _display(context)
 	shown = _earlier(context.supplier_lines, _before(prepared))[-SUPPLIER_LINES_SHOWN:]
-	return _dump(
-		[
-			f"{line.posted.isoformat()} | {line.text[:HISTORY_TEXT_LENGTH]} | {account(line.account)} | "
-			f"{tax(line.tax_case)} | net {'-' if line.net is None else format(line.net, 'f')}"
-			for line in shown
-		]
-	)
+	return _dump([_history_entry(line, account, tax) for line in shown])
 
 
 def company_history(prepared: Prepared, context: Context) -> str:
