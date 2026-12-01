@@ -252,7 +252,9 @@ class SettleTest(IntakeTestCase):
 		folder = self.folder(f"{intake.INTAKE}/Hand {MARKER['value']}")
 		with self.scheduled():
 			for number in range(4):
-				make_file(f"{number}.pdf", folder, INVOICE if number % 2 else PDF)
+				make_file(
+					*((f"{number}.xml", folder, INVOICE) if number % 2 else (f"{number}.pdf", folder, PDF))
+				)
 		lead, *members = self.tie(folder)
 		self.assertTrue(intake_site.applies(self.document(lead)))
 		self.assertEqual([intake_site.applies(self.document(name)) for name in members], [False] * 3)
