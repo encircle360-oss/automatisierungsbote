@@ -25,6 +25,17 @@ The job `automatisierungsbote.engine.evaluate` runs in the default queue with th
 7. Derives the verdict with the core and, when the verdict is a proposal of one deterministic rule and a cross-check rule applies, asks that rule to confirm the proposal ([The order of evaluation with a cross-check](#the-order-of-evaluation-with-a-cross-check)). Records the decision through the decision log.
 8. Executes the action when, and only when, the verdict says so.
 
+### What Shadow means
+
+A rule in the mode Shadow never changes what a person sees or what is booked: the decision of a case, its proposal, its booking and its reasons are those of the rules in the other modes alone, exactly as if the rules in Shadow did not exist. What such a rule would have done is recorded **beside** that decision, as a decision of its own in the mode Shadow whose subject is the decision of the case (one for each rule that has a result: a rule that does not match leaves none). It is compared later with what was finally booked, like any shadow decision, and counts for the gate of its rule. It is evaluated after the decision of the case is fixed, so a proposal never waits for it. How each kind of rule is evaluated for that:
+
+- a rule without a model step is evaluated on its own, as the only rule: its result is its own verdict;
+- a fallback rule is evaluated with the rules of the other modes, so that it yields to them as it would in production and leaves no result where one of them takes the case;
+- a cross-check is asked for a case whose result is a proposal and records whether its answer would have confirmed it;
+- a rule with a model step is asked for every case that waits for a person, one question for all of them where they share the template, the version and the name of the answer; the stored readings of an earlier call that fit are used again.
+
+Where no rule in another mode has a result for a case (none matches or could match), there is nothing to change: the decision of the case is that of the rules in Shadow and the rules without a model step, a shadow decision nobody is shown, as before. The results beside a decision never count as decisions about the document: the sweep and the review queue do not see them, and the reports name the document they are about.
+
 ### The order of evaluation with a cross-check
 
 A rule with a model step can be declared a **cross-check**: it is asked about the proposal the deterministic rules left for a case, to confirm it ([Model steps](model-steps.md#cross-check-of-a-proposal)). The order of the evaluation (`core/evaluation.py`) is:
@@ -35,7 +46,7 @@ A rule with a model step can be declared a **cross-check**: it is asked about th
 4. Of the cross-check rules whose conditions match or wait for their answer, the first in the order of the rules everywhere in the engine (key, then version) is asked; the others yield with `cross_check_yields`. The facts are collected again from the providers that take a proposal (`FactProvider.with_proposal`), so that the proposal is one of the candidates of the question. The question, its readings and the models are those of any model step, and a re-evaluation reads the stored readings instead of asking again.
 5. The answer **confirms** the proposal when it is settled, the action of the cross-check rule builds a preview from it that books what the proposal books (`Comparer.same_booking`), and the conditions of the cross-check rule hold on the facts with the answer, among which is `<answer as>.confirms_proposal`. Then the proposal is judged again as if the cross-check rule had given the mode: the checks of the proposal, its unknown facts and the master switch still apply, but not the mode of the deterministic rule and not the cap of a fallback action.
    - Mode Automatic: executed, with the action and the preview of the deterministic rule; the decision rests on the deterministic rule. The hit-rate gate that already exists decides first: a cross-check whose gate is not met for the models counts as Shadow, with `gate_not_met_for_models`.
-   - Mode Shadow: a shadow decision of the cross-check rule (nothing is executed), with the proposal as its preview. The shadow comparison with what a person books counts for the gate of the cross-check rule, per rule version, template version and set of models.
+   - Mode Shadow: the proposal stays exactly as it was. The cross-check rule is asked all the same, and its result, a shadow decision with the proposal as its preview where it confirmed and a shadow decision without a preview that says why where it did not, is recorded beside the proposal ([What Shadow means](#what-shadow-means)). The comparison with what a person books counts for the gate of the cross-check rule, per rule version, template version and set of models.
    - Mode Proposal: stays a proposal of the deterministic rule, with the reason `proposal_confirmed`.
 6. Otherwise the proposal stays exactly as it was, with the reason `cross_check_not_confirmed` and its detail: `no_answer` (the model was not asked or gave no settled answer; its own reason is named too), `differs` (the answer books something else, is none, or its action built no usable preview) or `conditions` (the conditions of the cross-check rule do not hold with the answer).
 
@@ -44,8 +55,6 @@ When no deterministic rule matches, a cross-check is a rule with a model step as
 ### Rules that wait for one answer
 
 Several rules with a model step can wait for the same answer, such as the starter rules for the classes of a choice ([Classes of a choice](accounting.md#classes-of-a-choice)). Where no deterministic rule matches and every rule that matches or could match has a model step with the same template, template version and name for its answer, and at least one of them waits for the answer, the engine asks one question: the first of them in the order of the rules (key, then version) is asked, and every one of them is evaluated again on the facts with the answer. Exactly one that now matches is the rule of the case; none matching leaves the case without a rule, several matching leave it to a person (`several_rules_match`), as for any rules. A cross-check among them is a rule like the others here: nothing was proposed, so its answer confirms nothing (`<answer as>.confirms_proposal` is false). The gate of the rule that decides applies, with `gate_not_met_for_models` where it is not met. Rules with different steps are not asked together, and a case is asked at most once.
-
-A rule with a model step in the mode Shadow that is no cross-check only measures and so never changes what the other rules decide (`evaluate_case`): the case is evaluated without such rules first, and only when that leaves nothing (no rule matches or could match) are they evaluated, beside the rules without a model step and without the other rules with one, asking one question that is not asked again where a rule in another mode asked it already. Their decision is a shadow decision. Where another rule has a result the rules that measure are not asked, and the decision is exactly the one without them. A rule in the mode Shadow with no model step, and a cross-check in the mode Shadow, still take part as before: they are matches like any other, and a cross-check in Shadow replaces a proposal it confirms with its shadow decision.
 
 ### What bounds a job
 
@@ -72,7 +81,7 @@ Only the latest generation is handled: a proposal that a later evaluation of its
 ### Modes
 
 - **Off:** the rule is ignored.
-- **Shadow:** the decision is recorded with the class the rule would reach on its own, without the master switch and the checks that only decide whether a person confirms, nothing is executed, and it is not an open proposal.
+- **Shadow:** the decision is recorded with the class the rule would reach on its own, without the master switch and the checks that only decide whether a person confirms, nothing is executed, and it is not an open proposal; where another rule decides the case, the result is recorded beside that decision and changes nothing ([What Shadow means](#what-shadow-means)).
 - **Proposal:** the decision is recorded and waits in the queue of open proposals.
 - **Automatic:** the action is executed only when the case is certain and the company's Allow Automatic Execution is on; otherwise the decision is a proposal.
 

@@ -484,12 +484,25 @@ class JobTest(EngineTestCase):
 	def test_several_matching_rules_make_a_proposal(self):
 		self.settings(automatic_allowed=1)
 		transaction_rule("Automatic")
-		transaction_rule("Shadow")
+		transaction_rule("Proposal")
 		name = transaction()
 		self.evaluate(name)
 		(row,) = decisions_about(name)
 		self.assertEqual((row.outcome, row.mode, row.executed), ("Proposal", "Proposal", 0))
 		self.assertEqual(codes(row), ["several_rules_match"])
+
+	def test_a_rule_in_shadow_beside_a_rule_in_automatic_changes_nothing_and_has_its_result_beside_it(self):
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic")
+		shadow = transaction_rule("Shadow")
+		name = transaction()
+		self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.mode, row.executed), ("Certain", "Automatic", 1))
+		(beside,) = frappe.get_all(
+			DECISION, filters={"subject_type": DECISION, "subject": row.name}, fields=["mode", "rule"]
+		)
+		self.assertEqual((beside.mode, beside.rule), ("Shadow", shadow.name))
 
 	def test_a_failing_check_makes_a_proposal_with_its_reason_and_the_preview(self):
 		self.settings(automatic_allowed=1)
@@ -1606,3 +1619,63 @@ class LogTest(EngineTestCase):
 			engine._step(f"Bank Transaction:{name}", "facts", write_then_fail)
 		self.assertFalse(frappe.db.exists("ToDo", {"description": "Written by a failing provider"}))
 		self.assertEqual(engine._step(f"Bank Transaction:{name}", "facts", lambda: 3), 3)
+
+
+class ShadowBesideTest(RecheckTestCase):
+	"""A rule in the mode Shadow changes nothing a person sees: the decision of the case is that of the other rules, and
+	the result of the rule in Shadow is recorded beside it, compared like any shadow decision and counted by the gate."""
+
+	def beside(self, decision: str) -> list:
+		return frappe.get_all(
+			DECISION,
+			filters={"subject_type": DECISION, "subject": decision},
+			fields=["name", "generation", "outcome", "mode", "executed", "rule", "preview", "rule_hash"],
+			order_by="generation asc",
+		)
+
+	def evaluated(self):
+		visible_rule = transaction_rule("Proposal", company=self.company)
+		shadow_rule = transaction_rule("Shadow", company=self.company, title="A second look")
+		with self.scheduled():
+			name = transaction(company=self.company)
+		engine.evaluate("Bank Transaction", name, 1)
+		return visible_rule, shadow_rule, name
+
+	def test_the_decision_is_that_of_the_rule_in_proposal_and_the_shadow_result_is_beside_it(self):
+		visible_rule, shadow_rule, name = self.evaluated()
+		(decision,) = decisions_about(name)
+		self.assertEqual((decision.outcome, decision.mode, decision.executed), ("Proposal", "Proposal", 0))
+		self.assertEqual(codes(decision), ["mode_proposal"])
+		self.assertEqual(frappe.db.get_value(DECISION, decision.name, "rule"), visible_rule.name)
+		(result,) = self.beside(decision.name)
+		self.assertEqual(
+			(result.outcome, result.mode, result.executed, result.rule),
+			("Certain", "Shadow", 0, shadow_rule.name),
+		)
+		self.assertTrue(result.preview)
+		self.assertEqual(
+			decisions.document_of(frappe._dict(subject_type=DECISION, subject=decision.name)),
+			("Bank Transaction", name),
+		)
+
+	def test_nothing_asks_for_a_second_look_at_the_result_beside_it(self):
+		_visible, _shadow, name = self.evaluated()
+		self.assertEqual(self.recheck(), (1, 0))
+		self.assertEqual(len(decisions_about(name)), 1)
+
+	def test_the_result_is_compared_and_counted_by_the_gate_of_its_rule(self):
+		_visible, shadow_rule, name = self.evaluated()
+		(decision,) = decisions_about(name)
+		(result,) = self.beside(decision.name)
+		self.assertIn(result.name, [row.name for row in engine._pending_comparisons(1000, self.company)])
+		(record,) = decisions.shadow_records(shadow_rule.content_hash)
+		self.assertTrue(record.checks_passed)
+		self.assertIsNone(record.agreed)
+
+	def test_the_result_is_not_a_decision_about_the_document_and_is_recorded_once(self):
+		_visible, _shadow, name = self.evaluated()
+		self.assertEqual(len(decisions_about(name)), 1)
+		engine.evaluate("Bank Transaction", name, 1)
+		self.assertEqual(len(decisions_about(name)), 1)
+		(decision,) = decisions_about(name)
+		self.assertEqual(len(self.beside(decision.name)), 1)

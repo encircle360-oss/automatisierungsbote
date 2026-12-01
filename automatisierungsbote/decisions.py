@@ -42,8 +42,9 @@ need, and what a person does with a proposal.
   applies as the person in the same transaction as the booking."""
 
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 
 import frappe
 from frappe import _
@@ -171,6 +172,31 @@ def record(decision: Decision, *, company: str, handled: Mapping[str, object] | 
 			frappe.local.message_log.pop()
 		raise DecisionExists(_(messages.DECISION_EXISTS)) from None
 	return doc.name
+
+
+def record_shadows(visible: str, shadows: Iterable[Decision], *, company: str) -> int:
+	"""Writes the result of each rule in the mode Shadow beside the decision `visible` of a case and returns how many
+	were written. Each is a decision of its own, in the mode Shadow, that names its rule, and its subject is the
+	decision `visible`, so that no query about the decisions of a document finds it and the hit-rate gate and the
+	comparison with what was booked read it as any shadow decision (`document_of` gives the document it is about);
+	its generation numbers it among the results of the decision. A result written already is left as it is."""
+	written = 0
+	for number, result in enumerate(shadows, 1):
+		try:
+			record(replace(result, subject=Subject(DECISION, visible), generation=number), company=company)
+		except DecisionExists:
+			continue
+		written += 1
+	return written
+
+
+def document_of(row) -> tuple[str, str]:
+	"""The document type and name a decision is about: for the result of a rule in the mode Shadow, recorded beside the
+	decision of a case, the document of that decision."""
+	if row.subject_type != DECISION:
+		return row.subject_type, row.subject
+	subject_type, subject = frappe.db.get_value(DECISION, row.subject, ["subject_type", "subject"])
+	return subject_type, subject
 
 
 def record_by_hand(

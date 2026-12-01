@@ -174,10 +174,37 @@ def _decisions(company: str, first: date, last: date, *, mode: str | None = None
 	for row in restricted(query).run(as_dict=True):
 		row["document_date"] = getdate(row.creation)
 		rows.append(row)
+	_documents_of_results(rows)
 	for row in rows:
 		row["document_date"] = getdate(row["document_date"]) if row.get("document_date") else None
 	rows.sort(key=lambda row: (row["document_date"] or date.min, row["creation"], row["name"]))
 	return rows[:LIMIT], len(rows) > LIMIT
+
+
+def _documents_of_results(rows: list[dict]) -> None:
+	"""Puts the document a result of a rule in the mode Shadow is about in place of the decision it is recorded beside,
+	so that the reports name the document, and dates it by that document where the type is dated."""
+	beside = [row for row in rows if row.get("subject_type") == DECISION]
+	if not beside:
+		return
+	found = {
+		item.name: item
+		for item in frappe.get_all(
+			DECISION,
+			filters={"name": ["in", sorted({row["subject"] for row in beside})]},
+			fields=["name", "subject_type", "subject"],
+			limit=0,
+		)
+	}
+	dated = _dated_types()
+	for row in beside:
+		original = found.get(row["subject"])
+		if original is None:
+			continue
+		row["subject_type"], row["subject"] = original.subject_type, original.subject
+		field = dated.get(original.subject_type)
+		if field:
+			row["document_date"] = frappe.db.get_value(original.subject_type, original.subject, field)
 
 
 def _vouchers(decisions: list[dict]) -> dict[tuple[str, str], dict]:

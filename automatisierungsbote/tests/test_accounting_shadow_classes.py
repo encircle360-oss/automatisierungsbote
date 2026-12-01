@@ -118,8 +118,7 @@ def decide(name, rules, answer, *, allowed=True):
 		ask=model,
 		model_steps_allowed=allowed,
 	)
-	evaluated = evaluate_case(case, found, rules)
-	return evaluated.decision, model
+	return evaluate_case(case, found, rules), model
 
 
 def deterministic(mode):
@@ -133,64 +132,77 @@ def seen(decision):
 	"""What a person is shown: a decision in the mode Proposal or Automatic that is not none."""
 	if decision.outcome == Outcome.NONE or decision.mode not in (Mode.PROPOSAL, Mode.AUTOMATIC):
 		return None
-	return (
-		decision.outcome,
-		decision.mode,
-		decision.execute,
-		decision.rules,
-		decision.reasons,
-		decision.preview,
-	)
+	return decision
+
+
+def same_for_a_person(with_rules, without):
+	"""A decision a person is shown is the same, field by field; where nothing is shown without the rules in Shadow,
+	nothing is shown with them, and nothing is executed."""
+	if seen(without) is not None:
+		return with_rules == without
+	return seen(with_rules) is None and not with_rules.execute
 
 
 class ShadowChangesNothingTest(TestCase):
-	def test_every_row_has_the_decision_it_had_without_the_rules_or_a_shadow_decision_nobody_sees(self):
-		shadow = class_rules(dict.fromkeys(CLASS_CASES[1:], Mode.SHADOW))
+	def test_every_row_has_the_decision_it_had_without_the_rules_in_shadow(self):
+		shadow = class_rules(dict.fromkeys(CLASS_CASES, Mode.SHADOW))
 		for mode, answer, allowed in product((Mode.SHADOW, Mode.PROPOSAL), ANSWERS, (True, False)):
 			rules = deterministic(mode)
 			for name in NAMES:
 				with self.subTest(mode=mode, answer=answer, allowed=allowed, row=name):
 					without, _asked = decide(name, rules, answer, allowed=allowed)
 					with_rules, _model = decide(name, (*rules, *shadow), answer, allowed=allowed)
-					if without.outcome != Outcome.NONE:
-						self.assertEqual(with_rules, without)
-					else:
-						self.assertIsNone(seen(with_rules))
-						self.assertIsNone(seen(without))
+					self.assertTrue(same_for_a_person(with_rules.decision, without.decision))
 
-	def test_a_row_another_rule_decides_is_not_asked_at_all(self):
-		shadow = class_rules(dict.fromkeys(CLASS_CASES[1:], Mode.SHADOW))
+	def test_deterministic_rules_in_shadow_beside_the_same_rules_in_proposal_change_nothing(self):
+		visible = deterministic(Mode.PROPOSAL)
+		shadow = tuple(ReleasedRule(item.ref, Mode.SHADOW, item.rule) for item in visible[:6])
+		others = visible[6:]
+		for name in NAMES:
+			with self.subTest(row=name):
+				without = decide(name, others, None)[0].decision
+				with_rules = decide(name, (*others, *shadow), None)[0].decision
+				self.assertTrue(same_for_a_person(with_rules, without))
+
+	def test_a_row_another_rule_decides_has_the_results_of_the_rules_in_shadow_beside_it(self):
+		shadow = class_rules(dict.fromkeys(CLASS_CASES, Mode.SHADOW))
 		rules = deterministic(Mode.PROPOSAL)
-		decided = [name for name in NAMES if decide(name, rules, "1")[0].outcome != Outcome.NONE]
+		decided = [name for name in NAMES if decide(name, rules, "1")[0].decision.outcome != Outcome.NONE]
 		self.assertTrue(decided)
 		for name in decided:
 			with self.subTest(row=name):
-				self.assertEqual(decide(name, (*rules, *shadow), "1")[1].questions, [])
+				evaluated, model = decide(name, (*rules, *shadow), "2")
+				self.assertTrue(evaluated.shadows)
+				self.assertLessEqual(len(model.questions), 2)
+				for result in evaluated.shadows:
+					self.assertEqual(result.mode, Mode.SHADOW)
+					self.assertFalse(result.execute)
+					self.assertEqual(result.subject, evaluated.decision.subject)
+					self.assertEqual(len(result.rules), 1)
 
 	def test_a_row_no_other_rule_takes_is_asked_once_and_decided_in_the_mode_shadow(self):
 		shadow = class_rules(dict.fromkeys(CLASS_CASES, Mode.SHADOW))
 		rules = deterministic(Mode.PROPOSAL)
-		open_rows = [name for name in NAMES if decide(name, rules, "1")[0].outcome == Outcome.NONE]
+		open_rows = [name for name in NAMES if decide(name, rules, "1")[0].decision.outcome == Outcome.NONE]
 		self.assertTrue(open_rows)
 		for name in open_rows:
 			with self.subTest(row=name):
-				decision, model = decide(name, (*rules, *shadow), "2")
+				evaluated, model = decide(name, (*rules, *shadow), "2")
+				decision = evaluated.decision
 				self.assertEqual(len(model.questions), 1)
 				self.assertEqual(decision.mode, Mode.SHADOW)
-				self.assertEqual([ref.key.split(".")[1] for ref in decision.rules], ["choice_open"])
 				self.assertFalse(decision.execute)
 				self.assertIsNone(seen(decision))
+				self.assertEqual(evaluated.shadows, ())
 
-	def test_a_row_no_other_rule_takes_without_a_model_is_left_as_it_was(self):
-		shadow = class_rules(dict.fromkeys(CLASS_CASES[1:], Mode.SHADOW))
+	def test_nothing_is_asked_for_a_company_that_does_not_allow_model_steps(self):
+		shadow = class_rules(dict.fromkeys(CLASS_CASES, Mode.SHADOW))
 		rules = deterministic(Mode.PROPOSAL)
 		for name in NAMES:
 			with self.subTest(row=name):
-				without = decide(name, rules, None, allowed=False)[0]
-				with_rules = decide(name, (*rules, *shadow), None, allowed=False)[0]
-				if without.outcome != Outcome.NONE:
-					self.assertEqual(with_rules, without)
-				self.assertIsNone(seen(with_rules) if without.outcome == Outcome.NONE else None)
+				evaluated, model = decide(name, (*rules, *shadow), "1", allowed=False)
+				self.assertEqual(model.questions, [])
+				self.assertEqual(evaluated.shadows, ())
 
 
 class MixedStateTest(TestCase):
@@ -206,26 +218,21 @@ class MixedStateTest(TestCase):
 			for name in NAMES:
 				with self.subTest(mode=mode, answer=answer, row=name):
 					one, _asked = decide(name, (*rules, *alone), answer)
-					many, model = decide(name, (*rules, *mixed), answer)
-					if one.outcome != Outcome.NONE:
-						self.assertEqual(many, one)
-					else:
-						self.assertIsNone(seen(many))
-					self.assertLessEqual(len(model.questions), 1)
+					many, _model = decide(name, (*rules, *mixed), answer)
+					self.assertTrue(same_for_a_person(many.decision, one.decision))
 
-	def test_a_proposal_of_a_rule_in_the_mode_proposal_is_asked_once_whatever_the_rules_beside_it(self):
+	def test_a_proposal_of_a_rule_in_the_mode_proposal_is_asked_once_for_the_rule_that_confirms_it(self):
 		rules = deterministic(Mode.PROPOSAL)
 		mixed = class_rules(self.MODES)
 		proposed = [
 			name
 			for name in NAMES
-			if decide(name, rules, "1")[0].outcome == Outcome.PROPOSAL
-			and decide(name, rules, "1")[0].mode == Mode.PROPOSAL
+			if decide(name, rules, "1")[0].decision.outcome == Outcome.PROPOSAL
+			and decide(name, rules, "1")[0].decision.mode == Mode.PROPOSAL
 		]
 		self.assertTrue(proposed)
 		for name in proposed:
 			with self.subTest(row=name):
-				decision, model = decide(name, (*rules, *mixed), "1")
-				self.assertEqual(len(model.questions), 1)
-				self.assertEqual(decision.mode, Mode.PROPOSAL)
-				self.assertIsNotNone(decision.cross_check)
+				evaluated, _model = decide(name, (*rules, *mixed), "1")
+				self.assertEqual(evaluated.decision.mode, Mode.PROPOSAL)
+				self.assertIsNotNone(evaluated.decision.cross_check)
