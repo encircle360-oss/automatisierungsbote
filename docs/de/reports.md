@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 24a1428f3bdb407e5b36b7f61d64d303271994e1e601fc8a3a00c31e42891368 -->
+<!-- translated from docs/en/reports.md sha256 5642bbd543c2505326fab06de42e27485bd2bd0e7c6e09799236cd262d6ffe64 -->
 # Auswertungen
 
 [English](../en/reports.md)
@@ -123,6 +123,20 @@ Das Blatt enthält, in der Sprache des Lesers:
 - **den Verlauf** der Version: ihr Anlegen, ihre Freigabe und jede Änderung von Modus und Zustand mit ihrem Grund;
 - **die Versionen des Schlüssels**, mit ihren Zuständen, Modi und gekürzten Hashes;
 - die Zeit, zu der es gedruckt wurde, und von wem.
+
+## Nutzung der Modelle
+
+`automatisierungsbote.reports.model_use(company, from_date, to_date)` liefert jedem, der die Entscheidungen des Unternehmens lesen darf, die Nutzung der Modelle durch die Entscheidungen eines Zeitraums von Tagen (standardmäßig der vorige und der laufende Monat), aus den Lesungen, die jede Entscheidung festgehalten hat ([Modellschritte](model-steps.md#was-festgehalten-wird)), eine Zeile je Tag der Entscheidung, Regelschlüssel, Version und Modell:
+
+| Spalte | Definition |
+|---|---|
+| Entscheidungen | die Entscheidungen des Tages und der Regelversion, die das Modell gefragt haben |
+| Anfragen | die Lesungen, die das Modell gefragt wurde, im Modellschritt und in der Frage, die ihm folgt; eine Lesung, die aus einem früheren Aufruf wieder gelesen wurde, hat nichts gefragt und zählt nicht |
+| Anfragen ohne Tokens | die Anfragen, deren Anbieter keine Tokens meldete |
+| Tokens der Anfrage, Tokens der Antwort | die Tokens der Anfragen und der Antworten, wie die Anbieter sie meldeten, addiert; leer, wo keiner welche meldete, nie geschätzt |
+| Sekunden | wie lange die Anfragen dauerten |
+
+Die Zahlen berechnet `records.reports.model_use`. Es liest höchstens 10.000 Entscheidungen und sagt, wenn es mehr gab.
 
 ## Grenzen und leere Auswertungen
 
