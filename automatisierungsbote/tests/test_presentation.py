@@ -1459,3 +1459,7 @@ class ModelStepTest(TestCase):
 
 	def test_a_decision_without_a_model_step_has_none(self):
 		self.assertIsNone(shown(stored())["model_step"])
+
+	def test_a_question_no_pack_declares_keeps_its_name(self):
+		view = shown(stored(prompt_template="gone.template", template_version=1, facts_sent="{}"))
+		self.assertEqual(view["model_step"], {"title": "gone.template", "facts": {}})
