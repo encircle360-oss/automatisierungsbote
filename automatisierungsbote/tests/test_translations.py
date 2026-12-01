@@ -57,10 +57,17 @@ def script_texts() -> set[str]:
 
 
 def fact_labels() -> set[str]:
-	"""The labels of the facts and of the values a fact offers."""
+	"""The labels of the facts and of the values a fact offers, those of a follow-up question of a template included."""
+	registry = build(PACKS)
+	followed = [
+		fact
+		for name in registry.names(Kind.PROMPT_TEMPLATE)
+		if (then := registry.prompt_template(name).then) is not None
+		for fact in then.facts
+	]
 	return {
 		label
-		for fact in build(PACKS).facts()
+		for fact in (*registry.facts(), *followed)
 		for label in (fact.label, *(choice for _value, choice in fact.choices))
 	}
 

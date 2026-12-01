@@ -8,7 +8,7 @@ from decimal import Decimal
 import frappe
 from frappe.utils import add_days
 
-from automatisierungsbote.packs.documents import documents_site
+from automatisierungsbote.packs.documents import chain_site, documents_site
 from automatisierungsbote.packs.documents.history import (
 	IBAN_FIELD,
 	NO_TAX,
@@ -16,6 +16,7 @@ from automatisierungsbote.packs.documents.history import (
 	MasterDataProposal,
 	summarise,
 )
+from automatisierungsbote.packs.documents.site_values import TaxRow
 from automatisierungsbote.packs.documents.supplier import MatchReason, SupplierReading
 from automatisierungsbote.tests.test_accounting_site import (
 	ABBR,
@@ -186,6 +187,33 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 		self.assertEqual(
 			(found.earlier_lines, found.latest_tax_case, found.split_over_accounts), (3, NO_TAX, True)
 		)
+
+	def test_the_lines_of_the_latest_invoices_of_the_company_are_read_oldest_first(self):
+		purchase_invoice(PAPER, add_days(DAY, -3), [(self.office, 7), (self.post, 2)])
+		purchase_invoice(PAPER, add_days(DAY, -2), [(self.office, 8)])
+		lines = documents_site.company_lines(COMPANY, 5000)
+		self.assertEqual([line.posted for line in lines], sorted(line.posted for line in lines))
+		latest = documents_site.company_lines(COMPANY, 1)
+		self.assertEqual(len({line.document for line in latest}), 1)
+		self.assertEqual(latest[-1].posted, max(line.posted for line in lines))
+
+	def test_a_purchase_invoice_that_is_not_cancelled_is_seen_by_the_number_the_supplier_printed(self):
+		name = purchase_invoice(SUPPLIES, DAY, [(self.office, 10)], bill_no="RE-SEEN-1")
+		seen = {item.ref: item for item in documents_site.seen_documents(COMPANY)}
+		self.assertEqual((seen[name].number, seen[name].document_type), ("RE-SEEN-1", "invoice"))
+		self.assertIn(f"supplier:{SUPPLIES}", seen[name].sellers)
+		self.assertIn("vat_id:" + VAT_SUPPLIES.lower(), seen[name].sellers)
+
+	def test_the_chain_reads_the_tax_templates_the_chart_and_the_company(self):
+		tax_template()
+		reads = chain_site.SiteReads()
+		templates = {template.name: template for template in reads.tax_templates(COMPANY)}
+		self.assertEqual(templates[TEMPLATE].rows, (TaxRow("On Net Total", "Add", Decimal(19)),))
+		chart = {account.name: account for account in reads.chart(COMPANY)}
+		self.assertEqual((chart[self.office].root_type, chart[self.office].is_group), ("Expense", False))
+		master = chain_site.master_data(COMPANY)
+		self.assertEqual(master.company.name, frappe.db.get_value("Company", COMPANY, "company_name"))
+		self.assertIsNone(chain_site.master_data("No such company"))
 
 	def test_a_draft_a_return_and_the_invoices_of_another_supplier_are_not_history(self):
 		before = len(documents_site.booked_lines(PAPER, COMPANY))
