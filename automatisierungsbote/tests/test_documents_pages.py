@@ -2,6 +2,8 @@
 
 import hashlib
 import io
+import tomllib
+from pathlib import Path
 from unittest import TestCase, mock
 
 from PIL import Image
@@ -69,6 +71,10 @@ class TestRenderPdf(TestCase):
 		self.assertEqual(result, ((), 0, pages.ENCRYPTED_PDF))
 		self.assertFalse(result.capped)
 
+	def test_a_file_encrypted_with_an_owner_password_only_is_rendered(self):
+		result = pages.render(files.owner_locked(files.pdf(["Rechnung"])))
+		self.assertEqual((result.reason, len(result.images)), ("", 1))
+
 	def test_a_damaged_pdf_is_not_rendered(self):
 		self.assertEqual(pages.render(b"%PDF-1.4\nnot a document"), ((), 0, pages.UNREADABLE))
 
@@ -120,3 +126,16 @@ class TestRenderImage(TestCase):
 	def test_a_file_above_the_limit_is_not_rendered(self):
 		with mock.patch.object(pages, "MAX_BYTES", 10):
 			self.assertEqual(pages.render(image_file((10, 10))), ((), 0, pages.TOO_LARGE))
+
+
+class TestDeclaration(TestCase):
+	def test_the_renderer_is_declared_with_the_exact_version_the_tests_use(self):
+		root = Path(__file__).resolve().parents[2]
+		declared = tomllib.loads((root / "pyproject.toml").read_text())["project"]["dependencies"]
+		pinned = [
+			line.strip()
+			for line in (root / "requirements-dev.txt").read_text().splitlines()
+			if line.startswith("pypdfium2==")
+		]
+		self.assertEqual(declared, pinned)
+		self.assertEqual(pinned, [f"pypdfium2=={pages.pypdfium2.version.PYPDFIUM_INFO.version}"])

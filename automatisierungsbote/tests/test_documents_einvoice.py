@@ -1,6 +1,9 @@
 """An e-invoice of EN 16931 read into the structure of a document."""
 
+import io
 from unittest import TestCase, mock
+
+from pypdf import PdfReader
 
 from automatisierungsbote.packs.documents import einvoice
 from automatisierungsbote.tests import documents_files as files
@@ -487,6 +490,17 @@ class TestEmbeddedInvoice(TestCase):
 	def test_a_pdf_with_a_restricting_password_is_read(self):
 		pdf = files.restricted(files.with_files(files.pdf(["Rechnung"]), {"factur-x.xml": files.cii()}))
 		self.assertEqual(data(pdf)["document"]["number"], "RE-2026-0042")
+
+	def test_a_file_encrypted_with_an_owner_password_only_is_read(self):
+		pdf = files.owner_locked(files.with_files(files.pdf(["Rechnung"]), {"factur-x.xml": files.cii()}))
+		self.assertEqual(data(pdf)["document"]["number"], "RE-2026-0042")
+
+	def test_an_xml_that_only_the_name_tree_lists_is_found(self):
+		pdf = files.with_files(files.pdf(["Rechnung"]), {"factur-x.xml": files.cii()})
+		root = PdfReader(io.BytesIO(pdf)).trailer["/Root"]
+		self.assertIn("/EmbeddedFiles", root["/Names"])
+		self.assertNotIn("/Annots", root["/Pages"]["/Kids"][0].get_object())
+		self.assertEqual(data(pdf)["_meta"]["attachment"], "factur-x.xml")
 
 	def test_the_names_of_the_hybrid_formats_come_first(self):
 		pdf = files.with_files(

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 7f4235fb8101aa5b3c1d105a1ecd6eacb0a5bde9a74b3cc107db43c941af88f7 -->
+<!-- translated from CHANGELOG.md sha256 222a8dc77eb665de1f777a5d7bcb7f13cf5cbd3875f691e8d1838e7facb94bb1 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Die Textebene eines PDF hält die Zellen einer Tabelle auseinander: Ein Kopfblock mit den Bezeichnungen `Invoice no.:`, `Customer no.:` und `Date:` übereinander und ihren Werten in der nächsten Spalte kommt nicht mehr als `Invoice no.:Customer no.:Date:` und `INV20250011001631.01.2025` zurück, so dass eine Lesung des Textes Bezeichnungen von Werten unterscheiden kann. Schräg gesetzter Text wird in Leserichtung gelesen, und eine mit AES und nur einem Besitzerpasswort verschlüsselte Datei wird gelesen ([Architektur](docs/de/architecture.md#dokumente-lesen)).
 
 ### Hinzugefügt
 
@@ -35,6 +39,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Der Timeout des Auswertungsauftrags folgt den Modellaufrufen, die eine Auswertung nacheinander macht: der längste Aufruf einer Vorlage für jede ihrer Lesungen und jedes von zwei Modellen, plus die Reserve ([Engine](docs/de/engine.md#was-einen-auftrag-begrenzt)).
 - Das erneute Auswerten eines Dokuments, durch Erneut auswerten oder nach einem Wechsel des Modus, nimmt die gespeicherten Lesungen seiner früheren Entscheidung, wo sie noch passen, und fragt ein Modell nur nach dem, was fehlt.
 - Ein Datensatz, der tolerant gelesen wird, wird in der Frage selbst so erklärt (`Question.tolerant`) und nicht mehr über sein Feld-Tupel. Eine Entscheidung von Hand nimmt das Unternehmen ihres Dokuments vom Auslöser, so dass ein Auslöser mit berechnetem Unternehmen funktioniert; die Berichte lassen einen Auslöser mit berechnetem Datum aus dem Join über ein Datumsfeld heraus.
+- Die App erklärt den Seitenrenderer, `pypdfium2==5.15.2`, in `pyproject.toml`, den Frappe nur als Abhängigkeit einer anderen Bibliothek hat, so dass eine Änderung dort bei der Installation scheitert und nicht erst am ersten Beleg. Er liest jetzt auch die Textebene ([Architektur](docs/de/architecture.md#dokumente-lesen)).
 - Eine Prompt-Vorlage darf für ihren Aufruf bis zu 64000 Tokens der Ausgabe und 900 Sekunden erklären, wo es 32768 und 120 waren; eine Rohantwort auf einen Datensatz wird bis zu 400000 Zeichen gelesen. Ein Aufruf, der länger dauert als die Zeitgrenze der Warteschlange, in der der Auswertungsauftrag läuft, wird mit dem Auftrag abgebrochen ([Modellschritte](docs/de/model-steps.md#grenzen-eines-aufrufs)).
 - Eine Temperatur in den zusätzlichen Parametern eines Flow Models wird nur gesendet, wo die Bibliothek die Temperatur unter den Parametern des Modells führt oder das Modell nicht kennt ([Modellschritte](docs/de/model-steps.md#einrichtung)).
 - Die festen Regeln des Pakets Belege, als Module ohne Frappe und noch ohne Registrierung: `packs/documents/fixed_rules.py` hält die Regeln, die entschieden werden, bevor das Modell gefragt wird, und nach seiner Antwort noch einmal geprüft werden (der Adressat muss die Firma sein; Reverse Charge nach dem Sitz des Ausstellers, wobei eine Anschrift und eine USt-IdNr. verschiedener Regionen den Sitz unklar lassen; inländische USt, die ein ausländischer Aussteller druckt, ist nie Vorsteuer, und Ware eines ausländischen Verkäufers mit gedruckter inländischer USt wird gehalten, außer die Rechnung nennt eine inländische Steuernummer oder USt-IdNr.; Versicherungsteuer ist keine Vorsteuer; die Geräte der Ministeriumsliste sind Anlagegüter von einem Jahr, jedes andere dauerhafte Gut ist über 800 EUR netto je Stück ein Anlagegut), `packs/documents/duplicates.py` hängt einen Beleg, der unter demselben Verkäufer und derselben Nummer noch einmal gesehen wird, an den vorhandenen an, und `packs/documents/credit_notes.py` nimmt das Vorzeichen einer Gutschrift aus ihrer Art und schlägt Reverse Charge für die Rechnung vor, die eine reine USt-Gutschrift nennt. Jede Regel liefert eine Entscheidung mit einem Grundcode; die Grenzen, die Länder und die Gerätebegriffe sind Parameter ([Architektur](docs/de/architecture.md#feste-regeln-für-belege)).

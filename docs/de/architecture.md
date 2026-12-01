@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 20180ffd0366f825bfd73a7c2cabb0fa60963163b3644dcc843c5ced2255bd74 -->
+<!-- translated from docs/en/architecture.md sha256 60dc95e4ff925ee0270a53443e742a82900f83a6d8acdcd8ebd18495c1f0c619 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -130,11 +130,11 @@ Die Engine reagiert über einen Platzhalter-Hook auf das Buchen jedes Dokuments,
 
 Drei Module unter `automatisierungsbote/packs/documents/` lesen eine Belegdatei; sie importieren kein Frappe, rufen kein Modell auf und werden von Tests ohne Bench vollständig abgedeckt. Sie sind Bausteine: Noch registriert sie nichts, und das Verzeichnis hat noch kein eigenes Paket.
 
-- **`text.py`** liest die Textebene eines PDF seitenweise (`read`). Ein Scan hat Seiten ohne Text; `has_text` unterscheidet einen Text von den Resten eines Scans. Eine Datei, die kein PDF ist, zu groß ist, ein Passwort verlangt oder beschädigt ist, hat keine Seiten und einen Grund.
+- **`text.py`** liest die Textebene eines PDF seitenweise (`read`), mit der Textextraktion des Seitenrenderers. Zellen einer Tabelle bleiben getrennt: Zellen übereinander stehen in eigenen Zeilen, so dass eine Bezeichnung wie `Invoice no.:` und ihr Wert nie zu einem Token verklebt werden, und Zellen nebeneinander, etwa die Spalten einer Positionszeile, bleiben in einer Zeile durch ein Leerzeichen getrennt. Zeilen enden mit einem einfachen Zeilenvorschub, schräg gesetzter Text wird in Leserichtung gelesen, und eine Datei, die nur mit einem Besitzerpasswort verschlüsselt ist, wird gelesen. Ein Scan hat Seiten ohne Text; `has_text` unterscheidet einen Text von den Resten eines Scans. Eine Datei, die kein PDF ist, zu groß ist, ein Passwort verlangt oder beschädigt ist, hat keine Seiten und einen Grund.
 - **`pages.py`** rendert die Seiten eines PDF oder liest ein Bild als JPEG mit 2000 Pixeln auf der langen Kante (`render`): höchstens 8 Seiten, und ein Dokument mit mehr Seiten wird als gekappt vermerkt (`Pages.capped`), damit festgehalten ist, was nicht gesehen wurde. Ein Bild wird nur verkleinert. `file_hash` ist der SHA-256 der Datei.
 - **`einvoice.py`** liest eine E-Rechnung nach EN 16931 (Cross Industry Invoice und UBL, Rechnung und Gutschrift) aus einer alleinstehenden XML-Datei oder aus dem XML, das ein PDF einbettet (`read`). Das Ergebnis hat die Abschnitte und Listen der Struktur, die `schema.py` festlegt, jeder Wert ist ein Text und "" steht für das, was die E-Rechnung nicht enthält; Beträge behalten ihr Vorzeichen, Daten sind ISO-Daten, und die Codes für die Belegart, die Steuerkategorie und die Zahlungsart sind auf Wörter abgebildet. Die Konten der Zahlung sind nur die Konten, auf die zu zahlen ist; das Konto, von dem eine Lastschrift einzieht, steht in `payment.debited_iban`. Ein Dokument mit DOCTYPE wird abgelehnt, so dass nie eine Entität aufgelöst oder geholt wird.
 
-Die Module nutzen die PDF- und Bildbibliotheken, die Frappe für sich selbst installiert: eine für die Textebene und die eingebetteten Dateien, eine für die Seitenbilder. Die App fügt keine eigene Abhängigkeit hinzu und braucht kein Programm im System; `requirements-dev.txt` legt dieselben Bibliotheken für die Tests ohne Bench fest.
+Die Module nutzen die PDF- und Bildbibliotheken, die Frappe für sich selbst installiert: eine für die eingebetteten Dateien einer E-Rechnung, eine für die Textebene und die Seitenbilder. Der Seitenrenderer ist bei Frappe nur die Abhängigkeit einer anderen Bibliothek, daher erklärt ihn die App in `pyproject.toml` mit einer genauen Version, derselben, die `requirements-dev.txt` für die Tests ohne Bench festlegt; ein Frappe, das ihn nicht mehr mitbringt oder in einer anderen Version, scheitert bei der Installation der App und nicht erst am ersten Beleg. Eine mit AES verschlüsselte Datei zu lesen braucht das Paket `cryptography`, das Frappe installiert. Die App braucht kein Programm im System.
 
 ## Die Struktur eines Belegs
 
