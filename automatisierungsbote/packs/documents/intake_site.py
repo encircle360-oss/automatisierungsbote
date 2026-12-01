@@ -236,6 +236,16 @@ def on_file_inserted(document: Any, method: str | None = None) -> None:
 		)
 
 
+def _say_once(entry: str, text: str) -> None:
+	"""A comment on an entry of the upload queue, unless it has that comment already."""
+	import frappe
+
+	if not frappe.db.exists(
+		"Comment", {"reference_doctype": QUEUE, "reference_name": entry, "content": text}
+	):
+		frappe.get_doc(QUEUE, entry).add_comment("Info", text)
+
+
 def on_entry_saved(entry: Any, method: str | None = None) -> None:
 	"""The hook of an entry of the upload queue that is saved: its file is a case for the engine like a file that arrives
 	in the intake. The framework attaches the File to the entry in its own hook on the update, so this one runs on the change,
@@ -247,6 +257,10 @@ def on_entry_saved(entry: Any, method: str | None = None) -> None:
 			return
 		name = frappe.db.get_value(FILE, {"attached_to_doctype": QUEUE, "attached_to_name": entry.name})
 		if not name:
+			return
+		choice = intake.choose_company(intake.Placement(None, None, False), _model_companies(_companies()))
+		if choice.reason == intake.COMPANY_UNKNOWN:
+			_say_once(entry.name, frappe._(intake.QUEUE_COMPANY_UNKNOWN))
 			return
 		from automatisierungsbote import engine
 

@@ -61,6 +61,11 @@ REASONS = {
 	COMPANY_NONE: "No company allows model steps, so no company can take this file.",
 }
 """Why a file was moved to To Clarify, as the comment on the file says it."""
+QUEUE_COMPANY_UNKNOWN = (
+	"The company of this upload is not clear: several companies allow model steps, and the upload queue has no company. "
+	"The rules do not read it; a person files it, or it is uploaded again into the folder of its company."
+)
+"""What the comment on an entry of the upload queue says when the rules cannot tell which company it belongs to."""
 UPLOAD_MESSAGES = {
 	"no_files": "Choose at least one file.",
 	"no_company": "Choose the company the documents belong to.",
@@ -69,7 +74,9 @@ UPLOAD_MESSAGES = {
 	"too_large": "{0}: the file is larger than {1} MB.",
 }
 """What an upload that is refused says, with the file name as {0} and the limit in megabytes as {1}."""
-TEXTS = frozenset({INTAKE_NAME, CLARIFY_NAME, TITLE, *REASONS.values(), *UPLOAD_MESSAGES.values()})
+TEXTS = frozenset(
+	{INTAKE_NAME, CLARIFY_NAME, TITLE, QUEUE_COMPANY_UNKNOWN, *REASONS.values(), *UPLOAD_MESSAGES.values()}
+)
 """The English texts of the intake that have a German row and are not the label of a fact or a text of a script."""
 
 # The roles of a file in a bundle.
