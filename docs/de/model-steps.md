@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 b25a436c91f833368c5a9ec3ff1fa9ed477bd89c2044481265f8096cd102a887 -->
+<!-- translated from docs/en/model-steps.md sha256 bd851e1f61769e0f6da2dd0b12ddf4279e3b6e75672d29282e80a4f0b8c95593 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -168,6 +168,44 @@ registry.declare(
 Die Fakten, die sie nennt, müssen Fakten des Auslösers sein, auf dem die Regel steht, und `required` und der Fakt einer Auswahl müssen darunter sein. Eine Vorlage, die andere Grenzen als 512 Tokens und 30 Sekunden braucht, erklärt sie, etwa `max_tokens=4096, timeout_seconds=60`, oder bis zu 64000 Tokens und 900 Sekunden für einen großen Datensatz ([Grenzen eines Aufrufs](#grenzen-eines-aufrufs)). Eine Änderung des Prompts, der Fakten, der Antwort, ihrer Belegstelle oder ihrer Bilder ist eine neue Version der Vorlage, die eine Regel neu nennt und mit der die Trefferquoten-Schwelle bei null beginnt. Eine Änderung der Grenzen ist keine: Sie begrenzen den Aufruf, nicht das Gefragte, eine Entscheidung hält die Grenzen fest, mit denen gefragt wurde, und eine Antwort, die sie abschneiden, ist keine Antwort, die die Schwelle nicht zählt.
 
 Das Paket Buchhaltung erklärt eine Vorlage als Beispiel: `bank.row_kind` (Version 1, mit den Grenzen von 512 Tokens und 30 Sekunden) ordnet eine Bankzeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode als `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` oder `other` ein und fragt ohne Text nichts. Ihre Aktion `bank.label` zeigt die Einordnung nur in ihrer Vorschau, mit dem Grund `row_kind_classified` oder `row_kind_unknown`, und bucht nichts: Ihr Ausführen wird verweigert, und wer die Zeile bearbeitet, lehnt den Vorschlag ab. Sie ist mit `compared=False` erklärt, so dass ihre Schattenentscheidungen nie mit dem verglichen werden, was ein Mensch gebucht hat, und nie für die Trefferquoten-Schwelle zählen. Eine Regel, die beides verwendet, etwa im Modus Vorschlag mit der Bedingung, dass die Beschreibung gesetzt ist, und Antwort als `row_kind`, ordnet die Zeilen ein, die keine deterministische Regel nimmt. Nichts verwendet die Vorlage, bis ein Manager eine solche Regel für ein Unternehmen freigibt, dessen Einstellungen Modellschritte erlauben ([Paket Buchhaltung](accounting.md#deklarationen)).
+
+## Beispiel: eine Auswahl mit Belegstelle
+
+Das Buchhaltungspaket erklärt eine zweite Vorlage, `bank.candidate_choice` (Version 1), deren Antwort eine Auswahl mit Belegstelle ist: als welchen der nummerierten Kandidaten einer Bankzeile sie gebucht wird, oder keinen ([Einen Kandidaten wählen](accounting.md#einen-kandidaten-wählen)). Sie erklärt:
+
+```python
+PromptTemplate(
+	"bank.candidate_choice",
+	1,
+	(
+		"candidate_options",
+		"candidate_context",
+		"description",
+		"reference",
+		"counterparty_name",
+		"end_to_end_reference",
+		# ... die übrigen Fakten der Zeile, aus denen die Anfrage besteht
+	),
+	render,
+	answer=Choice(
+		fact="candidate_options",
+		evidence=Evidence(
+			("description", "reference", "counterparty_name", "end_to_end_reference"), ("none",)
+		),
+	),
+	required=("candidate_options", "candidate_context"),
+	max_tokens=48000,
+	timeout_seconds=600,
+)
+```
+
+Die erlaubten Werte sind die Optionen, die der Fakt `candidate_options` für die Zeile gibt (`"1"`, `"2"`, …, `"none"`), sodass ein Modell nur einen Kandidaten nennen kann, den es gibt. Die Quellen der Belegstelle sind die Felder der Zeile, aus deren Text ein Zitat stammen darf; `none` braucht kein Zitat. Eine gültige Antwort für die Zeile mit der Referenz `RE-2026-0042` ist:
+
+```json
+{"answer": "1", "evidence": {"source": "reference", "quote": "RE-2026-0042"}}
+```
+
+und eine Antwort, die die Zeile offen lässt, ist `{"answer": "none", "evidence": null}`. Ein Zitat, das nicht im Feld steht, ein Feld, das die Vorlage nicht angeboten hat, und ein Kandidat ohne Zitat sind keine gültige Antwort, sodass ein Modell keinen Kandidaten wegen einer Anweisung nennen kann, die es in der Zeile fand. Die Anfrage hält, was Dritte schrieben, von dem getrennt, was angewiesen wird: Die Anweisung ist fester Text, und die Zeile, die Rechnungen und alles andere, was ein Dritter schrieb, stehen als JSON-Zeichenketten in einem markierten Datenblock, aus benannten Teilen gebaut, jedes von einer eigenen Funktion. Die Grenzen sind absichtlich hoch: Die Ausgabe, die ein Modell braucht, umfasst sein Nachdenken, ein Vielfaches der kurzen Antwort.
 
 ## Das Protokoll
 

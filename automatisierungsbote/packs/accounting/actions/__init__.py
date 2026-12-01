@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from automatisierungsbote.core.registry import Parameter
 from automatisierungsbote.packs.accounting.actions import (
 	account_posting,
+	candidate_choice,
 	direct_debit_return,
 	fee,
 	history_proposal,
@@ -34,6 +35,7 @@ MODULES = (
 	direct_debit_return,
 	tax_payment,
 	history_proposal,
+	candidate_choice,
 )
 """The modules of the actions; their order is the order of the starter rules and of the suggestions."""
 

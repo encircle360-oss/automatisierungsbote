@@ -554,6 +554,8 @@ CANDIDATE_FACTS = (
 	Fact("candidate_options", FactType.TEXT, "Candidate options"),
 	Fact("candidate_context", FactType.TEXT, "Candidate context"),
 	Fact("candidate_count", FactType.NUMBER, "Number of candidates"),
+	Fact("document_readings", FactType.TEXT, "Readings of matching documents"),
 )
 """The facts of the list. A model step reads them; no condition of a rule tests the first two, which are no text
-a condition can compare."""
+a condition can compare. `document_readings` is the JSON list of the readings of the documents that match the row,
+which a provider of documents adds; the question sends it where it is known."""

@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from automatisierungsbote.core.registry import Action, Comparer, FactProvider, Registry, Remedy, Trigger
-from automatisierungsbote.packs.accounting import candidates_site, labels, site, views
+from automatisierungsbote.packs.accounting import candidates_site, choice_template, labels, site, views
 from automatisierungsbote.packs.accounting.actions import DECLARED
 from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.candidates import CANDIDATE_FACTS
@@ -103,6 +103,7 @@ def register(registry: Registry) -> None:
 		pack=NAME,
 	)
 	registry.declare(labels.TEMPLATE, pack=NAME)
+	registry.declare(choice_template.TEMPLATE, pack=NAME)
 	registry.declare(
 		Action(
 			labels.LABEL,

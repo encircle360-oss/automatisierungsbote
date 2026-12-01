@@ -523,7 +523,12 @@ class FactsTest(TestCase):
 	def test_the_fact_declarations(self):
 		self.assertEqual(
 			[(fact.key, fact.type.value) for fact in CANDIDATE_FACTS],
-			[("candidate_options", "text"), ("candidate_context", "text"), ("candidate_count", "number")],
+			[
+				("candidate_options", "text"),
+				("candidate_context", "text"),
+				("candidate_count", "number"),
+				("document_readings", "text"),
+			],
 		)
 
 

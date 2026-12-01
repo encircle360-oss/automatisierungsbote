@@ -23,7 +23,7 @@ from automatisierungsbote.packs.accounting import (
 	tax_accounts,
 	views,
 )
-from automatisierungsbote.packs.accounting.actions import BUILDERS, PARAMETERS
+from automatisierungsbote.packs.accounting.actions import BUILDERS, PARAMETERS, candidate_choice
 from automatisierungsbote.packs.accounting.actions.history_proposal import HISTORY_PROPOSAL
 from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 	INVOICE_PAYMENT,
@@ -615,6 +615,13 @@ def account_infos(names) -> dict[str, AccountInfo]:
 	return found
 
 
+def _chosen_entry(action: str, parameters: Mapping[str, object]) -> Mapping[str, object] | None:
+	"""For the choice of a candidate, the entry of the list the model chose, which the parameters carry; else None."""
+	given = parameters.get(candidate_choice.CHOICE) if action == candidate_choice.CANDIDATE_CHOICE else None
+	entry = given.get("entry") if isinstance(given, Mapping) else None
+	return entry if isinstance(entry, Mapping) else None
+
+
 def load_context(name: str, action: str, parameters: Mapping[str, object] | None = None) -> Context:
 	"""Everything the build of an action needs about one Bank Transaction, with the accounts the rule's link
 	parameters name."""
@@ -630,7 +637,13 @@ def load_context(name: str, action: str, parameters: Mapping[str, object] | None
 	)
 	found_history = _history(values, row, settings, parameters or {}) if action == HISTORY_PROPOSAL else None
 	shapes = {item.shape.kind for item in found_history.bookings if item.shape} if found_history else set()
-	payments = action in (INVOICE_PAYMENT, PARTY_PAYMENT) or history.PARTY in shapes
+	chosen = _chosen_entry(action, parameters or {})
+	chosen_kind = candidate_choice.kind_of(chosen)
+	payments = (
+		action in (INVOICE_PAYMENT, PARTY_PAYMENT)
+		or history.PARTY in shapes
+		or chosen_kind in (candidate_choice.INVOICE, candidate_choice.PARTY)
+	)
 	voucher_type = PAYMENT_ENTRY if payments and history.ACCOUNT not in shapes else JOURNAL_ENTRY
 	reserved = values.get(RESERVATION_FIELD) if RESERVATION_FIELD in values else None
 	site = SiteState(
@@ -649,6 +662,11 @@ def load_context(name: str, action: str, parameters: Mapping[str, object] | None
 	history_accounts: dict[str, AccountInfo] = {}
 	if found_history is not None:
 		parties, history_accounts = _history_targets(found_history)
+	if chosen_kind in (candidate_choice.INVOICE, candidate_choice.PARTY):
+		party = _known_party(*candidate_choice.booked_party(chosen))  # type: ignore[misc]
+		parties = (party,) if party is not None else ()
+	if chosen_kind == candidate_choice.ACCOUNT:
+		history_accounts = account_infos({candidate_choice.booked_account(chosen)})
 	liabilities, party_types = (
 		_liabilities(settings, row.booking_date) if action in (LIABILITY_PAYMENT, TAX_PAYMENT) else ((), {})
 	)
@@ -793,7 +811,8 @@ def remember_iban(
 class Builder:
 	"""The build of one action: the context of the row named by the fact `bank_transaction`, and the pure build; the
 	preview of an invoice payment also names the parties whose Bank Accounts carry the row's IBAN, and the preview of a
-	payment to the party the party facts it was built for."""
+	payment to the party the party facts it was built for. The build of a chosen candidate gets the answer of the model
+	step and the entry of the list it names, and its payment names those parties too."""
 
 	def __init__(self, action: str) -> None:
 		self.action = action
@@ -802,8 +821,12 @@ class Builder:
 		name = facts.get("bank_transaction")
 		if not isinstance(name, str) or not name:
 			raise Refused("the facts name no Bank Transaction")
+		if self.action == candidate_choice.CANDIDATE_CHOICE:
+			parameters = candidate_choice.with_choice(facts, parameters)
 		context = load_context(name, self.action, parameters)
 		preview = BUILDERS[self.action](context, parameters)
+		if self.action == candidate_choice.CANDIDATE_CHOICE:
+			return candidate_choice.with_other_parties(preview, iban_parties(context.row.counterparty_iban))
 		if self.action == PARTY_PAYMENT:
 			return with_counterparty(preview, facts)
 		if self.action != INVOICE_PAYMENT:
@@ -1099,7 +1122,10 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 	voucher = _verify_preview(preview)
 	_verify_tax_lines(preview, voucher.get("lines") or ())
 	_verify_row(voucher["bank_transaction"], voucher["amount"])
-	if "references" in voucher and preview.get("action") == HISTORY_PROPOSAL:
+	if "references" in voucher and preview.get("action") in (
+		HISTORY_PROPOSAL,
+		candidate_choice.CANDIDATE_CHOICE,
+	):
 		_verify_history_party(voucher)
 	elif "references" in voucher:
 		_verify_parties(preview)

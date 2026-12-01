@@ -676,5 +676,6 @@ class BuildersTest(TestCase):
 				"bank.direct_debit_return",
 				"bank.tax_payment",
 				"bank.history_proposal",
+				"bank.candidate_choice",
 			),
 		)

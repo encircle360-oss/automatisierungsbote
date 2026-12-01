@@ -5,7 +5,11 @@ from dataclasses import replace
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.packs.accounting.invoices import InvoiceSettings, match_invoice_payment
+from automatisierungsbote.packs.accounting.invoices import (
+	InvoiceSettings,
+	check_chosen_invoice,
+	match_invoice_payment,
+)
 from automatisierungsbote.packs.accounting.records import InvoiceKind, OpenInvoice
 from automatisierungsbote.packs.accounting.results import Code, Status, reason
 from automatisierungsbote.tests.accounting_data import (
@@ -255,3 +259,42 @@ class InvoicePaymentTest(TestCase):
 			self.match(replace(PAYMENT, text="RE-2026-00150"), settings=InvoiceSettings()).codes(),
 			(Code.INVOICE_NUMBER_NOT_FOUND,),
 		)
+
+
+class ChosenInvoiceTest(TestCase):
+	"""An invoice a model chose is paid under the checks of a named invoice, without the claim that the row names it."""
+
+	def test_an_invoice_paid_exactly_is_certain_without_the_claim_that_the_text_names_it(self):
+		result = check_chosen_invoice(PURCHASE_PAYMENT, PURCHASE)
+		self.assertEqual((result.status, result.value), (Status.CERTAIN, PURCHASE))
+		self.assertEqual(
+			result.reasons,
+			(
+				reason(Code.AMOUNT_EQUALS_OUTSTANDING, amount="59.50"),
+				reason(Code.COUNTERPARTY_IBAN_OF_PARTY, party="Supplier One"),
+			),
+		)
+
+	def test_what_is_wrong_with_the_payment_is_named(self):
+		cases = (
+			(replace(PURCHASE_PAYMENT, amount=Decimal("-10.00")), Code.PARTIAL_PAYMENT),
+			(replace(PURCHASE_PAYMENT, amount=Decimal("-70.00")), Code.OVERPAYMENT),
+			(replace(PURCHASE_PAYMENT, amount=Decimal("59.50")), Code.DIRECTION_DOES_NOT_FIT),
+			(replace(PURCHASE_PAYMENT, currency="USD"), Code.CURRENCY_MISMATCH),
+		)
+		for payment, code in cases:
+			with self.subTest(code=code):
+				result = check_chosen_invoice(payment, PURCHASE)
+				self.assertEqual(result.status, Status.NOT_CERTAIN)
+				self.assertIn(code, result.codes())
+				self.assertNotIn(Code.INVOICE_NUMBER_FOUND, result.codes())
+				self.assertEqual(result.candidates, (PURCHASE,))
+
+	def test_a_row_without_an_amount_or_a_currency_is_not_certain(self):
+		for payment, code in (
+			(replace(PURCHASE_PAYMENT, amount=None, withdrawal=None, deposit=None), Code.FIELD_UNKNOWN),
+			(replace(PURCHASE_PAYMENT, currency=None), Code.FIELD_UNKNOWN),
+		):
+			with self.subTest(payment=payment):
+				result = check_chosen_invoice(payment, PURCHASE)
+				self.assertEqual((result.status, result.codes()), (Status.NOT_CERTAIN, (code,)))

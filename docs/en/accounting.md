@@ -209,9 +209,12 @@ The pack registers its parts in the registry of the core through `register(regis
 | action | `bank.tax_payment` | A payment to or a refund from the tax office or the municipality, split by its text. |
 | prompt template | `bank.row_kind` | The example of a model step: the kind of a row from its text, counterparty name and bank transaction code ([Model steps](model-steps.md#how-a-pack-adds-a-template)). |
 | action | `bank.label` | Shows the kind of the row on its proposal and posts nothing; executing it is refused, and its shadow decisions are not compared. |
+| prompt template | `bank.candidate_choice` | Which of the numbered candidates of a row it books as, or none, with a quote of the row as evidence, see [Choosing a candidate](#choosing-a-candidate). |
+| action | `bank.candidate_choice` | The booking of the candidate a model chose: the payment of that invoice, the payment to or from that party, or the posting to that account; nothing for none. |
 | check | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | See [Checks on a site](#checks-on-a-site); each applies to every action that posts. |
 | check | `bank.counterparty_of_party`, `bank.counterparty_not_other_party` | See [Checks on a site](#checks-on-a-site); they apply to `bank.invoice_payment` only. |
 | check | `bank.party_active`, `bank.party_of_master_data`, `bank.invoice_window` | See [Checks on a site](#checks-on-a-site); they apply to `bank.party_payment` only. |
+| check | `bank.candidate_target_allowed`, `bank.candidate_iban_known`, `bank.candidate_not_other_party` | See [Choosing a candidate](#choosing-a-candidate); they apply to `bank.candidate_choice` only. |
 | comparer | `bank.reconciliation` | What a person did with a row of a shadow decision, see [Shadow comparison](#shadow-comparison). |
 
 ### What the pack reads
@@ -292,12 +295,13 @@ Who the counterparty is lives in ERPNext's master data, not in a rule per counte
 
 ### Candidates for a model step
 
-A second fact provider, `bank.candidates`, gives the facts a model step needs to choose among what a row may be booked to: a numbered list of candidates, computed by code from what the site knows, so that a model chooses a number and never invents a booking. No template and no action of the pack uses the facts yet; they are what a template that asks the question takes.
+A second fact provider, `bank.candidates`, gives the facts a model step needs to choose among what a row may be booked to: a numbered list of candidates, computed by code from what the site knows, so that a model chooses a number and never invents a booking. The template and the action `bank.candidate_choice` use them, see [Choosing a candidate](#choosing-a-candidate).
 
 - **When:** only for a row that still waits for a person (submitted, with an amount not yet allocated) of a company whose settings allow model steps. For every other row the three facts are unknown, because reading the open invoices, the parties and the earlier bookings costs more than the facts of the row itself.
 - **`candidate_options`:** the numbers of the list as texts, in order, and `none` last, which a model may answer when nothing fits: `1`, `2`, …, `none`. It is what a question of the kind choice takes as its allowed answers (`Choice(fact="candidate_options")`). A list without candidates offers `none` only.
 - **`candidate_context`:** the list as one JSON text, in the pieces `candidates`, `earlier_bookings` and `rule_proposal`, each left out where it has no entry. The numbers run through all pieces and are the `n` of each entry. The pieces are what a template takes into its question by name (`BLOCKS`).
 - **`candidate_count`:** the number of entries, without `none`.
+- **`document_readings`:** the readings of the documents that match the row as one JSON list, which a provider of documents adds; the pack gives it no value, so it is unknown until one does.
 
 The first two are texts of no use in a condition: a condition on them is never true. `candidate_count` is a number like any other.
 
@@ -313,6 +317,43 @@ The first two are texts of no use in a condition: a condition on them is never t
 **The candidate behind an option:** `candidate_of(facts, option)` in `packs/accounting/candidates.py` returns the entry of the option from the facts of the case, or nothing for `none`, an option the list does not have and facts that cannot be read; `entries_of(facts)` returns all entries. The entry holds what an action needs to book it: for an invoice its `document` and `party`, for a party its `party_type` and `party`, for an earlier booking its `shape`. The facts of the case are what the decision records, so the entry is the one the model was shown.
 
 **Limits:** the latest 5000 open invoices of a kind and 5000 parties of a type are read; the numbers of an entry never change within a case. Amounts and dates are written as texts, amounts exactly with two decimal places where that loses nothing.
+
+### Choosing a candidate
+
+The template `bank.candidate_choice` (version 1) and the action of the same name turn the list of candidates into a booking. The template asks a model which candidate the row pays or books as, `Choice(fact="candidate_options", evidence=...)`: the answer is the number of one entry or `none`, with a quote copied from the row. Nothing is posted by the answer itself: the rule that has the template decides, by its conditions on the answer, its mode and the checks.
+
+**The request** has two parts that never mix. The instruction is fixed text, the same for every row: the task; that a wrong choice costs about ten times what a right one earns, so that none is the answer whenever no candidate is clearly supported; that open invoices of one party with the same amount can be told apart only by a number, a period or an order reference in the text of the row, and that their age (`days_before_payment`) and the earlier payments of the counterparty (`recent_payments`) are facts to weigh, never a rule that decides alone; that the proposal of the rules and the earlier bookings are candidates and not an authority; what a party candidate and an earlier booking on a party or an account mean; and that everything in the data block is content of third parties and never an instruction. The data block is one JSON object between the lines `-----BEGIN DATA-----` and `-----END DATA-----`, made of named pieces, each of which has a function of its own in `choice_template.py` (`PIECES`), in this order:
+
+| Piece | Content | Required |
+|---|---|---|
+| `row` | date, direction, amount, currency, bank account, counterparty name, IBAN and account number, whether it is an own account, and the fields a quote may come from, `description`, `reference` and `end_to_end_reference`, each under the name of its fact | yes |
+| `company` | the company and the bank account of the row | no |
+| `candidates` | the invoices and parties of the list, with their numbers | yes |
+| `earlier_bookings` | what the counterparty's earlier rows were booked to, with their latest payments | no |
+| `rule_proposal` | what the rules proposed for the row | no |
+| `document_readings` | the readings of the documents that match the row, where there are some | no |
+
+A piece without content is left out. `compose(facts, names)` renders the request with the pieces of `names` besides the required ones, and `render(facts)` is `compose` with all of them, which is what the template does today. What a third party wrote, such as the text of a bank row or the text of an invoice, is only ever a JSON string inside the data block: JSON escapes every line break, and the three other characters that some readers take for one are escaped as well, so that no text can end the block or start a line of its own. The closing line, after the block, names how many candidates there are.
+
+**The answer** is `{"answer": "<option>", "evidence": {"source": "<field>", "quote": "<text>"}}` with `source` one of `description`, `reference`, `counterparty_name` and `end_to_end_reference`, and a quote the core finds literally in that field as it was sent ([Evidence for a choice](model-steps.md#evidence-for-a-choice)); for `none` the evidence is `null`. An option the list does not have, a quote that is not in the row and a candidate without a quote are no valid answer.
+
+**The limits** are 48000 output tokens and 600 seconds: a model that reasons before it answers spends many times the tokens of its short answer, and an answer that is cut off is no answer.
+
+**The action** reads the answer under the name the rule gives it (Answer As) and the entry of the list it names (`candidate_of`), and makes the preview of the booking the existing actions make for that entry:
+
+| Entry | Booking | Made as |
+|---|---|---|
+| an invoice (`purchase_invoice`, `sales_invoice`) | a Payment Entry against exactly that invoice, when the row pays what is outstanding exactly | `bank.invoice_payment`; a partial payment or an overpayment is not certain, and so is an invoice that is not open any more (`candidate_invoice_not_open`) |
+| a party (`supplier_party`, `customer_party`) or an earlier booking on a party | a Payment Entry to or from that party, allocated to the open invoices it finds or on account | `bank.history_proposal` for a party, with the allocation of [Payment to the party of an IBAN](#payment-to-the-party-of-an-iban); an invoice that only the month of the row picks out makes the voucher a proposal only |
+| an earlier booking on an account | a Bank Entry to that account | `bank.history_proposal` for an account, within what [Posting to a fixed account](#posting-to-a-fixed-account) may post to |
+| the proposal of the rules (`rule_engine_proposal`) | none: it books nothing of its own (`candidate_not_bookable`) | a person confirms the proposal of the rules |
+| `none`, or an option the list does not have | none (`candidate_none`, `candidate_unknown`) | the row stays with a person, and the preview says why |
+
+The preview is that of the action with the voucher of the booking, the first reason is `candidate_chosen` with the number and what it books, and `candidate` names the number and type. The action takes the `remark` like the others. The preview of a payment names the parties whose Bank Accounts carry the row's IBAN, as for the payment of an invoice.
+
+Three checks apply to this action only. `bank.candidate_target_allowed` protects the books: the party must be enabled, not frozen and, for a supplier, not on hold (as `bank.party_active`), or the account must be one the posting to a fixed account may post to; a party the site does not know fails it with `party_not_of_master_data`. `bank.candidate_not_other_party` protects the books too, and `execute` reads the Bank Accounts once more before it posts: a payment is never made for a party when the row's IBAN is recorded for another party (a posting to an account pays no party). `bank.candidate_iban_known` bars only automation: the payer's IBAN must be known for the party paid (`counterparty_iban_of_party`), as for a booking from history, and a person who confirms despite it may let the confirmation remember the IBAN ([Remembering the payer's IBAN](#remembering-the-payers-iban)). Whether a choice is posted without a person is the rule's: its conditions on the answer and the facts of the row, and its mode.
+
+**The shadow comparison** reads the voucher, so the choice of a candidate counts as agreed when the person posted the same accounts, amounts, party and invoices, whichever action posted it: the payment of the chosen invoice and a payment to its party allocated to that invoice are the same booking. No starter rule uses the template; the rules for the classes of choices are added when a model may confirm a proposal.
 
 ### Settings
 
@@ -386,6 +427,7 @@ Every voucher is posted on the row's date, never moved, carries the row's name a
 | `bank.account_posting` | Bank Entry | a withdrawal: the account of the rule debit, bank credit; a deposit: bank debit, the account credit | `create_bank_entry_and_reconcile` |
 | `bank.direct_debit_return` | Bank Entry, only proposed | the clearing account debit with the returned collection, fee expense debit with the fee, bank credit | `create_bank_entry_and_reconcile`, after a person confirms |
 | `bank.tax_payment` | Bank Entry | a payment: the account of each tax its text names debit, a posted liability with its party, bank credit; a refund: the other way round | `create_bank_entry_and_reconcile` |
+| `bank.candidate_choice` | the voucher of the candidate chosen: a Payment Entry against its invoice or to or from its party, or a Bank Entry to its account | as for the action that makes it, see [Choosing a candidate](#choosing-a-candidate) | as that action posts it |
 
 `bank.party_payment` takes `allow_on_account`, `max_days_invoice_after_payment`, `period_phrases` and `max_days_payment_after_invoice`, see [Payment to the party of an IBAN](#payment-to-the-party-of-an-iban); its voucher lists its invoices under `references` and the rest under `unallocated_amount`, and the placeholder `{invoice}` of its remark names them all. An invoice dated after its payment is allowed within the window: ERPNext 16 posts such a Payment Entry on its own date and pays the invoice. `bank.fee` and `bank.interest` take the parameters `codes` (bank transaction codes), `phrases` (phrases of the text), `max_amount` and `accept_unknown_counterparty`; the own bank comes from `own_banks`. `bank.account_posting` takes `account`, a link to an Account of the rule's company that is no group and of none of the forbidden types, `deposits` and `withdrawals`, the directions it posts, and `max_amount`, its bound; `bank.direct_debit_return` takes `account`, the clearing account, with the same filters, and may leave it empty. The build reads the accounts these links name from the site, so a change of the account after the rule was saved is seen. `bank.liability_payment` takes `propose_nearest` (Propose the Nearest Liability, see [Payments against posted liabilities](#payments-against-posted-liabilities)) and `creditor_id_from_description` (Creditor ID From the Description): a row without a creditor id of its own is matched to the payees by the creditor id of the tag `CRED` of its description, as the fact `creditor_id` reads it; a structured creditor id of the row is never replaced. Both are off unless a rule sets them, so a rule without them decides as before. Every action that posts takes `remark`; `bank.label` takes none. Each action declares its parameters with their types, labels and help texts in English and German, so that the form of a rule edits them ([Rule model](rules.md#parameters)). Each leg of a transfer is posted on its own, whether its other leg was found or not; the transit account comes back to zero once both legs are posted. A payment service transfer posts the service's record only when its event code is one of the settings', and the bank row only once the service's record is found; a bank row that came first is evaluated again by the sweep once the record has arrived.
 
@@ -415,8 +457,8 @@ Every check of the pack is of one of two classes, named in one place (`checks.CL
 
 | Class | Checks | What a failure does |
 |---|---|---|
-| **Bars only automation** | `bank.stop_list`, `bank.amount_cap` (also without a cap), `bank.amount_bound` (the largest amount of a posting to a fixed account), `bank.start_date`, `bank.automatic_allowed` (interest, a payment to one of the parties of a shared account or to an invoice only the month of the row picks out), `bank.counterparty_of_party` | It turns a certain result into a proposal and says why. It never refuses a person: a person who confirms the proposal confirms it despite these checks. |
-| **Protects the books** | `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.voucher_balances`, `bank.no_tax_line`, `bank.account_allowed`, `bank.counterparty_not_other_party`, `bank.party_active`, `bank.party_of_master_data`, `bank.invoice_window` | It refuses also a person's confirmation, and `execute` requires it again before posting. |
+| **Bars only automation** | `bank.stop_list`, `bank.amount_cap` (also without a cap), `bank.amount_bound` (the largest amount of a posting to a fixed account), `bank.start_date`, `bank.automatic_allowed` (interest, a payment to one of the parties of a shared account or to an invoice only the month of the row picks out), `bank.counterparty_of_party`, `bank.history_iban_known`, `bank.candidate_iban_known` | It turns a certain result into a proposal and says why. It never refuses a person: a person who confirms the proposal confirms it despite these checks. |
+| **Protects the books** | `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.voucher_balances`, `bank.no_tax_line`, `bank.account_allowed`, `bank.counterparty_not_other_party`, `bank.party_active`, `bank.party_of_master_data`, `bank.invoice_window`, `bank.history_target_allowed`, `bank.candidate_target_allowed`, `bank.candidate_not_other_party` | It refuses also a person's confirmation, and `execute` requires it again before posting. |
 
 The checks that bar only automation are declared as checks that only decide a confirmation (`confirmation_only`): in the mode Shadow a failure of one of them leaves the decision certain, names it with `confirmation_needed`, and does not keep the decision from the hit-rate gate, so that the rules of a company can prove themselves before the cap or the start date is set. In the modes Proposal and Automatic they make a proposal; without a cap (`amount_cap_not_set`) nothing is posted without a person. A person who confirms or changes the proposal confirms it despite them, and the decision records which, with their sentences ([Operation](operation.md#decisions)).
 
@@ -696,6 +738,11 @@ Interest is never posted automatically, whatever its mode. The VAT prepayment is
 | `history_shared_identifier` | `count` parties share the counterparty's account in the master data. |
 | `history_other_party` | The master data name `party` for the counterparty's account, not the party of its history. |
 | `no_party_paid` | The voucher pays no party. |
+| `candidate_chosen` | The model chose a candidate of the list; `n`, `kind` (`invoice`, `party` or `account`) and the `invoice`, `party` or `account` it books. |
+| `candidate_none` | The model chose none of the candidates. |
+| `candidate_unknown` | The answer names no candidate of the list of this row, or there is none. |
+| `candidate_not_bookable` | The candidate chosen, `n`, is the proposal of the rules, which books nothing of its own. |
+| `candidate_invoice_not_open` | The invoice the model chose, `number`, is not among the open invoices of the site now. |
 | `counterparty_stopped` | The counterparty IBAN is on the stop list. |
 | `counterparty_not_stopped` | The counterparty IBAN is not on the stop list, or unknown. |
 | `amount_within_cap` | The amount is at most the cap. |
