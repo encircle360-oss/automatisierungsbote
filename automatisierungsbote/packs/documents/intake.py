@@ -31,6 +31,7 @@ CLARIFY = f"{INTAKE}/{CLARIFY_NAME}"
 FOLDERS = (INTAKE, CLARIFY)
 """The folders of the intake in the order they are made: each lies in the one before its path."""
 
+TITLE = "Documents"
 UPLOAD = "Upload"
 MAX_FILES = 50
 """How many files one upload takes, and how many files of a bundle are read."""
@@ -49,23 +50,16 @@ REASONS = {
 	COMPANY_NONE: "No company allows model steps, so no company can take this file.",
 }
 """Why a file was moved to To Clarify, as the comment on the file says it."""
-TEXTS = frozenset(
-	{
-		INTAKE_NAME,
-		CLARIFY_NAME,
-		"Documents",
-		"File name",
-		"Files in the bundle",
-		"Files in the bundle that carry an e-invoice",
-		"Files of the bundle",
-		"Why the bundle is held",
-		"An XML file of the bundle cannot be read",
-		"The bundle has more files than are read",
-		"Upload Documents",
-		*REASONS.values(),
-	}
-)
-"""The English texts of the intake that have a German row."""
+UPLOAD_MESSAGES = {
+	"no_files": "Choose at least one file.",
+	"no_company": "Choose the company the documents belong to.",
+	"too_many": "An upload takes at most {0} files.",
+	"not_allowed": "{0}: only PDF, XML and image files (PNG, JPEG, WEBP) are taken.",
+	"too_large": "{0}: the file is larger than {1} MB.",
+}
+"""What an upload that is refused says, with the file name as {0} and the limit in megabytes as {1}."""
+TEXTS = frozenset({INTAKE_NAME, CLARIFY_NAME, TITLE, *REASONS.values(), *UPLOAD_MESSAGES.values()})
+"""The English texts of the intake that have a German row and are not the label of a fact or a text of a script."""
 
 # The roles of a file in a bundle.
 DATA = "data"

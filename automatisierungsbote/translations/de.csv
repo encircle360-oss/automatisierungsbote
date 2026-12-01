@@ -1283,3 +1283,27 @@ The invoice {number} that the model chose is not open now.,"Die Rechnung {number
 The model chose candidate {n}.,Das Modell hat Kandidat {n} gewählt.
 "The model chose none of the candidates, so a person books the row.","Das Modell hat keinen der Kandidaten gewählt, also bucht eine Person die Zeile."
 "chosen booking, {debit} against {credit}","gewählte Buchung, {debit} an {credit}"
+Incoming Documents,Belegeingang
+To Clarify,Zu klären
+Documents,Belege
+The company of this file is not clear: several companies allow model steps. Put the file in the folder of its company.,Das Unternehmen dieser Datei ist nicht eindeutig: Mehrere Unternehmen erlauben Modellschritte. Legen Sie die Datei in den Ordner ihres Unternehmens.
+"No company allows model steps, so no company can take this file.","Kein Unternehmen erlaubt Modellschritte, daher kann kein Unternehmen diese Datei übernehmen."
+Choose at least one file.,Wählen Sie mindestens eine Datei.
+Choose the company the documents belong to.,"Wählen Sie das Unternehmen, zu dem die Belege gehören."
+An upload takes at most {0} files.,Ein Hochladen nimmt höchstens {0} Dateien an.
+"{0}: only PDF, XML and image files (PNG, JPEG, WEBP) are taken.","{0}: Es werden nur PDF-, XML- und Bilddateien (PNG, JPEG, WEBP) angenommen."
+{0}: the file is larger than {1} MB.,{0}: Die Datei ist größer als {1} MB.
+File name,Dateiname
+Files in the bundle,Dateien im Bündel
+Files in the bundle that carry an e-invoice,"Dateien im Bündel, die eine E-Rechnung tragen"
+Files of the bundle,Dateien des Bündels
+Why the bundle is held,Warum das Bündel gehalten wird
+An XML file of the bundle cannot be read,Eine XML-Datei des Bündels kann nicht gelesen werden
+The bundle has more files than are read,"Das Bündel hat mehr Dateien, als gelesen werden"
+Upload Documents,Belege hochladen
+Upload,Hochladen
+Choose Files,Dateien wählen
+Drop the files here or choose them.,Ziehen Sie die Dateien hierher oder wählen Sie sie aus.
+{0} files chosen,{0} Dateien gewählt
+{0} documents uploaded.,{0} Belege hochgeladen.
+The upload failed.,Das Hochladen ist fehlgeschlagen.
