@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 a97709fff05409033f1ab8a6a4c883610430f119cbe2a49123924cdb2b553b96 -->
+<!-- translated from docs/en/documents.md sha256 c83dd099a810560d5b684d509523548151fa42f2e8e49de94a5f377adf137f2d -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -37,7 +37,7 @@ Für den Durchlauf nennt der Auslöser eine Abfrage (`Trigger.missed`): die Date
 
 ## Bündel
 
-Dateien, die zusammen ankommen, sind ein Fall, nicht mehrere: Ein PDF und eine getrennte XML-Datei derselben Rechnung sind ein Beleg. Ein Bündel hat keinen eigenen Datensatz. Es ist der Unterordner mit den Dateien darin, und der **Anführer** ist die erste Datei des Ordners nach dem Zeitpunkt, zu dem sie angelegt wurde, und dann nach ihrem Namen. Nur der Anführer ist ein Fall; die Auswertung liest die anderen Dateien als seine Mitglieder und hält sie in der Entscheidung fest, sodass eine Entscheidung das Bündel abdeckt.
+Dateien, die zusammen ankommen, sind ein Fall, nicht mehrere: Ein PDF und eine getrennte XML-Datei derselben Rechnung sind ein Beleg. Ein Bündel hat keinen eigenen Datensatz. Es ist der Unterordner mit den Dateien darin, und der **Anführer** ist die erste Datei des Ordners nach dem Zeitpunkt, zu dem sie angelegt wurde, und dann nach ihrem Namen; von zwei Dateien mit genau demselben Zeitpunkt führt also die mit dem niedrigeren Namen. Hook, Auftrag und Durchlauf ordnen den Ordner so, daher hat ein Bündel einen Anführer und bekommt eine Entscheidung. Nur der Anführer ist ein Fall; die Auswertung liest die anderen Dateien als seine Mitglieder und hält sie in der Entscheidung fest, sodass eine Entscheidung das Bündel abdeckt.
 
 Wie Dateien in einen Ordner kommen:
 
