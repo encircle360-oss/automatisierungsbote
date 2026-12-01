@@ -238,8 +238,8 @@ def on_file_inserted(document: Any, method: str | None = None) -> None:
 
 def on_entry_saved(entry: Any, method: str | None = None) -> None:
 	"""The hook of an entry of the upload queue that is saved: its file is a case for the engine like a file that arrives
-	in the intake. The File is attached to the entry by the framework's own hook on the same event, so this runs after
-	it. Never raises into the request, except a deadlock."""
+	in the intake. The framework attaches the File to the entry in its own hook on the update, so this one runs on the change,
+	which follows it. Never raises into the request, except a deadlock."""
 	import frappe
 
 	try:

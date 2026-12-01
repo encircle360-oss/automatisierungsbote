@@ -120,7 +120,7 @@ class HooksTest(TestCase):
 		)
 		self.assertEqual(
 			hooks.doc_events["Attachment Queue"],
-			{"on_update": ["automatisierungsbote.packs.documents.intake_site.on_entry_saved"]},
+			{"on_change": ["automatisierungsbote.packs.documents.intake_site.on_entry_saved"]},
 		)
 
 	def test_the_custom_field_of_the_documents_pack_is_the_one_of_the_vouchers_on_the_purchase_invoice(self):

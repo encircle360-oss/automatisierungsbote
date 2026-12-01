@@ -150,6 +150,11 @@ class IntakeTestCase(EngineTestCase):
 	def document(self, name: str):
 		return frappe.get_doc(FILE, name)
 
+	def missed(self, company: str | None = None) -> list[str]:
+		with self.scheduled() as scheduled:
+			engine._sweep_company(site_registry.registry(), company or self.company)
+		return [subject for subject_type, subject, _generation in scheduled if subject_type == FILE]
+
 
 class FoldersTest(IntakeTestCase):
 	def test_the_folders_are_private_folders_of_the_file_manager_below_each_other(self):
@@ -309,11 +314,6 @@ class SettleTest(IntakeTestCase):
 
 
 class SweepTest(IntakeTestCase):
-	def missed(self, company: str | None = None) -> list[str]:
-		with self.scheduled() as scheduled:
-			engine._sweep_company(site_registry.registry(), company or self.company)
-		return [subject for subject_type, subject, _generation in scheduled if subject_type == FILE]
-
 	def test_it_takes_the_files_without_a_decision_of_the_company_and_not_the_others(self):
 		with self.scheduled():
 			loose = make_file("1.pdf", intake.INTAKE)
