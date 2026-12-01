@@ -522,3 +522,79 @@ class DeclarationTest(TestCase):
 
 	def test_the_choice_is_plain_data_the_decision_can_record(self):
 		json.dumps(chosen(invoice_entry()))
+
+
+class NeverAutomaticTest(TestCase):
+	"""A party on account and a tax account are never executed without a person, and a rule can declare that it
+	only proposes: the preview is a proposal only, so that `bank.automatic_allowed` refuses automatic execution."""
+
+	def kinded(self, entry, kind, **parameters):
+		return (
+			PARAMETERS_OF_RULE
+			| parameters
+			| {CHOICE: {"answer": str(entry["n"]), "entry": entry, "kind": kind}}
+		)
+
+	def test_a_party_on_account_is_a_proposal_only(self):
+		preview = build_candidate_choice(
+			context(PAYMENT, invoices=INVOICES[:1], parties=(SUPPLIER,)), self.kinded(party_entry(), "party")
+		)
+		self.assertEqual(preview["status"], "certain")
+		self.assertTrue(preview["proposal_only"])
+
+	def test_a_tax_account_is_a_proposal_only(self):
+		entry = earlier_entry(kind="account", account="Office supplies")
+		preview = build_candidate_choice(
+			context(PAYMENT, linked_accounts={"Office supplies": OFFICE}), self.kinded(entry, "tax")
+		)
+		self.assertEqual(preview["status"], "certain")
+		self.assertTrue(preview["proposal_only"])
+
+	def test_the_kinds_the_classes_trust_are_no_proposal_only(self):
+		entry = earlier_entry(kind="account", account="Office supplies")
+		for kind in ("account", "transfer", "payroll"):
+			with self.subTest(kind=kind):
+				preview = build_candidate_choice(
+					context(PAYMENT, linked_accounts={"Office supplies": OFFICE}), self.kinded(entry, kind)
+				)
+				self.assertFalse(preview["proposal_only"])
+		preview = build_candidate_choice(
+			context(PAYMENT, invoices=INVOICES, parties=(SUPPLIER,)),
+			self.kinded(invoice_entry(), "single_invoice"),
+		)
+		self.assertFalse(preview["proposal_only"])
+
+	def test_a_rule_that_only_proposes_makes_every_choice_a_proposal_only(self):
+		preview = build_candidate_choice(
+			context(PAYMENT, invoices=INVOICES, parties=(SUPPLIER,)),
+			self.kinded(invoice_entry(), "single_invoice", proposal_only=True),
+		)
+		self.assertEqual(preview["status"], "certain")
+		self.assertTrue(preview["proposal_only"])
+
+	def test_a_parameter_that_is_not_true_does_not_make_it_so(self):
+		for value in (False, "yes", 1, None):
+			with self.subTest(value=value):
+				preview = build_candidate_choice(
+					context(PAYMENT, invoices=INVOICES, parties=(SUPPLIER,)),
+					self.kinded(invoice_entry(), "single_invoice", proposal_only=value),
+				)
+				self.assertFalse(preview["proposal_only"])
+
+	def test_the_check_of_automatic_execution_refuses_such_a_preview(self):
+		from automatisierungsbote.packs.accounting.checks import automatic_allowed
+
+		preview = build_candidate_choice(
+			context(PAYMENT, invoices=INVOICES[:1], parties=(SUPPLIER,)), self.kinded(party_entry(), "party")
+		)
+		self.assertFalse(automatic_allowed({}, preview).passed)
+
+	def test_a_choice_without_a_kind_keeps_the_proposal_only_of_the_booking(self):
+		self.assertFalse(build(invoice_entry())["proposal_only"])
+		self.assertEqual(candidate_choice_never(), frozenset({"party", "tax"}))
+
+
+def candidate_choice_never():
+	from automatisierungsbote.packs.accounting.actions.candidate_choice import NEVER_AUTOMATIC
+
+	return NEVER_AUTOMATIC

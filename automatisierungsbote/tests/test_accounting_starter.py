@@ -11,8 +11,8 @@ from unittest import TestCase
 
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.lifecycle import RuleState
-from automatisierungsbote.core.registry import build
-from automatisierungsbote.core.rules import rule_hash, validate_rule
+from automatisierungsbote.core.registry import RESERVED_PARAMETERS, build
+from automatisierungsbote.core.rules import condition_fact_types, rule_hash, validate_rule
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import plans, reading, starter
 from automatisierungsbote.packs.accounting.actions import (
@@ -47,6 +47,7 @@ from automatisierungsbote.packs.accounting.starter import (
 	Standing,
 	Superseded,
 	key_suffix,
+	model_fields,
 	open_draft,
 	standing,
 	starter_hashes,
@@ -54,7 +55,7 @@ from automatisierungsbote.packs.accounting.starter import (
 	superseded,
 )
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
-from automatisierungsbote.records.rules import rule_from_fields
+from automatisierungsbote.records.rules import model_step_of, rule_from_fields
 from automatisierungsbote.tests.accounting_data import (
 	BANK_IBAN,
 	COMPANY,
@@ -93,7 +94,6 @@ def compiled(rule):
 def as_loaded(rule):
 	"""The core's rule of a starter rule as the site reads it once loaded."""
 	rows = [ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions]
-	conditions = to_conditions(rows, REGISTRY.fact_types(TRIGGER))
 	fields = {
 		"rule_key": rule.key,
 		"version": 1,
@@ -101,7 +101,10 @@ def as_loaded(rule):
 		"action": rule.action,
 		"parameters": json.dumps(rule.parameters),
 		"checks": "\n".join(rule.checks),
+		**model_fields(rule),
 	}
+	step = model_step_of(fields)
+	conditions = to_conditions(rows, condition_fact_types(REGISTRY, rule.trigger, step))
 	return rule_from_fields(fields, conditions)
 
 
@@ -184,6 +187,10 @@ class StarterRulesTest(TestCase):
 				"direct_debit_return",
 				"tax_office",
 				"history",
+				"choice_confirms",
+				"choice_number",
+				"choice_internal",
+				"choice_open",
 			),
 		)
 		self.assertEqual(tuple(OPTIONAL), ("third_party_money",))
@@ -221,6 +228,10 @@ class StarterRulesTest(TestCase):
 			"direct_debit_return": direct_debit_return.DIRECT_DEBIT_RETURN,
 			"tax_office": tax_payment.TAX_PAYMENT,
 			"history": "bank.history_proposal",
+			"choice_confirms": "bank.candidate_choice",
+			"choice_number": "bank.candidate_choice",
+			"choice_internal": "bank.candidate_choice",
+			"choice_open": "bank.candidate_choice",
 		}
 		rules, _missing = starter_rules(FULL, "ext", {"third_party_money": {"account": "Money of others"}})
 		self.assertEqual([rule.case for rule in rules], [case for case in CASES if case != "wage_tax"])
@@ -260,7 +271,7 @@ class StarterRulesTest(TestCase):
 		for rule in self.rules:
 			with self.subTest(case=rule.case):
 				declared = {item.key for item in REGISTRY.action(rule.action).parameters}
-				self.assertLessEqual(set(rule.parameters), declared)
+				self.assertLessEqual(set(rule.parameters), declared | RESERVED_PARAMETERS)
 
 	def test_the_parameters_are_exact_json(self):
 		for rule in self.rules:
