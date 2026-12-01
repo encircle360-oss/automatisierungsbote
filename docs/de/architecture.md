@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 21d33a18547a8166d5c9c6fa7b064f8e007d86eddd1aab48a83ad08d4b91c326 -->
+<!-- translated from docs/en/architecture.md sha256 86a47a5db283954f04ad84e16d542bbb8254de23a6bda2a315896b876057209b -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -48,6 +48,16 @@ So kommt eine Aktion hinzu:
 4. Ihren neuen Texten ihre deutschen Zeilen in `translations/de.csv` geben und in `site.load_context` sammeln, was die Site für ihren Zusammenhang braucht.
 
 Der Test `test_accounting_registry.py` hält fest, was das Paket in das Register einträgt; eine neue Aktion ändert seine Datei `accounting_registry.json` im selben Pull Request.
+
+## Das Paket Belege: Lieferant und Historie
+
+Das Paket Belege (`automatisierungsbote/packs/documents/`) entsteht in Teilen. Die ersten Teile gibt es; sie entscheiden, zu welchem Lieferanten die Lesung eines Belegs gehört und was die früheren Buchungen des Lieferanten über den neuen Beleg sagen. Sie registrieren noch nichts: Keine Faktenquelle, Aktion oder Prüfung des Pakets steht im Register.
+
+- **`supplier.py`** (ohne Frappe) nimmt, was der Beleg über seinen Verkäufer druckt (`SupplierReading`: Name, USt-IdNrn. und Kontonummern), und die Lieferanten der Stammdaten (`SupplierRecord`) und gibt einen `SupplierMatch` zurück: den Lieferanten oder keinen, den Grund, die Kandidaten und die übereinstimmenden Belege. Eine USt-IdNr. oder Kontonummer, die genau ein Lieferant trägt, findet ihn; der Name, verglichen an seinen wesentlichen Wörtern ohne Groß- und Kleinschreibung, Satzzeichen und Rechtsform, bestätigt ihn oder entscheidet zwischen Lieferanten einer USt-IdNr.; ein Name allein findet nur dann einen Lieferanten, wenn ihn genau einer trägt. Bleiben mehrere Lieferanten übrig (`ambiguous`), nennen die Kennungen oder der Name verschiedene Lieferanten (`conflict`) oder wird nichts gefunden (`not_found`), gibt es keinen Lieferanten, und die Kandidaten werden genannt, damit ein Mensch entscheidet. Ein gesperrter Lieferant wird nie gefunden.
+- **`history.py`** (ohne Frappe) arbeitet mit den Zeilen früherer Belege des Lieferanten (`HistoryLine`), je Zeile und strikt vor dem Datum des neuen Belegs: `majority_account` gibt das Konto von mindestens zwei Dritteln der früheren Zeilen zurück, wenn es mindestens zwei gibt (`MAJORITY_SHARE` und `MIN_EARLIER_LINES`, beide Parameter; ein Anteil von einer Hälfte oder weniger wird abgelehnt), `latest_tax_case` den Steuerfall des letzten früheren Tages (`none` für einen Beleg ohne Steuervorlage; keinen, wo die Belege dieses Tages sich unterscheiden), `split_over_accounts`, ob ein früherer Beleg Zeilen auf mehreren Konten hat, und `summarise` alles zusammen mit den Zeilen je Konto. `master_data_proposals` nennt, was der Beleg druckt und dem Lieferanten fehlt, eine USt-IdNr. oder eine Kontonummer, als `MasterDataProposal`-Werte; die USt-IdNr. oder das Konto eines anderen Lieferanten, mehrere verschiedene gedruckte USt-IdNrn. und eine USt-IdNr., wo der Lieferant eine andere hat, sind kein Vorschlag.
+- **`documents_site.py`** liest die Site: die Lieferanten mit ihrer USt-IdNr. und den IBANs und Kontonummern ihrer Bankkonten (`supplier_records`, `find_supplier`) und die Zeilen der gebuchten Eingangsrechnungen des Lieferanten, die keine Rückläufer sind (`booked_lines`). Frappe wird nur in seinen Funktionen importiert. Seine Tests laufen auf einer Bench.
+
+Das Paket liest Parteien nur. Es legt nie einen Lieferanten, einen Kunden oder ein Bankkonto an und ändert keines, weil das Speichern einer Partei mit USt-IdNr. in Installationen mit einer entsprechenden Erweiterung eine Bestätigung dieser USt-IdNr. außerhalb der Site auslösen kann; ein Wert, der den Stammdaten fehlt, wird vorgeschlagen, und ein Mensch trägt ihn ein. Ein Test hält `documents_site.py` an Aufrufe, die lesen.
 
 ## Regeln, Ergebnisse und Entscheidungen
 

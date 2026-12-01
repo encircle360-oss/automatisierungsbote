@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 0c62f6a1e113927a369db0281cd67e7cd2f32861f365fe33b89c7f2525ec04b6 -->
+<!-- translated from CHANGELOG.md sha256 79b8ed288b8ceee4b56c64cfa0e1abb8712182b5ad986055249d88883239be34 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -11,6 +11,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 - Die Einrichtung des Kontexts eines Modellschritts als reine Werte und Funktionen (`core/context.py`): Datenbausteine mit Name, Titel, Voreinstellung und Pflichtkennzeichen, die Auswahl der gesendeten Bausteine aus der Voreinstellung und den Haken eines Betreibers, die Anweisung aus der festen Aufgabe, der Anleitung der Vorlage, die der Text eines Betreibers ergänzt oder ersetzt, und den Datenbausteinen sowie Version und SHA-256 einer Einrichtung für die Aufzeichnung einer Entscheidung. Noch ist nichts daran angeschlossen ([Architektur](docs/de/architecture.md#regeln-ergebnisse-und-entscheidungen)).
 - Bausteine, um eine Belegdatei ohne Modell zu lesen: die Textebene eines PDF, die Seitenbilder eines PDF oder eines Bildes (lange Kante 2000 Pixel, höchstens 8 Seiten, die Kappung vermerkt) mit dem Hash der Datei und eine E-Rechnung nach EN 16931 (Cross Industry Invoice und UBL, allein oder in ein PDF eingebettet, ein DOCTYPE wird abgelehnt) in eine Struktur aus Abschnitten, Listen und Feldern. Noch nutzt sie nichts; sie stützen sich auf Bibliotheken, die Frappe installiert, die App hat also keine neue Abhängigkeit ([Architektur](docs/de/architecture.md#dokumente-lesen)).
+- Die ersten Teile des Pakets Belege: der Lieferant der Lesung eines Belegs aus USt-IdNr., Kontonummer und Name, mit Grund und Kandidaten und ohne Lieferanten, wo die Belege mehrdeutig sind oder sich widersprechen; die Historie eines Lieferanten je Zeile vor einem Datum (Mehrheitskonto mit einem Anteil von zwei Dritteln und mindestens zwei Zeilen als Parametern, letzter Steuerfall, Lieferant mit mehreren Konten); Vorschläge für die Stammdaten, die ein Beleg druckt und einem Lieferanten fehlen; und die Lesezugriffe auf Lieferanten und Eingangsrechnungen dahinter. Das Paket liest Parteien nur und registriert noch nichts ([Architektur](docs/de/architecture.md#das-paket-belege-lieferant-und-historie)).
 
 ## [0.7.0] - 2026-12-01
 
