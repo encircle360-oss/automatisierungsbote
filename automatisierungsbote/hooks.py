@@ -53,6 +53,11 @@ doctype_list_js = {"Purchase Invoice": "public/js/purchase_invoice_list.js"}
 # documents pack read of that file (public/js/purchase_invoice.js, documents_upload.queue_prefill).
 doctype_js = {"Purchase Invoice": "public/js/purchase_invoice.js"}
 
+# A decision is the record of what the engine did about a document; it does not keep a person from deleting that
+# document. The framework's upload queue has no way to dismiss an entry but to delete it, and the rules may have read
+# its file by then.
+ignore_links_on_delete = ["Automation Decision"]
+
 # The engine's sweep every 15 minutes, for what the hook missed and for the comparison of shadow decisions.
 scheduler_events = {"cron": {"*/15 * * * *": ["automatisierungsbote.engine.sweep"]}}
 
