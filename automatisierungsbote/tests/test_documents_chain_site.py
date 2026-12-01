@@ -54,3 +54,28 @@ class ChainSiteTest(IntakeTestCase):
 		self.assertTrue(chain_site.file_bytes(name).startswith(b"%PDF"))
 		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
 			chain_site.file_bytes(name)
+
+
+class StarterRulesSiteTest(IntakeTestCase):
+	def test_the_starter_rules_load_as_drafts_in_the_mode_shadow_and_a_second_load_changes_nothing(self):
+		from automatisierungsbote import documents_rules
+		from automatisierungsbote.core.lifecycle import Mode
+		from automatisierungsbote.records.values import MODES
+
+		with as_user(user("manager")):
+			first = documents_rules.load_starter_rules(self.company)
+			second = documents_rules.load_starter_rules(self.company)
+		self.assertEqual(len(first["loaded"]), 5)
+		self.assertEqual((second["loaded"], len(second["unchanged"])), ([], 5))
+		rule = frappe.get_doc("Automation Rule", {"rule_key": first["loaded"][0]})
+		self.assertEqual(
+			(rule.mode, rule.prompt_template, rule.answer_as, rule.action),
+			(MODES[Mode.SHADOW], "documents.structure", "reading", "documents.draft_invoice"),
+		)
+		self.assertEqual(rule.company, self.company)
+
+	def test_a_person_who_is_no_manager_loads_nothing(self):
+		from automatisierungsbote import documents_rules
+
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			documents_rules.load_starter_rules(self.company)

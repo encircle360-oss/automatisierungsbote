@@ -1,0 +1,222 @@
+"""The checks of the documents pack, without Frappe: what must pass before an action of the pack runs without a person,
+each with a reason a person can act on.
+
+A check reads the facts of the decision and the preview of the action; one whose input is missing fails. Every check
+is of one of two classes. A check that **protects the books** refuses the draft altogether, also a person's
+confirmation, because nothing sound can be made of it: the addressee is not the company, the supplier is not found,
+the document has been seen, a fixed rule is not respected, a line has no account, the totals do not reproduce, the
+period is closed, the currency is not the company's, the bundle is held. A check that **only bars automation**
+(`confirmation_only`) turns a certain result into a proposal and says why, and a person who confirms the proposal
+confirms despite it: the tax template is not known, and the rule is one that only proposes.
+
+The codes of the reasons are part of the public contract."""
+
+from collections.abc import Callable, Mapping
+from datetime import date
+from decimal import Decimal
+
+from automatisierungsbote.core.display import Sentence
+from automatisierungsbote.core.registry import Check
+from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.packs.documents import plans
+from automatisierungsbote.packs.documents.fixed_rules import NO_TAX as NO_TAX_CASE
+
+ADDRESSEE = "documents.addressee_is_company"
+SUPPLIER = "documents.supplier_matched"
+DUPLICATE = "documents.not_a_duplicate"
+FIXED_RULES = "documents.fixed_rules_respected"
+LINES = "documents.lines_assigned"
+TOTALS = "documents.totals_reproduce"
+PERIOD = "documents.period_open"
+CURRENCY = "documents.currency_is_company_currency"
+BUNDLE = "documents.bundle_not_held"
+TAX_TEMPLATE = "documents.tax_template_known"
+AUTOMATIC = "documents.automatic_allowed"
+TARGET = "documents.attach_target_known"
+
+TITLES = {
+	ADDRESSEE: "The document is addressed to the company",
+	SUPPLIER: "The supplier is found and enabled",
+	DUPLICATE: "The document has not been seen before",
+	FIXED_RULES: "The fixed rules are respected",
+	LINES: "Every line has an account",
+	TOTALS: "ERPNext works out the totals of the document",
+	PERIOD: "The period is not closed",
+	CURRENCY: "The document is in the currency of the company",
+	BUNDLE: "The bundle is not held",
+	TAX_TEMPLATE: "The tax template of the tax case is known",
+	AUTOMATIC: "The rule may act without a person",
+	TARGET: "The invoice the document belongs to is known",
+}
+"""The English titles of the checks, which the user interface translates."""
+
+SENTENCES = {
+	"addressee_is_company": "The document is addressed to the company.",
+	"addressee_not_company": "The document is addressed to {detail}, not to the company. Check the addressee on the document.",
+	"supplier_matched": "The supplier is {detail}.",
+	"supplier_not_found": "No enabled supplier has the VAT ID, the account number or the name of the seller. Make the supplier, then evaluate the document again; the values to enter are in the proposal.",
+	"supplier_ambiguous": "Several suppliers fit the seller: {detail}. Remove the duplicate or add the VAT ID to the right one.",
+	"supplier_conflict": "The VAT ID, the account number and the name of the seller point to different suppliers: {detail}. Check which supplier the document belongs to.",
+	"not_a_duplicate": "No document of this seller has this number.",
+	"duplicate_document": "The seller's number is already booked as {detail}. The document is attached to it instead.",
+	"fixed_rules_respected": "The fixed rules of tax and accounting are respected.",
+	"fixed_rules_not_respected": "A fixed rule holds the document: {detail}.",
+	"lines_assigned": "Every line has an account.",
+	"lines_not_assigned": "The invoice cannot be made: {detail}.",
+	"totals_reproduce": "ERPNext works out the totals the document prints.",
+	"totals_differ": "ERPNext would work out other totals than the document prints: {detail}. Check the lines, the discount and the tax template.",
+	"period_open": "The posting date lies in an open period.",
+	"period_closed": "The posting date lies in a closed period (closed through {detail}). Choose a later posting date.",
+	"currency_is_company_currency": "The document is in the currency of the company.",
+	"currency_differs": "The document is in another currency than the company ({detail}); this is not booked automatically.",
+	"bundle_not_held": "The files that came together are all read.",
+	"bundle_held": "The bundle is held: {detail}. Check the file that cannot be read.",
+	"tax_template_known": "The tax template is {detail}.",
+	"tax_template_unknown": "No single tax template fits the tax case. Choose the tax template in the draft.",
+	"automatic_allowed": "The rule may act without a person.",
+	"proposal_only_rule": "This rule only proposes: a person confirms what it makes.",
+	"attach_target_known": "The document belongs to {detail}.",
+	"attach_target_missing": "The invoice the document belongs to is not known.",
+}
+"""The sentences of the reasons, English source texts with the detail as `{detail}`."""
+
+
+TEXTS = (*TITLES.values(), *SENTENCES.values())
+"""Every English text of the checks, which the user interface translates."""
+
+
+def explain(code: str, detail: str) -> Sentence | None:
+	"""The sentence of the reason of a check result of the pack."""
+	text = SENTENCES.get(code)
+	return Sentence(text, {"detail": detail}) if text else None
+
+
+def _result(name: str, ok: bool, passed: str, failed: str, detail: object = "") -> CheckResult:
+	return CheckResult(name, ok, Reason(passed if ok else failed, "" if detail is None else str(detail)))
+
+
+def addressee_is_company(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	kind = facts.get("addressee_kind")
+	return _result(
+		ADDRESSEE, kind == "company", "addressee_is_company", "addressee_not_company", kind or "no one"
+	)
+
+
+def supplier_matched(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	supplier = preview.get("supplier")
+	if supplier:
+		return _result(SUPPLIER, True, "supplier_matched", "", supplier)
+	reason = str(facts.get("supplier_match") or "not_found")
+	code = reason if reason in ("ambiguous", "conflict") else "not_found"
+	return _result(SUPPLIER, False, "", f"supplier_{code}", "")
+
+
+def not_a_duplicate(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	seen = facts.get("duplicate_of")
+	return _result(DUPLICATE, not seen, "not_a_duplicate", "duplicate_document", seen)
+
+
+def fixed_rules_respected(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	ok = facts.get("fixed_rules_respected") is True and not facts.get("hold_reason")
+	why = facts.get("hold_reason") or facts.get("assignment_reason") or "unknown"
+	return _result(FIXED_RULES, ok, "fixed_rules_respected", "fixed_rules_not_respected", why)
+
+
+def lines_assigned(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	blockers = preview.get("blockers")
+	listed = isinstance(blockers, list | tuple)
+	if listed and not blockers and preview.get("items"):
+		return _result(LINES, True, "lines_assigned", "")
+	first = blockers[0] if listed and blockers else "no_lines"
+	return _result(LINES, False, "", "lines_not_assigned", first)
+
+
+def totals_reproduce(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	printed, worked = preview.get("totals"), preview.get("expected")
+	if not isinstance(printed, Mapping) or not isinstance(worked, Mapping):
+		return _result(TOTALS, False, "", "totals_differ", "no totals")
+	differing = [
+		f"{name} {printed.get(name)} printed, {worked.get(name)} worked out"
+		for name in ("net", "vat", "gross")
+		if _amount(printed.get(name)) != _amount(worked.get(name))
+	]
+	return _result(TOTALS, not differing, "totals_reproduce", "totals_differ", "; ".join(differing))
+
+
+def _amount(value: object) -> Decimal | None:
+	try:
+		return Decimal(str(value)) if value is not None else None
+	except ArithmeticError:
+		return None
+
+
+def period_open(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	closed, posting = facts.get("books_closed_through"), preview.get("posting_date")
+	try:
+		day = date.fromisoformat(str(posting))
+	except ValueError:
+		return _result(PERIOD, False, "", "period_closed", "no posting date")
+	ok = not isinstance(closed, date) or day > closed
+	return _result(
+		PERIOD, ok, "period_open", "period_closed", closed.isoformat() if isinstance(closed, date) else ""
+	)
+
+
+def currency_is_company_currency(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	own, printed = facts.get("company_currency"), preview.get("currency")
+	same = bool(own) and str(printed or "").upper() == str(own).upper()
+	return _result(CURRENCY, same, "currency_is_company_currency", "currency_differs", f"{printed} / {own}")
+
+
+def bundle_not_held(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	hold = facts.get("bundle_hold")
+	return _result(BUNDLE, not hold, "bundle_not_held", "bundle_held", hold)
+
+
+def tax_template_known(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	template, case = preview.get("tax_template"), preview.get("tax_case")
+	known = bool(case) and bool(template or case == NO_TAX_CASE)
+	return _result(TAX_TEMPLATE, known, "tax_template_known", "tax_template_unknown", template or "none")
+
+
+def automatic_allowed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	return _result(
+		AUTOMATIC, preview.get("proposal_only") is not True, "automatic_allowed", "proposal_only_rule"
+	)
+
+
+def attach_target_known(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	target = preview.get("target") or (
+		f"the invoice {preview.get('refunded_invoice')} of the supplier"
+		if preview.get("kind") == plans.TAX_CHANGE
+		and preview.get("refunded_invoice")
+		and preview.get("supplier")
+		else ""
+	)
+	return _result(TARGET, bool(target), "attach_target_known", "attach_target_missing", target)
+
+
+type Evaluate = Callable[[Mapping[str, object], Mapping[str, object]], CheckResult]
+CHECKS: tuple[tuple[str, Evaluate, tuple[str, ...], bool], ...] = (
+	(ADDRESSEE, addressee_is_company, (plans.DRAFT_INVOICE,), False),
+	(SUPPLIER, supplier_matched, (plans.DRAFT_INVOICE,), False),
+	(DUPLICATE, not_a_duplicate, (plans.DRAFT_INVOICE,), False),
+	(FIXED_RULES, fixed_rules_respected, (plans.DRAFT_INVOICE,), False),
+	(LINES, lines_assigned, (plans.DRAFT_INVOICE,), False),
+	(TOTALS, totals_reproduce, (plans.DRAFT_INVOICE,), False),
+	(PERIOD, period_open, (plans.DRAFT_INVOICE,), False),
+	(CURRENCY, currency_is_company_currency, (plans.DRAFT_INVOICE,), False),
+	(BUNDLE, bundle_not_held, (plans.DRAFT_INVOICE, plans.ATTACH_TO_INVOICE, plans.FILE_AWAY), False),
+	(TAX_TEMPLATE, tax_template_known, (plans.DRAFT_INVOICE,), True),
+	(AUTOMATIC, automatic_allowed, (plans.DRAFT_INVOICE,), True),
+	(TARGET, attach_target_known, (plans.ATTACH_TO_INVOICE,), False),
+)
+"""Every check: its name, its function, the actions it applies to and whether it only bars automation."""
+
+
+def declarations() -> tuple[Check, ...]:
+	"""The checks as the registry declares them."""
+	return tuple(
+		Check(name, evaluate, actions, title=TITLES[name], explain=explain, confirmation_only=only)
+		for name, evaluate, actions, only in CHECKS
+	)

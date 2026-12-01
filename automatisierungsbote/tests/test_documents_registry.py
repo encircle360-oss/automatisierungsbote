@@ -64,8 +64,12 @@ class DeclarationsTest(TestCase):
 		self.assertEqual(
 			self.registry.names(Kind.PROMPT_TEMPLATE), ("documents.line_accounts", "documents.structure")
 		)
-		for kind in (Kind.ACTION, Kind.CHECK, Kind.COMPARER):
-			self.assertEqual(self.registry.names(kind), ())
+		self.assertEqual(
+			self.registry.names(Kind.ACTION),
+			("documents.attach_to_invoice", "documents.draft_invoice", "documents.file_away"),
+		)
+		self.assertEqual(self.registry.names(Kind.COMPARER), ("documents.compared",))
+		self.assertEqual(len(self.registry.names(Kind.CHECK)), 12)
 		self.assertEqual(self.registry.problems(), ())
 
 	def test_every_block_of_the_two_questions_is_declared_for_the_dialog_of_the_model_setup(self):
@@ -110,7 +114,10 @@ class DeclarationsTest(TestCase):
 		declared = documents.declarations()
 		self.assertEqual(declared[: len(documents.intake_declarations())], documents.intake_declarations())
 		self.assertEqual(
-			len(declared), len(documents.intake_declarations()) + len(documents.question_declarations())
+			len(declared),
+			len(documents.intake_declarations())
+			+ len(documents.question_declarations())
+			+ len(documents.action_declarations()),
 		)
 
 	def test_a_file_is_filtered_by_its_own_fields_before_the_site_is_asked(self):

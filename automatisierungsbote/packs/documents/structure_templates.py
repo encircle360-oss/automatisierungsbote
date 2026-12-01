@@ -37,6 +37,7 @@ from automatisierungsbote.packs.documents import consensus, pages, schema
 TEXT_TEMPLATE = "documents.structure_text"
 PAGES_TEMPLATE = "documents.structure_pages"
 STRUCTURE_TEMPLATE = "documents.structure"
+STRUCTURE_VERSION = 1
 COMPANY_FACT = "company_master_data"
 MAX_TOKENS = 16000
 """A full document with many lines is a long answer, and a model that reasons first needs room for that too."""
@@ -309,7 +310,7 @@ def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptT
 	so it is not asked. `then` is the question that follows, the account of each line (`chain.py`)."""
 	return PromptTemplate(
 		STRUCTURE_TEMPLATE,
-		1,
+		STRUCTURE_VERSION,
 		("document_text", "document_file", "page_count", "page_total", COMPANY_FACT),
 		render_text,
 		answer=schema.record(),

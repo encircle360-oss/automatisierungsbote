@@ -1,0 +1,421 @@
+"""The actions of the documents pack on an ERPNext site: the draft purchase invoice with its original and its record,
+a document attached to an invoice that exists, a document filed away, and the field that links an invoice to its
+decision. They run as the acting user of the company, in a savepoint of the engine's, and what they raise the engine
+records as a reason. Frappe is imported inside the functions only.
+
+An action never makes or changes a supplier, never changes a purchase invoice that is booked and never makes a
+rounding line: where ERPNext works out totals other than the document prints, the draft is not made and the reason
+names both amounts."""
+
+import json
+from collections.abc import Mapping
+from typing import Any
+
+from automatisierungsbote.packs.documents import comparison, intake, plans, record
+
+INVOICE = "Purchase Invoice"
+FILE = "File"
+DECISION = "Automation Decision"
+DECISION_FIELD = "automation_decision"
+CUSTOM_FIELDS = {
+	INVOICE: [
+		{
+			"fieldname": DECISION_FIELD,
+			"label": "Automation Decision",
+			"fieldtype": "Link",
+			"options": DECISION,
+			"read_only": 1,
+			"no_copy": 1,
+			"print_hide": 1,
+			"insert_after": "remarks",
+		}
+	]
+}
+"""The decision a purchase invoice was drafted for, made on install and migrate like the field of the vouchers of the
+accounting pack."""
+FILED = "Home/Attachments"
+"""Where a document that is no invoice is filed."""
+TOTAL_FIELDS = (("net", "net_total"), ("vat", "total_taxes_and_charges"), ("gross", "grand_total"))
+SHADOW = "Shadow"
+
+
+class Refused(Exception):
+	"""An action that cannot be done: what it names is not there, or ERPNext works out other totals than the document
+	prints."""
+
+
+def make_custom_fields() -> None:
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	create_custom_fields(CUSTOM_FIELDS, update=True)
+
+
+def remove_custom_fields() -> None:
+	import frappe
+
+	for doctype in CUSTOM_FIELDS:
+		name = f"{doctype}-{DECISION_FIELD}"
+		if frappe.db.exists("Custom Field", name):
+			frappe.delete_doc("Custom Field", name, ignore_permissions=True, force=True)
+
+
+def link_decision(document: Any, method: str | None = None) -> None:
+	"""Links a purchase invoice to the decision that names it as its draft or its result, once the decision does: a
+	decision in the mode Shadow names the invoice a person made and is not a decision for it, so it links nothing, and an
+	invoice that names a decision already keeps it."""
+	import frappe
+
+	doctype = document.get("compared_type") or document.get("result_type")
+	name = document.get("compared_document") or document.get("result_document")
+	if doctype != INVOICE or not name or document.get("mode") == SHADOW:
+		return
+	if not frappe.get_meta(INVOICE).has_field(DECISION_FIELD) or not frappe.db.exists(INVOICE, name):
+		return
+	if not frappe.db.get_value(INVOICE, name, DECISION_FIELD):
+		frappe.db.set_value(INVOICE, name, DECISION_FIELD, document.name, update_modified=False)
+
+
+def _plain(value: object) -> Any:
+	"""A preview as plain values: the engine hands over frozen mappings and tuples."""
+	if isinstance(value, Mapping):
+		return {key: _plain(item) for key, item in value.items()}
+	if isinstance(value, list | tuple):
+		return [_plain(item) for item in value]
+	return value
+
+
+def _items(preview: Mapping[str, Any]) -> list[dict[str, Any]]:
+	return [
+		{
+			"item_name": item["item_name"],
+			"description": item["description"] or item["item_name"],
+			"qty": item["qty"],
+			"uom": item["uom"],
+			"price_list_rate": item["price_list_rate"],
+			"discount_amount": item["discount_amount"],
+			"rate": item["rate"],
+			"expense_account": item["expense_account"],
+		}
+		for item in preview["items"]
+	]
+
+
+def _values(preview: Mapping[str, Any]) -> dict[str, Any]:
+	from frappe import _
+
+	values: dict[str, Any] = {
+		"company": preview["company"],
+		"supplier": preview["supplier"],
+		"bill_no": preview["bill_no"],
+		"bill_date": preview["bill_date"],
+		"set_posting_time": 1,
+		"posting_date": preview["posting_date"],
+		"due_date": preview["due_date"],
+		"currency": preview["currency"],
+		"is_return": preview["is_return"],
+		"update_stock": 0,
+		"remarks": "\n".join(
+			part for part in (preview["remarks"], _(preview["note"]) if preview.get("note") else "") if part
+		),
+		"items": _items(preview),
+	}
+	if preview.get("discount_amount"):
+		values |= {"apply_discount_on": "Net Total", "discount_amount": preview["discount_amount"]}
+	return values
+
+
+def _taxes(template: str | None) -> list[dict[str, Any]]:
+	if not template:
+		return []
+	from erpnext.controllers.accounts_controller import get_taxes_and_charges
+
+	return get_taxes_and_charges("Purchase Taxes and Charges Template", template)
+
+
+def _attach(preview: Mapping[str, Any], target: str, doctype: str = INVOICE) -> list[str]:
+	"""Attaches the files of the bundle and the record of the document to a document; returns the names of the files
+	of the bundle it attached, so that a discard can give them back."""
+	import frappe
+
+	names = []
+	for item in preview["files"]:
+		frappe.db.set_value(
+			FILE,
+			item["file"],
+			{"attached_to_doctype": doctype, "attached_to_name": target},
+			update_modified=False,
+		)
+		names.append(item["file"])
+	if preview.get("record") and not frappe.db.exists(
+		FILE, {"attached_to_doctype": doctype, "attached_to_name": target, "file_name": record.FILE_NAME}
+	):
+		frappe.get_doc(
+			{
+				"doctype": FILE,
+				"file_name": record.FILE_NAME,
+				"content": preview["record"].encode(),
+				"is_private": 1,
+				"attached_to_doctype": doctype,
+				"attached_to_name": target,
+			}
+		).insert(ignore_permissions=True)
+	return names
+
+
+def _differing(preview: Mapping[str, Any], document: Any) -> str:
+	"""The totals ERPNext worked out where they differ from those the document prints, naming both."""
+	printed = preview["totals"]
+	return "; ".join(
+		f"{name} {printed[name]} printed, {format(document.get(field) or 0, '.2f')} worked out by ERPNext"
+		for name, field in TOTAL_FIELDS
+		if comparison.as_text(printed[name]) != ""
+		and not comparison.same(printed[name], document.get(field) or 0)
+	)
+
+
+def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> dict[str, str]:
+	"""Makes the draft purchase invoice for the preview, or brings the draft `existing` up to date, with the original
+	and the record attached; the draft is not made where ERPNext works out other totals than the document prints."""
+	import frappe
+
+	plain = _plain(preview)
+	if plain["blockers"]:
+		raise Refused(f"the invoice cannot be made: {plain['blockers'][0]}")
+	values = _values(plain)
+	taxes = _taxes(plain["tax_template"])
+	if existing:
+		document = frappe.get_doc(INVOICE, existing["name"])
+		document.update(values | {"items": [], "taxes": []})
+		for item in values["items"]:
+			document.append("items", item)
+		document.taxes_and_charges = plain["tax_template"]
+		for row in taxes:
+			document.append("taxes", row)
+		document.save()
+	else:
+		document = frappe.get_doc(
+			{"doctype": INVOICE, **values, "taxes_and_charges": plain["tax_template"], "taxes": taxes}
+		).insert()
+	differing = _differing(plain, document)
+	if differing:
+		raise Refused(differing)
+	_attach(plain, document.name)
+	return {"doctype": INVOICE, "name": document.name}
+
+
+def submit(reference: Mapping[str, str]) -> dict[str, str]:
+	"""Submits the draft as it stands."""
+	import frappe
+
+	frappe.get_doc(INVOICE, reference["name"]).submit()
+	return {"doctype": INVOICE, "name": reference["name"]}
+
+
+def discard(reference: Mapping[str, str], reason: str) -> None:
+	"""Removes a draft nobody changed, and gives the original files back to the intake."""
+	import frappe
+
+	for name in frappe.get_all(
+		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": reference["name"]}, pluck="name"
+	):
+		if frappe.db.get_value(FILE, name, "file_name") == record.FILE_NAME:
+			frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
+		else:
+			frappe.db.set_value(
+				FILE, name, {"attached_to_doctype": None, "attached_to_name": None}, update_modified=False
+			)
+	frappe.delete_doc(INVOICE, reference["name"], ignore_permissions=False)
+
+
+def draft_invoice(preview: Mapping[str, Any]) -> dict[str, str]:
+	"""Makes the draft and submits it; the engine never calls this, it makes and submits its drafts in two steps."""
+	return submit(prepare(preview, None))
+
+
+def undo_invoice(reference: Mapping[str, Any], reason: str) -> None:
+	"""Takes the invoice back: a draft is discarded and a submitted invoice is cancelled, which keeps the files."""
+	import frappe
+
+	document = frappe.get_doc(INVOICE, reference["name"])
+	if document.docstatus == 0:
+		discard(reference, reason)
+	elif document.docstatus == 1:
+		document.cancel()
+
+
+def _target(preview: Mapping[str, Any]) -> str:
+	"""The invoice a document is attached to: the one it was seen as, or the invoice of the supplier whose number a credit
+	note of the tax alone names."""
+	import frappe
+
+	if preview.get("target"):
+		return preview["target"]
+	found = frappe.db.get_value(
+		INVOICE,
+		{
+			"company": preview["company"],
+			"supplier": preview["supplier"],
+			"bill_no": preview["refunded_invoice"],
+			"docstatus": ["<", 2],
+		},
+		"name",
+	)
+	if not found:
+		raise Refused("the invoice the document names is not booked for this supplier")
+	return found
+
+
+def _copy_to(preview: Mapping[str, Any], target: str) -> list[dict[str, Any]]:
+	"""Gives the invoice a File of its own for each file of the bundle and for the record, and removes the copy that lay
+	in the intake. An invoice that is booked may protect its attached files (the property Protect Attached Files of
+	its DocType): a File that hangs on it can no longer be moved, changed or deleted, but a new File may be added, as
+	ERPNext's own attach does. So the file is never moved to the invoice: it is made again there, with the same content
+	(the file on disk is shared, so it stays when the copy in the intake is deleted), and the copy in the intake, which
+	hangs on no document, is deleted. Returns what an undo needs: for each file the name of the new File and the
+	name, folder and privacy of the one that was removed."""
+	import frappe
+
+	made = []
+	for item in preview["files"]:
+		original = frappe.get_doc(FILE, item["file"])
+		new = frappe.get_doc(
+			{
+				"doctype": FILE,
+				"file_name": original.file_name,
+				"file_url": original.file_url,
+				"is_private": original.is_private,
+				"attached_to_doctype": INVOICE,
+				"attached_to_name": target,
+			}
+		).insert(ignore_permissions=True)
+		made.append(
+			{
+				"new": new.name,
+				"file_name": original.file_name,
+				"folder": original.folder,
+				"is_private": original.is_private,
+			}
+		)
+		frappe.delete_doc(FILE, original.name, ignore_permissions=True, force=True)
+	if preview.get("record") and not frappe.db.exists(
+		FILE, {"attached_to_doctype": INVOICE, "attached_to_name": target, "file_name": record.FILE_NAME}
+	):
+		kept = frappe.get_doc(
+			{
+				"doctype": FILE,
+				"file_name": record.FILE_NAME,
+				"content": preview["record"].encode(),
+				"is_private": 1,
+				"attached_to_doctype": INVOICE,
+				"attached_to_name": target,
+			}
+		).insert(ignore_permissions=True)
+		made.append({"new": kept.name, "file_name": record.FILE_NAME, "folder": None, "is_private": 1})
+	return made
+
+
+def attach_to_invoice(preview: Mapping[str, Any]) -> dict[str, str]:
+	"""Attaches the document to the invoice that exists, and, for a credit note of the tax alone, leaves a comment that
+	proposes its tax case. The invoice itself is never changed; the files are added to it (`_copy_to`)."""
+	import frappe
+
+	plain = _plain(preview)
+	target = _target(plain)
+	made = _copy_to(plain, target)
+	if plain["kind"] == plans.TAX_CHANGE:
+		frappe.get_doc(INVOICE, target).add_comment("Info", frappe._(plans.PROPOSAL_COMMENT))
+	return {"doctype": INVOICE, "name": target, "files": json.dumps(made)}
+
+
+def undo_attachment(reference: Mapping[str, Any], reason: str) -> None:
+	"""Takes the files off the invoice and gives the originals back to the intake. An invoice that is booked and
+	protects its attached files refuses to lose them: the undo then fails, naming that, and changes nothing."""
+	import frappe
+
+	for item in json.loads(str(reference.get("files") or "[]")):
+		if not frappe.db.exists(FILE, item["new"]):
+			continue
+		new = frappe.get_doc(FILE, item["new"])
+		back = None
+		if item["folder"]:
+			back = frappe.get_doc(
+				{
+					"doctype": FILE,
+					"file_name": item["file_name"],
+					"file_url": new.file_url,
+					"is_private": item["is_private"],
+					"folder": item["folder"],
+				}
+			).insert(ignore_permissions=True)
+		try:
+			frappe.delete_doc(FILE, new.name, ignore_permissions=True, force=True)
+		except frappe.ValidationError:
+			if back is not None:
+				frappe.delete_doc(FILE, back.name, ignore_permissions=True, force=True)
+			raise Refused("the invoice protects its attached files, so the document stays attached") from None
+
+
+def file_away(preview: Mapping[str, Any]) -> dict[str, str]:
+	"""Moves the files of the document out of the intake with a comment that says why; nothing is booked."""
+	import frappe
+
+	plain = _plain(preview)
+	folders = {}
+	for item in plain["files"]:
+		document = frappe.get_doc(FILE, item["file"])
+		folders[document.name] = document.folder
+		document.db_set("folder", FILED, update_modified=False)
+		document.add_comment(
+			"Info", frappe._(plans.FILED_COMMENT).format(plain["document_type"].replace("_", " "))
+		)
+	return {"doctype": FILE, "name": plain["files"][0]["file"], "folders": json.dumps(folders)}
+
+
+def undo_filing(reference: Mapping[str, Any], reason: str) -> None:
+	"""Moves the files back where they were."""
+	import frappe
+
+	for name, folder in json.loads(str(reference.get("folders") or "{}")).items():
+		frappe.db.set_value(FILE, name, "folder", folder or intake.INTAKE, update_modified=False)
+
+
+def file_values(document: Any) -> tuple[tuple[str, str] | None, str | None]:
+	"""Where a File is attached and which folder it lies in."""
+	attached = (
+		(document.attached_to_doctype, document.attached_to_name)
+		if document.attached_to_doctype and document.attached_to_name
+		else None
+	)
+	return attached, document.folder
+
+
+def invoice_values(name: str) -> dict[str, Any]:
+	"""The fields of a purchase invoice as the comparison reads them."""
+	import frappe
+
+	document = frappe.get_doc(INVOICE, name)
+	return comparison.values_of(
+		{
+			field: (str(value) if hasattr(value, "isoformat") else value)
+			for field, value in document.as_dict().items()
+		},
+		[{"expense_account": item.expense_account, "amount": item.amount} for item in document.get("items")],
+	)
+
+
+def compare(document: Any, preview: Mapping[str, Any]) -> Any:
+	"""What a person did with the file of a document, compared with the proposal; the document is the File."""
+	import frappe
+
+	attached, folder = file_values(document)
+	values = (
+		invoice_values(attached[1])
+		if attached and attached[0] == INVOICE and frappe.db.exists(INVOICE, attached[1])
+		else None
+	)
+	return comparison.compare_file(preview, document.name, attached, folder, values)
+
+
+def compare_draft(document: Any, preview: Mapping[str, Any]) -> Any:
+	"""The comparison of a draft invoice a person submitted with the proposal; the document is the purchase invoice."""
+	return comparison.compare_invoice(preview, document.name, invoice_values(document.name))

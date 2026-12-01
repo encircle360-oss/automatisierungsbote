@@ -1,0 +1,260 @@
+"""What the actions of the documents pack would do, as previews without Frappe: the purchase invoice a document
+becomes, the document that is attached to an invoice that exists, and the document that is filed away. A preview is
+made of the facts of the decision alone, because the facts are the whole input of an action; nothing is read of the
+site here.
+
+**The invoice.** One item per line of the document, each with its account, and what the line prints kept apart: the list
+price (`price_list_rate`), the discount (`discount_amount`, per unit) and the net price (`rate`), never an allowance
+folded into an amount. Where quantity, price and discount do not come to exactly the net amount of the line at the
+precision of a rate (two decimals), the line is one piece at its net amount and says what it printed. A credit note is a
+return: its quantities are negative and its prices positive, the sign comes from the type of the document and never
+from what is printed. A document settled without lines has one item per tax rate and account, and a note that says
+the lines were not taken over.
+
+**The totals.** ERPNext computes the net total of the items, less the discount of the document, and the tax of the
+tax template on it, each rounded to the cent. The preview works out the same (`expected`), next to what the document
+prints (`totals`); the check `documents.totals_reproduce` fails with both amounts where they differ, so that no
+rounding line is ever made to close a gap.
+
+**What stops a draft.** A preview names, in `blockers`, what keeps the invoice from being made at all: no record, no
+lines, a line held without an account, a charge or a discount of the document where the amounts cannot be worked out.
+They are codes, never values."""
+
+import json
+from collections.abc import Mapping, Sequence
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from automatisierungsbote.packs.documents import credit_notes, record
+from automatisierungsbote.packs.documents.history import NO_TAX
+
+DRAFT_INVOICE = "documents.draft_invoice"
+ATTACH_TO_INVOICE = "documents.attach_to_invoice"
+FILE_AWAY = "documents.file_away"
+
+CENT = Decimal("0.01")
+UOM = "Nos"
+ITEM_NAME_LENGTH = 140
+NOT_TAKEN_OVER = "The lines of the document were not taken over: one line per tax rate."
+FILED_COMMENT = "Filed away by the rules: the document is a {0}, not an invoice."
+PROPOSAL_COMMENT = (
+	"A credit note of the tax alone refers to this invoice. Its tax case is reverse charge by the seat of the issuer. "
+	"This is a proposal: nothing of the invoice was changed."
+)
+TEXTS = (NOT_TAKEN_OVER, FILED_COMMENT, PROPOSAL_COMMENT)
+"""The texts the actions write where a person reads them, which the site translates when it writes them."""
+POSTING_DAYS = ("document_date", "received_date")
+
+NO_RECORD = "record_missing"
+NO_LINES = "no_lines"
+LINES_HELD = "lines_held"
+DOCUMENT_CHARGE = "document_charge"
+RETURN_DISCOUNT = "return_discount"
+NO_STRUCTURE = "structure_missing"
+
+TAX_CHANGE = "tax_change_proposal"
+DUPLICATE = "duplicate"
+
+
+def money(value: Decimal | None) -> str | None:
+	return None if value is None else format(value, "f")
+
+
+def _decimal(value: object) -> Decimal | None:
+	if value is None or value == "":
+		return None
+	try:
+		number = Decimal(str(value))
+	except ArithmeticError:
+		return None
+	return number if number.is_finite() else None
+
+
+def _cents(value: Decimal) -> Decimal:
+	return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _exact(value: Decimal) -> bool:
+	"""Whether a value is exactly what its two-decimal form says."""
+	return _cents(value) == value
+
+
+def _json(facts: Mapping[str, object], key: str) -> Any:
+	try:
+		return json.loads(str(facts.get(key) or "null"))
+	except ValueError:
+		return None
+
+
+def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
+	"""One item from a line of the assignment: its amounts as the invoice holds them."""
+	quantity = abs(_decimal(line.get("quantity")) or Decimal(1))
+	net = abs(_decimal(line.get("net")) or Decimal(0))
+	price = _decimal(line.get("price_list_rate"))
+	allowance = abs(_decimal(line.get("allowance")) or Decimal(0))
+	charge = abs(_decimal(line.get("charge")) or Decimal(0))
+	notes: list[str] = []
+	values: dict[str, object] = {}
+	unit_discount = allowance / quantity if quantity else None
+	if (
+		price is not None
+		and not charge
+		and unit_discount is not None
+		and _exact(price)
+		and _exact(unit_discount)
+		and quantity * (price - unit_discount) == net
+	):
+		rate = price - unit_discount
+		values = {
+			"price_list_rate": money(price),
+			"discount_amount": money(unit_discount) if allowance else None,
+		}
+	elif _exact(net / quantity) and quantity * (net / quantity) == net:
+		rate = net / quantity
+		if allowance or charge:
+			notes.append(f"list price {money(price)}, allowance {money(allowance)}, charge {money(charge)}")
+	else:
+		rate, quantity = net, Decimal(1)
+		notes.append(f"quantity and price as printed: {line.get('quantity')} x {money(price)}")
+	amount = sign * quantity * rate
+	description = " | ".join(part for part in (str(line.get("description") or ""), *notes) if part)
+	return {
+		"line": line.get("number"),
+		"item_name": str(line.get("name") or "")[:ITEM_NAME_LENGTH] or f"Line {line.get('number')}",
+		"description": description,
+		"qty": money(sign * quantity),
+		"uom": uom,
+		"price_list_rate": values.get("price_list_rate"),
+		"discount_amount": values.get("discount_amount"),
+		"rate": money(rate),
+		"amount": money(amount),
+		"expense_account": line.get("account"),
+		"held": line.get("held"),
+	}
+
+
+def _expected(
+	items: Sequence[Mapping[str, Any]], discount: Decimal, sign: int, rate: Decimal | None
+) -> dict[str, str]:
+	"""The totals ERPNext works out: the net of the items less the discount of the document, the tax of the template
+	on it, and their sum, each rounded to the cent."""
+	net = sum((Decimal(str(item["amount"])) for item in items), Decimal(0)) - sign * discount
+	tax = _cents(net * (rate or Decimal(0)) / 100)
+	return {"net": format(_cents(net), "f"), "vat": format(tax, "f"), "gross": format(_cents(net) + tax, "f")}
+
+
+def _files(facts: Mapping[str, object]) -> list[dict[str, str]]:
+	listed = _json(facts, "bundle_files")
+	return [
+		{"file": str(item.get("file")), "name": str(item.get("name")), "role": str(item.get("role"))}
+		for item in (listed if isinstance(listed, list) else ())
+		if isinstance(item, dict)
+	]
+
+
+def _posting_day(
+	structure: Mapping[str, Any], facts: Mapping[str, object], parameters: Mapping[str, object]
+) -> str | None:
+	if parameters.get("post_on_receipt") is True:
+		received = facts.get("document_received")
+		return received.isoformat() if hasattr(received, "isoformat") else None
+	return str(structure["document"].get("issue_date") or "") or None
+
+
+def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:
+	"""The purchase invoice a document becomes, from the facts of its decision and the parameters of the rule."""
+	found = _json(facts, "document_record")
+	blockers: list[str] = []
+	preview: dict[str, object] = {
+		"action": DRAFT_INVOICE,
+		"company": facts.get("document_company"),
+		"supplier": facts.get("supplier"),
+		"supplier_match": facts.get("supplier_match"),
+		"tax_case": facts.get("tax_case"),
+		"tax_template": None if facts.get("tax_template") == NO_TAX else facts.get("tax_template"),
+		"files": _files(facts),
+		"proposal_only": parameters.get("proposal_only") is True,
+	}
+	if not isinstance(found, dict) or not isinstance(found.get("document"), dict):
+		return preview | {"blockers": [NO_RECORD], "items": []}
+	structure = found["document"]
+	sign = credit_notes.document_sign(str(structure["document"].get("type") or "")) or 1
+	lines = _json(facts, "booked_lines")
+	uom = str(parameters.get("uom") or UOM)
+	items = [
+		_item(line, sign, uom)
+		for line in (lines if isinstance(lines, list) else ())
+		if isinstance(line, dict)
+	]
+	if not items:
+		blockers.append(NO_LINES)
+	if any(not item["expense_account"] for item in items):
+		blockers.append(LINES_HELD)
+	totals = structure["totals"]
+	allowances, charges = (
+		_decimal(totals.get("allowances")) or Decimal(0),
+		_decimal(totals.get("charges")) or Decimal(0),
+	)
+	from_rates = bool(found.get("rate_lines")) and found.get("state") == "settled_without_lines"
+	if charges and not from_rates:
+		blockers.append(DOCUMENT_CHARGE)
+	if allowances and sign < 0:
+		blockers.append(RETURN_DISCOUNT)
+	rate = _decimal(facts.get("tax_template_rate"))
+	signed = credit_notes.signed_totals(structure) or {}
+	posting = _posting_day(structure, facts, parameters)
+	payment = structure.get("payment") or {}
+	return preview | {
+		"bill_no": structure["document"].get("number"),
+		"bill_date": structure["document"].get("issue_date"),
+		"posting_date": posting,
+		"due_date": payment.get("due_date") or posting,
+		"currency": structure["document"].get("currency"),
+		"is_return": 1 if sign < 0 else 0,
+		"tax_rate": money(rate),
+		"items": items,
+		"lines_from": "tax_rates" if from_rates else "lines",
+		"discount_amount": money(allowances) if allowances and sign > 0 else None,
+		"totals": {
+			"net": money(signed.get("total_net")),
+			"vat": money(signed.get("total_vat")),
+			"gross": money(signed.get("total_gross")),
+		},
+		"expected": _expected(items, allowances if sign > 0 else Decimal(0), sign, rate),
+		"remarks": str(payment.get("terms_text") or ""),
+		"note": NOT_TAKEN_OVER if from_rates else None,
+		"record": record.dump(found),
+		"blockers": blockers,
+	}
+
+
+def attachment(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:
+	"""A document attached to an invoice that exists: the copy of an invoice, the same invoice in another form, the
+	receipt of a refund that prints the number of its credit note, or a credit note of the tax alone, which only proposes
+	the tax case at the invoice it names. Nothing of the invoice is changed."""
+	route = facts.get("document_route")
+	proposal = route == "propose_tax_change"
+	found = _json(facts, "document_record") or {}
+	return {
+		"action": ATTACH_TO_INVOICE,
+		"company": facts.get("document_company"),
+		"kind": TAX_CHANGE if proposal else DUPLICATE,
+		"target": facts.get("duplicate_of"),
+		"refunded_invoice": facts.get("refunded_invoice"),
+		"supplier": facts.get("supplier"),
+		"tax_case": facts.get("tax_case"),
+		"files": _files(facts),
+		"record": record.dump(found) if found else None,
+		"blockers": [],
+	}
+
+
+def filing(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:
+	"""A document that is no invoice, moved out of the intake with its reason; nothing is booked."""
+	return {
+		"action": FILE_AWAY,
+		"company": facts.get("document_company"),
+		"document_type": str(facts.get("document_type") or "other"),
+		"files": _files(facts),
+		"blockers": [],
+	}

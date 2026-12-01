@@ -10,6 +10,7 @@ blocks of both."""
 
 from automatisierungsbote.core.registry import FactProvider, Registry, Trigger
 from automatisierungsbote.packs.documents import (
+	actions,
 	chain,
 	chain_site,
 	document_facts,
@@ -21,7 +22,7 @@ from automatisierungsbote.packs.documents import (
 
 NAME = "documents"
 TITLE = intake.TITLE
-TRIGGER = "documents.file_received"
+TRIGGER = intake.TRIGGER
 INTAKE_PROVIDER = "documents.intake"
 DOCUMENT_PROVIDER = "documents.document"
 
@@ -56,8 +57,13 @@ def question_declarations() -> tuple[object, ...]:
 	)
 
 
+def action_declarations() -> tuple[object, ...]:
+	"""The actions that draft the invoice, attach a document and file it away, their checks and the comparer."""
+	return actions.declarations()
+
+
 def declarations() -> tuple[object, ...]:
-	return (*intake_declarations(), *question_declarations())
+	return (*intake_declarations(), *question_declarations(), *action_declarations())
 
 
 def register(registry: Registry) -> None:

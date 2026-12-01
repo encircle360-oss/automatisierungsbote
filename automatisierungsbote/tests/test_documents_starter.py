@@ -1,0 +1,317 @@
+"""The starter rules of the documents pack and the chain they sit on, end to end without a site: a file in the incoming
+folder is read in two readings, its lines are assigned to accounts by a second question, and the rule whose conditions
+the facts meet makes the preview of its action. The two invoice rules exclude each other on every document. Every name,
+number and amount is invented."""
+
+import itertools
+import json
+from datetime import date, datetime
+from decimal import Decimal
+from unittest import TestCase
+
+from automatisierungsbote.core.conditions import Truth
+from automatisierungsbote.core.evaluation import Case, ReleasedRule, evaluate_case
+from automatisierungsbote.core.lifecycle import Mode
+from automatisierungsbote.core.outcome import Outcome
+from automatisierungsbote.core.registry import FactProvider, Registry
+from automatisierungsbote.core.rules import RuleRef, condition_fact_types, rule_hash, validate_rule
+from automatisierungsbote.packs import documents
+from automatisierungsbote.packs.documents import (
+	actions,
+	chain,
+	document_facts,
+	duplicates,
+	intake,
+	line_accounts,
+	schema,
+	starter,
+	structure_templates,
+)
+from automatisierungsbote.records.conditions import ConditionRow, to_conditions
+from automatisierungsbote.records.rules import rule_from_fields
+from automatisierungsbote.tests import documents_files as invented
+from automatisierungsbote.tests.test_documents_chain import MASTER, Reads
+from automatisierungsbote.tests.test_documents_consensus import document
+from automatisierungsbote.tests.test_documents_line_accounts import earlier
+from automatisierungsbote.tests.test_evaluation import SUBJECT
+from automatisierungsbote.tests.test_evaluation_readings import FIRST, Script
+
+TEXT = "Rechnung RE-2026-0042 der Beispiel Handel GmbH ueber 119,00 EUR Netto 100,00 EUR"
+PDF = invented.pdf([TEXT])
+NINETEEN = tuple(earlier(day, tax_case="Input Tax 19") for day in (1, 2, 3))
+BUNDLE = json.dumps(
+	[{"file": "FILE-1", "name": "invoice.pdf", "role": "document", "hash": "a1", "reason": ""}]
+)
+ANSWER = json.dumps(
+	{
+		"tax_case": "domestic",
+		"reason": "usual",
+		"lines": [{"line": "1", "account": "4930", "asset": "no", "reason": "usual"}],
+	}
+)
+
+
+def registry(reads: Reads) -> Registry:
+	"""The registry of the pack with the facts of a file made up and what the chain reads a stand-in."""
+
+	def intake_facts(file):
+		return intake.facts(
+			"invoice.pdf",
+			intake.Bundle((intake.Member("FILE-1", "invoice.pdf", intake.DOCUMENT, "a1", ""),), 1, 0, None),
+		)
+
+	def facts_of_document(file):
+		member = intake.Member("FILE-1", "invoice.pdf", intake.DOCUMENT, "a1", "")
+		return document_facts.facts(
+			"Example Trading GmbH", datetime(2026, 12, 1, 8), [member], PDF, MASTER, "EUR", date(2026, 1, 31)
+		)
+
+	built = Registry()
+	for declaration in documents.intake_declarations():
+		if isinstance(declaration, FactProvider):
+			declaration = FactProvider(
+				declaration.name,
+				declaration.triggers,
+				declaration.facts,
+				intake_facts if declaration.name == documents.INTAKE_PROVIDER else facts_of_document,
+			)
+			built.declare(declaration, pack="documents")
+		else:
+			built.declare(declaration, pack="documents")
+	built.declare(
+		FactProvider(
+			documents.DOCUMENT_PROVIDER, (documents.TRIGGER,), document_facts.FACTS, facts_of_document
+		),
+		pack="documents",
+	)
+	built.declare(structure_templates.structure(lambda name: PDF, chain.then(reads)), pack="documents")
+	built.declare(line_accounts.TEMPLATE, pack="documents")
+	for block in (*structure_templates.CONTEXT_BLOCKS, *line_accounts.CONTEXT_BLOCKS):
+		built.declare(block, pack="documents")
+	for declaration in actions.declarations():
+		built.declare(declaration, pack="documents")
+	return built
+
+
+def released(registry_: Registry, case_: str, mode: Mode, suffix: str = "ext"):
+	"""A starter rule as a released rule of the mode, read as the site reads a rule document."""
+	item = next(rule for rule in starter.starter_rules() if rule.case == case_)
+	fields = {
+		"rule_key": item.key(suffix),
+		"version": 1,
+		"trigger": item.trigger,
+		"action": item.action,
+		"parameters": json.dumps(dict(item.parameters)),
+		"prompt_template": item.template,
+		"template_version": item.template_version,
+		"answer_as": item.answer_as,
+	}
+	step = rule_from_fields({**fields}, to_conditions([], {})).model_step
+	types = condition_fact_types(registry_, item.trigger, step)
+	rows = [ConditionRow(row.group, row.fact, row.operator, row.value) for row in item.conditions]
+	made = rule_from_fields(fields, to_conditions(rows, types))
+	return ReleasedRule(RuleRef(made.key, made.version, rule_hash(made)), mode, made)
+
+
+def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=None, extra=()):
+	"""The decision of a file for the starter rules, asked of one model that gives the answers in order."""
+	reads = reads or Reads(lines=NINETEEN)
+	built = registry(reads)
+	text = json.dumps(schema.complete(document() if value is None else value))
+	script = Script(FIRST, *(answers or [text, text, ANSWER]))
+	case = Case(
+		subject=SUBJECT,
+		generation=1,
+		triggers=(built.trigger(documents.TRIGGER),),
+		document=object(),
+		automatic_allowed=True,
+		model=FIRST,
+		company="Example Trading GmbH",
+		ask=script,
+		model_steps_allowed=True,
+	)
+	rules = [
+		released(built, name, mode) for name in (only or [rule.case for rule in starter.starter_rules()])
+	]
+	rules += [released(built, name, shadow, "shd") for name, shadow in extra]
+	return evaluate_case(case, built, rules), script
+
+
+class EndToEndTest(TestCase):
+	def test_a_file_that_meets_the_gate_makes_the_draft_of_the_rule_that_may_book(self):
+		evaluated, script = evaluate()
+		decision = evaluated.decision
+		self.assertEqual(len(script.questions), 3)
+		self.assertEqual(
+			(decision.outcome, decision.execute, evaluated.action),
+			(Outcome.CERTAIN, True, "documents.draft_invoice"),
+		)
+		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+		self.assertTrue(all(check.passed for check in decision.checks))
+		self.assertEqual(decision.facts["document_route"], "book")
+		self.assertEqual(decision.facts["tax_template"], "Input Tax 19")
+		self.assertTrue(decision.facts["account_is_majority"] and decision.facts["tax_case_is_latest"])
+		(item,) = decision.preview["items"]
+		self.assertEqual((item["expense_account"], item["amount"]), ("4930 - Office supplies - MH", "100.00"))
+		self.assertEqual(decision.model_call.then.template, "documents.line_accounts")
+
+	def test_a_new_supplier_gets_a_pre_filled_proposal_and_never_acts_on_its_own(self):
+		evaluated, _script = evaluate(Reads(lines=()))
+		decision = evaluated.decision
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertTrue(decision.facts["supplier_new"])
+		failed = {check.check: check.reason.code for check in decision.checks if not check.passed}
+		self.assertEqual(failed, {"documents.automatic_allowed": "proposal_only_rule"})
+
+	def test_an_account_that_is_not_the_majority_is_a_proposal_too(self):
+		other = tuple(
+			earlier(day, account="4980 - Hosting and services - MH", tax_case="Input Tax 19")
+			for day in (1, 2, 3)
+		)
+		evaluated, _script = evaluate(Reads(lines=other))
+		self.assertEqual(evaluated.decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertFalse(evaluated.decision.facts["account_is_majority"])
+
+	def test_a_document_settled_without_lines_is_a_proposal_with_a_line_per_tax_rate(self):
+		value = document()
+		value["lines"] = []
+		answer = json.dumps(
+			{
+				"tax_case": "domestic",
+				"reason": "r",
+				"lines": [{"line": "1", "account": "4930", "asset": "no", "reason": "r"}],
+			}
+		)
+		text = json.dumps(schema.complete(value))
+		evaluated, _script = evaluate(value=value, answers=[text, text, answer])
+		decision = evaluated.decision
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertFalse(decision.facts["lines_settled"])
+		self.assertEqual(decision.preview["lines_from"], "tax_rates")
+		self.assertTrue(decision.preview["note"])
+
+	def test_an_unknown_supplier_is_a_proposal_with_the_failed_check_and_the_values_to_enter(self):
+		evaluated, _script = evaluate(Reads(suppliers=(), lines=()))
+		decision = evaluated.decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		failed = {check.check: check.reason.code for check in decision.checks if not check.passed}
+		self.assertEqual(failed["documents.supplier_matched"], "supplier_not_found")
+		self.assertIn("Example Supplier GmbH", decision.facts["document_record"])
+
+	def test_a_duplicate_is_attached_and_asks_no_second_question(self):
+		seen = (
+			duplicates.SeenDocument("PINV-0001", frozenset({"supplier:SUP-0001"}), "RE-2026-0042", "invoice"),
+		)
+		evaluated, script = evaluate(Reads(seen=seen, lines=NINETEEN), answers=None)
+		decision = evaluated.decision
+		self.assertEqual(len(script.questions), 2)
+		self.assertEqual(decision.rules[0].key, "documents.attach.ext")
+		self.assertEqual(decision.preview["target"], "PINV-0001")
+		self.assertEqual(evaluated.action, "documents.attach_to_invoice")
+
+	def test_what_is_no_invoice_is_filed_away(self):
+		value = document(document__type="reminder")
+		text = json.dumps(schema.complete(value))
+		evaluated, script = evaluate(value=value, answers=[text, text])
+		self.assertEqual(len(script.questions), 2)
+		self.assertEqual(evaluated.decision.rules[0].key, "documents.file_away.ext")
+		self.assertEqual(evaluated.decision.preview["document_type"], "reminder")
+
+	def test_a_document_that_is_held_is_a_decision_with_its_reason_and_no_rule(self):
+		value = document(document__type="correction")
+		text = json.dumps(schema.complete(value))
+		evaluated, _script = evaluate(value=value, answers=[text, text])
+		decision = evaluated.decision
+		self.assertEqual(decision.rules, ())
+		self.assertEqual(
+			(decision.facts["document_route"], decision.facts["hold_reason"]),
+			("hold", "document_type_not_booked"),
+		)
+
+	def test_in_the_mode_shadow_nothing_is_executed_and_the_result_is_a_shadow_decision(self):
+		evaluated, _script = evaluate(mode=Mode.SHADOW)
+		decision = evaluated.decision
+		self.assertEqual((decision.mode, decision.execute, evaluated.action), (Mode.SHADOW, False, None))
+		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+
+
+class ShadowTest(TestCase):
+	def test_a_document_rule_in_shadow_beside_a_visible_proposal_asks_both_questions_once_and_changes_nothing(
+		self,
+	):
+		alone, _script = evaluate(mode=Mode.PROPOSAL, only=["invoice"])
+		beside, script = evaluate(mode=Mode.PROPOSAL, only=["invoice"], extra=[("invoice", Mode.SHADOW)])
+		self.assertEqual(beside.decision, alone.decision)
+		self.assertEqual(len(script.questions), 3)
+		(shadow,) = beside.shadows
+		self.assertEqual((shadow.mode, shadow.rules[0].key), (Mode.SHADOW, "documents.invoice.shd"))
+		self.assertEqual(shadow.model_call.then.template, "documents.line_accounts")
+		self.assertEqual(shadow.preview["items"][0]["amount"], "100.00")
+
+
+class StarterRulesTest(TestCase):
+	def test_every_starter_rule_is_valid_against_the_registry(self):
+		built = registry(Reads())
+		for item in starter.starter_rules():
+			with self.subTest(case=item.case):
+				validate_rule(released(built, item.case, Mode.SHADOW).rule, built)
+
+	def test_the_cases_titles_and_keys(self):
+		rules = starter.starter_rules()
+		self.assertEqual(
+			[item.case for item in rules],
+			["invoice", "invoice_proposed", "attach", "tax_change", "file_away"],
+		)
+		self.assertEqual(rules[0].key("ext"), "documents.invoice.ext")
+		self.assertEqual(rules[0].title, "Documents: purchase invoice from a document")
+		self.assertEqual(set(starter.TEXTS), {item.title for item in rules})
+		self.assertEqual({item.template for item in rules}, {"documents.structure"})
+		self.assertEqual({item.answer_as for item in rules}, {"reading"})
+
+	def test_the_rule_that_may_book_needs_every_part_of_the_gate_and_does_not_only_propose(self):
+		rule = starter.starter_rules()[0]
+		self.assertEqual(
+			{row.fact for row in rule.conditions},
+			{
+				"document_route",
+				"reading_settled",
+				"lines_settled",
+				"supplier",
+				"supplier_new",
+				"account_is_majority",
+				"tax_case_is_latest",
+				"fixed_rules_respected",
+				"lines_held",
+			},
+		)
+		self.assertEqual(rule.parameters["proposal_only"], False)
+		self.assertEqual(starter.starter_rules()[1].parameters["proposal_only"], True)
+
+	def test_the_two_invoice_rules_exclude_each_other_on_every_document(self):
+		built = registry(Reads())
+		first, second = (released(built, name, Mode.SHADOW) for name in ("invoice", "invoice_proposed"))
+		from automatisierungsbote.core.rules import validate_rule as compile_
+
+		one, two = compile_(first.rule, built), compile_(second.rule, built)
+		for values in itertools.product((True, False), repeat=6):
+			settled, lines_settled, new, majority, latest, respected = values
+			for held in (0, 2):
+				facts = {
+					"document_route": "book",
+					"reading_settled": settled,
+					"lines_settled": lines_settled,
+					"supplier": "SUP-1",
+					"supplier_new": new,
+					"account_is_majority": majority,
+					"tax_case_is_latest": latest,
+					"fixed_rules_respected": respected,
+					"lines_held": Decimal(held),
+				}
+				with self.subTest(**{k: v for k, v in facts.items() if k != "supplier"}):
+					both = one.evaluate(facts).truth is Truth.TRUE and two.evaluate(facts).truth is Truth.TRUE
+					self.assertFalse(both)
+					if settled:
+						self.assertTrue(
+							one.evaluate(facts).truth is Truth.TRUE or two.evaluate(facts).truth is Truth.TRUE
+						)

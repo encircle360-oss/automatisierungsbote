@@ -1,0 +1,179 @@
+"""The checks of the documents pack: each passes or fails with a reason a person can act on, and a check whose input is
+missing fails. The class of each check says whether it protects the books or only bars automation."""
+
+from datetime import date
+from unittest import TestCase
+
+from automatisierungsbote.core.registry import Check
+from automatisierungsbote.packs.documents import checks, plans
+from automatisierungsbote.tests.test_documents_plans import made
+
+DRAFT_FACTS, PREVIEW = made()
+
+
+def result(name, facts=None, preview=None):
+	function = next(item[1] for item in checks.CHECKS if item[0] == name)
+	return function({**DRAFT_FACTS, **(facts or {})}, {**PREVIEW, **(preview or {})})
+
+
+def code(name, facts=None, preview=None):
+	found = result(name, facts, preview)
+	return found.passed, found.reason.code
+
+
+class PassTest(TestCase):
+	def test_a_document_that_is_all_right_passes_every_check_of_the_draft(self):
+		for name, function, actions, _only in checks.CHECKS:
+			if plans.DRAFT_INVOICE in actions:
+				with self.subTest(name=name):
+					self.assertTrue(function(DRAFT_FACTS, PREVIEW).passed, name)
+
+	def test_the_names_of_the_results_are_the_names_of_the_checks(self):
+		for name, function, _actions, _only in checks.CHECKS:
+			self.assertEqual(function(DRAFT_FACTS, PREVIEW).check, name)
+
+
+class FailTest(TestCase):
+	def test_the_addressee_must_be_the_company(self):
+		self.assertEqual(
+			code(checks.ADDRESSEE, {"addressee_kind": "person"}), (False, "addressee_not_company")
+		)
+		self.assertEqual(result(checks.ADDRESSEE, {"addressee_kind": None}).reason.detail, "no one")
+
+	def test_the_supplier_is_found_or_the_reason_it_is_not_says_which(self):
+		self.assertEqual(code(checks.SUPPLIER, preview={"supplier": None}), (False, "supplier_not_found"))
+		for reason in ("ambiguous", "conflict"):
+			self.assertEqual(
+				code(checks.SUPPLIER, {"supplier_match": reason}, {"supplier": None}),
+				(False, f"supplier_{reason}"),
+			)
+		self.assertEqual(
+			code(checks.SUPPLIER, {"supplier_match": "name"}, {"supplier": None}),
+			(False, "supplier_not_found"),
+		)
+		self.assertEqual(result(checks.SUPPLIER).reason.detail, "SUP-0001")
+
+	def test_a_document_seen_before_fails_and_names_the_invoice(self):
+		found = result(checks.DUPLICATE, {"duplicate_of": "PINV-1"})
+		self.assertEqual(
+			(found.passed, found.reason.code, found.reason.detail), (False, "duplicate_document", "PINV-1")
+		)
+
+	def test_a_fixed_rule_that_holds_fails_with_its_code(self):
+		found = result(
+			checks.FIXED_RULES,
+			{"fixed_rules_respected": False, "assignment_reason": "asset_rule_contradicted"},
+		)
+		self.assertEqual((found.passed, found.reason.detail), (False, "asset_rule_contradicted"))
+		held = result(checks.FIXED_RULES, {"hold_reason": "seat_unclear"})
+		self.assertEqual((held.passed, held.reason.detail), (False, "seat_unclear"))
+		self.assertEqual(result(checks.FIXED_RULES, {"fixed_rules_respected": None}).reason.detail, "unknown")
+
+	def test_a_line_without_an_account_or_no_line_fails_with_what_stops_the_invoice(self):
+		self.assertEqual(
+			code(checks.LINES, preview={"blockers": ["lines_held"]}), (False, "lines_not_assigned")
+		)
+		self.assertEqual(
+			result(checks.LINES, preview={"blockers": ["lines_held"]}).reason.detail, "lines_held"
+		)
+		self.assertEqual(
+			result(checks.LINES, preview={"blockers": [], "items": []}).reason.detail, "no_lines"
+		)
+		self.assertEqual(result(checks.LINES, preview={"blockers": None}).reason.detail, "no_lines")
+		self.assertTrue(result(checks.LINES, preview={"blockers": (), "items": ({"a": 1},)}).passed)
+
+	def test_totals_that_do_not_reproduce_fail_with_both_amounts(self):
+		found = result(
+			checks.TOTALS, preview={"totals": {"net": "100.00", "vat": "19.01", "gross": "119.01"}}
+		)
+		self.assertFalse(found.passed)
+		self.assertEqual(found.reason.code, "totals_differ")
+		self.assertEqual(
+			found.reason.detail,
+			"vat 19.01 printed, 19.00 worked out; gross 119.01 printed, 119.00 worked out",
+		)
+		self.assertEqual(code(checks.TOTALS, preview={"totals": None}), (False, "totals_differ"))
+		self.assertEqual(
+			code(checks.TOTALS, preview={"totals": {"net": "x", "vat": None, "gross": "1"}}),
+			(False, "totals_differ"),
+		)
+
+	def test_the_posting_date_must_lie_after_the_day_the_books_are_closed_through(self):
+		self.assertEqual(
+			code(checks.PERIOD, {"books_closed_through": date(2026, 3, 2)}), (False, "period_closed")
+		)
+		self.assertEqual(
+			code(checks.PERIOD, {"books_closed_through": date(2026, 3, 1)}), (True, "period_open")
+		)
+		self.assertEqual(code(checks.PERIOD, {"books_closed_through": None}), (True, "period_open"))
+		self.assertEqual(code(checks.PERIOD, preview={"posting_date": None}), (False, "period_closed"))
+		self.assertEqual(
+			result(checks.PERIOD, {"books_closed_through": date(2026, 3, 2)}).reason.detail, "2026-03-02"
+		)
+
+	def test_a_document_in_another_currency_is_not_booked(self):
+		self.assertEqual(code(checks.CURRENCY, preview={"currency": "USD"}), (False, "currency_differs"))
+		self.assertEqual(code(checks.CURRENCY, {"company_currency": None}), (False, "currency_differs"))
+		self.assertEqual(
+			code(checks.CURRENCY, preview={"currency": "eur"}), (True, "currency_is_company_currency")
+		)
+
+	def test_a_held_bundle_fails_with_the_reason_of_the_hold(self):
+		found = result(checks.BUNDLE, {"bundle_hold": "xml_unreadable"})
+		self.assertEqual(
+			(found.passed, found.reason.code, found.reason.detail), (False, "bundle_held", "xml_unreadable")
+		)
+
+	def test_the_check_that_only_bars_automation(self):
+		self.assertEqual(
+			code(checks.TAX_TEMPLATE, preview={"tax_template": None}), (False, "tax_template_unknown")
+		)
+		self.assertEqual(
+			code(checks.TAX_TEMPLATE, preview={"tax_template": None, "tax_case": "no_tax"}),
+			(True, "tax_template_known"),
+		)
+		self.assertEqual(
+			code(checks.TAX_TEMPLATE, preview={"tax_case": None}), (False, "tax_template_unknown")
+		)
+		self.assertEqual(
+			code(checks.AUTOMATIC, preview={"proposal_only": True}), (False, "proposal_only_rule")
+		)
+
+	def test_the_invoice_an_attachment_belongs_to_is_named_or_resolved_from_its_number(self):
+		self.assertEqual(code(checks.TARGET, preview={"target": "PINV-1"}), (True, "attach_target_known"))
+		resolved = {
+			"target": None,
+			"kind": "tax_change_proposal",
+			"refunded_invoice": "RE-1",
+			"supplier": "SUP-1",
+		}
+		self.assertEqual(code(checks.TARGET, preview=resolved), (True, "attach_target_known"))
+		for gap in ({"refunded_invoice": None}, {"supplier": None}, {"kind": "duplicate"}):
+			self.assertEqual(
+				code(checks.TARGET, preview={**resolved, **gap}), (False, "attach_target_missing")
+			)
+
+
+class DeclarationTest(TestCase):
+	def test_each_check_is_declared_with_its_title_its_actions_and_its_class(self):
+		declared = {item.name: item for item in checks.declarations()}
+		self.assertEqual(set(declared), set(checks.TITLES))
+		self.assertTrue(all(isinstance(item, Check) and item.title for item in declared.values()))
+		self.assertEqual(
+			sorted(name for name, item in declared.items() if item.confirmation_only),
+			[checks.AUTOMATIC, checks.TAX_TEMPLATE],
+		)
+		self.assertEqual(
+			declared[checks.BUNDLE].actions, (plans.DRAFT_INVOICE, plans.ATTACH_TO_INVOICE, plans.FILE_AWAY)
+		)
+		self.assertEqual(declared[checks.TARGET].actions, (plans.ATTACH_TO_INVOICE,))
+
+	def test_every_reason_code_has_a_sentence_that_names_the_detail_where_it_has_one(self):
+		for name, function, _actions, _only in checks.CHECKS:
+			for facts, preview in ((DRAFT_FACTS, PREVIEW), ({}, {})):
+				found = function(facts, preview).reason
+				with self.subTest(code=found.code):
+					sentence = checks.explain(found.code, "x")
+					self.assertIsNotNone(sentence, name)
+		self.assertIsNone(checks.explain("no_such_code", ""))
+		self.assertEqual(checks.explain("supplier_matched", "SUP-1").values, {"detail": "SUP-1"})

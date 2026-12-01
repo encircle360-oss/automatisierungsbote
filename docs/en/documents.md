@@ -2,7 +2,7 @@
 
 [Deutsch](../de/documents.md)
 
-The documents pack (`automatisierungsbote/packs/documents/`) is the chain from a file that arrives in the incoming folder to a purchase invoice. This page describes the intake (the folders, how a file becomes a case, which company and which day it belongs to, how files that arrive together are one case, and what happens to a file today) and how the readings of a document are settled into a record. The parts that apply the fixed rules and book are described where they are built.
+The documents pack (`automatisierungsbote/packs/documents/`) is the chain from a file that arrives in the incoming folder to a purchase invoice. This page describes the whole chain: the intake (the folders, how a file becomes a case, which company and which day it belongs to, how files that arrive together are one case), how the readings of a document are settled into a record, the account of each line, the two questions as one chain, and what the actions, the checks, the comparer and the starter rules make of it, with what a person sees at each outcome.
 
 The pack is called "Documents" ("Belege" in German). It is registered in `packs/documents/__init__.py`, which names what each part of the chain declares in one function (`intake_declarations` for the intake), so that a part is added by naming its function in `declarations`. It declares the trigger `documents.file_received`, the fact providers `documents.intake` and `documents.document`, the prompt templates `documents.structure` and `documents.line_accounts` and the context blocks of both (`question_declarations`); it declares no action, check or rule yet.
 
@@ -156,7 +156,7 @@ The pack registers no provider for these facts. A consensus is made from the rea
 
 ## Account per line
 
-`line_accounts.py` is the model step that assigns an account to each line of a settled document and names the tax case of the document: the prompt template `documents.line_accounts` (version 1). It books nothing. Its result is a structure of lines, `Assignment`, that a later action turns into a draft invoice. The template reads text only (one text reading, no images) and is declared as a value; the pack does not register it yet (see [What is still missing](#what-is-still-missing)).
+`line_accounts.py` is the model step that assigns an account to each line of a settled document and names the tax case of the document: the prompt template `documents.line_accounts` (version 1). It books nothing. Its result is a structure of lines, `Assignment`, that the action `documents.draft_invoice` turns into a draft invoice. The template reads text only (one text reading, no images); the pack registers it as the follow-up of the structure ([below](#the-two-questions-as-one-chain)).
 
 ### What is decided before the model is asked
 
@@ -223,7 +223,7 @@ The sheet is the block `rule_sheet` (`SHEET_BLOCK`), on by default, so that an o
 
 ### What is still missing
 
-The template is registered with the chain below. What the next package provides: the actions that draft the invoice, attach a duplicate and file a document away, the checks, the comparer and the starter rules, the German texts of the reason codes, and the field that links the invoice to its decision.
+The pack does not read a bundle of an XML file alone (no file is read, so the questions are not asked), does not book in a foreign currency, and does not make a supplier ([Actions](#actions)).
 
 ## The two questions as one chain
 
@@ -266,3 +266,89 @@ A tax template is classified by its rows, never by its name (`site_values.py`). 
 ### Time and the cross-check
 
 The job of an evaluation may take as long as the calls of both questions together: the limit of each template for each of its readings and each of the models of the company, so up to 2 400 + 1 200 seconds with the limits the two templates ship (`engine._longest_call`). A cross-check on `documents.structure` asks both questions.
+
+## Actions
+
+The three actions (`actions.py` declares them, `plans.py` makes their previews without Frappe, `actions_site.py` does them on a site) take their whole input from the facts of the decision. All three run as the acting user of the company.
+
+**`documents.draft_invoice`** makes a Purchase Invoice with the docstatus 0 and nothing else:
+
+- the supplier the master data name (a supplier is never made or changed), the supplier's number and date, the currency, the posting date by the rule (the parameter *Post on the day the document arrived*; the date of the document otherwise), the due date the document gives (the posting date otherwise) and its payment terms in the remarks;
+- one item per line, with its account, and what the line prints kept apart: the list price (`price_list_rate`), the discount per unit (`discount_amount`) and the net price (`rate`), never an allowance folded into an amount. Where quantity, price and discount do not come to exactly the net amount at the precision of a rate, the line is one piece at its net amount and its description says what was printed. A charge on a line is named in its description. A discount of the whole document is the discount of the invoice (applied on the net total); a charge of the whole document, and a discount on a credit note, are not taken over and keep the invoice from being made;
+- the tax template of the tax case, with its rows;
+- a credit note is a return: its quantities are negative, the sign comes from the type of the document and never from what is printed;
+- a document settled without lines has one item per tax rate and account and the remark "The lines of the document were not taken over: one line per tax rate.";
+- the original files of the bundle are attached to the invoice (they leave the intake as attached files) and the record of the document as `document-record.json`;
+- the field `automation_decision` is set to the decision ([below](#the-field-on-the-purchase-invoice)).
+
+ERPNext must work out exactly the totals the document prints: the net total, the tax and the gross total. The preview works them out beforehand (`expected`, the net of the items less the discount, the tax of the template on it, each rounded to the cent) and the check `documents.totals_reproduce` fails with both amounts where they differ; after the draft is made the totals ERPNext worked out are read back, and where they differ the draft is not made and the reason names both amounts. No rounding line is ever made. The draft is submitted only in the mode Automatic, when every check passed (the draft mechanism of [the engine](engine.md#draft-actions)).
+
+**`documents.attach_to_invoice`** attaches a document seen before (the copy of an invoice, the same invoice in another form, the receipt of a refund that prints the number of its credit note) to the invoice that exists, with the record of the document, instead of booking it. A credit note of the tax alone that names the invoice before it is attached to that invoice (the invoice of the same supplier with that number) and a comment says that its tax case is reverse charge by the seat of the issuer: a proposal at the invoice, never a change of it. The action changes no invoice, and an invoice that is booked least of all. Undoing it gives the files back, where the invoice lets them go.
+
+**Protected files.** A site may keep its accounting evidence unchangeable with the DocType property Protect Attached Files: a File that hangs on a submitted document of such a type can no longer be moved, changed or deleted, while a new File may still be added. So the originals are attached to the draft invoice while it is a draft, before any submit (a draft the engine discards gives them back while it is still a draft, and a draft a person submitted keeps them for good), and a document attached to an invoice that exists, usually a submitted one, becomes a new File of that invoice with the same content, and the copy in the intake, which hangs on no document, is deleted. Undoing such an attachment fails with a sentence that says the invoice protects its files, and changes nothing. The site tests run with the property off and on.
+
+**`documents.file_away`** moves what is no invoice (a proforma invoice, an order confirmation, a reminder, anything else) to the folder Attachments with a comment that names the reason, and books nothing. Undoing it moves the files back.
+
+Parameters of `documents.draft_invoice`: *Post on the day the document arrived*, *Only propose* (the rule never acts on its own, whatever its mode) and *Unit of measure* (Nos if empty).
+
+## Checks
+
+Every check has a reason a person can act on, and a check whose input is missing fails. A check that **protects the books** also refuses a person's confirmation; a check that **only bars automation** turns a certain result into a proposal.
+
+| Check | Fails with | Class |
+|---|---|---|
+| `documents.addressee_is_company` | `addressee_not_company` | books |
+| `documents.supplier_matched` | `supplier_not_found`, `supplier_ambiguous`, `supplier_conflict` | books |
+| `documents.not_a_duplicate` | `duplicate_document` | books |
+| `documents.fixed_rules_respected` | `fixed_rules_not_respected` (with the code of the rule) | books |
+| `documents.lines_assigned` | `lines_not_assigned` (with `no_lines`, `lines_held`, `document_charge`, `return_discount` or `record_missing`) | books |
+| `documents.totals_reproduce` | `totals_differ` (the amount printed and the amount worked out) | books |
+| `documents.period_open` | `period_closed` (the day the books are closed through) | books |
+| `documents.currency_is_company_currency` | `currency_differs` | books |
+| `documents.bundle_not_held` (all three actions) | `bundle_held` (with the code of the hold) | books |
+| `documents.attach_target_known` (attach) | `attach_target_missing` | books |
+| `documents.tax_template_known` | `tax_template_unknown` | only automation |
+| `documents.automatic_allowed` | `proposal_only_rule` | only automation |
+
+The period is closed through the later of the day frozen in the accounts settings and the end of the latest submitted period closing voucher of the company. A document in a foreign currency is held in this package. The reason codes are part of the public contract.
+
+## The comparer
+
+The comparer of the trigger tells the engine what a person did. For a draft a person submitted, `compare_draft` agrees where the invoice is the proposal and disagrees where it is not, with the fields that differ and both values each: the supplier, the number and the dates of the document, the currency, the tax template, the net total, the tax and the gross total, the number of items, and for each item its account and its amount. A decision records exactly what the person changed. For a shadow decision it looks at the file: an invoice the file is attached to is compared the same way; a file attached to the proposed invoice agrees for an attachment, and a file out of the intake with nothing booked agrees for a document filed away.
+
+## The starter rules
+
+`documents_rules.load_starter_rules(company)` (POST, manager only; the button **Load Document Rules** of the Automation Company Settings) loads five rules as drafts in the mode Shadow with their titles in the language of the manager; nothing is released, and a key that exists, in any version, is left as it is. Each rule asks `documents.structure` as its model step (the answer is named `reading`).
+
+| Rule | Conditions | Action |
+|---|---|---|
+| Documents: purchase invoice from a document | the route is `book`; the reading is settled, with its lines; the supplier is known and has earlier lines; every chosen account is the supplier's majority account; the tax case is that of the supplier's latest earlier lines; the fixed rules are respected; no line is held | `documents.draft_invoice` |
+| Documents: purchase invoice proposed from a document | the route is `book`, the reading is settled, and one part of the gate above fails (a new supplier, an account that is not the majority, another tax case, lines that are not settled, such as a document settled without lines, a fixed rule that holds it, a held line) | `documents.draft_invoice`, *Only propose* |
+| Documents: attach a document seen before | the route is `attach` | `documents.attach_to_invoice` |
+| Documents: credit note of the tax alone | the route is `propose_tax_change` | `documents.attach_to_invoice` |
+| Documents: file away what is no invoice | the route is `file_away` | `documents.file_away` |
+
+The two invoice rules exclude each other on every document. The second makes a draft a person confirms: a pre-filled draft instead of nothing, and never an action of its own (the check `documents.automatic_allowed` fails). A supplier the master data do not know is among the documents it takes, and is a hold: the check `documents.supplier_matched` fails, no draft is made, and the proposal holds the values to enter (the name, the VAT ID and the accounts the document prints are in its facts and in its record). Whatever else the rules leave, such as a document that is held, is a decision without a rule and with its reason (`hold_reason`), which is what the list of decisions with a reason shows.
+
+The rules are delivered in the mode Shadow. A rule in Shadow makes nothing and changes nothing a person sees; its result is recorded and counts for its gate. A rule is promoted by a manager: to Proposal for the drafts, and to Automatic only after the hit-rate gate ([Model steps](model-steps.md#automatic-execution)) has the record of its template and model set.
+
+## What a person sees at each outcome
+
+| The file | What happens |
+|---|---|
+| An invoice of a supplier the books know, every part of the gate holds | A draft invoice with the original and the record attached; submitted by the engine only in the mode Automatic. |
+| An invoice of a new supplier, another account or tax case, or settled without lines | A proposal with a draft pre-filled for the person to correct and submit; the comparison records what the person changed. |
+| An invoice of a supplier the books do not know | A proposal without a draft, naming the supplier to make; after the supplier exists, Evaluate Again. |
+| An invoice the checks stop (totals that do not reproduce, a closed period, another currency, a held bundle) | A proposal that names the failed check and, where it has them, both amounts; no draft. |
+| A copy or another form of an invoice that exists | The file and the record are attached to that invoice; the invoice is not changed. |
+| A credit note of the tax alone | The file is attached to the invoice it names with a comment that proposes the tax case; the invoice is not changed. |
+| A document that is no invoice | The file is moved out of the intake with its reason; nothing is booked. |
+| Anything else, such as several documents in one file or readings that disagree | A decision without a rule with its reason; the file stays where it is. |
+
+## The field on the purchase invoice
+
+Purchase Invoice has the field `automation_decision` (Automation Decision), read only and not copied, which the app makes on install and migrate with the fields of the vouchers of the accounting pack, and removes with the app. A site that had the app before gets it at the next migrate. A hook on the decision log fills it when a decision names the invoice as its draft or its result; a decision in the mode Shadow names the invoice a person made, is no decision for it and links nothing, and an invoice that names a decision already keeps it.
+
+## What is left
+
+The review view of a draft (the fields against their readings, the page of the document) and the way in from a mailbox are not part of this page. A bundle of an XML file alone is not read yet; a document in a foreign currency is held; an invoice with several VAT rates and one tax template does not reproduce its totals and is stopped by the check; a reverse charge template is not chosen by itself because its rows do not say which reverse charge it is.

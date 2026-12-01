@@ -326,6 +326,9 @@ MODEL_SETUP_NO_QUESTION = "{0} is no question whose setup you can change."
 TRIAL_NO_MODEL = "Choose the Model of the company before you try a setup on the latest cases."
 TRIAL_NOT_FOUND = "This trial does not exist any more, or it is not yours: start it again."
 
+DOCUMENT_RULES_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
+DOCUMENT_RULES_LOADED = "{0} rules for documents were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released."
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())

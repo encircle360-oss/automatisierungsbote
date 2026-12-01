@@ -110,6 +110,28 @@ def master_data(company: str) -> CompanyMasterData | None:
 	return site_values.master_data(own, group)
 
 
+def frappe_currency(company: str) -> str | None:
+	import frappe
+
+	return frappe.db.get_value(COMPANY, company, "default_currency")
+
+
+def books_closed_through(company: str) -> object:
+	"""The last day the books of the company are closed: the later of the day the company froze its accounts till and
+	the end of the latest submitted period closing voucher of the company; None where neither is set."""
+	import frappe
+
+	frozen = frappe.db.get_value(COMPANY, company, "accounts_frozen_till_date")
+	closed = frappe.db.get_value(
+		"Period Closing Voucher",
+		{"company": company, "docstatus": 1},
+		"period_end_date",
+		order_by="period_end_date desc",
+	)
+	found = [day for day in (frozen, closed) if day]
+	return max(found) if found else None
+
+
 def _bundle_content(file: str) -> bytes | None:
 	try:
 		return file_bytes(file)
@@ -129,6 +151,8 @@ def provide(document: Any) -> dict[str, object]:
 		bundle.members,
 		_bundle_content(member.file) if member else None,
 		master_data(company) if company else None,
+		frappe_currency(company) if company else None,
+		books_closed_through(company) if company else None,
 	)
 
 
