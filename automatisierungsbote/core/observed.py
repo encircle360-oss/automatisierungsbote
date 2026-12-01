@@ -2,22 +2,15 @@
 them ("Choose from the rows"), without Frappe.
 
 A fact provider that observes (`registry.FactProvider.observe`) says what the latest documents of a company show of
-one of its observed facts, as `Seen` values. `choices` turns them into what the browser receives: each value under a
-key that only the holder of the server's secret can compute (`value_key`), shown in full only for a fact declared
-plain and masked otherwise (`masked`), so that the browser receives an account identifier in full only once a person
-has chosen it; `chosen` reads the keys back into the values offered."""
+one of its observed facts, as `Seen` values. `choices` turns them into what the browser receives, each value in full;
+`chosen` reads the values the browser sends back against the values offered."""
 
-import hashlib
-import hmac
-import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
 MAX_CHOICES = 500
 """The most values a form is offered at once, the most frequent first; what the condition holds is offered besides."""
-
-_WHITESPACE = re.compile(r"\s+")
 
 
 @dataclass(frozen=True)
@@ -33,20 +26,6 @@ class Seen:
 	kinds: tuple[str, ...] = ()
 
 
-def masked(value: str) -> str:
-	"""A value as a picker shows an account identifier: its first and last four characters, without blanks and in
-	upper case; a value of eight characters or fewer has nothing to hide behind them and is shown whole."""
-	compact = _WHITESPACE.sub("", value).upper()
-	return compact if len(compact) <= 8 else f"{compact[:4]}…{compact[-4:]}"
-
-
-def value_key(secret: str | bytes, scope: str, value: str) -> str:
-	"""The key under which a value travels to the browser: a keyed hash of the value within its scope, such as the
-	user and the company, that only the holder of the secret can compute."""
-	key = secret.encode() if isinstance(secret, str) else secret
-	return hmac.new(key, f"{scope}\n{value}".encode(), hashlib.sha256).hexdigest()[:32]
-
-
 def _same(value: str) -> str:
 	"""A value as a condition compares it: without the blanks around it and without regard to case."""
 	return value.strip().casefold()
@@ -60,15 +39,11 @@ def ordered(seen: Iterable[Seen]) -> list[Seen]:
 def choices(
 	seen: Iterable[Seen],
 	current: Sequence[str],
-	key: Callable[[str], str],
-	*,
-	plain: bool,
 	limit: int = MAX_CHOICES,
 ) -> tuple[list[dict[str, object]], bool]:
 	"""What the browser is offered: at most `limit` values seen, in their order (`ordered`), then each value of the
 	condition that they lack, with what the documents show of it if anything, which is chosen as every value of the
-	condition is; and whether values were left out.
-	Each value is shown in full only when its fact is plain."""
+	condition is; and whether values were left out."""
 	every = ordered(seen)
 	listed = every[:limit]
 	wanted = {_same(value) for value in current}
@@ -81,8 +56,7 @@ def choices(
 	for item in [*listed, *missing]:
 		found.append(
 			{
-				"key": key(item.value),
-				"shown": item.value if plain else masked(item.value),
+				"value": item.value,
 				"rows": item.rows,
 				"latest": item.latest.isoformat() if item.latest is not None else "",
 				"name": item.name or "",
@@ -94,8 +68,12 @@ def choices(
 	return found, len(every) > limit
 
 
-def chosen(keys: object, offered: Iterable[str], key: Callable[[str], str]) -> list[str]:
-	"""The values offered whose key is among the keys, each once and in the order offered; a key of nothing offered
-	names nothing."""
-	wanted = {item for item in keys if isinstance(item, str)} if isinstance(keys, list | tuple) else set()
-	return [value for value in dict.fromkeys(offered) if key(value) in wanted]
+def chosen(values: object, offered: Iterable[str]) -> list[str]:
+	"""The values offered, without the blanks around them, that are among the values sent, each once and in the order
+	offered; a value of nothing offered names nothing."""
+	wanted = (
+		{item.strip() for item in values if isinstance(item, str)}
+		if isinstance(values, list | tuple)
+		else set()
+	)
+	return [value for value in dict.fromkeys(item.strip() for item in offered) if value in wanted]

@@ -18,7 +18,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from automatisierungsbote.core.canonical import written_json
-from automatisierungsbote.core.observed import masked
 from automatisierungsbote.packs.accounting import starter
 from automatisierungsbote.packs.accounting.normalise import normalise_iban
 from automatisierungsbote.packs.accounting.reading import GRANULARITIES
@@ -133,7 +132,7 @@ def own_bank_problems(company: str, value: str | None, owners: Mapping[str, str 
 
 
 def own_banks_summary(stored: object) -> list[dict[str, object]] | None:
-	"""Per Bank Account, by name, its names and masked IBANs; None when the value does not have the documented form."""
+	"""Per Bank Account, by name, its names and IBANs; None when the value does not have the documented form."""
 	value = _stored(stored)
 	value = {} if value is None else value
 	if not _own_banks_form(value):
@@ -142,7 +141,7 @@ def own_banks_summary(stored: object) -> list[dict[str, object]] | None:
 		{
 			"bank_account": name,
 			"names": list(value[name].get("names", [])),
-			"ibans": [masked(iban) for iban in value[name].get("ibans", [])],
+			"ibans": list(value[name].get("ibans", [])),
 		}
 		for name in sorted(value)
 	]

@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- Values are listed in full wherever the desk offered them shortened: the dialog Choose from the Rows of a condition, the pickers of the Bank Posting Settings (Suggest IBANs, Suggest IBANs of the Tax Office), the summaries and the editor of the own banks, the summary of the IBANs of the payment service, the row of a decision and the explanation of the option Remember this IBAN in the dialog of Confirm. Both pickers have a search that matches any part of a value. The browser sends back the values that are ticked instead of keys, and the server still writes only values it offers itself; the rights to see the rows, the limits, the order and the details of each value are as before. A fact of a pack no longer carries the flag `plain`, which had no meaning once every observed fact is listed in full ([Accounting pack](docs/en/accounting.md#facts), [Data model](docs/en/data-model.md#conditions)). Stored conditions and the hashes of released rules do not change.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added

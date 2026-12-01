@@ -883,7 +883,6 @@ Choose from the Rows,Aus den Zeilen wählen
 "The values of {0} on the latest {1} rows of {2}, the most frequent first.","Die Werte von {0} in den letzten {1} Zeilen von {2}, die häufigsten zuerst."
 No row of {0} shows a value of {1} yet; type the value instead.,Noch keine Zeile von {0} zeigt einen Wert von {1}; tippen Sie den Wert stattdessen ein.
 Only the most frequent values are listed; type a rarer one by hand.,Nur die häufigsten Werte sind aufgeführt; tippen Sie einen selteneren von Hand ein.
-Each is shown with its first and last four characters; the one you choose is written in full.,Jeder Wert ist mit seinen ersten und letzten vier Zeichen gezeigt; der gewählte wird vollständig eingetragen.
 Choose the company first; the values come from its rows.,Wählen Sie zuerst das Unternehmen; die Werte kommen aus seinen Zeilen.
 "Tick a value, or close the list and type the value.","Haken Sie einen Wert an, oder schließen Sie die Liste und tippen Sie den Wert ein."
 Search,Suchen

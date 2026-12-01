@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 98b145ee0752f30db691447c1e5f02b0d32327b0ddb5cee3cfd673cb40f8ab2b -->
+<!-- translated from docs/en/operation.md sha256 bb02be3b9cf56cfd8e1d3c075c16f12de4df418ec3cd7708ba9584b780fa436f -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -37,7 +37,7 @@ Der Arbeitsbereich zeigt in seiner ersten Reihe die Karte Offene Vorschläge und
 Das Formular einer Entscheidung beginnt mit dem, was ein Mensch braucht, um sie zu beurteilen, in der Sprache des Benutzers, mit Beträgen und Daten so, wie die Site sie schreibt:
 
 - **Die Überschrift** in zwei Sätzen: was das Dokument ist, etwa ein Zahlungsausgang mit Betrag, Datum, Gegenseite und Text, und was der Beleg ist, etwa eine Bankgebühr als Buchungssatz Gebührenkonto an Bankkonto: vorgeschlagen, gebucht, gebucht und zurückgenommen, mit eigenen Werten gebucht, oder bei einer Entscheidung im Modus Schatten, was gebucht würde.
-- **Das Dokument**: was davon bekannt ist, etwa Datum, Betrag mit Richtung, eigenes Bankkonto, Gegenseite mit ihrer IBAN, von der nur die ersten und letzten vier Zeichen zu sehen sind, Text und Referenz; was zählt und nicht bekannt ist, nennt eine Zeile.
+- **Das Dokument**: was davon bekannt ist, etwa Datum, Betrag mit Richtung, eigenes Bankkonto, Gegenseite mit ihrer IBAN, Text und Referenz; was zählt und nicht bekannt ist, nennt eine Zeile.
 - **Der Beleg**, wie ihn eine Buchhalterin schreibt, überschrieben als vorgeschlagen, gebucht, gebucht und zurückgenommen oder als Beleg, der gebucht würde: Belegart und Datum, beim gebuchten Beleg mit seinem Namen als Verweis, die Zeilen nach Konto mit Soll, Haben und Partei und ihren Summen, bei einer Zahlung die Partei, der gezahlte Betrag und die Rechnung, der er zugeordnet wird; und seine Bemerkung. Wird kein Beleg vorgeschlagen, sagt ein Satz, warum.
 - **Warum**: die Gründe des Pakets in einfachen Sätzen mit ihren Werten. Jeder Betrag trägt seine Währung; eine Partei steht mit ihrem Namen und ihrer Nummer da, etwa Example Customer GmbH (10004), und eine Rechnung so, wie ERPNext sie benennt, beide verlinkt, soweit der Benutzer sie lesen darf. Die Namen werden gelesen, wenn das Formular erscheint, und nie mit der Entscheidung gespeichert.
 - **Die Prüfungen**: die nicht bestandenen zuerst, jede mit Titel und Grund; die, die nichts beurteilen konnten, weil kein Beleg vorgeschlagen wurde, für sich; die bestandenen in einer Zeile zusammengefaltet, die sich öffnen lässt.

@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.core.observed import Seen, value_key
+from automatisierungsbote.core.observed import Seen
 from automatisierungsbote.packs.accounting import pickers
 from automatisierungsbote.packs.accounting.pickers import (
 	EVENT_CODE_MEANINGS,
@@ -18,7 +18,6 @@ from automatisierungsbote.packs.accounting.pickers import (
 	event_codes_summary,
 	event_codes_value,
 	iban_choices,
-	iban_key,
 	ibans_summary,
 	ibans_value,
 	observed_values,
@@ -178,37 +177,26 @@ class PairedIbanTest(TestCase):
 		self.assertEqual(paired_ibans(services, banks, 0), [(CUSTOMER_IBAN, 1), (SERVICE_IBAN, 1)])
 
 
-def key(iban: str) -> str:
-	return f"k-{iban[-2:]}"
-
-
 class IbanChoiceTest(TestCase):
-	def test_a_proposal_is_masked_with_an_opaque_key_and_the_field_s_ibans_are_chosen(self):
+	def test_a_proposal_lists_each_iban_in_full_and_the_field_s_ibans_are_chosen(self):
 		stored = f"{SERVICE_IBAN[:4]} {SERVICE_IBAN[4:]}\n{STRANGER_IBAN}\nnot an iban"
-		choices = iban_choices([(SERVICE_IBAN, 2), (CUSTOMER_IBAN, 1)], stored, key)
+		choices = iban_choices([(SERVICE_IBAN, 2), (CUSTOMER_IBAN, 1)], stored)
 		self.assertEqual(
 			choices,
 			[
-				{"key": "k-03", "masked": "DE60…0003", "rows": 2, "seen": True, "chosen": True},
-				{"key": "k-04", "masked": "DE33…0004", "rows": 1, "seen": True, "chosen": False},
-				{"key": "k-10", "masked": "DE65…0010", "rows": 0, "seen": False, "chosen": True},
+				{"iban": SERVICE_IBAN, "rows": 2, "seen": True, "chosen": True},
+				{"iban": CUSTOMER_IBAN, "rows": 1, "seen": True, "chosen": False},
+				{"iban": STRANGER_IBAN, "rows": 0, "seen": False, "chosen": True},
 			],
 		)
-		self.assertNotIn(SERVICE_IBAN, repr(choices))
 
-	def test_the_keys_name_only_ibans_that_were_offered(self):
+	def test_the_ibans_sent_name_only_ibans_that_were_offered(self):
 		offered = [SERVICE_IBAN, CUSTOMER_IBAN]
-		self.assertEqual(chosen_ibans(["k-04", "k-99", 5, None], offered, key), [CUSTOMER_IBAN])
-		self.assertEqual(chosen_ibans("k-04", offered, key), [])
-
-	def test_the_key_depends_on_the_secret_and_the_scope_and_hides_the_iban(self):
-		one = iban_key("secret", "user\ncompany", SERVICE_IBAN)
-		self.assertEqual(one, iban_key("secret", "user\ncompany", SERVICE_IBAN))
-		self.assertNotEqual(one, iban_key("other", "user\ncompany", SERVICE_IBAN))
-		self.assertNotEqual(one, iban_key("secret", "user\nother", SERVICE_IBAN))
-		self.assertNotEqual(one, iban_key(b"secret", "user\ncompany", CUSTOMER_IBAN))
-		self.assertNotIn(SERVICE_IBAN[-6:], one)
-		self.assertRegex(one, r"^[0-9a-f]{32}$")
+		self.assertEqual(
+			chosen_ibans([CUSTOMER_IBAN, "DE99123456780000000099", 5, None], offered), [CUSTOMER_IBAN]
+		)
+		self.assertEqual(chosen_ibans([SERVICE_IBAN, CUSTOMER_IBAN], offered), offered)
+		self.assertEqual(chosen_ibans(CUSTOMER_IBAN, offered), [])
 
 	def test_the_chosen_ibans_are_written_keeping_the_field_s_lines_as_typed(self):
 		stored = f"{SERVICE_IBAN[:4]} {SERVICE_IBAN[4:]}\n{STRANGER_IBAN}, not an iban"
@@ -219,8 +207,8 @@ class IbanChoiceTest(TestCase):
 		self.assertIsNone(ibans_value(STRANGER_IBAN, []))
 		self.assertEqual(ibans_value(None, [CUSTOMER_IBAN, CUSTOMER_IBAN]), CUSTOMER_IBAN)
 
-	def test_the_summary_masks_each_iban_and_is_none_for_an_entry_that_is_no_iban(self):
-		self.assertEqual(ibans_summary(f"{SERVICE_IBAN}\n{SERVICE_IBAN.lower()}"), ["DE60…0003"])
+	def test_the_summary_shows_each_iban_in_full_and_is_none_for_an_entry_that_is_no_iban(self):
+		self.assertEqual(ibans_summary(f"{SERVICE_IBAN}\n{SERVICE_IBAN.lower()}"), [SERVICE_IBAN])
 		self.assertEqual(ibans_summary(""), [])
 		self.assertIsNone(ibans_summary(f"{SERVICE_IBAN}\n{BROKEN_IBAN}"))
 
@@ -234,23 +222,21 @@ class ObservedTest(TestCase):
 	it most often."""
 
 	def test_the_observed_facts_and_how_their_values_are_shown(self):
-		"""An account identifier is masked; a creditor id, a mandate reference and the codes of the bank and of the
-		payment service are shown in full, because a person recognises them only in full and none of them opens an
-		account. A reference that changes from row to row is not offered."""
-		observed = {fact.key: fact.plain for fact in FACTS if fact.observed}
+		"""The IBAN and account number of the counterparty, the creditor id, the mandate reference and the codes of the
+		bank and of the payment service. A reference that changes from row to row is not offered."""
 		self.assertEqual(
-			observed,
-			{
-				"counterparty_iban": False,
-				"counterparty_account_number": False,
-				"creditor_id": True,
-				"mandate_reference": True,
-				"transaction_type": True,
-				"bank_transaction_code": True,
-				"bank_transaction_code_addition": True,
-				"purpose_code": True,
-				"service_event_code": True,
-			},
+			[fact.key for fact in FACTS if fact.observed],
+			[
+				"counterparty_iban",
+				"counterparty_account_number",
+				"transaction_type",
+				"mandate_reference",
+				"creditor_id",
+				"bank_transaction_code",
+				"bank_transaction_code_addition",
+				"purpose_code",
+				"service_event_code",
+			],
 		)
 
 	def test_each_value_with_its_rows_directions_latest_date_and_most_frequent_name(self):
@@ -283,11 +269,6 @@ class ObservedTest(TestCase):
 			],
 		)
 		self.assertEqual(observed_values(rows, "mandate_reference"), [])
-
-	def test_the_settings_picker_keys_an_iban_as_every_observed_value_is_keyed(self):
-		self.assertEqual(
-			iban_key("secret", "scope", SERVICE_IBAN), value_key("secret", "scope", SERVICE_IBAN)
-		)
 
 
 REFUND_IBAN = "DE86123456780000000020"
@@ -358,23 +339,21 @@ class TaxOfficeIbanTest(TestCase):
 			[MUNICIPALITY_IBAN, OTHER_OFFICE_IBAN, REFUND_IBAN],
 		)
 
-	def test_a_suggestion_is_masked_under_its_key_with_what_the_rows_show(self):
+	def test_a_suggestion_lists_the_iban_in_full_with_what_the_rows_show(self):
 		found = [SeenIban(REFUND_IBAN, 3, 2, 1, DAY), SeenIban(OTHER_OFFICE_IBAN, 1, 0, 1, None)]
-		choices = tax_office_iban_choices(found, key)
+		choices = tax_office_iban_choices(found)
 		self.assertEqual(
 			choices,
 			[
 				{
-					"key": "k-20",
-					"masked": "DE86…0020",
+					"iban": REFUND_IBAN,
 					"rows": 3,
 					"deposits": 2,
 					"withdrawals": 1,
 					"latest": DAY.isoformat(),
 				},
 				{
-					"key": "k-21",
-					"masked": "DE59…0021",
+					"iban": OTHER_OFFICE_IBAN,
 					"rows": 1,
 					"deposits": 0,
 					"withdrawals": 1,
@@ -382,4 +361,3 @@ class TaxOfficeIbanTest(TestCase):
 				},
 			],
 		)
-		self.assertNotIn(REFUND_IBAN, repr(choices))

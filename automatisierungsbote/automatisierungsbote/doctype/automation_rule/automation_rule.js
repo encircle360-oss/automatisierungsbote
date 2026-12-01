@@ -2,10 +2,9 @@
 // condition shows the label of its fact and of a value the fact offers. A condition is best added and changed in a
 // dialog whose value control follows the fact: a choice for a fact with a closed set of values, a link for a fact
 // that names a document, a date or a number for those types, and no value for a test of presence; for a fact whose
-// values the rows show, "Choose from the Rows" lists those of the company's latest rows, an account identifier masked
-// and under a key, and the server writes the chosen values in full into the value. The state and
-// mode change only by the buttons, each asking for a reason. The model step can be chosen only while the settings of
-// the company allow model steps; choosing a template sets its version. The parameters show as a table of what the
+// values the rows show, "Choose from the Rows" lists those of the company's latest rows in full, and the server writes
+// the chosen values into the value. The state and mode change only by the buttons, each asking for a reason. The
+// model step can be chosen only while the settings of the company allow model steps; choosing a template sets its version. The parameters show as a table of what the
 // action declares, a document a link names by its title, and the added checks by title, each edited in a dialog: a
 // link is chosen from the documents its filters allow for the company of the rule, and links from a list of them.
 // The code and text editors stay reachable.
@@ -342,14 +341,11 @@ function observed_intro(frm, fact, answer) {
 	if (answer.limited) {
 		parts.push(__("Only the most frequent values are listed; type a rarer one by hand."));
 	}
-	if (answer.masked) {
-		parts.push(__("Each is shown with its first and last four characters; the one you choose is written in full."));
-	}
 	return parts.join(" ");
 }
 
 // The values the rows show, with a search over what the list shows: boxes to tick for is one of, one choice
-// otherwise. The browser sends back the keys of what is ticked, and the server answers with the value to write.
+// otherwise. The browser sends back the values that are ticked, and the server answers with the value to write.
 function choose_from_rows(frm, fact, operator, shape, control) {
 	if (!frm.doc.company) {
 		frappe.msgprint(__("Choose the company first; the values come from its rows."));
@@ -365,18 +361,18 @@ function choose_from_rows(frm, fact, operator, shape, control) {
 			fields: [{ fieldtype: "HTML", fieldname: "list" }],
 			primary_action_label: __("Apply"),
 			primary_action() {
-				const keys = area
+				const chosen = area
 					.find("input[data-index]:checked")
-					.map((index, input) => items[Number($(input).attr("data-index"))].key)
+					.map((index, input) => items[Number($(input).attr("data-index"))].value)
 					.get();
-				if (!keys.length) {
+				if (!chosen.length) {
 					frappe.msgprint(__("Tick a value, or close the list and type the value."));
 					return;
 				}
 				frappe
 					.call({
 						method: `${RULES}.apply_observed`,
-						args: { ...args, value: current || null, keys: JSON.stringify(keys) },
+						args: { ...args, value: current || null, values: JSON.stringify(chosen) },
 						freeze: true,
 					})
 					.then(({ message: applied }) => {
@@ -396,13 +392,13 @@ function choose_from_rows(frm, fact, operator, shape, control) {
 			const input = $(`<input type="${shape === "lines" ? "checkbox" : "radio"}">`)
 				.attr({ name: group, "data-index": String(index) })
 				.prop("checked", item.chosen);
-			const text = $("<span></span>").append($("<strong></strong>").text(item.shown));
+			const text = $("<span></span>").append($("<strong></strong>").text(item.value));
 			if (item.name) {
 				text.append(document.createTextNode(` · ${item.name}`));
 			}
 			text.append($('<div class="text-muted small"></div>').text(observed_details(item)));
 			$('<div class="checkbox"></div>')
-				.attr("data-search", [item.shown, item.name].join(" ").toLowerCase())
+				.attr("data-search", [item.value, item.name].join(" ").toLowerCase())
 				.append($("<label></label>").append(input, " ", text))
 				.appendTo(list);
 		});

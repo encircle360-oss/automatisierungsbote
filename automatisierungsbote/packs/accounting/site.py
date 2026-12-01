@@ -740,7 +740,7 @@ def offer_iban(facts: Mapping[str, object], preview: Mapping[str, object]) -> di
 	problem = _remember_problem()
 	return {
 		"label": _(views.REMEMBER_IBAN).format(party=label),
-		"description": _(views.REMEMBER_IBAN_HELP).format(party=label, iban=views.mask_iban(iban)),
+		"description": _(views.REMEMBER_IBAN_HELP).format(party=label, iban=iban),
 		"disabled": _(problem) if problem else None,
 		"fields": [
 			{"fieldname": "bank", "fieldtype": "Link", "options": "Bank", "label": _(views.REMEMBER_BANK)}

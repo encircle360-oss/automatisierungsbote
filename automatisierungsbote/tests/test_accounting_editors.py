@@ -1,5 +1,5 @@
 """The editors of the two JSON fields of the Bank Posting Settings: the stored value as rows of a form and back in
-one written form, a summary with masked IBANs, and the problems of the validation of the settings named with the
+one written form, a summary with the IBANs, and the problems of the validation of the settings named with the
 row they are in. A value written by hand in the documented form still opens; one the editors cannot show is left to
 be corrected as JSON."""
 
@@ -18,7 +18,6 @@ from automatisierungsbote.packs.accounting.editors import (
 	liabilities_value,
 	liability_account_allowed,
 	liability_problems,
-	masked,
 	own_bank_problems,
 	own_banks_rows,
 	own_banks_summary,
@@ -181,22 +180,17 @@ class OwnBanksTest(TestCase):
 		)
 		self.assertEqual(own_bank_problems(COMPANY, None, {}), [])
 
-	def test_the_summary_shows_the_names_and_masked_ibans_of_each_bank_account(self):
+	def test_the_summary_shows_the_names_and_ibans_of_each_bank_account(self):
 		stored = json.dumps({SAVINGS: {"ibans": [BANK_IBAN, "x"]}, GIRO: {"names": ["Example Bank"]}})
 		self.assertEqual(
 			own_banks_summary(stored),
 			[
 				{"bank_account": GIRO, "names": ["Example Bank"], "ibans": []},
-				{"bank_account": SAVINGS, "names": [], "ibans": ["DE22…0008", "X"]},
+				{"bank_account": SAVINGS, "names": [], "ibans": [BANK_IBAN, "x"]},
 			],
 		)
 		self.assertEqual(own_banks_summary(None), [])
 		self.assertIsNone(own_banks_summary("{"))
-
-	def test_an_iban_is_masked_to_its_first_and_last_four_characters(self):
-		self.assertEqual(masked("de22 1234 5678 0000 0000 08"), "DE22…0008")
-		self.assertEqual(masked("de22 1234 5"), "DE22…2345")
-		self.assertEqual(masked("DE221234"), "DE221234")
 
 
 class LiabilitiesRowsTest(TestCase):

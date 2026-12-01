@@ -807,11 +807,6 @@ def explain_comparison(code: str) -> Sentence | None:
 	return sentence(code, {})
 
 
-def mask_iban(iban: str) -> str:
-	"""An IBAN with only its first four and last four characters shown."""
-	return iban if len(iban) <= 8 else f"{iban[:4]}…{iban[-4:]}"
-
-
 def _text(value: object) -> str | None:
 	return value.strip() if isinstance(value, str) and value.strip() else None
 
@@ -855,8 +850,6 @@ def _row_value(key: str, facts: Mapping[str, object], money: Money | None) -> ob
 		return money
 	if key == "bank_account":
 		return Link("Bank Account", value) if _text(value) else None  # type: ignore[arg-type]
-	if key == "counterparty_iban":
-		return mask_iban(value) if _text(value) else None  # type: ignore[arg-type]
 	if isinstance(value, date):
 		return value
 	return _text(value)

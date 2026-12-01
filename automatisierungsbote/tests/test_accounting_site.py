@@ -1527,12 +1527,12 @@ class EditorsTest(AccountingSiteTestCase):
 		)
 		self.assertEqual([name for name, _title in found], [account("Net wages payable")])
 
-	def test_the_summary_masks_the_ibans_and_names_the_roles(self):
+	def test_the_summary_shows_the_ibans_and_names_the_roles(self):
 		summary = bank_posting_settings.editor_summary(
 			settings_values()["own_banks"], liabilities_setting(employee())
 		)
 		self.assertEqual(
-			summary["own_banks"], [{"bank_account": GIRO, "names": [BANK], "ibans": ["DE22…0008"]}]
+			summary["own_banks"], [{"bank_account": GIRO, "names": [BANK], "ibans": [BANK_IBAN]}]
 		)
 		self.assertEqual(summary["liabilities"]["accounts"][0]["role_label"], "Wage tax")
 		self.assertEqual(summary["liabilities"]["payees"][1]["role_labels"], ["Net wages"])
@@ -1694,8 +1694,7 @@ FAR_DAY = getdate(add_days(today(), -200))
 
 class PickerTest(AccountingSiteTestCase):
 	"""The pickers of the payment service's fields: the event codes the rows of its Bank Account carry, and the IBANs
-	of the bank rows that carry the bank reference of one of its rows, masked and behind keys that only the server
-	reads back. Like the editors they never save the settings."""
+	of the bank rows that carry the bank reference of one of its rows, in full. Like the editors they never save the settings."""
 
 	@classmethod
 	def setUpClass(cls):
@@ -1774,41 +1773,40 @@ class PickerTest(AccountingSiteTestCase):
 				with self.assertRaises(frappe.ValidationError):
 					bank_posting_settings.service_iban_choices(COMPANY, account_name, None)
 
-	def test_the_ibans_of_the_bank_rows_that_carry_a_bank_reference_travel_masked(self):
+	def test_the_ibans_of_the_bank_rows_that_carry_a_bank_reference_are_listed_in_full(self):
 		answer = bank_posting_settings.service_iban_choices(COMPANY, SERVICE, TYPED_IBAN)
-		offered = {item["masked"]: item for item in answer["ibans"]}
+		offered = {item["iban"]: item for item in answer["ibans"]}
 		self.assertEqual(
-			{key: offered["DE38…0011"][key] for key in ("rows", "seen", "chosen")},
+			{key: offered[PAYOUT_IBAN][key] for key in ("rows", "seen", "chosen")},
 			{"rows": 1, "seen": True, "chosen": False},
 		)
 		self.assertEqual(
-			{key: offered["DE81…0013"][key] for key in ("rows", "seen", "chosen")},
+			{key: offered[TYPED_IBAN][key] for key in ("rows", "seen", "chosen")},
 			{"rows": 0, "seen": False, "chosen": True},
 		)
-		self.assertNotIn("DE11…0012", offered)
-		for iban in (PAYOUT_IBAN, TYPED_IBAN, PAYOUT_IBAN[4:]):
-			self.assertNotIn(iban, json.dumps(answer))
+		self.assertEqual(set(offered), {PAYOUT_IBAN, TYPED_IBAN})
 
-	def test_the_chosen_keys_are_written_as_full_ibans_by_the_server(self):
-		offered = bank_posting_settings.service_iban_choices(COMPANY, SERVICE, TYPED_IBAN)["ibans"]
-		keys = {item["masked"]: item["key"] for item in offered}
-		chosen = json.dumps([keys["DE38…0011"], keys["DE81…0013"]])
+	def test_the_chosen_ibans_are_written_by_the_server(self):
+		chosen = json.dumps([PAYOUT_IBAN, TYPED_IBAN])
 		self.assertEqual(
 			bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, TYPED_IBAN, chosen),
 			{"value": f"{TYPED_IBAN}\n{PAYOUT_IBAN}"},
 		)
-		only = json.dumps([keys["DE38…0011"]])
+		only = json.dumps([PAYOUT_IBAN])
 		self.assertEqual(
 			bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, TYPED_IBAN, only),
 			{"value": PAYOUT_IBAN},
 		)
 		self.assertEqual(
-			bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, None, json.dumps(["0" * 32])),
+			bank_posting_settings.apply_service_ibans(
+				COMPANY, SERVICE, None, json.dumps(["DE99123456780000000099"])
+			),
 			{"value": None},
 		)
 		with acting_as(MANAGER_OF_ALL):
 			self.assertEqual(
-				bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, None, only), {"value": None}
+				bank_posting_settings.apply_service_ibans(COMPANY, SERVICE, None, only),
+				{"value": PAYOUT_IBAN},
 			)
 
 	def test_a_reader_of_the_settings_is_refused(self):
@@ -1822,10 +1820,10 @@ class PickerTest(AccountingSiteTestCase):
 				with self.assertRaises(frappe.PermissionError):
 					call()
 
-	def test_the_own_banks_editor_names_each_bank_account_with_its_masked_iban(self):
+	def test_the_own_banks_editor_names_each_bank_account_with_its_iban(self):
 		self.assertEqual(
-			bank_posting_settings.own_banks_editor(COMPANY, None)["masked_ibans"],
-			{GIRO: "DE17…0001", SAVINGS: "DE87…0002", SERVICE: ""},
+			bank_posting_settings.own_banks_editor(COMPANY, None)["ibans"],
+			{GIRO: GIRO_IBAN, SAVINGS: SAVINGS_IBAN, SERVICE: ""},
 		)
 
 	def test_the_summary_of_the_payment_service_s_fields(self):
@@ -1836,7 +1834,7 @@ class PickerTest(AccountingSiteTestCase):
 			summary["service_event_codes"],
 			[{"code": "T0300", "meaning": "Deposit from the bank"}, {"code": "X-1", "meaning": ""}],
 		)
-		self.assertEqual(summary["service_counterparty_ibans"], ["DE60…0003", "DE38…0011"])
+		self.assertEqual(summary["service_counterparty_ibans"], [SERVICE_IBAN, PAYOUT_IBAN])
 		broken = bank_posting_settings.editor_summary(None, None, None, "DE18123456780000000001")
 		self.assertIsNone(broken["service_counterparty_ibans"])
 
@@ -2369,8 +2367,7 @@ MUNICIPALITY_IBAN = "DE32123456780000000022"
 
 class TaxOfficeIbanTest(AccountingSiteTestCase):
 	"""The other IBANs of the tax office, suggested in the liabilities of the settings: the IBANs of the company's
-	rows whose text reads as one of the tax office and that the payee of the wage tax does not have yet, masked and
-	behind keys; the chosen ones are added to that payee in the value returned, and nothing is saved."""
+	rows whose text reads as one of the tax office and that the payee of the wage tax does not have yet, in full; the chosen ones are added to that payee in the value returned, and nothing is saved."""
 
 	@classmethod
 	def setUpClass(cls):
@@ -2386,27 +2383,25 @@ class TaxOfficeIbanTest(AccountingSiteTestCase):
 			description="Gewerbesteuer 15.08.2026",
 		)
 
-	def test_an_iban_of_a_tax_office_text_is_offered_masked_and_trade_tax_alone_is_not(self):
+	def test_an_iban_of_a_tax_office_text_is_offered_in_full_and_trade_tax_alone_is_not(self):
 		answer = bank_posting_settings.tax_office_iban_choices(COMPANY, liabilities_setting())
-		offered = {item["masked"]: item for item in answer["ibans"]}
+		offered = {item["iban"]: item for item in answer["ibans"]}
 		self.assertEqual(
-			{key: offered["DE86…0020"][key] for key in ("rows", "deposits", "withdrawals", "latest")},
+			{key: offered[REFUND_IBAN][key] for key in ("rows", "deposits", "withdrawals", "latest")},
 			{"rows": 1, "deposits": 1, "withdrawals": 0, "latest": str(getdate(DAY))},
 		)
-		self.assertNotIn("DE32…0022", offered)
-		self.assertNotIn("DE76…0006", offered)
-		self.assertNotIn(REFUND_IBAN, json.dumps(answer))
+		self.assertNotIn(MUNICIPALITY_IBAN, offered)
+		self.assertNotIn(TAX_OFFICE_IBAN, offered)
 
 	def test_the_chosen_iban_is_added_to_the_payee_of_the_wage_tax_and_nothing_is_saved(self):
 		before = frappe.db.get_value("Bank Posting Settings", COMPANY, "liabilities")
-		offered = bank_posting_settings.tax_office_iban_choices(COMPANY, liabilities_setting())["ibans"]
-		chosen = json.dumps([next(item["key"] for item in offered if item["masked"] == "DE86…0020")])
+		chosen = json.dumps([REFUND_IBAN])
 		value = bank_posting_settings.apply_tax_office_ibans(COMPANY, liabilities_setting(), chosen)["value"]
 		self.assertEqual(json.loads(value)["payees"][0]["ibans"], [TAX_OFFICE_IBAN, REFUND_IBAN])
 		self.assertEqual(frappe.db.get_value("Bank Posting Settings", COMPANY, "liabilities"), before)
 		with self.assertRaises(frappe.ValidationError):
 			bank_posting_settings.apply_tax_office_ibans(
-				COMPANY, liabilities_setting(), json.dumps(["0" * 32])
+				COMPANY, liabilities_setting(), json.dumps([MUNICIPALITY_IBAN])
 			)
 
 	def test_without_a_payee_of_the_wage_tax_the_person_is_told_what_to_add(self):
