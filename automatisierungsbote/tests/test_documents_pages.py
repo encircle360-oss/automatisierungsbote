@@ -69,6 +69,10 @@ class TestRenderPdf(TestCase):
 		self.assertEqual(result, ((), 0, pages.ENCRYPTED_PDF))
 		self.assertFalse(result.capped)
 
+	def test_a_file_encrypted_with_an_owner_password_only_is_rendered(self):
+		result = pages.render(files.owner_locked(files.pdf(["Rechnung"])))
+		self.assertEqual((result.reason, len(result.images)), ("", 1))
+
 	def test_a_damaged_pdf_is_not_rendered(self):
 		self.assertEqual(pages.render(b"%PDF-1.4\nnot a document"), ((), 0, pages.UNREADABLE))
 
