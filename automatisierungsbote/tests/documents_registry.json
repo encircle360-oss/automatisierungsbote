@@ -1,0 +1,90 @@
+{
+	"entries": [
+		{
+			"kind": "trigger",
+			"name": "documents.file_received",
+			"pack": "documents",
+			"declaration": {
+				"type": "Trigger",
+				"name": "documents.file_received",
+				"document_type": "File",
+				"event": "after_insert",
+				"applies": "applies",
+				"company_field": "company",
+				"date_field": "posting_date",
+				"describe": null,
+				"identity": null,
+				"pending": null,
+				"pending_fields": [],
+				"company_of": "company_of",
+				"date_of": "date_of",
+				"missed": "missed"
+			}
+		},
+		{
+			"kind": "fact provider",
+			"name": "documents.intake",
+			"pack": "documents",
+			"declaration": {
+				"type": "FactProvider",
+				"name": "documents.intake",
+				"triggers": [
+					"documents.file_received"
+				],
+				"facts": [
+					{
+						"type": "text",
+						"key": "intake_file_name",
+						"label": "File name",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "bundle_size",
+						"label": "Files in the bundle",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "bundle_data_files",
+						"label": "Files in the bundle that carry an e-invoice",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "bundle_files",
+						"label": "Files of the bundle",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "bundle_hold",
+						"label": "Why the bundle is held",
+						"choices": [
+							[
+								"xml_unreadable",
+								"An XML file of the bundle cannot be read"
+							],
+							[
+								"bundle_too_large",
+								"The bundle has more files than are read"
+							]
+						],
+						"document_type": null,
+						"observed": false
+					}
+				],
+				"provide": "provide",
+				"observe": null
+			}
+		}
+	]
+}

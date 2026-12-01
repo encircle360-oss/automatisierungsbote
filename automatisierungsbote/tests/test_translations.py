@@ -18,6 +18,7 @@ from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import pickers, starter, tax_accounts, transit
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
+from automatisierungsbote.packs.documents import intake
 from automatisierungsbote.records import drafts, presentation, reports, sheet
 
 APP = Path(__file__).resolve().parents[1]
@@ -152,6 +153,13 @@ class TranslationsTest(TestCase):
 	def test_every_message_of_the_settings_of_the_accounting_pack(self):
 		self.assertEqual(sorted({text.value for text in SETTINGS_TEXTS} - self.german.keys()), [])
 
+	def test_every_text_of_the_intake_of_documents(self):
+		self.assertEqual(sorted(set(intake.TEXTS) - self.german.keys()), [])
+		self.assertEqual(
+			[self.german[text] for text in (intake.INTAKE_NAME, intake.CLARIFY_NAME, intake.TITLE)],
+			["Belegeingang", "Zu klären", "Belege"],
+		)
+
 	def test_every_label_of_a_fact_the_packs_declare(self):
 		self.assertEqual(sorted(fact_labels() - self.german.keys()), [])
 
@@ -240,6 +248,7 @@ class TranslationsTest(TestCase):
 			| set(tax_accounts.WHY.values())
 			| presentation_texts()
 			| report_texts()
+			| set(intake.TEXTS)
 		)
 		self.assertEqual(sorted(self.german.keys() - known), [])
 

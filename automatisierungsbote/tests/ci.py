@@ -29,6 +29,8 @@ BANK_TRANSACTION_INDEXES = (
 	"bank_party_account_number_index",
 	"bank_party_name_index",
 )
+# The folders of the intake of documents in the file manager.
+INTAKE_FOLDERS = ("Home/Incoming Documents", "Home/Incoming Documents/To Clarify")
 ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote Reviewer", "Automatisierungsbote")
 REPORTS = ("Automatic Postings by Month", "Open Money in Transit", "Rule Register", "Shadow Comparison")
 PRINT_FORMAT = "Rule Sheet"
@@ -60,6 +62,8 @@ def check_the_site_with_the_app():
 	assert frappe.db.get_value("Scheduled Job Type", {"method": SWEEP}, "cron_format") == "*/15 * * * *"
 	for field in CUSTOM_FIELDS:
 		assert frappe.db.count("Custom Field", {"name": field}) == 1, field
+	for folder in INTAKE_FOLDERS:
+		assert frappe.db.count("File", {"name": folder, "is_folder": 1, "is_private": 1}) == 1, folder
 	for index in BANK_ACCOUNT_INDEXES:
 		assert frappe.db.has_index("tabBank Account", index), index
 	for index in BANK_TRANSACTION_INDEXES:
@@ -132,6 +136,9 @@ def check_the_site_without_the_app():
 				fields=["field_name", "property", "value"],
 			),
 		)
+	for folder in INTAKE_FOLDERS:
+		# Removing the app takes the folders away unless a document of a person lies in them.
+		assert not frappe.db.exists("File", folder) or frappe.db.exists("File", {"folder": folder}), folder
 	for role in ROLES:
 		assert not frappe.db.exists("Role", role), role
 		assert not frappe.db.exists("Has Role", {"role": role}), role

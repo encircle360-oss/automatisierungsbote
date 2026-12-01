@@ -138,6 +138,9 @@ testpaths = [
     "automatisierungsbote/tests/test_documents_supplier.py",
     "automatisierungsbote/tests/test_documents_history.py",
     "automatisierungsbote/tests/test_documents_site_reads_only.py",
+    "automatisierungsbote/tests/test_documents_intake.py",
+    "automatisierungsbote/tests/test_documents_registry.py",
+    "automatisierungsbote/tests/test_documents_upload_script.py",
     "automatisierungsbote/tests/test_layout.py",
     "automatisierungsbote/tests/test_scripts.py",
     "automatisierungsbote/tests/test_about_files.py",
@@ -163,11 +166,12 @@ source = [
 ]
 branch = true
 # The adapters of the packs to the site need Frappe; their tests run on a bench (test_accounting_site.py,
-# test_documents_site.py).
+# test_documents_site.py, test_documents_intake_site.py).
 omit = [
     "automatisierungsbote/packs/accounting/site.py",
     "automatisierungsbote/packs/accounting/candidates_site.py",
     "automatisierungsbote/packs/documents/documents_site.py",
+    "automatisierungsbote/packs/documents/intake_site.py",
 ]
 
 [tool.coverage.report]

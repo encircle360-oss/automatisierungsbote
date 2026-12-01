@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 49308d0adf12ea6e093dd3032c8b4ef3ca436788f687e7d6d99a7c6be7291edf -->
+<!-- translated from docs/en/index.md sha256 29e2f4e7d0bf5510db1fec705a8ad8d354628bc3cff8d9ca6c503774c5f6a8ec -->
 # Dokumentation von Automatisierungsbote
 
 [English](../en/index.md)
@@ -15,6 +15,7 @@ Automatisierungsbote ist eine Frappe-App für ERPNext 16, die Geschäftsvorfäll
 - [Betrieb](operation.md): die Rollen, die Einstellungen eines Unternehmens, die Arbeit mit Regeln und was eine Person mit einer Entscheidung tut.
 - [Erste Schritte für die Buchhaltung](first-steps.md): von den Einstellungen und den Startregeln über den Schatten und den Vergleich bis zur automatischen Buchung und ihrem Rückgängigmachen.
 - [Paket Buchhaltung](accounting.md): die Entscheidungen über Bankdaten und ihre Grundcodes, was das Paket auf einer Site liest, seine Einstellungen, die Belege, die seine Aktionen buchen und rückgängig machen, den Schattenvergleich und die Startregeln.
+- [Paket Belege](documents.md): der Eingang von Dateien im Eingangsordner, wie Dateien, die zusammen ankommen, ein Bündel sind, zu welchem Unternehmen und Tag eine Datei gehört, das Hochladen von der Liste der Eingangsrechnungen und was mit einer Datei geschieht.
 - [Auswertungen](reports.md): die automatischen Buchungen je Monat und ihre Liste, das offene Geld im Transit, der Schattenvergleich, das Regelverzeichnis und das Regelblatt, mit der Bedeutung jeder Zahl und dem, was ein Unternehmen zur Dokumentation seines Verfahrens ablegt.
 - [Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md): wie das Abgleichwerkzeug von Bankbote diese App findet, ihre Vorschläge zeigt, bestätigt und ablehnt, festhält, was ein Mensch von Hand gebucht hat, und daraus eine Regel macht; Schnittstellenversion 1 mit jedem Argument, Ergebnis, Grundcode und Recht.
 - [Entwicklung](development.md): wie Tests und Linter laufen, wie die Übersetzungen gleich gehalten werden und wie eine Änderung nach `main` kommt.
