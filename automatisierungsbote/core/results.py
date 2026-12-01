@@ -62,14 +62,31 @@ def _is_reference(value: object) -> bool:
 
 
 @dataclass(frozen=True)
+class FieldDifference:
+	"""One field in which what a person submitted differs from what a rule proposed: the field as the person reads
+	it, and both values as text; a value that is not there is the empty text."""
+
+	field: str
+	proposed: str
+	submitted: str
+
+	def __post_init__(self) -> None:
+		if not isinstance(self.field, str) or not self.field.strip():
+			raise InvalidResult("a field difference names the field")
+		if not isinstance(self.proposed, str) or not isinstance(self.submitted, str):
+			raise InvalidResult(f"the values of the field difference {self.field!r} are not text")
+
+
+@dataclass(frozen=True)
 class Comparison:
 	"""What a pack's comparer says about a subject with a shadow decision: agreed, disagreed or pending, the reason
 	either way, and the document it compared with, as (document type, name), which it names exactly when it agrees
-	or disagrees."""
+	or disagrees. A disagreement may name, in `differences`, the fields in which the two documents differ."""
 
 	agreement: Agreement
 	reason: Reason
 	compared_with: tuple[str, str] | None = None
+	differences: tuple[FieldDifference, ...] = ()
 
 	def __post_init__(self) -> None:
 		try:
@@ -83,6 +100,12 @@ class Comparison:
 				raise InvalidResult("a pending comparison names no document")
 		elif not _is_reference(self.compared_with):
 			raise InvalidResult("an agreed or disagreed comparison names the document it compared with")
+		if not isinstance(self.differences, tuple) or not all(
+			isinstance(item, FieldDifference) for item in self.differences
+		):
+			raise InvalidResult("the differences of a comparison are a tuple of field differences")
+		if self.differences and self.agreement != Agreement.DISAGREED:
+			raise InvalidResult("only a disagreement names the fields that differ")
 
 	@property
 	def agreed(self) -> bool | None:
