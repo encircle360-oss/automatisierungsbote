@@ -1226,6 +1226,15 @@ class Registry:
 		declared is refused."""
 		return {name: self.context_block(name) for name in self.prompt_template(template).blocks}
 
+	def follow_ups(self) -> frozenset[str]:
+		"""The names of the templates that are the follow-up of another: a rule asks the template that names them, never
+		one of them."""
+		return frozenset(
+			template.then.template
+			for template in self._declarations(Kind.PROMPT_TEMPLATE)
+			if template.then is not None
+		)
+
 	def _follow_up_problems(self) -> list[str]:
 		"""What the follow-up questions name but the registry lacks or does not allow: the follow-up template is
 		declared, at the version the question was built for, has no follow-up of its own and is the follow-up of one
@@ -1253,8 +1262,8 @@ class Registry:
 				found.append(f"{then.template!r} follows both {taken[then.template]!r} and {template.name!r}")
 			taken[then.template] = template.name
 			found += [
-				f"{owner} declares the fact {fact.key!r}, which the fact provider {self._facts[fact.key][1]!r} "
-				"declares too"
+				f"{owner} declares the fact {fact.key!r}, which the fact provider "
+				f"{self._facts[fact.key][1]!r} declares too"
 				for fact in then.facts
 				if fact.key in self._facts
 			]

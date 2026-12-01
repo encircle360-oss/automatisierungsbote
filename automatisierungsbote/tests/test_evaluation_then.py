@@ -362,6 +362,10 @@ class DeclaredTest(TestCase):
 		own = chain_registry(second=follow(then=follow_up(template="party.third", answer_as="third")))
 		self.assertTrue(any("follow-up of its own" in item for item in own.problems()))
 
+	def test_the_follow_ups_are_named_so_that_no_rule_asks_one_of_them(self):
+		self.assertEqual(chain_registry().follow_ups(), {FOLLOW})
+		self.assertEqual(make_registry().follow_ups(), frozenset())
+
 	def test_a_template_follows_one_template_only(self):
 		registry = chain_registry()
 		registry.declare(

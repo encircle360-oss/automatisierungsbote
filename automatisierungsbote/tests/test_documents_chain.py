@@ -8,6 +8,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.readings import Given
 from automatisierungsbote.packs.documents import (
 	chain,
@@ -178,6 +179,14 @@ class BookTest(TestCase):
 			(held.facts["document_route"], held.facts["hold_reason"], held.ask),
 			("hold", "xml_unreadable", False),
 		)
+
+
+class FrozenReadingsTest(TestCase):
+	def test_the_readings_the_engine_hands_over_are_frozen_and_are_settled_all_the_same(self):
+		frozen = [Given(item.label, freeze(item.facts)) for item in readings()]
+		self.assertIsInstance(frozen[0].facts["reading.lines"], tuple)
+		stage, _reads = run(given=frozen)
+		self.assertEqual((stage.facts["reading_settled"], stage.facts["lines_settled"]), (True, True))
 
 
 class OtherRoutesTest(TestCase):

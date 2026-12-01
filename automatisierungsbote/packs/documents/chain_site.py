@@ -105,8 +105,8 @@ def master_data(company: str) -> CompanyMasterData | None:
 		)
 		if row.iban or row.bank_account_no
 	]
-	own = site_values.entity(rows[company].as_dict(), addresses, accounts)
-	group = [site_values.entity(row.as_dict()) for name, row in rows.items() if name != company]
+	own = site_values.entity(dict(rows[company]), addresses, accounts)
+	group = [site_values.entity(dict(row)) for name, row in rows.items() if name != company]
 	return site_values.master_data(own, group)
 
 

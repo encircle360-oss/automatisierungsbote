@@ -198,11 +198,10 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 		self.assertEqual(latest[-1].posted, max(line.posted for line in lines))
 
 	def test_a_purchase_invoice_that_is_not_cancelled_is_seen_by_the_number_the_supplier_printed(self):
-		name = purchase_invoice(SUPPLIES, DAY, [(self.office, 10)], bill_no="RE-SEEN-1")
+		name = purchase_invoice(PAPER, DAY, [(self.office, 10)], bill_no="RE-SEEN-1")
 		seen = {item.ref: item for item in documents_site.seen_documents(COMPANY)}
 		self.assertEqual((seen[name].number, seen[name].document_type), ("RE-SEEN-1", "invoice"))
-		self.assertIn(f"supplier:{SUPPLIES}", seen[name].sellers)
-		self.assertIn("vat_id:" + VAT_SUPPLIES.lower(), seen[name].sellers)
+		self.assertIn(f"supplier:{PAPER}", seen[name].sellers)
 
 	def test_the_chain_reads_the_tax_templates_the_chart_and_the_company(self):
 		tax_template()

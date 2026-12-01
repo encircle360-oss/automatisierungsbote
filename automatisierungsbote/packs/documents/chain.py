@@ -28,6 +28,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Protocol
 
+from automatisierungsbote.core.canonical import plain
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import Fact, Stage, Then
@@ -268,12 +269,14 @@ def _day(value: object) -> date:
 
 
 def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> Stage:
-	"""The stage between the two questions (see the module)."""
+	"""The stage between the two questions (see the module). What the engine hands over is frozen (tuples, read-only
+	mappings), and the consensus reads plain lists and dictionaries, so each reading is made plain first."""
 	company = str(facts[COMPANY_FACT])
 	hold = facts.get(BUNDLE_HOLD_FACT)
 	bundle = str(facts.get(BUNDLE_FILES_FACT) or "[]")
+	thawed = [Given(item.label, plain(item.facts)) for item in given]
 	result = consensus.settle_document(
-		given, _day(facts.get(RECEIVED_FACT)), reads.einvoice(bundle), str(hold) if hold else None
+		thawed, _day(facts.get(RECEIVED_FACT)), reads.einvoice(bundle), str(hold) if hold else None
 	)
 	made: dict[str, object] = dict(consensus_facts.facts(result))
 	structure = result.structure
