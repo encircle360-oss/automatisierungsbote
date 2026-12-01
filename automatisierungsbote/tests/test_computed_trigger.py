@@ -7,7 +7,7 @@ from frappe.utils import add_days, getdate, today
 
 from automatisierungsbote import decisions, engine, reports
 from automatisierungsbote.tests import pack
-from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY
+from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, user
 from automatisierungsbote.tests.test_engine import EngineTestCase, transaction, transaction_rule
 
 DECISION = "Automation Decision"
@@ -60,3 +60,71 @@ class ComputedTriggerTest(EngineTestCase):
 
 	def test_a_document_type_with_a_date_field_is_dated_by_it(self):
 		self.assertEqual(reports._dated_types().get("Bank Transaction"), "date")
+
+
+class RoutingTest(EngineTestCase):
+	"""A document whose facts say it belongs to another company is decided there, with that company's rules, and only
+	there; where that company cannot evaluate it, the first evaluation stands."""
+
+	def registry(self, target):
+		return pack.engine_registry(
+			company_of=lambda document: document.flags.get("rerouted_to") or document.company,
+			missed=missed,
+			reroute=lambda facts: target,
+		)
+
+	def other_settings(self) -> None:
+		frappe.get_doc(
+			{
+				"doctype": "Automation Company Settings",
+				"company": OTHER_COMPANY,
+				"evaluation_enabled": 1,
+				"evaluate_from": "2020-01-01",
+				"acting_user": user("acting"),
+			}
+		).insert(ignore_permissions=True)
+
+	def decisions_of(self, name):
+		return frappe.get_all(
+			DECISION,
+			{"subject_type": "Bank Transaction", "subject": name},
+			["company", "outcome", "generation"],
+		)
+
+	def test_the_document_is_decided_in_the_company_the_facts_name_and_not_in_the_one_it_started_in(self):
+		self.use_registry(self.registry(OTHER_COMPANY))
+		self.other_settings()
+		transaction_rule("Shadow", company=OTHER_COMPANY)
+		name = transaction()
+		engine.evaluate("Bank Transaction", name)
+		self.assertEqual([row.company for row in self.decisions_of(name)], [OTHER_COMPANY])
+
+	def test_where_the_other_company_has_no_valid_scope_the_first_evaluation_stands(self):
+		self.use_registry(self.registry(OTHER_COMPANY))
+		transaction_rule("Shadow")
+		name = transaction()
+		engine.evaluate("Bank Transaction", name)
+		self.assertEqual([row.company for row in self.decisions_of(name)], [COMPANY])
+
+	def test_a_document_that_is_routed_to_the_company_it_is_in_stays_and_a_failing_trigger_says_nothing(self):
+		transaction_rule("Shadow")
+		for reroute in (lambda facts: COMPANY, lambda facts: None, lambda facts: 1 / 0):
+			self.use_registry(
+				pack.engine_registry(
+					company_of=lambda document: document.flags.get("rerouted_to") or document.company,
+					missed=missed,
+					reroute=reroute,
+				)
+			)
+			name = transaction()
+			engine.evaluate("Bank Transaction", name)
+			self.assertEqual([row.company for row in self.decisions_of(name)], [COMPANY])
+
+	def test_the_sweep_of_a_company_takes_only_the_documents_whose_company_it_is(self):
+		self.use_registry(pack.engine_registry(company_of=lambda document: OTHER_COMPANY, missed=missed))
+		transaction_rule("Shadow")
+		with self.scheduled():
+			name = transaction()
+		with self.scheduled() as scheduled:
+			engine._sweep_company(engine.site_registry.registry(), COMPANY)
+		self.assertNotIn(("Bank Transaction", name, 1), scheduled)

@@ -868,6 +868,13 @@ class TriggerComputedScopeTest(TestCase):
 		self.assertEqual(trigger.date_in(document), "2026-03-02")
 		self.assertEqual(trigger.missed("Muster GmbH", "2026-01-01"), ("query", "Muster GmbH", "2026-01-01"))
 
+	def test_a_trigger_may_route_a_document_to_a_company_by_a_function_only(self):
+		routed = self.inserted(reroute=lambda facts: facts.get("routed_company"))
+		self.assertEqual(routed.reroute({"routed_company": "B"}), "B")
+		self.assertIsNone(self.inserted().reroute)
+		with self.assertRaises(InvalidEntry):
+			self.inserted(reroute="B")
+
 	def test_the_company_alone_or_the_date_alone_may_be_computed(self):
 		document = _Document(
 			{"owner_company": "Muster GmbH", "received_on": "2026-03-02", "company": "Other"}

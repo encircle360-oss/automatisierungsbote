@@ -665,3 +665,75 @@ class QueueTest(IntakeTestCase):
 			engine.reevaluate(FILE, file)
 		self.assertIn("does not exist", str(refused.exception))
 		self.assertEqual(len(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file})), 1)
+
+
+class StartCompanyTest(IntakeTestCase):
+	"""Where several companies allow model steps, a document starts in the company of its folder, else in the default
+	company of the person who uploaded it."""
+
+	def setUp(self):
+		super().setUp()
+		self.make_settings(self.other, 1)
+		self.addCleanup(self.remove_entries)
+
+	remove_entries = staticmethod(QueueTest.remove_entries)
+
+	def default(self, company):
+		return mock.patch.object(intake_site, "default_company", return_value=company)
+
+	def test_a_file_in_the_intake_starts_in_the_default_company_of_its_uploader(self):
+		with self.default(self.other), self.scheduled():
+			name = make_file("a.pdf", intake.INTAKE)
+		self.assertEqual(intake_site.company_of(self.document(name)), self.other)
+		with self.default(self.company):
+			self.assertEqual(intake_site.company_of(self.document(name)), self.company)
+
+	def test_the_folder_of_a_company_decides_before_the_default_company_does(self):
+		folder = self.folder(f"{intake.INTAKE}/{self.company}")
+		with self.default(self.other), self.scheduled():
+			name = make_file("a.pdf", folder)
+		self.assertEqual(intake_site.company_of(self.document(name)), self.company)
+
+	def test_a_file_whose_uploader_has_no_default_among_the_companies_moves_to_to_clarify_with_the_reason(
+		self,
+	):
+		with self.default("Elsewhere GmbH"), self.scheduled():
+			name = make_file("a.pdf", intake.INTAKE)
+		self.assertEqual(frappe.db.get_value(FILE, name, "folder"), intake.CLARIFY)
+		comments = frappe.get_all(
+			"Comment", {"reference_doctype": FILE, "reference_name": name}, pluck="content"
+		)
+		self.assertTrue(any("default company of the person" in text for text in comments))
+
+	def test_an_entry_of_the_upload_queue_starts_in_the_default_company_of_the_person_who_uploaded_it(self):
+		with self.default(self.other), self.scheduled() as scheduled:
+			_entry, file = make_entry()
+		self.assertEqual(scheduled, [("File", file, 1)])
+		self.assertEqual(intake_site.company_of(self.document(file)), self.other)
+
+	def test_an_entry_whose_uploader_has_no_default_among_the_companies_waits_and_says_why(self):
+		with self.default(None), self.scheduled() as scheduled:
+			entry, _file = make_entry()
+		self.assertEqual(scheduled, [])
+		said = frappe.get_all(
+			"Comment", {"reference_doctype": QUEUE, "reference_name": entry}, pluck="content"
+		)
+		self.assertEqual(said, [intake.QUEUE_COMPANY_UNKNOWN])
+
+	def test_the_default_company_is_the_one_erpnext_puts_into_a_new_document_of_the_uploader(self):
+		import erpnext
+
+		with self.scheduled():
+			name = make_file("a.pdf", intake.INTAKE)
+		document = self.document(name)
+		self.assertEqual(intake_site.default_company(document), erpnext.get_default_company(document.owner))
+
+	def test_the_sweep_of_each_company_takes_the_files_that_start_in_it_and_not_the_others(self):
+		with self.default(self.other), self.scheduled():
+			mine = make_file("1.pdf", intake.INTAKE)
+			_entry, queued = make_entry()
+		self.assertEqual(sorted(self.missed(self.other)), sorted([mine, queued]))
+		self.assertEqual(self.missed(self.company), [])
+		with self.default(self.company):
+			self.assertEqual(sorted(self.missed(self.company)), sorted([mine, queued]))
+			self.assertEqual(self.missed(self.other), [])

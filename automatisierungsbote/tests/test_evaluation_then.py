@@ -584,6 +584,14 @@ class SkippedTest(TestCase):
 		decision = evaluate_case(case, registry, [released(rule(model_step=STEP))]).decision
 		self.assertEqual(decision.reasons[-1], Reason("model_steps_not_allowed"))
 
+	def test_the_company_facts_of_a_template_are_facts_it_sends(self):
+		ok = lead(company_facts=(PARTY,))
+		self.assertEqual(ok.company_facts, (PARTY,))
+		with self.assertRaises(InvalidEntry):
+			lead(company_facts=("not.sent",))
+		with self.assertRaises(InvalidEntry):
+			lead(company_facts=PARTY)
+
 	def test_a_template_is_skipped_only_where_a_follow_up_stands_in_its_place(self):
 		with self.assertRaises(InvalidEntry):
 			PromptTemplate(

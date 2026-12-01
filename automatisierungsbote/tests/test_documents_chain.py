@@ -53,6 +53,7 @@ class Reads:
 		seen=(),
 		templates=TEMPLATES,
 		item_templates=(),
+		candidates=None,
 		lines=THREE,
 	):
 		self.values = {
@@ -62,6 +63,7 @@ class Reads:
 			"seen": seen,
 			"templates": templates,
 			"item_templates": item_templates,
+			"candidates": candidates or {},
 			"lines": lines,
 		}
 		self.asked = []
@@ -90,6 +92,10 @@ class Reads:
 
 	def tax_templates(self, company):
 		return self.values["templates"]
+
+	def candidates(self):
+		self.asked.append("candidates")
+		return self.values["candidates"]
 
 	def item_tax_templates(self, company):
 		return self.values["item_templates"]
@@ -322,6 +328,94 @@ class MasterKindTest(TestCase):
 	def test_a_reading_without_a_buyer_or_an_addressee_is_no_company(self):
 		self.assertEqual(chain.master_kind({}, MASTER), "neither")
 		self.assertEqual(chain.master_kind({"buyer": "x", "addressee": "y"}, MASTER), "neither")
+
+
+SECOND = "Example Operating GmbH"
+THIRD = "Example Parallel GmbH"
+HOLDING_MASTER = CompanyMasterData(Entity("Example Holding GmbH", vat_id="DE888888888"), ())
+SECOND_MASTER = CompanyMasterData(Entity(SECOND, vat_id="DE777777777"), ())
+COPY_MASTER = CompanyMasterData(Entity(THIRD, vat_id="DE777777777"), ())
+STRUCTURE = {"buyer": {"name": SECOND, "vat_id": "DE777777777"}}
+
+
+class AddresseeCompanyTest(TestCase):
+	"""The company a document is addressed to, among the companies that allow model steps."""
+
+	def where(self, buyer, *, company=COMPANY, candidates=None, kind=None):
+		masters = candidates or {COMPANY: MASTER, SECOND: SECOND_MASTER}
+		structure = {"buyer": buyer}
+		kind = kind or chain.master_kind(structure, masters.get(company))
+		return chain.addressee_company(structure, company, kind, masters)
+
+	def test_a_document_addressed_to_the_company_it_started_in_stays(self):
+		self.assertEqual(self.where({"vat_id": "DE999999999"}), (None, ()))
+
+	def test_a_document_addressed_to_exactly_one_other_candidate_moves_to_it_by_vat_id_or_by_name(self):
+		self.assertEqual(self.where({"vat_id": "DE777777777"}), (SECOND, ()))
+		self.assertEqual(self.where({"name": SECOND}), (SECOND, ()))
+
+	def test_a_document_addressed_to_the_holding_of_the_group_moves_when_the_holding_is_a_candidate(self):
+		masters = {COMPANY: MASTER, "Example Holding GmbH": HOLDING_MASTER}
+		self.assertEqual(
+			self.where({"vat_id": "DE888888888"}, candidates=masters), ("Example Holding GmbH", ())
+		)
+
+	def test_a_document_addressed_by_one_vat_id_to_several_candidates_that_do_not_include_the_start_is_held(
+		self,
+	):
+		masters = {COMPANY: MASTER, SECOND: SECOND_MASTER, THIRD: COPY_MASTER}
+		self.assertEqual(self.where({"vat_id": "DE777777777"}, candidates=masters), (None, (SECOND, THIRD)))
+
+	def test_where_the_start_is_among_the_companies_that_share_the_vat_id_it_stays(self):
+		masters = {SECOND: SECOND_MASTER, THIRD: COPY_MASTER}
+		self.assertEqual(
+			self.where({"vat_id": "DE777777777"}, company=SECOND, candidates=masters), (None, ())
+		)
+
+	def test_a_document_addressed_to_none_of_them_is_not_moved_and_without_a_reading_nothing_is_compared(
+		self,
+	):
+		self.assertEqual(self.where({"name": "Example Other Ltd"}), (None, ()))
+		self.assertEqual(
+			chain.addressee_company(None, COMPANY, "neither", {SECOND: SECOND_MASTER}), (None, ())
+		)
+
+
+class RoutingStageTest(TestCase):
+	def stage(self, buyer, candidates):
+		value = document(buyer__name=buyer["name"], buyer__vat_id=buyer["vat_id"])
+		return run(Reads(candidates=candidates), value)[0]
+
+	def test_a_document_addressed_to_another_candidate_is_handed_to_it_without_booking_or_asking(self):
+		stage = self.stage(
+			{"name": SECOND, "vat_id": "DE777777777"}, {COMPANY: MASTER, SECOND: SECOND_MASTER}
+		)
+		self.assertEqual(
+			(
+				stage.facts["routed_company"],
+				stage.facts["document_route"],
+				stage.facts["hold_reason"],
+				stage.ask,
+			),
+			(SECOND, "hold", chain.MOVED, False),
+		)
+
+	def test_a_document_addressed_to_several_candidates_is_held_naming_them(self):
+		stage = self.stage(
+			{"name": "Example Copy", "vat_id": "DE777777777"},
+			{COMPANY: MASTER, SECOND: SECOND_MASTER, THIRD: COPY_MASTER},
+		)
+		self.assertEqual(
+			(stage.facts["routed_company"], stage.facts["hold_reason"], stage.facts["routing_candidates"]),
+			(None, chain.AMBIGUOUS, f"{SECOND}, {THIRD}"),
+		)
+
+	def test_a_document_addressed_to_the_company_it_started_in_is_booked_as_before(self):
+		stage = self.stage(
+			{"name": "Example Trading GmbH", "vat_id": "DE999999999"},
+			{COMPANY: MASTER, SECOND: SECOND_MASTER},
+		)
+		self.assertEqual((stage.facts["routed_company"], stage.facts["document_route"]), (None, "book"))
 
 
 class ConcludeTest(TestCase):

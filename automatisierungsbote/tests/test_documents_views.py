@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.core.display import Formatter, Link, Money, Term, render, text
+from automatisierungsbote.core.display import Formatter, Link, Money, Reference, Term, render, text
 from automatisierungsbote.packs.documents import chain, plans, views
 from automatisierungsbote.tests.test_documents_consensus import document
 from automatisierungsbote.tests.test_documents_plans import (
@@ -213,9 +213,36 @@ class OtherViewsTest(TestCase):
 	def test_a_document_that_came_through_the_upload_queue_links_its_entry(self):
 		view = views.describe_document({"document_route": "hold", "queue_entry": "a1b2c3"})
 		row = next(row for row in view.rows if row.label == "Entry of the upload queue")
-		self.assertEqual(row.value, Link("Attachment Queue", "a1b2c3"))
+		self.assertEqual(row.value, Reference("a1b2c3", (("Attachment Queue", "name"),)))
 		plain = views.describe_document({"document_route": "hold"})
 		self.assertNotIn("Entry of the upload queue", [row.label for row in plain.rows])
+
+	def test_a_document_that_moved_to_the_company_it_is_addressed_to_says_where_it_started_and_where_it_is(
+		self,
+	):
+		facts = {"document_route": "book", "routed_from": "A GmbH", "document_company": "B GmbH"}
+		view = views.describe_document(facts)
+		row = next(row for row in view.rows if row.label == "Company of the document")
+		self.assertEqual(read(row.value), "Uploaded for A GmbH, addressed to B GmbH.")
+
+	def test_a_document_addressed_to_a_company_that_cannot_evaluate_it_says_so(self):
+		facts = {"document_route": "hold", "routed_company": "B GmbH", "document_company": "A GmbH"}
+		row = next(
+			row for row in views.describe_document(facts).rows if row.label == "Company of the document"
+		)
+		self.assertEqual(
+			read(row.value), "Addressed to B GmbH, which cannot evaluate it, so it stays with A GmbH."
+		)
+
+	def test_a_document_addressed_to_several_companies_names_them(self):
+		facts = {
+			"document_route": "hold",
+			"hold_reason": "addressee_ambiguous",
+			"routing_candidates": "B GmbH, C GmbH",
+		}
+		shown = {row.label: read(row.value) for row in views.describe_document(facts).rows}
+		self.assertEqual(shown["Companies the document may be addressed to"], "B GmbH, C GmbH")
+		self.assertNotIn("Company of the document", shown)
 
 	def test_every_route_and_type_has_its_word_and_every_text_is_listed(self):
 		self.assertEqual(set(views.ROUTE_TERMS), {route.value for route in chain.Route})
