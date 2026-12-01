@@ -19,6 +19,7 @@ from automatisierungsbote.packs.accounting.candidates import (
 	build,
 	candidate_of,
 	facts,
+	key,
 )
 from automatisierungsbote.packs.accounting.history import Shape
 from automatisierungsbote.packs.accounting.records import BankRow, InvoiceKind
@@ -240,6 +241,19 @@ class InvoiceCandidatesTest(TestCase):
 		invoices = [purchase("B-100000", days=5), purchase("A-100000", days=5)]
 		found = build(payment(text="x"), invoices=invoices)
 		self.assertEqual([entry["invoice"] for entry in found], ["A-100000", "B-100000"])
+
+
+class NumberKeyTest(TestCase):
+	def test_a_key_is_lower_case_letters_and_digits(self):
+		self.assertEqual(key("RE-2026/0042 "), "re20260042")
+		self.assertEqual(key("Müller Büro"), "muellerbuero")
+
+	def test_the_original_number_of_an_opening_invoice_is_the_first_word_of_its_text(self):
+		opening = purchase("EB-1", text="RE-2025-0007 Opening balance of 2026")
+		self.assertEqual(opening.original_number, "RE-2025-0007")
+		for text in ("", "Opening balance", "2026 opening", "AB-12"):
+			with self.subTest(text=text):
+				self.assertEqual(purchase(text=text).original_number, "")
 
 
 class PartyCandidatesTest(TestCase):
