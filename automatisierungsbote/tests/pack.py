@@ -221,9 +221,11 @@ def register_transactions(
 	provide_transaction=provide_transaction,
 	applies_to_transaction=applies_to_transaction,
 	compare=compare,
+	company_of=None,
+	date_of=None,
 ) -> None:
 	"""The trigger on submitted bank transactions, their facts and the comparer, beside the declarations of
-	`register`."""
+	`register`; `company_of` and `date_of` make the trigger compute the company and the date of a document."""
 	registry.declare(
 		Trigger(
 			TRANSACTION_TRIGGER,
@@ -232,6 +234,8 @@ def register_transactions(
 			applies_to_transaction,
 			company_field="company",
 			date_field="date",
+			company_of=company_of,
+			date_of=date_of,
 		),
 		pack=NAME,
 	)

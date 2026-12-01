@@ -13,7 +13,8 @@ from unittest import mock
 
 import frappe
 
-from automatisierungsbote import decisions, engine, flow_adapter, rules, site_registry
+from automatisierungsbote import decisions, engine, flow_adapter, reports, rules, site_registry
+from automatisierungsbote.core.gate import GateVerdict
 from automatisierungsbote.tests import pack
 from automatisierungsbote.tests.helpers import COMPANY, as_user, make_flow_model, user
 from automatisierungsbote.tests.test_engine import (
@@ -450,3 +451,77 @@ class TwoModelsTest(ModelStepTestCase):
 		self.assertEqual(rules.gate_subject(rule).model, self.identity)
 		self.settings(model=self.second, second_model=self.model)
 		self.assertEqual(rules.gate_subject(rule).model, self.both)
+
+
+def verdict(passed: bool) -> GateVerdict:
+	return GateVerdict(passed, 50, 50, 0, None, None, ())
+
+
+class UnprovenModelsTest(ModelStepTestCase):
+	"""A rule with a model step in the mode Automatic executes only while the hit-rate gate is met for its rule
+	version, template version and set of models; otherwise the case counts as a shadow decision."""
+
+	def gate(self, passed: bool):
+		return mock.patch.object(rules, "gate_verdict", return_value=verdict(passed))
+
+	def test_a_rule_whose_models_have_no_record_is_held_and_its_case_counts_for_the_gate_as_shadow(self):
+		self.model_rule("Automatic")
+		with self.gate(False):
+			record = self.evaluate(transaction())
+		doc = self.decision(record)
+		self.assertEqual((doc.outcome, doc.mode, doc.executed), ("Certain", "Shadow", 0))
+		reasons = json.loads(doc.reasons)
+		self.assertEqual(reasons[-1], {"code": "gate_not_met_for_models", "detail": self.identity})
+		self.assertEqual(doc.model_answer, "Valid")
+		self.assertTrue(decisions.verify(record)["valid"])
+
+	def test_a_rule_whose_models_meet_the_gate_executes(self):
+		self.model_rule("Automatic")
+		with self.gate(True):
+			doc = self.decision(self.evaluate(transaction()))
+		self.assertEqual((doc.outcome, doc.mode, doc.executed), ("Certain", "Automatic", 1))
+		self.assertNotIn("gate_not_met_for_models", codes(doc))
+
+	def test_a_gate_that_cannot_be_read_holds_the_rule(self):
+		self.model_rule("Automatic")
+		with mock.patch.object(rules, "gate_verdict", side_effect=RuntimeError("broken")):
+			doc = self.decision(self.evaluate(transaction()))
+		self.assertEqual((doc.mode, doc.executed), ("Shadow", 0))
+		self.assertIn("gate_not_met_for_models", codes(doc))
+
+	def test_the_gate_is_read_once_for_a_set_of_models_and_again_when_the_set_changes(self):
+		self.model_rule("Automatic")
+		with self.gate(True) as read:
+			self.evaluate(transaction())
+			self.evaluate(transaction())
+			self.assertEqual(read.call_count, 1)
+			self.settings(second_model=make_flow_model(model_id="custom/example-model-2"))
+			self.evaluate(transaction())
+			self.assertEqual(read.call_count, 2)
+
+	def test_replacing_the_model_holds_a_rule_that_was_proven_for_the_old_one(self):
+		self.model_rule("Automatic")
+		first = rules.gate_subject
+		with mock.patch.object(
+			rules, "gate_verdict", side_effect=lambda doc: verdict(first(doc).model == self.identity)
+		):
+			self.assertEqual(self.decision(self.evaluate(transaction())).executed, 1)
+			self.settings(model=make_flow_model(model_id="custom/example-model-9"))
+			doc = self.decision(self.evaluate(transaction()))
+		self.assertEqual((doc.mode, doc.executed), ("Shadow", 0))
+		self.assertIn("gate_not_met_for_models", codes(doc))
+
+	def test_a_rule_without_a_model_step_is_not_held(self):
+		transaction_rule("Automatic")
+		with self.gate(False) as read:
+			doc = self.decision(self.evaluate(transaction()))
+		self.assertEqual((doc.mode, doc.executed), ("Automatic", 1))
+		read.assert_not_called()
+
+	def test_the_register_counts_the_decisions_that_were_held(self):
+		made = self.model_rule("Automatic")
+		with self.gate(False):
+			self.evaluate(transaction())
+			self.evaluate(transaction())
+		statistics = reports._statistics(COMPANY, [made.name])
+		self.assertEqual(statistics[made.name]["held"], 2)
