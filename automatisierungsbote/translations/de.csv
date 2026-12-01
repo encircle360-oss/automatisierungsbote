@@ -1507,7 +1507,6 @@ Lines,Zeilen
 Fixed decisions and tax cases,Feste Entscheidungen und Steuerfälle
 Currency of the company,Währung des Unternehmens
 Day the books of the company are closed through,"Tag, bis zu dem die Bücher des Unternehmens geschlossen sind"
-"What the tax template adds to the net total, in percent","Was die Steuervorlage zur Nettosumme addiert, in Prozent"
 Attach a document to an invoice that exists,Einen Beleg an eine vorhandene Rechnung anhängen
 Draft a purchase invoice from a document,Eine Eingangsrechnung aus einem Beleg entwerfen
 File a document away,Einen Beleg ablegen
@@ -1538,7 +1537,6 @@ Net total,Nettosumme
 No document of this seller has this number.,Kein Beleg dieses Verkäufers hat diese Nummer.
 "No enabled supplier has the VAT ID, the account number or the name of the seller. Make the supplier, then evaluate the document again; the values to enter are in the proposal.","Kein aktiver Lieferant hat die USt-IdNr., die Kontonummer oder den Namen des Verkäufers. Legen Sie den Lieferanten an und werten Sie den Beleg erneut aus; die einzutragenden Werte stehen im Vorschlag."
 No invoice has been made for the document yet.,Für den Beleg wurde noch keine Rechnung gemacht.
-No single tax template fits the tax case. Choose the tax template in the draft.,Keine einzelne Steuervorlage passt zum Steuerfall. Wählen Sie die Steuervorlage im Entwurf.
 Several suppliers fit the seller: {detail}. Remove the duplicate or add the VAT ID to the right one.,Mehrere Lieferanten passen zum Verkäufer: {detail}. Entfernen Sie das Duplikat oder tragen Sie die USt-IdNr. beim richtigen ein.
 Supplier invoice date,Rechnungsdatum des Lieferanten
 Supplier invoice number,Rechnungsnummer des Lieferanten
@@ -1581,3 +1579,10 @@ Documents: credit note of the tax alone,Belege: Reine Steuer-Gutschrift
 Documents: file away what is no invoice,"Belege: Ablegen, was keine Rechnung ist"
 Documents: purchase invoice from a document,Belege: Eingangsrechnung aus Beleg
 Documents: purchase invoice proposed from a document,Belege: Eingangsrechnung als Vorschlag aus Beleg
+The document is an e-invoice and nothing else,Der Beleg ist eine E-Rechnung und sonst nichts
+The rows of the tax template of the tax case,Die Zeilen der Steuervorlage des Steuerfalls
+The tax case no tax template was identified for,"Der Steuerfall, für den keine Steuervorlage erkannt wurde"
+No tax template of the company is identified for the tax case {detail}. Choose the tax template in the draft.,Für den Steuerfall {detail} ist keine Steuervorlage des Unternehmens erkannt. Wählen Sie die Steuervorlage im Entwurf.
+The tax template of the tax case has no row for the rate {detail} %. Choose the tax rows in the draft.,Die Steuervorlage des Steuerfalls hat keine Zeile für den Satz {detail} %. Wählen Sie die Steuerzeilen im Entwurf.
+Rate of the reverse charge,Satz des Reverse Charge
+The German rate in percent at which a reverse charge adds and deducts the tax; the document prints none. 19 if empty.,"Der deutsche Satz in Prozent, zu dem ein Reverse Charge die Steuer hinzufügt und abzieht; der Beleg druckt keinen. 19, wenn leer."

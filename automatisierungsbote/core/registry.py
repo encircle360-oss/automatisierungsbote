@@ -862,7 +862,10 @@ class PromptTemplate:
 	declares, and a function that fails or returns another fact leaves the declared facts unknown.
 
 	`then` names a second question that follows this one on the same case (`Then`): the engine asks it when the
-	answer of this one is settled, and a rule with this template as its model step may test the facts of both."""
+	answer of this one is settled, and a rule with this template as its model step may test the facts of both.
+	`skip(facts)`, when given with a follow-up, says for the facts of a case that the first question is not asked, because
+	what it would give is known otherwise, such as a document that is an e-invoice and nothing else: the stage then
+	receives no reading, and the follow-up is asked as before."""
 
 	name: str
 	version: int
@@ -883,6 +886,7 @@ class PromptTemplate:
 	derives: tuple[Fact, ...] = ()
 	derive: Callable[[Facts, str], Facts] | None = None
 	then: Then | None = None
+	skip: Callable[[Facts], bool] | None = None
 
 	@property
 	def takes_setup(self) -> bool:
@@ -957,6 +961,12 @@ class PromptTemplate:
 		self._check_derived(owner)
 		if self.then is not None and not isinstance(self.then, Then):
 			raise InvalidEntry(f"the follow-up question of {owner} is not a follow-up question")
+		if self.skip is not None:
+			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "skip test", self.skip)
+			if self.then is None:
+				raise InvalidEntry(
+					f"{owner} may be skipped only where a follow-up question stands in its place"
+				)
 
 	def _check_context(self, owner: str) -> None:
 		object.__setattr__(self, "blocks", _names(owner, "blocks", self.blocks))

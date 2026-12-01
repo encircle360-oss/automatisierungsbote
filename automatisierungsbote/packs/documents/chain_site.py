@@ -153,7 +153,18 @@ def provide(document: Any) -> dict[str, object]:
 		master_data(company) if company else None,
 		frappe_currency(company) if company else None,
 		books_closed_through(company) if company else None,
+		_xml_number(bundle.members),
 	)
+
+
+def _xml_number(members: Sequence[intake.Member]) -> object:
+	"""The number of the invoice of the first standalone XML of the bundle, None where there is none or it is no
+	invoice."""
+	for member in members:
+		if member.role == intake.DATA:
+			data = _structure_of(member.file)
+			return (data or {}).get("document", {}).get("number") if data else None
+	return None
 
 
 def _structure_of(file: str) -> Mapping[str, object] | None:
@@ -203,29 +214,60 @@ class SiteReads:
 		return documents_site.company_lines(company, COMPANY_LINES)
 
 	def tax_templates(self, company: str) -> Sequence[site_values.TaxTemplate]:
+		"""The tax templates of the company with the rows and the accounts they post to, for `site_values.identify`."""
 		import frappe
 
-		found = []
-		for name in frappe.get_all(
+		names = frappe.get_all(
 			TAX_TEMPLATE, filters={"company": company, "disabled": 0}, pluck="name", order_by="name"
-		):
-			rows = frappe.get_all(
+		)
+		rows = {
+			name: frappe.get_all(
 				"Purchase Taxes and Charges",
 				filters={"parent": name, "parenttype": TAX_TEMPLATE},
-				fields=["charge_type", "add_deduct_tax", "rate"],
+				fields=[
+					"charge_type",
+					"add_deduct_tax",
+					"rate",
+					"account_head",
+					"description",
+					"cost_center",
+				],
 				order_by="idx",
 				parent_doctype=TAX_TEMPLATE,
 			)
-			found.append(
-				site_values.TaxTemplate(
-					name,
-					tuple(
-						site_values.TaxRow(row.charge_type, row.add_deduct_tax, Decimal(str(row.rate or 0)))
-						for row in rows
-					),
-				)
+			for name in names
+		}
+		heads = {row.account_head for each in rows.values() for row in each if row.account_head}
+		accounts = {
+			row.name: row
+			for row in frappe.get_all(
+				ACCOUNT,
+				filters={"name": ["in", sorted(heads) or [""]]},
+				fields=["name", "account_number", "account_name", "root_type"],
 			)
-		return found
+		}
+		return [
+			site_values.TaxTemplate(
+				name,
+				tuple(
+					site_values.TaxRow(
+						row.charge_type,
+						row.add_deduct_tax,
+						Decimal(str(row.rate or 0)),
+						row.account_head or "",
+						str(accounts[row.account_head].account_number or "")
+						if row.account_head in accounts
+						else "",
+						accounts[row.account_head].root_type or "" if row.account_head in accounts else "",
+						accounts[row.account_head].account_name or "" if row.account_head in accounts else "",
+						row.description or "",
+						row.cost_center or "",
+					)
+					for row in rows[name]
+				),
+			)
+			for name in names
+		]
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]:
 		return documents_site.seen_documents(company)

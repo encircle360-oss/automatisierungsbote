@@ -19,7 +19,6 @@ from automatisierungsbote.core.display import Sentence
 from automatisierungsbote.core.registry import Check
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.packs.documents import plans
-from automatisierungsbote.packs.documents.fixed_rules import NO_TAX as NO_TAX_CASE
 
 ADDRESSEE = "documents.addressee_is_company"
 SUPPLIER = "documents.supplier_matched"
@@ -72,7 +71,8 @@ SENTENCES = {
 	"bundle_not_held": "The files that came together are all read.",
 	"bundle_held": "The bundle is held: {detail}. Check the file that cannot be read.",
 	"tax_template_known": "The tax template is {detail}.",
-	"tax_template_unknown": "No single tax template fits the tax case. Choose the tax template in the draft.",
+	"tax_template_unknown": "No tax template of the company is identified for the tax case {detail}. Choose the tax template in the draft.",
+	"tax_rate_unknown": "The tax template of the tax case has no row for the rate {detail} %. Choose the tax rows in the draft.",
 	"automatic_allowed": "The rule may act without a person.",
 	"proposal_only_rule": "This rule only proposes: a person confirms what it makes.",
 	"attach_target_known": "The document belongs to {detail}.",
@@ -174,9 +174,14 @@ def bundle_not_held(facts: Mapping[str, object], preview: Mapping[str, object]) 
 
 
 def tax_template_known(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-	template, case = preview.get("tax_template"), preview.get("tax_case")
-	known = bool(case) and bool(template or case == NO_TAX_CASE)
-	return _result(TAX_TEMPLATE, known, "tax_template_known", "tax_template_unknown", template or "none")
+	"""Passes where the tax rows of the invoice could be made: no tax is owed, or a template was identified for the tax
+	case and has a row for every rate. Otherwise it names the case or the rate."""
+	problem, case = preview.get("tax_problem"), preview.get("tax_case")
+	if not case:
+		return _result(TAX_TEMPLATE, False, "", "tax_template_unknown", "no tax case")
+	if isinstance(problem, Mapping):
+		return _result(TAX_TEMPLATE, False, "", str(problem["code"]), problem["detail"])
+	return _result(TAX_TEMPLATE, True, "tax_template_known", "", preview.get("tax_template") or "none")
 
 
 def automatic_allowed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:

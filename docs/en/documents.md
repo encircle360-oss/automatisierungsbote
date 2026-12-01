@@ -223,7 +223,7 @@ The sheet is the block `rule_sheet` (`SHEET_BLOCK`), on by default, so that an o
 
 ### What is still missing
 
-The pack does not read a bundle of an XML file alone (no file is read, so the questions are not asked), does not book in a foreign currency, and does not make a supplier ([Actions](#actions)).
+The pack does not book in a foreign currency and does not make a supplier ([Actions](#actions)).
 
 ## The two questions as one chain
 
@@ -240,9 +240,14 @@ The fact provider `documents.document` (`document_facts.py`, `chain_site.py`) gi
 | `document_file` | The File that is read: the first file of the bundle that is a PDF or an image. |
 | `document_text` | Its text layer, where that is a text and not the remains of a scan. |
 | `page_total`, `page_count` | The pages the document has, and how many of them are sent as images (at most 8). |
+| `einvoice_only` | Whether the bundle is an e-invoice and nothing else ([below](#an-e-invoice-alone)). |
 | `company_master_data` | The master data of the company the model is told of: its name, VAT ID, addresses and own bank accounts, and the other companies of the site as the group. |
 
-A bundle of an XML file alone has no file to read, so the questions are not asked of it and it stays with a person; the same holds for a PDF without a text layer. `chain_site.file_bytes` returns the bytes of a File for the template that reads the pages, and only for a user who may read the File.
+A PDF without a text layer is not asked: it stays with a person. `chain_site.file_bytes` returns the bytes of a File for the template that reads the pages, and only for a user who may read the File.
+
+### An e-invoice alone
+
+A bundle that has a standalone XML which is an e-invoice, and no file that is its view, is an e-invoice and nothing else: the XML alone, or the XML with attachments that are no view of it. A PDF or image is the view of the XML when its text prints the number of the invoice, blanks, punctuation and case aside; any other file is an attachment. For such a bundle (`einvoice_only`) no model is asked for the structure: the template says so with `skip` ([Model steps](model-steps.md#a-question-that-follows-a-question)), the e-invoice is read by the pack's own reader as the data, and the consensus settles it without readings. The account of each line is asked as for any document. The draft invoice has the XML, and every other file of the bundle, attached as the original. An XML that is no e-invoice in a known syntax, or fails its checks, holds the bundle (`xml_unreadable`). A PDF with an XML embedded is not an e-invoice alone: it is read twice, and the XML wins where it disagrees only in what the page does not contradict.
 
 ### The stage between the questions
 
@@ -261,7 +266,20 @@ After the second answer the fixed rules apply to it again (`line_accounts.apply_
 
 ### The tax template
 
-A tax template is classified by its rows, never by its name (`site_values.py`). A template without rows books no tax; a template with one row that adds a rate on the net total is domestic input tax at that rate; a reverse charge adds and deducts the same rate, but its rows do not say which reverse charge it is, so it stays unclassified. A document is booked with the domestic template of the one rate it prints where exactly one template has that rate; where two fit, or the document prints two rates, no template is chosen and the case is compared as it is, so that `tax_case_is_latest` is false.
+A tax template is never recognised by its name: a company may rename the templates, and the standard ones are named for their use, not for what they post. It is recognised by what its rows post (`site_values.py`): the accounts, whether a row adds or deducts, and the rates.
+
+| Tax case | What the template posts |
+|---|---|
+| no tax | no template is needed |
+| domestic (`domestic`) | input tax only: rows that add a rate on the net total to accounts of the root type Asset |
+| intra-community acquisition of goods (`eu_goods`) | input tax added and the tax owed deducted at the same rates, on the accounts of the acquisition |
+| service from the EU, service from a third country (`eu_service_rc`, `third_country_rc`) | input tax added and the tax owed deducted at the same rates, on the accounts of § 13b UStG |
+
+The accounts of the acquisition and of § 13b UStG are known by their number in the standard German charts of ERPNext (SKR03, SKR04 and "Standard with numbers": `ACCOUNT_ROLES`), and by the words 13b and innergem. in their name where the number is no standard one. The import of goods with its import turnover tax, and anything else the rows do not say, is not identified. Templates that post the same are one choice: the template the supplier used last is taken where it is among them, so that the same case compares as the same, the first by name otherwise. Templates that post differently for one case leave the case without a template.
+
+On the standard German charts (the templates ERPNext sets up for Germany) the cases domestic, intra-community acquisition and § 13b UStG are identified on SKR03, SKR04 and "Standard with numbers", the two services by the same template, because the standard templates for a service from the EU and from a third country post identically. Not identified are the import of goods (a case the fixed rules hold anyway) and, on a chart without standard numbers whose account names carry neither 13b nor innergem., the reverse charges. Where no template is identified for a tax case, or the template has no row for a rate the document prints, the draft has no tax rows and the check `documents.tax_template_known` fails with the reason `tax_template_unknown` (the tax case) or `tax_rate_unknown` (the rate): the case is a proposal that names what is missing, and a person chooses the rows in the draft. A wrong template is never chosen.
+
+**The tax rows.** A document with domestic tax gets one row per tax rate it prints, at the tax the document prints for that rate (a row of the charge type `Actual`), on the account of the row of the template that adds that rate, so that each rate reproduces the document exactly; the items of a rate must add up to what the document taxes at it (`vat_breakdown_differs` blocks the invoice otherwise). A reverse charge gets the two rows of the template at the rate of the parameter *Rate of the reverse charge* (19 by default; the document prints none), which add and deduct the same tax, so that the totals stay what the document prints. For a credit note the rows are negative.
 
 ### Time and the cross-check
 
@@ -275,13 +293,13 @@ The three actions (`actions.py` declares them, `plans.py` makes their previews w
 
 - the supplier the master data name (a supplier is never made or changed), the supplier's number and date, the currency, the posting date by the rule (the parameter *Post on the day the document arrived*; the date of the document otherwise), the due date the document gives (the posting date otherwise) and its payment terms in the remarks;
 - one item per line, with its account, and what the line prints kept apart: the list price (`price_list_rate`), the discount per unit (`discount_amount`) and the net price (`rate`), never an allowance folded into an amount. Where quantity, price and discount do not come to exactly the net amount at the precision of a rate, the line is one piece at its net amount and its description says what was printed. A charge on a line is named in its description. A discount of the whole document is the discount of the invoice (applied on the net total); a charge of the whole document, and a discount on a credit note, are not taken over and keep the invoice from being made;
-- the tax template of the tax case, with its rows;
+- the tax rows of the tax case ([The tax template](#the-tax-template)), one per tax rate of the document, so that a document with several rates reproduces its breakdown;
 - a credit note is a return: its quantities are negative, the sign comes from the type of the document and never from what is printed;
 - a document settled without lines has one item per tax rate and account and the remark "The lines of the document were not taken over: one line per tax rate.";
 - the original files of the bundle are attached to the invoice (they leave the intake as attached files) and the record of the document as `document-record.json`;
 - the field `automation_decision` is set to the decision ([below](#the-field-on-the-purchase-invoice)).
 
-ERPNext must work out exactly the totals the document prints: the net total, the tax and the gross total. The preview works them out beforehand (`expected`, the net of the items less the discount, the tax of the template on it, each rounded to the cent) and the check `documents.totals_reproduce` fails with both amounts where they differ; after the draft is made the totals ERPNext worked out are read back, and where they differ the draft is not made and the reason names both amounts. No rounding line is ever made. The draft is submitted only in the mode Automatic, when every check passed (the draft mechanism of [the engine](engine.md#draft-actions)).
+ERPNext must work out exactly the totals the document prints: the net total, the tax and the gross total. The preview works them out beforehand (`expected`, the net of the items less the discount and the tax of the rows, each rounded to the cent) and the check `documents.totals_reproduce` fails with both amounts where they differ; after the draft is made the totals ERPNext worked out are read back, and where they differ the draft is not made and the reason names both amounts. No rounding line is ever made. The draft is submitted only in the mode Automatic, when every check passed (the draft mechanism of [the engine](engine.md#draft-actions)).
 
 **`documents.attach_to_invoice`** attaches a document seen before (the copy of an invoice, the same invoice in another form, the receipt of a refund that prints the number of its credit note) to the invoice that exists, with the record of the document, instead of booking it. A credit note of the tax alone that names the invoice before it is attached to that invoice (the invoice of the same supplier with that number) and a comment says that its tax case is reverse charge by the seat of the issuer: a proposal at the invoice, never a change of it. The action changes no invoice, and an invoice that is booked least of all. Undoing it gives the files back, where the invoice lets them go.
 
@@ -289,7 +307,7 @@ ERPNext must work out exactly the totals the document prints: the net total, the
 
 **`documents.file_away`** moves what is no invoice (a proforma invoice, an order confirmation, a reminder, anything else) to the folder Attachments with a comment that names the reason, and books nothing. Undoing it moves the files back.
 
-Parameters of `documents.draft_invoice`: *Post on the day the document arrived*, *Only propose* (the rule never acts on its own, whatever its mode) and *Unit of measure* (Nos if empty).
+Parameters of `documents.draft_invoice`: *Post on the day the document arrived*, *Only propose* (the rule never acts on its own, whatever its mode), *Rate of the reverse charge* (19 if empty) and *Unit of measure* (Nos if empty).
 
 ## Checks
 
@@ -307,7 +325,7 @@ Every check has a reason a person can act on, and a check whose input is missing
 | `documents.currency_is_company_currency` | `currency_differs` | books |
 | `documents.bundle_not_held` (all three actions) | `bundle_held` (with the code of the hold) | books |
 | `documents.attach_target_known` (attach) | `attach_target_missing` | books |
-| `documents.tax_template_known` | `tax_template_unknown` | only automation |
+| `documents.tax_template_known` | `tax_template_unknown` (the tax case), `tax_rate_unknown` (the rate) | only automation |
 | `documents.automatic_allowed` | `proposal_only_rule` | only automation |
 
 The period is closed through the later of the day frozen in the accounts settings and the end of the latest submitted period closing voucher of the company. A document in a foreign currency is held in this package. The reason codes are part of the public contract.
@@ -337,8 +355,10 @@ The rules are delivered in the mode Shadow. A rule in Shadow makes nothing and c
 | The file | What happens |
 |---|---|
 | An invoice of a supplier the books know, every part of the gate holds | A draft invoice with the original and the record attached; submitted by the engine only in the mode Automatic. |
+| An e-invoice alone (an XML, with or without attachments) | Read as the data, no model asked for the structure; the same outcomes as above, with the XML attached as the original. |
 | An invoice of a new supplier, another account or tax case, or settled without lines | A proposal with a draft pre-filled for the person to correct and submit; the comparison records what the person changed. |
 | An invoice of a supplier the books do not know | A proposal without a draft, naming the supplier to make; after the supplier exists, Evaluate Again. |
+| An invoice whose tax case has no identified template, or no row for a rate | A proposal that names the case or the rate, with a draft without tax rows for the person to complete. |
 | An invoice the checks stop (totals that do not reproduce, a closed period, another currency, a held bundle) | A proposal that names the failed check and, where it has them, both amounts; no draft. |
 | A copy or another form of an invoice that exists | The file and the record are attached to that invoice; the invoice is not changed. |
 | A credit note of the tax alone | The file is attached to the invoice it names with a comment that proposes the tax case; the invoice is not changed. |
@@ -351,4 +371,4 @@ Purchase Invoice has the field `automation_decision` (Automation Decision), read
 
 ## What is left
 
-The review view of a draft (the fields against their readings, the page of the document) and the way in from a mailbox are not part of this page. A bundle of an XML file alone is not read yet; a document in a foreign currency is held; an invoice with several VAT rates and one tax template does not reproduce its totals and is stopped by the check; a reverse charge template is not chosen by itself because its rows do not say which reverse charge it is.
+The review view of a draft (the fields against their readings, the page of the document) and the way in from a mailbox are not part of this page. A document in a foreign currency is held. The import of goods is held by the fixed rules and no template is identified for it.

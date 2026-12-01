@@ -124,12 +124,9 @@ def _values(preview: Mapping[str, Any]) -> dict[str, Any]:
 	return values
 
 
-def _taxes(template: str | None) -> list[dict[str, Any]]:
-	if not template:
-		return []
-	from erpnext.controllers.accounts_controller import get_taxes_and_charges
-
-	return get_taxes_and_charges("Purchase Taxes and Charges Template", template)
+def _taxes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+	"""The tax rows of the preview as the rows of the invoice."""
+	return [{key: value for key, value in row.items() if value is not None} for row in rows]
 
 
 def _attach(preview: Mapping[str, Any], target: str, doctype: str = INVOICE) -> list[str]:
@@ -182,7 +179,7 @@ def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> d
 	if plain["blockers"]:
 		raise Refused(f"the invoice cannot be made: {plain['blockers'][0]}")
 	values = _values(plain)
-	taxes = _taxes(plain["tax_template"])
+	taxes = _taxes(plain["tax_rows"])
 	if existing:
 		document = frappe.get_doc(INVOICE, existing["name"])
 		document.update(values | {"items": [], "taxes": []})

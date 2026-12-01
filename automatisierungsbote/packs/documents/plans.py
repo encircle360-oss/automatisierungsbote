@@ -129,18 +129,100 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 		"rate": money(rate),
 		"amount": money(amount),
 		"expense_account": line.get("account"),
+		"vat_rate": line.get("vat_rate"),
 		"held": line.get("held"),
 	}
 
 
+REVERSE_CHARGE = ("eu_goods", "eu_service_rc", "third_country_rc")
+"""The tax cases that deduct the tax they add: the net effect on the totals is nil."""
+REVERSE_CHARGE_RATE = Decimal(19)
+VAT_BREAKDOWN = "vat_breakdown_differs"
+TAX_TEMPLATE_UNKNOWN = "tax_template_unknown"
+TAX_RATE_UNKNOWN = "tax_rate_unknown"
+
+
 def _expected(
-	items: Sequence[Mapping[str, Any]], discount: Decimal, sign: int, rate: Decimal | None
+	items: Sequence[Mapping[str, Any]], discount: Decimal, sign: int, vat: Decimal
 ) -> dict[str, str]:
-	"""The totals ERPNext works out: the net of the items less the discount of the document, the tax of the template
-	on it, and their sum, each rounded to the cent."""
-	net = sum((Decimal(str(item["amount"])) for item in items), Decimal(0)) - sign * discount
-	tax = _cents(net * (rate or Decimal(0)) / 100)
-	return {"net": format(_cents(net), "f"), "vat": format(tax, "f"), "gross": format(_cents(net) + tax, "f")}
+	"""The totals ERPNext works out: the net of the items less the discount of the document, the tax the rows of the
+	invoice add, and their sum, each rounded to the cent."""
+	net = _cents(sum((Decimal(str(item["amount"])) for item in items), Decimal(0)) - sign * discount)
+	tax = _cents(vat)
+	return {"net": format(net, "f"), "vat": format(tax, "f"), "gross": format(net + tax, "f")}
+
+
+def _row(row: Mapping[str, Any], **more: object) -> dict[str, object]:
+	return {
+		"account_head": row["account"],
+		"description": row.get("description") or row["account"],
+		"cost_center": row.get("cost_center") or None,
+		"add_deduct_tax": row["add_deduct"],
+		"category": "Total",
+		**more,
+	}
+
+
+def _by_rate(rows: Sequence[Mapping[str, Any]], kind: str, rate: Decimal) -> Mapping[str, Any] | None:
+	return next(
+		(row for row in rows if row["add_deduct"] == kind and _decimal(row.get("rate")) == rate), None
+	)
+
+
+def taxes(
+	facts: Mapping[str, object],
+	parameters: Mapping[str, object],
+	structure: Mapping[str, Any],
+	items: Sequence[Mapping[str, Any]],
+	sign: int,
+	allowance: bool,
+) -> tuple[list[dict[str, object]], Decimal | None, tuple[str, str] | None, list[str]]:
+	"""The tax rows of the invoice, the tax they add, what is wrong with them (a code and a detail) and what blocks the
+	invoice.
+
+	A document without tax needs no row. A document with domestic tax gets one row per tax rate the document prints,
+	each at the tax the document prints for it (`Actual`), on the account of the row of the template that adds that
+	rate, so that each rate reproduces exactly; the items of a rate must add up to what the document taxes at it. A
+	reverse charge gets the rows of the template at the rate of the parameter (19 by default) on the net total, which
+	add and deduct the same tax. Where no template was identified for the tax case, or has no row for a rate, there is
+	no row and the tax is not known: the case is a proposal that names it."""
+	case = facts.get("tax_case")
+	if not case or case == "no_tax":
+		return [], Decimal(0), None, []
+	if facts.get("tax_template_missing"):
+		return [], None, (TAX_TEMPLATE_UNKNOWN, str(facts["tax_template_missing"])), []
+	rows = _json(facts, "tax_template_rows") or []
+	if case in REVERSE_CHARGE:
+		rate = _decimal(parameters.get("reverse_charge_rate")) or REVERSE_CHARGE_RATE
+		chosen = [row for row in (_by_rate(rows, "Add", rate), _by_rate(rows, "Deduct", rate)) if row]
+		if len(chosen) != 2:
+			return [], None, (TAX_RATE_UNKNOWN, format(rate, "f")), []
+		return (
+			[_row(row, charge_type=row["charge_type"], rate=row["rate"]) for row in chosen],
+			Decimal(0),
+			None,
+			[],
+		)
+	built: list[dict[str, object]] = []
+	total, blockers = Decimal(0), []
+	for entry in structure.get("vat_breakdown") or ():
+		rate = _decimal(entry.get("rate")) or Decimal(0)
+		if rate <= 0:
+			continue
+		template_row = _by_rate(rows, "Add", rate)
+		if template_row is None:
+			return [], None, (TAX_RATE_UNKNOWN, format(rate, "f")), []
+		tax = abs(_decimal(entry.get("tax_amount")) or Decimal(0))
+		taxable = abs(_decimal(entry.get("taxable_amount")) or Decimal(0))
+		of_rate = sum(
+			(abs(Decimal(str(item["amount"]))) for item in items if _decimal(item.get("vat_rate")) == rate),
+			Decimal(0),
+		)
+		if items and not allowance and of_rate != taxable:
+			blockers.append(VAT_BREAKDOWN)
+		built.append(_row(template_row, charge_type="Actual", tax_amount=money(sign * tax)))
+		total += sign * tax
+	return built, total, None, blockers
 
 
 def _files(facts: Mapping[str, object]) -> list[dict[str, str]]:
@@ -200,8 +282,13 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		blockers.append(DOCUMENT_CHARGE)
 	if allowances and sign < 0:
 		blockers.append(RETURN_DISCOUNT)
-	rate = _decimal(facts.get("tax_template_rate"))
 	signed = credit_notes.signed_totals(structure) or {}
+	rows, vat, problem, tax_blockers = taxes(facts, parameters, structure, items, sign, bool(allowances))
+	blockers += tax_blockers
+	printed_vat = signed.get("total_vat") or Decimal(0)
+	expected = _expected(
+		items, allowances if sign > 0 else Decimal(0), sign, printed_vat if vat is None else vat
+	)
 	posting = _posting_day(structure, facts, parameters)
 	payment = structure.get("payment") or {}
 	return preview | {
@@ -211,7 +298,8 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		"due_date": payment.get("due_date") or posting,
 		"currency": structure["document"].get("currency"),
 		"is_return": 1 if sign < 0 else 0,
-		"tax_rate": money(rate),
+		"tax_rows": rows,
+		"tax_problem": {"code": problem[0], "detail": problem[1]} if problem else None,
 		"items": items,
 		"lines_from": "tax_rates" if from_rates else "lines",
 		"discount_amount": money(allowances) if allowances and sign > 0 else None,
@@ -220,7 +308,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 			"vat": money(signed.get("total_vat")),
 			"gross": money(signed.get("total_gross")),
 		},
-		"expected": _expected(items, allowances if sign > 0 else Decimal(0), sign, rate),
+		"expected": expected,
 		"remarks": str(payment.get("terms_text") or ""),
 		"note": NOT_TAKEN_OVER if from_rates else None,
 		"record": record.dump(found),

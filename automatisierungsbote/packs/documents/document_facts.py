@@ -19,6 +19,7 @@ from automatisierungsbote.packs.documents.structure_templates import CompanyMast
 
 CURRENCY_FACT = "company_currency"
 CLOSED_FACT = "books_closed_through"
+EINVOICE_FACT = "einvoice_only"
 FILE_FACT = "document_file"
 TEXT_FACT = "document_text"
 
@@ -32,12 +33,32 @@ FACTS = (
 	Fact(MASTER_FACT, FactType.TEXT, "Master data of the company"),
 	Fact(CURRENCY_FACT, FactType.CODE, "Currency of the company"),
 	Fact(CLOSED_FACT, FactType.DATE, "Day the books of the company are closed through"),
+	Fact(EINVOICE_FACT, FactType.BOOLEAN, "The document is an e-invoice and nothing else"),
 )
 
 
 def read_member(members: Sequence[intake.Member]) -> intake.Member | None:
 	"""The file of the bundle that is read: its first document, a PDF or an image."""
 	return next((member for member in members if member.role in (intake.DOCUMENT, intake.EMBEDDED)), None)
+
+
+def _alphanumeric(value: object) -> str:
+	return "".join(character for character in str(value or "").casefold() if character.isalnum())
+
+
+def shows(number: object, text: object) -> bool:
+	"""Whether a text prints a document number, blanks, punctuation and case aside."""
+	wanted = _alphanumeric(number)
+	return bool(wanted) and wanted in _alphanumeric(text)
+
+
+def einvoice_only(members: Sequence[intake.Member], number: object, text: object) -> bool:
+	"""Whether the bundle is an e-invoice and nothing else: it has a standalone XML, and no file of it is the view of that
+	XML, which is a PDF or image whose text prints the number of the invoice. The XML is then the data, and what lies
+	beside it is attached as it is."""
+	if not any(member.role == intake.DATA for member in members):
+		return False
+	return read_member(members) is None or not shows(number, text)
 
 
 def day_of(value: object) -> date | None:
@@ -70,6 +91,7 @@ def facts(
 	master: CompanyMasterData | None,
 	currency: str | None = None,
 	closed_through: object = None,
+	xml_number: object = None,
 ) -> dict[str, object]:
 	"""The facts of the document: the company and the day, the master data of the company as the block the model is
 	given, the currency of the company and the day its books are closed through, and, where the bundle has a file to
@@ -83,5 +105,17 @@ def facts(
 	}
 	member = read_member(members)
 	if member is None or content is None:
-		return found | {FILE_FACT: None, TEXT_FACT: None, "page_count": None, "page_total": None}
-	return found | {FILE_FACT: member.file} | page_facts(content)
+		alone = einvoice_only(members, xml_number, None)
+		return found | {
+			FILE_FACT: None,
+			TEXT_FACT: None,
+			"page_count": None,
+			"page_total": None,
+			EINVOICE_FACT: alone,
+		}
+	read = page_facts(content)
+	return (
+		found
+		| {FILE_FACT: member.file, EINVOICE_FACT: einvoice_only(members, xml_number, read[TEXT_FACT])}
+		| read
+	)
