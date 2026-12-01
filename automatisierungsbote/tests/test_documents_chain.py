@@ -228,6 +228,23 @@ class EmbeddedEInvoiceTest(TestCase):
 			("hold", consensus.XML_DIFFERS_FROM_TEXT, False),
 		)
 
+	def test_the_addressee_of_an_einvoice_is_what_the_master_data_say_of_its_buyer(self):
+		value = self.xml()
+		value["addressee"]["kind"] = None
+		stage, _ = run(Reads(einvoice=value), given=[], bundle_files=HYBRID)
+		self.assertEqual(stage.facts["addressee_kind"], "company")
+		value["buyer"]["vat_id"] = "DE888888888"
+		value["buyer"]["name"] = "Example Holding GmbH"
+		stage, _ = run(Reads(einvoice=value), given=[], bundle_files=HYBRID)
+		self.assertEqual(stage.facts["addressee_kind"], "other_group_entity")
+		value["buyer"]["vat_id"], value["buyer"]["name"] = "", "Somebody Else GmbH"
+		stage, _ = run(Reads(einvoice=value), given=[], bundle_files=HYBRID)
+		self.assertIsNone(stage.facts["addressee_kind"])
+
+	def test_the_addressee_a_reading_gives_stays(self):
+		stage, _ = run(value=document())
+		self.assertEqual(stage.facts["addressee_kind"], document()["addressee"]["kind"])
+
 	def test_an_embedded_einvoice_that_fails_its_checks_gives_way_to_the_readings(self):
 		bad = self.xml()
 		bad["totals"]["total_gross"] = "121.00"
