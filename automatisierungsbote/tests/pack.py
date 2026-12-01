@@ -42,6 +42,9 @@ LENGTH = "note.length"
 ACTION = "todo.create"
 CHECK = "todo.described"
 TEMPLATE = "note.summary"
+INSERTED_TRIGGER = "note.inserted"
+"""A trigger on the insert of a Note, which has no company and no date: the content names the company and the
+date of expiry is the date, the way a pack computes them for a document type of that kind."""
 TRANSACTION_TRIGGER = "transaction.submitted"
 TRANSACTION_PROVIDER = "transaction.facts"
 DESCRIPTION = "transaction.description"
@@ -268,6 +271,45 @@ def register_links(registry: Registry) -> None:
 		),
 		pack=NAME,
 	)
+
+
+def note_company(document) -> str | None:
+	return (document.content or "").strip() or None
+
+
+def note_date(document):
+	return document.expire_notice_on
+
+
+def notes_of(company: str, start):
+	"""The query of the sweep for the notes of a company that expire from `start`."""
+	table = frappe.qb.DocType("Note")
+	return frappe.qb.from_(table).where(table.content == company).where(table.expire_notice_on >= start)
+
+
+def register_inserted(registry: Registry, *, missed=notes_of) -> None:
+	"""The trigger on the insert of a Note with a computed company and date, beside the declarations of
+	`register`."""
+	registry.declare(
+		Trigger(
+			INSERTED_TRIGGER,
+			"Note",
+			"after_insert",
+			applies,
+			company_of=note_company,
+			date_of=note_date,
+			missed=missed,
+		),
+		pack=NAME,
+	)
+
+
+def inserted_registry(**replacements) -> Registry:
+	"""The registry of the engine tests with the trigger on the insert of a Note; a test may replace the query of
+	its sweep."""
+	built = engine_registry()
+	register_inserted(built, **replacements)
+	return built
 
 
 def registry(**replacements) -> Registry:

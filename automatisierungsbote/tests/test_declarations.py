@@ -720,6 +720,83 @@ class TriggerScopeTest(TestCase):
 					Trigger("bank.booked", "Bank Transaction", "on_submit", applies, company_field=field)
 
 
+class TriggerComputedScopeTest(TestCase):
+	"""A document type without a company or a date field: the trigger computes them, and the sweep asks the query of
+	its pack."""
+
+	@staticmethod
+	def inserted(**changes) -> Trigger:
+		def company_of(document):
+			return document.get("owner_company")
+
+		def date_of(document):
+			return document.get("received_on")
+
+		def missed(company, start):
+			return ("query", company, start)
+
+		values = {"company_of": company_of, "date_of": date_of, "missed": missed}
+		return Trigger("file.inserted", "File", "after_insert", applies, **(values | changes))
+
+	def test_a_trigger_reads_company_and_date_from_the_fields_it_names(self):
+		document = _Document({"company": "Muster GmbH", "posting_date": "2026-03-01"})
+		self.assertEqual(TRIGGER.company_in(document), "Muster GmbH")
+		self.assertEqual(TRIGGER.date_in(document), "2026-03-01")
+
+	def test_a_trigger_computes_company_and_date_when_the_document_type_has_no_such_fields(self):
+		trigger = self.inserted()
+		document = _Document({"owner_company": "Muster GmbH", "received_on": "2026-03-02"})
+		self.assertEqual(trigger.company_in(document), "Muster GmbH")
+		self.assertEqual(trigger.date_in(document), "2026-03-02")
+		self.assertEqual(trigger.missed("Muster GmbH", "2026-01-01"), ("query", "Muster GmbH", "2026-01-01"))
+
+	def test_the_company_alone_or_the_date_alone_may_be_computed(self):
+		document = _Document(
+			{"owner_company": "Muster GmbH", "received_on": "2026-03-02", "company": "Other"}
+		)
+		only_company = self.inserted(date_of=None, date_field="received_on")
+		self.assertEqual(only_company.company_in(document), "Muster GmbH")
+		self.assertEqual(only_company.date_in(document), "2026-03-02")
+		only_date = self.inserted(company_of=None)
+		self.assertEqual(only_date.company_in(document), "Other")
+		self.assertEqual(only_date.date_in(document), "2026-03-02")
+
+	def test_a_computed_scope_needs_the_query_of_the_sweep(self):
+		for changes in ({"company_of": None}, {"date_of": None}):
+			with self.subTest(changes=changes), self.assertRaises(InvalidEntry) as raised:
+				self.inserted(missed=None, **changes)
+			self.assertEqual(
+				str(raised.exception),
+				"the trigger 'file.inserted' computes its company or its date and names no query of its sweep",
+			)
+
+	def test_the_functions_of_a_trigger_are_callable(self):
+		for label, wording in (
+			("company_of", "computation of the company"),
+			("date_of", "computation of the date"),
+			("missed", "query of the sweep"),
+		):
+			with self.subTest(label=label), self.assertRaises(InvalidEntry) as raised:
+				self.inserted(**{label: "text"})
+			self.assertEqual(
+				str(raised.exception), f"the {wording} of the trigger 'file.inserted' is not callable"
+			)
+
+	def test_a_query_of_the_sweep_may_stand_without_a_computed_scope(self):
+		trigger = Trigger(
+			"file.inserted", "File", "after_insert", applies, missed=lambda company, start: None
+		)
+		self.assertEqual(trigger.company_in(_Document({"company": "Muster GmbH"})), "Muster GmbH")
+
+
+class _Document:
+	def __init__(self, values):
+		self.values = values
+
+	def get(self, key):
+		return self.values.get(key)
+
+
 class ComparisonTest(TestCase):
 	def test_agreed_and_disagreed_name_the_document_compared_with(self):
 		agreed = Comparison("agreed", Reason("same_account"), ("Journal Entry", "JV-0001"))

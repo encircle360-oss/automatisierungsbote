@@ -232,7 +232,7 @@ class HookTest(EngineTestCase):
 
 	def test_the_engine_hooks_no_event_before_the_submit(self):
 		hooks = frappe.get_hooks("doc_events", app_name="automatisierungsbote")
-		self.assertEqual(set(hooks["*"]), {"on_submit"}, hooks)
+		self.assertEqual(set(hooks["*"]), {"on_submit", "after_insert"}, hooks)
 
 	def test_a_transaction_the_database_ended_is_not_hidden_from_the_submit(self):
 		"""On a deadlock the database has rolled back what the submit wrote; the hook must not let the submit go on
@@ -791,6 +791,117 @@ class SweepTest(EngineTestCase):
 			),
 			"*/15 * * * *",
 		)
+
+
+def note(company: str, day: str, title: str | None = None) -> str:
+	"""A Note that names its company in the content and its date in the date of expiry, as the test trigger on the
+	insert of a Note reads them."""
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Note",
+				"title": title or f"Invented note {frappe.generate_hash(length=8)}",
+				"public": 0,
+				"content": company,
+				"expire_notice_on": day,
+			}
+		)
+		.insert(ignore_permissions=True)
+		.name
+	)
+
+
+class InsertedDocumentTest(EngineTestCase):
+	"""A trigger on the insert of a document type with neither company nor date field: the trigger computes both, and
+	the sweep asks the query of its pack. Each test has a company of its own."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.delete("Error Log", {"method": engine.ERROR_TITLE})
+		self.use_registry(pack.inserted_registry())
+		marker = MARKER["value"]
+		self.company = helpers.make_company(
+			f"Automatisierungsbote Einfuegen {marker} GmbH", marker[:5].upper()
+		)
+		frappe.get_doc(
+			{
+				"doctype": SETTINGS,
+				"company": self.company,
+				"evaluation_enabled": 1,
+				"evaluate_from": "2026-02-01",
+				"acting_user": user("acting"),
+			}
+		).insert(ignore_permissions=True)
+
+	def missed(self, limit: int = 100) -> list[str]:
+		with self.scheduled() as scheduled:
+			engine._sweep_company(site_registry.registry(), self.company, limit)
+		return [subject for subject_type, subject, _generation in scheduled if subject_type == "Note"]
+
+	def test_the_insert_of_a_document_schedules_its_evaluation_for_the_computed_company_and_date(self):
+		with self.scheduled() as scheduled:
+			name = note(self.company, "2026-03-01")
+		self.assertEqual(scheduled, [("Note", name, 1)])
+
+	def test_nothing_is_scheduled_outside_the_computed_scope(self):
+		with self.scheduled() as scheduled:
+			note(self.company, "2026-01-31")
+			note("No Such Company", "2026-03-01")
+			note(self.company, None)
+		self.assertEqual(scheduled, [])
+		self.settings(self.company, evaluation_enabled=0)
+		with self.scheduled() as scheduled:
+			note(self.company, "2026-03-01")
+		self.assertEqual(scheduled, [])
+
+	def test_the_job_evaluates_the_inserted_document_for_the_computed_company(self):
+		with self.scheduled():
+			name = note(self.company, "2026-03-01")
+		engine.evaluate("Note", name, 1)
+		rows = frappe.get_all(
+			DECISION, filters={"subject_type": "Note", "subject": name}, fields=["company", "generation"]
+		)
+		self.assertEqual([(row.company, row.generation) for row in rows], [(self.company, 1)])
+
+	def test_the_job_leaves_a_document_outside_the_computed_scope_alone(self):
+		with self.scheduled():
+			name = note(self.company, "2026-01-31")
+		engine.evaluate("Note", name, 1)
+		self.assertEqual(frappe.get_all(DECISION, filters={"subject": name}), [])
+		self.assertIn("out_of_scope", self.log.events())
+
+	def test_the_sweep_asks_the_query_of_the_pack_and_takes_the_first_inserted_without_a_decision_first(self):
+		with self.scheduled():
+			note(self.company, "2026-01-31")
+			third = note(self.company, "2026-03-03", "Invented note c")
+			first = note(self.company, "2026-02-01", "Invented note a")
+			second = note(self.company, "2026-02-14", "Invented note b")
+			note("No Such Company", "2026-02-20")
+			decided = note(self.company, "2026-02-03", "Invented note d")
+		engine.evaluate("Note", decided, 1)
+		self.assertEqual(self.missed(limit=2), [third, first])
+		self.assertEqual(self.missed(), [third, first, second])
+		self.assertIn("swept", self.log.events())
+
+	def test_the_health_counts_the_documents_of_the_query_of_the_pack(self):
+		with self.scheduled():
+			note(self.company, "2026-02-02")
+			note(self.company, "2026-02-03")
+		with as_user(user("manager")):
+			self.assertEqual(engine.health(self.company)["unevaluated"], 2)
+
+	def test_a_failing_query_of_a_pack_costs_the_other_triggers_nothing(self):
+		def broken(company, start):
+			raise RuntimeError("the test pack refuses")
+
+		self.use_registry(pack.inserted_registry(missed=broken))
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-05")
+			note(self.company, "2026-02-06")
+		with self.scheduled() as scheduled:
+			engine._sweep_company(site_registry.registry(), self.company)
+		self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
+		self.assertIn("sweep_failed", self.log.events())
 
 
 def waiting_rule(mode: str, company: str, reference: str):
