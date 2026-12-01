@@ -305,9 +305,9 @@ def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
 
 
 def einvoice_alone(facts: Facts) -> bool:
-	"""Whether the document is an e-invoice and nothing else (`document_facts.einvoice_only`): its XML is the data, and
-	no model reads the structure."""
-	return facts.get("einvoice_only") is True
+	"""Whether the e-invoice of the bundle is the data (`document_facts.einvoice_is_data`): an e-invoice alone, or the
+	e-invoice a PDF carries, so that no model reads the structure."""
+	return facts.get("einvoice_is_data") is True or facts.get("einvoice_only") is True
 
 
 def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptTemplate:

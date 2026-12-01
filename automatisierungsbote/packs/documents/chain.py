@@ -38,6 +38,7 @@ from automatisierungsbote.packs.documents import (
 	duplicates,
 	fixed_rules,
 	history,
+	intake,
 	line_accounts,
 	record,
 	schema,
@@ -113,6 +114,7 @@ COMPANY_FACT = "document_company"
 RECEIVED_FACT = "document_received"
 BUNDLE_FILES_FACT = "bundle_files"
 BUNDLE_HOLD_FACT = "bundle_hold"
+TEXT_DIFFERS_FACT = "einvoice_text_differs"
 NEITHER = "neither"
 
 
@@ -292,6 +294,11 @@ def _bundle_files(facts: Mapping[str, object]) -> list[dict[str, object]]:
 	return [item for item in listed if isinstance(item, dict)] if isinstance(listed, list) else []
 
 
+def _embedded(files: Sequence[Mapping[str, object]]) -> bool:
+	"""Whether the e-invoice of a bundle is the one a PDF carries: the bundle has no XML file of its own."""
+	return not any(item.get("role") == intake.DATA for item in files)
+
+
 def _day(value: object) -> date:
 	if not isinstance(value, date):
 		raise ValueError("the day the document arrived is a fact the chain needs")
@@ -305,8 +312,14 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	hold = facts.get(BUNDLE_HOLD_FACT)
 	bundle = str(facts.get(BUNDLE_FILES_FACT) or "[]")
 	thawed = [Given(item.label, plain(item.facts)) for item in given]
+	differs = facts.get(TEXT_DIFFERS_FACT)
 	result = consensus.settle_document(
-		thawed, _day(facts.get(RECEIVED_FACT)), reads.einvoice(bundle), str(hold) if hold else None
+		thawed,
+		_day(facts.get(RECEIVED_FACT)),
+		reads.einvoice(bundle),
+		str(hold) if hold else None,
+		embedded=_embedded(_bundle_files(facts)),
+		text_differs=str(differs) if differs else None,
 	)
 	made: dict[str, object] = dict(consensus_facts.facts(result))
 	structure = result.structure

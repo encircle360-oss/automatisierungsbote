@@ -171,13 +171,15 @@ class EmbeddedEInvoiceTest(TestCase):
 	def test_a_pdf_that_carries_an_einvoice_is_the_data_in_both_syntaxes(self):
 		for syntax in (files.cii, files.ubl):
 			with self.subTest(syntax=syntax.__name__):
+				value = self.xml(syntax)
+				shown = f"Rechnung {value['document']['number']} der Beispiel Handel GmbH ueber 119,00 EUR"
 				found = df.facts(
-					"C", date(2026, 12, 1), self.HYBRID, files.pdf([LONG]), None, embedded=self.xml(syntax)
+					"C", date(2026, 12, 1), self.HYBRID, files.pdf([shown]), None, embedded=value
 				)
 				self.assertIs(found[df.EINVOICE_DATA_FACT], True)
 				self.assertIs(found[df.EINVOICE_FACT], False)
 				self.assertIsNone(found[df.TEXT_DIFFERS_FACT])
-				self.assertEqual((found[df.FILE_FACT], found[df.TEXT_FACT]), ("P", LONG))
+				self.assertEqual((found[df.FILE_FACT], found[df.TEXT_FACT]), ("P", shown))
 
 	def test_what_the_text_contradicts_is_named(self):
 		for text, wanted in (
@@ -193,7 +195,7 @@ class EmbeddedEInvoiceTest(TestCase):
 			"C",
 			date(2026, 12, 1),
 			self.HYBRID,
-			files.pdf(["Rechnung RE-2026-0099"]),
+			files.pdf(["Rechnung RE-2026-0099 der Beispiel Handel GmbH ueber 120,00 EUR"]),
 			None,
 			embedded=self.xml(),
 		)

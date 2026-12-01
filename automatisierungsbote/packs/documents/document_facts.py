@@ -2,13 +2,17 @@
 text layer and the number of its pages, and what the model is told of the company.
 
 The file that is read is the first file of the bundle that is a document: a PDF, with or without an e-invoice
-inside, or an image (`intake.DOCUMENT`, `intake.EMBEDDED`). A bundle of an XML alone has no such file, so the
-questions about the document are not asked of it and it stays with a person. The text layer is a fact only where it
+inside, or an image (`intake.DOCUMENT`, `intake.EMBEDDED`). The e-invoice of the bundle is the data, and no model reads
+the structure, where the bundle is an e-invoice alone (`einvoice_only`) or where the file that is read is a PDF that
+carries an e-invoice that passes its checks (`embedded`, which the site passes in); the text layer of such a PDF must
+then print the number and the total of its e-invoice (`text_differs`). The text layer is a fact only where it
 is a text and not the remains of a scan (`text.TextLayer.has_text`); the pages are counted from the layer, and an
 image is one page. Reading the file is the site's, which passes its bytes in."""
 
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.registry import Fact
@@ -20,6 +24,8 @@ from automatisierungsbote.packs.documents.structure_templates import CompanyMast
 CURRENCY_FACT = "company_currency"
 CLOSED_FACT = "books_closed_through"
 EINVOICE_FACT = "einvoice_only"
+EINVOICE_DATA_FACT = "einvoice_is_data"
+TEXT_DIFFERS_FACT = "einvoice_text_differs"
 FILE_FACT = "document_file"
 TEXT_FACT = "document_text"
 
@@ -39,6 +45,12 @@ FACTS = (
 	Fact(CURRENCY_FACT, FactType.CODE, "Currency of the company"),
 	Fact(CLOSED_FACT, FactType.DATE, "Day the books of the company are closed through"),
 	Fact(EINVOICE_FACT, FactType.BOOLEAN, "The document is an e-invoice and nothing else"),
+	Fact(
+		EINVOICE_DATA_FACT, FactType.BOOLEAN, "The e-invoice of the bundle is the data, alone or in its PDF"
+	),
+	Fact(
+		TEXT_DIFFERS_FACT, FactType.TEXT, "What the text of the PDF contradicts of the e-invoice it carries"
+	),
 )
 
 
@@ -64,6 +76,41 @@ def einvoice_only(members: Sequence[intake.Member], number: object, text: object
 	if not any(member.role == intake.DATA for member in members):
 		return False
 	return read_member(members) is None or not shows(number, text)
+
+
+_AMOUNT = re.compile(r"\d{1,3}(?:[.,' \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d{1,2})?(?!\d)")
+
+
+def amounts(text: object) -> set[Decimal]:
+	"""The amounts a text prints, in the notations of invoices: `1.234,56`, `1,234.56`, `1 234,56`, `119.00`, `7`. A
+	separator followed by three digits groups thousands; one followed by one or two digits at the end is the decimal
+	mark."""
+	found = set()
+	for token in _AMOUNT.findall(str(text or "")):
+		digits = re.sub(r"[.,' \u00a0\u202f]", "", token)
+		head = re.match(r".*[.,](\d{1,2})$", token)
+		value = f"{digits[: -len(head.group(1))]}.{head.group(1)}" if head else digits
+		try:
+			found.add(Decimal(value))
+		except InvalidOperation:  # pragma: no cover - the pattern gives digits only
+			continue
+	return found
+
+
+def text_differs(structure: Mapping[str, object], text: object) -> str | None:
+	"""What the text layer of a PDF contradicts of the e-invoice it carries: its number (`number`), which the text must
+	print, blanks, punctuation and case aside, and its total including VAT (`total_gross`), which must be among the
+	amounts the text prints. A value the e-invoice does not give is not compared. None where nothing is contradicted."""
+	document = structure.get("document") if isinstance(structure.get("document"), Mapping) else {}
+	totals = structure.get("totals") if isinstance(structure.get("totals"), Mapping) else {}
+	number = document.get("number")  # type: ignore[union-attr]
+	gross = totals.get("total_gross")  # type: ignore[union-attr]
+	missing = []
+	if number and not shows(number, text):
+		missing.append("number")
+	if gross not in (None, "") and abs(Decimal(str(gross))) not in amounts(text):
+		missing.append("total_gross")
+	return ", ".join(missing) or None
 
 
 def day_of(value: object) -> date | None:
@@ -97,6 +144,7 @@ def facts(
 	currency: str | None = None,
 	closed_through: object = None,
 	xml_number: object = None,
+	embedded: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
 	"""The facts of the document: the company and the day, the master data of the company as the block the model is
 	given, the currency of the company and the day its books are closed through, and, where the bundle has a file to
@@ -118,10 +166,21 @@ def facts(
 			"page_count": None,
 			"page_total": None,
 			EINVOICE_FACT: alone,
+			EINVOICE_DATA_FACT: alone,
+			TEXT_DIFFERS_FACT: None,
 		}
 	read = page_facts(content)
+	alone = einvoice_only(members, xml_number, read[TEXT_FACT])
+	carried = embedded is not None and not alone
 	return (
 		found
-		| {FILE_FACT: member.file, EINVOICE_FACT: einvoice_only(members, xml_number, read[TEXT_FACT])}
+		| {
+			FILE_FACT: member.file,
+			EINVOICE_FACT: alone,
+			EINVOICE_DATA_FACT: alone or carried,
+			TEXT_DIFFERS_FACT: text_differs(embedded, read[TEXT_FACT])
+			if carried and read[TEXT_FACT]
+			else None,  # type: ignore[arg-type]
+		}
 		| read
 	)

@@ -55,6 +55,7 @@ XML_UNREADABLE = "xml_unreadable"
 BUNDLE_TOO_LARGE = "bundle_too_large"
 SEVERAL_DOCUMENTS = "several_documents_in_file"
 XML_DIFFERS = "xml_differs_from_page"
+XML_DIFFERS_FROM_TEXT = "xml_differs_from_text"
 NO_READING = "no_reading"
 READINGS_UNUSABLE = "readings_unusable"
 READING_KIND_MISSING = "reading_kind_missing"
@@ -72,6 +73,7 @@ REASONS = (
 	BUNDLE_TOO_LARGE,
 	SEVERAL_DOCUMENTS,
 	XML_DIFFERS,
+	XML_DIFFERS_FROM_TEXT,
 	NO_READING,
 	READINGS_UNUSABLE,
 	READING_KIND_MISSING,
@@ -92,7 +94,15 @@ MEANS_FROM_STATEMENT = "payment_means_from_statement"
 CHARGE_IN_TOTALS = "charge_printed_in_totals"
 ACCOUNT_UNCONFIRMED = "account_unconfirmed"
 LINES_DROPPED = "reading_lines_dropped"
-OBSERVATIONS = (PAGE_DIFFERS, MEANS_FROM_STATEMENT, CHARGE_IN_TOTALS, ACCOUNT_UNCONFIRMED, LINES_DROPPED)
+EMBEDDED_UNUSABLE = "embedded_xml_unusable"
+OBSERVATIONS = (
+	PAGE_DIFFERS,
+	MEANS_FROM_STATEMENT,
+	CHARGE_IN_TOTALS,
+	ACCOUNT_UNCONFIRMED,
+	LINES_DROPPED,
+	EMBEDDED_UNUSABLE,
+)
 """What a consensus records without it being an error."""
 
 DIRECT_DEBIT = "direct_debit"
@@ -760,11 +770,19 @@ def settle_document(
 	einvoice: Mapping[str, object] | None = None,
 	bundle_hold: str | None = None,
 	tolerances: Tolerances = reading_checks.DEFAULT,
+	*,
+	embedded: bool = False,
+	text_differs: str | None = None,
 ) -> Consensus:
 	"""The consensus of a document. `readings` are the valid answers of the readings of the structure template, as the
 	engine records them (labels `text`, `pages`, and `text#2`, `pages#2` for a second model); `einvoice` is the
 	structure of the e-invoice of the bundle where it has one; `bundle_hold` is why the bundle is held, as
-	`intake.Bundle.hold` says. `reference` is the day the document is judged on, such as the day it arrived."""
+	`intake.Bundle.hold` says. `reference` is the day the document is judged on, such as the day it arrived.
+
+	`embedded` says that the e-invoice is the one a PDF carries, not a file of its own. The PDF is then the document
+	itself: an e-invoice of it that fails its checks gives way to the readings of the PDF, with the observation
+	`embedded_xml_unusable`, instead of holding the bundle; and `text_differs` names what the text layer of the PDF
+	contradicts of it (its number, its total), which holds the document with `xml_differs_from_text`."""
 	reads = [_examine(given.label, given.facts, reference, tolerances) for given in readings]
 	notes = tuple(read.note for read in reads)
 	if bundle_hold:
@@ -773,16 +791,27 @@ def settle_document(
 	data_read = (
 		_examine("einvoice", facts_of(einvoice), reference, tolerances) if einvoice is not None else None
 	)
+	seen: list[Observation] = []
 	if data_read is not None and not data_read.usable:
-		return _held(Reason(XML_UNREADABLE, ", ".join(data_read.note.failed)), notes)
+		if not embedded:
+			return _held(Reason(XML_UNREADABLE, ", ".join(data_read.note.failed)), notes)
+		seen.append(Observation(EMBEDDED_UNUSABLE, "einvoice", ", ".join(data_read.note.failed)))
+		data_read = None
+	if data_read is not None and text_differs:
+		return _held(Reason(XML_DIFFERS_FROM_TEXT, text_differs), notes)
 	if count:
 		return _held(Reason(SEVERAL_DOCUMENTS, str(count)), notes, further_documents=count, further=listing)
 	usable = _by_kind([read for read in reads if read.usable])
-	seen = [Observation(LINES_DROPPED, "lines", read.label) for read in usable if read.note.lines_dropped]
+	seen += [Observation(LINES_DROPPED, "lines", read.label) for read in usable if read.note.lines_dropped]
 	if data_read is not None:
 		return _from_einvoice(data_read, usable, notes, seen, reference, tolerances)
 	_unify_names(usable)
 	return _from_readings(reads, usable, notes, seen, reference, tolerances)
+
+
+def einvoice_problems(einvoice: Mapping[str, object], reference: date) -> tuple[str, ...]:
+	"""The codes of the checks an e-invoice fails, judged on `reference`; none for an e-invoice that may be the data."""
+	return tuple(_examine("einvoice", facts_of(einvoice), reference, reading_checks.DEFAULT).note.failed)
 
 
 def _from_einvoice(

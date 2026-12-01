@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from automatisierungsbote.packs.documents import (
+	consensus,
 	document_facts,
 	documents_site,
 	duplicates,
@@ -160,17 +161,28 @@ def provide(document: Any) -> dict[str, object]:
 	bundle = intake_site.bundle_of(document)
 	member = document_facts.read_member(bundle.members)
 	company = intake_site.company_of(document)
+	received = intake_site.date_of(document)
 	found = document_facts.facts(
 		company or "",
-		intake_site.date_of(document),
+		received,
 		bundle.members,
 		_bundle_content(member.file) if member else None,
 		master_data(company) if company else None,
 		frappe_currency(company) if company else None,
 		books_closed_through(company) if company else None,
 		_xml_number(bundle.members),
+		_embedded(member, document_facts.day_of(received)),
 	)
 	return found | {"routed_from": document.flags.get(intake_site.ROUTED_FROM_FLAG) or None}
+
+
+def _embedded(member: intake.Member | None, received: Any) -> Mapping[str, object] | None:
+	"""The e-invoice the file that is read carries, where it passes its checks; None otherwise, and then the PDF is
+	read like any document and the record says why."""
+	if member is None or member.role != intake.EMBEDDED or received is None:
+		return None
+	data = _structure_of(member.file)
+	return data if data is not None and not consensus.einvoice_problems(data, received) else None
 
 
 def _xml_number(members: Sequence[intake.Member]) -> object:

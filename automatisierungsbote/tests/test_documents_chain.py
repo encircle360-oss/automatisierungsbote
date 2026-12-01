@@ -234,7 +234,12 @@ class EmbeddedEInvoiceTest(TestCase):
 		stage, _ = run(Reads(einvoice=bad), bundle_files=HYBRID)
 		self.assertEqual((stage.facts["einvoice_present"], stage.facts["document_route"]), (False, "book"))
 		self.assertIn(consensus.EMBEDDED_UNUSABLE, stage.facts["document_record"])
-		standalone, _ = run(Reads(einvoice=bad))
+		standalone, _ = run(
+			Reads(einvoice=bad),
+			bundle_files=json.dumps(
+				[{"file": "FILE-2", "name": "invoice.xml", "role": "data", "hash": "b2", "reason": ""}]
+			),
+		)
 		self.assertEqual(standalone.facts["hold_reason"], consensus.XML_UNREADABLE)
 
 
