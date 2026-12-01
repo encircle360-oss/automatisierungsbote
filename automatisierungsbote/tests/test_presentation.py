@@ -1440,3 +1440,22 @@ class EveryProposalReadsTest(TestCase):
 		view = shown(stored(preview, checks=(*fee_checks(preview), failed)), action="bank.fee")
 		self.assertIn("bank.counterparty_of_party", [item["name"] for item in view["checks"]["failed"]])
 		self.assertIsNotNone(REGISTRY.check("bank.counterparty_of_party").remedy)
+
+
+class ModelStepTest(TestCase):
+	"""The model step of a decision for a person: the question by its title and the facts it sent by their labels, so
+	that the form never shows a key where a person expects words; a key no pack declares stays a key."""
+
+	def test_the_question_by_its_title_and_the_facts_it_sent_by_their_labels(self):
+		sent = '{"amount":{"$decimal":"7.50"},"booking_date":{"$date":"2027-01-11"},"odd_key":"x"}'
+		view = shown(stored(prompt_template="bank.candidate_choice", template_version=1, facts_sent=sent))
+		self.assertEqual(
+			view["model_step"],
+			{
+				"title": "Bank row: choice among candidates",
+				"facts": {"amount": "Amount", "booking_date": "Booking date"},
+			},
+		)
+
+	def test_a_decision_without_a_model_step_has_none(self):
+		self.assertIsNone(shown(stored())["model_step"])
