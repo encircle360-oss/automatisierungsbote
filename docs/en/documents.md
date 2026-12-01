@@ -164,9 +164,9 @@ The fixed rules of `fixed_rules.py` run first: who the addressee is, the seat of
 
 ### The request
 
-The request is the fixed instruction, the rule sheet and one marked data block. The data block is one JSON object of named pieces, each made by one function, so that a rule can later choose which pieces are sent. Whatever a third party wrote is only ever a JSON string inside the block.
+The request is the fixed task, the guidance, the rule sheet and one marked data block. The template declares its pieces as context blocks (`CONTEXT_BLOCKS`), each made by one function: the rule sheet, which an operator can switch off, the lines, the fixed decisions and the chart, which cannot be switched off, and the rest, on by default. An operator's text extends or replaces the guidance, never the task. A test holds the request of the default setup to a golden text. Whatever a third party wrote is only ever a JSON string inside the block.
 
-| Piece | What it holds |
+| Block | What it holds |
 |---|---|
 | `document_summary` | Type, number, date, currency, whether the lines are settled, the totals, the VAT rows and the first four notes. |
 | `seller_party` | The seller as printed, whether the master data know it (`new seller` if not), and the kind of addressee. |
@@ -204,9 +204,9 @@ For a document that is settled without lines (the totals and the VAT breakdown a
 
 ### The rule sheet
 
-`rule_sheet.py` holds the guidance of the template: sixteen rules of tax and accounting, each marked `FIXED` (the program decided it and checks the answer) or `MODEL` (the model decides using the rule), with the statutes and guidance they rest on (UStG, UStAE, UStDV, VersStG, EStG, HGB and the letter of the Federal Ministry of Finance of 22 February 2022 on computer hardware). Four of the rules rest on another rule or on practice instead of a statute. The version is `sheet-2026-12-01-b`; a change of a word is a new version, and a test pins the version together with the SHA-256 of the text. The request names the version as the fact `rule_sheet_version`.
+`rule_sheet.py` holds the guidance of the template: sixteen rules of tax and accounting, each marked `FIXED` (the program decided it and checks the answer) or `MODEL` (the model decides using the rule), with the statutes and guidance they rest on (UStG, UStAE, UStDV, VersStG, EStG, HGB and the letter of the Federal Ministry of Finance of 22 February 2022 on computer hardware). A rule of law names its statute or guidance; the two rules that rest on practice (the usual account of a supplier, conversion differences) say "practice of the company's books". The sheet states the seat of the issuer as the fixed rules decide it (the printed address; a VAT ID of another region than the address holds the document) and names both values for goods and services of a seller outside the EU that prints German VAT (`third_country_rc` and `third_country_goods`); a test derives every tax case the fixed rules can offer and asserts that the sheet or the instruction explains each. The sheet has a version, `sheet-2026-12-02-c`; a change of its text is a new version, and a test pins the version together with the SHA-256 of the text. The request names the version as the fact `rule_sheet_version`.
 
-The sheet is also a block, `rule_sheet` (`BLOCK`), on by default, so that an operator can later tick it off for the question.
+The sheet is the block `rule_sheet` (`SHEET_BLOCK`), on by default, so that an operator can tick it off for the question.
 
 ### Gate facts
 
@@ -223,4 +223,4 @@ The sheet is also a block, `rule_sheet` (`BLOCK`), on by default, so that an ope
 
 ### What is still missing
 
-The pack does not register the template or the facts: registering a template needs the fact provider that declares the facts it names, and that provider needs the reads of the site. What an action of the next package provides: the fact provider with `FACTS`; the company-wide read of earlier lines (`documents_site.booked_lines` reads one supplier); the chart with the root types of the accounts; the tax template each tax case is booked with; the supplier of the master data; the German texts of the facts and the sentences of the reason codes; and the function that loads the bytes of a file. The action builds the facts with `request_facts`, reads the answer with `answer_of` and decides with `apply_answer`.
+The pack does not register the template, its blocks or the facts: registering a template needs the fact provider that declares the facts it names, and that provider needs the reads of the site. What an action of the next package provides: the fact provider with `FACTS`; the company-wide read of earlier lines (`documents_site.booked_lines` reads one supplier); the chart with the root types of the accounts; the tax template each tax case is booked with; the supplier of the master data; the German texts of the facts and the sentences of the reason codes; and the function that loads the bytes of a file. The action builds the facts with `request_facts`, reads the answer with `answer_of` and decides with `apply_answer`.

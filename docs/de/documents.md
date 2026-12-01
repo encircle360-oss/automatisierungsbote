@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 df589469823e4a873ea9bb2e28351059b5711208fb366cc9eba7270c90c2e45c -->
+<!-- translated from docs/en/documents.md sha256 e92ef2529d0e7ad0ea7333244d198a844263d3a0ebe2d5323372de0056df7e6b -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -165,9 +165,9 @@ Zuerst laufen die festen Regeln aus `fixed_rules.py`: wer der Adressat ist, der 
 
 ### Die Anfrage
 
-Die Anfrage besteht aus der festen Anweisung, dem Regelblatt und einem markierten Datenblock. Der Datenblock ist ein JSON-Objekt aus benannten Teilen, jedes von einer eigenen Funktion gemacht, damit eine Regel später wählen kann, welche Teile gesendet werden. Was Dritte geschrieben haben, steht immer nur als JSON-Text im Block.
+Die Anfrage besteht aus der festen Aufgabe, der Anleitung, dem Regelblatt und einem markierten Datenblock. Die Vorlage erklärt ihre Teile als Kontext-Bausteine (`CONTEXT_BLOCKS`), jeder von einer eigenen Funktion gemacht: das Regelblatt, das ein Betreiber abwählen kann, die Zeilen, die festen Vorgaben und den Kontenplan, die nicht abwählbar sind, und den Rest, standardmäßig an. Der Text eines Betreibers ergänzt oder ersetzt die Anleitung, nie die Aufgabe. Ein Test hält die Anfrage der Standardeinstellung an einen Golden-Text. Was Dritte geschrieben haben, steht immer nur als JSON-Text im Block.
 
-| Teil | Inhalt |
+| Baustein | Inhalt |
 |---|---|
 | `document_summary` | Art, Nummer, Datum, Währung, ob die Zeilen gesichert sind, die Summen, die Steuerzeilen und die ersten vier Hinweise. |
 | `seller_party` | Der Verkäufer wie gedruckt, ob die Stammdaten ihn kennen (sonst `new seller`) und die Art des Adressaten. |
@@ -205,9 +205,9 @@ Für einen Beleg, der ohne Zeilen gesichert ist (Summen und Steueraufteilung sin
 
 ### Das Regelblatt
 
-`rule_sheet.py` enthält die Anleitung der Vorlage: sechzehn Regeln zu Steuer und Buchhaltung, je als `FIXED` (das Programm hat entschieden und prüft die Antwort) oder `MODEL` (das Modell entscheidet mit der Regel) gekennzeichnet, mit den Gesetzen und Richtlinien, auf denen sie beruhen (UStG, UStAE, UStDV, VersStG, EStG, HGB und das Schreiben des Bundesfinanzministeriums vom 22. Februar 2022 zur Computerhardware). Vier der Regeln beruhen statt auf einem Gesetz auf einer anderen Regel oder auf der Praxis. Die Version ist `sheet-2026-12-01-b`; die Änderung eines Wortes ist eine neue Version, und ein Test hält die Version zusammen mit dem SHA-256 des Textes fest. Die Anfrage nennt die Version als Fakt `rule_sheet_version`.
+`rule_sheet.py` enthält die Anleitung der Vorlage: sechzehn Regeln zu Steuer und Buchhaltung, je als `FIXED` (das Programm hat entschieden und prüft die Antwort) oder `MODEL` (das Modell entscheidet mit der Regel) gekennzeichnet, mit den Gesetzen und Richtlinien, auf denen sie beruhen (UStG, UStAE, UStDV, VersStG, EStG, HGB und das Schreiben des Bundesfinanzministeriums vom 22. Februar 2022 zur Computerhardware). Eine Rechtsregel nennt ihr Gesetz oder ihre Richtlinie; die zwei Regeln, die auf der Praxis beruhen (das übliche Konto eines Lieferanten, Umrechnungsdifferenzen), sagen „practice of the company's books“. Das Blatt nennt den Sitz des Ausstellers so, wie die festen Regeln ihn bestimmen (die gedruckte Anschrift; eine USt-IdNr. aus einer anderen Region als die Anschrift hält den Beleg), und nennt beide Werte für Waren und Leistungen eines Verkäufers außerhalb der EU, der deutsche Umsatzsteuer druckt (`third_country_rc` und `third_country_goods`); ein Test leitet jeden Steuerfall ab, den die festen Regeln anbieten können, und prüft, dass das Blatt oder die Anweisung jeden erklärt. Das Blatt hat eine Version, `sheet-2026-12-02-c`; die Änderung seines Textes ist eine neue Version, und ein Test hält die Version zusammen mit dem SHA-256 des Textes fest. Die Anfrage nennt die Version als Fakt `rule_sheet_version`.
 
-Das Blatt ist zugleich ein Baustein, `rule_sheet` (`BLOCK`), standardmäßig an, damit ein Betreiber ihn später für die Frage abwählen kann.
+Das Blatt ist der Baustein `rule_sheet` (`SHEET_BLOCK`), standardmäßig an, damit ein Betreiber ihn für die Frage abwählen kann.
 
 ### Bedingungs-Fakten
 
@@ -224,4 +224,4 @@ Das Blatt ist zugleich ein Baustein, `rule_sheet` (`BLOCK`), standardmäßig an,
 
 ### Was noch fehlt
 
-Das Pack registriert weder die Vorlage noch die Fakten: Eine Vorlage zu registrieren braucht den Faktenlieferanten, der die Fakten erklärt, die sie nennt, und dieser braucht die Lesezugriffe der Site. Was eine Aktion des nächsten Pakets bereitstellt: den Faktenlieferanten mit `FACTS`; das firmenweite Lesen früherer Zeilen (`documents_site.booked_lines` liest einen Lieferanten); den Kontenplan mit den Kontoarten; die Steuervorlage, mit der jeder Steuerfall gebucht wird; den Lieferanten der Stammdaten; die deutschen Texte der Fakten und die Sätze der Gründe; und die Funktion, die die Bytes einer Datei lädt. Die Aktion baut die Fakten mit `request_facts`, liest die Antwort mit `answer_of` und entscheidet mit `apply_answer`.
+Das Pack registriert weder die Vorlage noch ihre Bausteine noch die Fakten: Eine Vorlage zu registrieren braucht den Faktenlieferanten, der die Fakten erklärt, die sie nennt, und dieser braucht die Lesezugriffe der Site. Was eine Aktion des nächsten Pakets bereitstellt: den Faktenlieferanten mit `FACTS`; das firmenweite Lesen früherer Zeilen (`documents_site.booked_lines` liest einen Lieferanten); den Kontenplan mit den Kontoarten; die Steuervorlage, mit der jeder Steuerfall gebucht wird; den Lieferanten der Stammdaten; die deutschen Texte der Fakten und die Sätze der Gründe; und die Funktion, die die Bytes einer Datei lädt. Die Aktion baut die Fakten mit `request_facts`, liest die Antwort mit `answer_of` und entscheidet mit `apply_answer`.
