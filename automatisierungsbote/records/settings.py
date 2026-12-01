@@ -61,6 +61,14 @@ def model_identity(title: str, model_id: str | None) -> str:
 	return f"{title} ({model_id})" if model_id else title
 
 
+def model_set_identity(identities: Iterable[str]) -> str:
+	"""The identity of the models of a company as decisions and the hit-rate gate record it: the identities of its
+	models (`model_identity`), each once, in alphabetical order and joined by " + ", so that the same models in
+	another order are the same set, a second model is another set, and one model is recorded exactly as it always
+	was."""
+	return " + ".join(sorted({item for item in identities if item}))
+
+
 def model_open_to(model_roles: Iterable[str], user_roles: Iterable[str]) -> bool:
 	"""Whether a user may use a Flow Model: a model without roles is open to every user, one with roles to a user
 	holding one of them. Unlike in Flow itself, the role System Manager opens no model, because the acting user never

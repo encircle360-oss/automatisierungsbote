@@ -27,11 +27,14 @@ from automatisierungsbote.core.questions import (
 	Answer,
 	Choice,
 	Image,
+	Extraction,
+	Record,
 	within_limits,
 )
 from automatisierungsbote.core.results import CheckResult, Comparison
 
 __all__ = [
+	"MAX_READINGS",
 	"NAME",
 	"RULE_COMPANY",
 	"Action",
@@ -49,6 +52,7 @@ __all__ = [
 	"Parameter",
 	"ParameterType",
 	"PromptTemplate",
+	"Reading",
 	"Registry",
 	"RegistryError",
 	"Remedy",
@@ -683,6 +687,26 @@ class Check:
 		return not self.actions or action in self.actions
 
 
+MAX_READINGS = 4
+"""The most readings one template declares."""
+
+
+@dataclass(frozen=True)
+class Reading:
+	"""One reading of a question: a plain name, such as `text` or `image`, and how it renders its request.
+
+	A reading is a named variant of the request. Without `render` it renders as the template does; with it,
+	`render(facts)` receives the facts that are sent, as the render function of the template does. Readings are asked
+	independently, so that no answer enters the request of another; the engine asks each of them of every model."""
+
+	name: str
+	render: Callable[[Facts], str] | None = None
+
+	def __post_init__(self) -> None:
+		_check_name(Kind.PROMPT_TEMPLATE, self.name)
+		_check_optional_callable(Kind.PROMPT_TEMPLATE, self.name, "render function of a reading", self.render)
+
+
 @dataclass(frozen=True)
 class PromptTemplate:
 	"""A prompt for a model step: its id, its version, the facts it may send, how it renders them, and the only
@@ -699,7 +723,15 @@ class PromptTemplate:
 	`max_tokens` and `timeout_seconds` bound the call: the output tokens the model may answer with, which for a model
 	that reasons before it answers include its reasoning, and the seconds it may take. They are whole numbers from 1
 	up to `MAX_TOKENS_LIMIT` and `TIMEOUT_LIMIT`. They bound the call, not what is asked, so a change of them is no
-	new version of the template; the decision records the limits it was asked with."""
+	new version of the template; the decision records the limits it was asked with.
+
+	`readings` declares the readings of the question, at most `MAX_READINGS`: the bank question has one, a text
+	reading, which is what a template without readings has; a question about a document may have a text reading and a
+	reading of the page images. Every reading is asked of the first model and, when the company names a second, of the
+	second too, and the answer is settled only when they do not contradict each other (`readings.py`). A change of the
+	readings is a change of what is asked, so a new version of the template. `core_fields` names the fields of an
+	extraction or a record that count for that agreement, each a field or an object or list with everything below it;
+	without it every field counts."""
 
 	name: str
 	version: int
@@ -712,6 +744,12 @@ class PromptTemplate:
 	max_tokens: int = MAX_TOKENS
 	timeout_seconds: int = TIMEOUT_SECONDS
 	images: Callable[[Facts], Sequence[Image]] | None = None
+	readings: tuple[Reading, ...] = ()
+	core_fields: tuple[str, ...] | None = None
+
+	def effective_readings(self) -> tuple[Reading, ...]:
+		"""The readings the template is asked in: those it declares, or one reading named `text`."""
+		return self.readings or (Reading("text"),)
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
@@ -750,6 +788,29 @@ class PromptTemplate:
 			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "images function", self.images)
 		if self.title is not None and not _is_text(self.title):
 			raise InvalidEntry(f"the title of {owner} is not a text")
+		self._check_readings(owner)
+
+	def _check_readings(self, owner: str) -> None:
+		if isinstance(self.readings, str) or not isinstance(self.readings, Iterable):
+			raise InvalidEntry(f"the readings of {owner} are not a list of readings")
+		readings = tuple(self.readings)
+		if not all(isinstance(item, Reading) for item in readings):
+			raise InvalidEntry(f"the readings of {owner} are not readings")
+		if len(readings) > MAX_READINGS or len({item.name for item in readings}) != len(readings):
+			raise InvalidEntry(f"{owner} declares at most {MAX_READINGS} readings, each named once")
+		object.__setattr__(self, "readings", readings)
+		if self.core_fields is None:
+			return
+		if not isinstance(self.answer, Extraction | Record):
+			raise InvalidEntry(
+				f"only an extraction or a record has fields that count for its readings: {owner}"
+			)
+		if isinstance(self.core_fields, str) or not isinstance(self.core_fields, Iterable):
+			raise InvalidEntry(f"the fields that count of {owner} are not a list of names")
+		core = tuple(self.core_fields)
+		if not core or not all(is_name(name) for name in core) or len(set(core)) != len(core):
+			raise InvalidEntry(f"{owner} names at least one field that counts, each a plain name, once")
+		object.__setattr__(self, "core_fields", core)
 
 
 @dataclass(frozen=True)
