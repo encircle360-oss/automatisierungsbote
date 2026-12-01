@@ -22,8 +22,8 @@ class VerbTestCase(IntegrationTestCase):
 		super().setUpClass()
 		helpers.make_data()
 
-	def send(self, verb: str, method: str, key: str = "manager", **arguments):
-		token = helpers.api_token(user(key))
+	def send(self, verb: str, method: str, who: str = "manager", **arguments):
+		token = helpers.api_token(user(who))
 		if verb == "GET":
 			return helpers.request("GET", BASE + method, token, query_string=arguments)
 		return helpers.request("POST", BASE + method, token, data=arguments)
@@ -55,7 +55,7 @@ class ModelSetupVerbsTest(VerbTestCase):
 	def test_the_note_above_the_lists_is_read_with_get(self):
 		for key in ("manager", "reviewer"):
 			with self.subTest(user=key):
-				response = self.send("GET", "model_setup.recent_changes", key=key)
+				response = self.send("GET", "model_setup.recent_changes", who=key)
 				self.assertEqual(response.status, 200)
 				self.assertIsInstance(response.json["message"], list)
 
