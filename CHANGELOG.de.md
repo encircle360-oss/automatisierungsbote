@@ -1,4 +1,5 @@
-<!-- translated from CHANGELOG.md sha256 de092cfe8f9bae2cfc5eed89bd313b04112ba808d36c423eece004034ec349fd -->
+<!-- translated from CHANGELOG.md sha256 902a23a8bc06e54894ddcfc8a702c5f4464b72feef58b4510cd9e14f850e08e2 -->
+<!-- translated from CHANGELOG.md sha256 9c2908bbdddcf1ebeb3ed1c6e6c99cfe452924cfbd5cb54052e7756458a76849 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,6 +11,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Hinzugefügt
 
 - Die Einrichtung des Kontexts eines Modellschritts als reine Werte und Funktionen (`core/context.py`): Datenbausteine mit Name, Titel, Voreinstellung und Pflichtkennzeichen, die Auswahl der gesendeten Bausteine aus der Voreinstellung und den Haken eines Betreibers, die Anweisung aus der festen Aufgabe, der Anleitung der Vorlage, die der Text eines Betreibers ergänzt oder ersetzt, und den Datenbausteinen sowie Version und SHA-256 einer Einrichtung für die Aufzeichnung einer Entscheidung. Noch ist nichts daran angeschlossen ([Architektur](docs/de/architecture.md#regeln-ergebnisse-und-entscheidungen)).
+- Die ersten Teile des Pakets Belege: der Lieferant der Lesung eines Belegs aus USt-IdNr., Kontonummer und Name, mit Grund und Kandidaten und ohne Lieferanten, wo die Belege mehrdeutig sind oder sich widersprechen; die Historie eines Lieferanten je Zeile vor einem Datum (Mehrheitskonto mit einem Anteil von zwei Dritteln und mindestens zwei Zeilen als Parametern, letzter Steuerfall, Lieferant mit mehreren Konten); Vorschläge für die Stammdaten, die ein Beleg druckt und einem Lieferanten fehlen; und die Lesezugriffe auf Lieferanten und Eingangsrechnungen dahinter. Das Paket liest Parteien nur und registriert noch nichts ([Architektur](docs/de/architecture.md#das-paket-belege-lieferant-und-historie)).
 
 ## [0.7.0] - 2026-12-01
 

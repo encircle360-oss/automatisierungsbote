@@ -48,6 +48,16 @@ To add an action:
 
 The test `test_accounting_registry.py` pins what the pack puts into the registry; a new action changes its file `accounting_registry.json` in the same pull request.
 
+## The documents pack: supplier and history
+
+The documents pack (`automatisierungsbote/packs/documents/`) is built in parts. The first parts exist and decide which supplier a reading of a document belongs to and what the supplier's earlier bookings say about the new document. They register nothing yet: no fact, action or check of the pack is in the registry.
+
+- **`supplier.py`** (without Frappe) takes what the document prints about its seller (`SupplierReading`: the name, the VAT IDs and the account numbers) and the suppliers of the master data (`SupplierRecord`) and returns a `SupplierMatch`: the supplier or none, the reason, the candidates and the evidence that agrees. A VAT ID or an account number that exactly one supplier carries finds it; the name, compared by its significant words without case, punctuation and legal form, confirms it or decides between suppliers of one VAT ID; a name alone finds a supplier only if exactly one has it. Where several suppliers remain (`ambiguous`), where the identifiers or the name name different suppliers (`conflict`) or where nothing is found (`not_found`), there is no supplier, and the candidates are named so that a person decides. A disabled supplier is never found.
+- **`history.py`** (without Frappe) works on the lines of the supplier's earlier documents (`HistoryLine`), per line, strictly before the date of the new document: `majority_account` returns the account of at least two thirds of the earlier lines when there are at least two (`MAJORITY_SHARE` and `MIN_EARLIER_LINES`, both parameters; a share of one half or less is refused), `latest_tax_case` the tax case of the latest earlier day (`none` for a document without a tax template; none where that day's documents differ), `split_over_accounts` whether an earlier document has lines on several accounts, and `summarise` all of it with the lines per account. `master_data_proposals` names what the document prints and the supplier lacks, a VAT ID or an account number, as `MasterDataProposal` values; a VAT ID or account of another supplier, several different printed VAT IDs and a VAT ID where the supplier has another are no proposal.
+- **`documents_site.py`** reads the site: the suppliers with their VAT ID and the IBANs and account numbers of their Bank Accounts (`supplier_records`, `find_supplier`), and the lines of the supplier's submitted Purchase Invoices that are no return (`booked_lines`). Frappe is imported inside its functions only. Its tests run on a bench.
+
+The pack only reads parties. It never creates or changes a Supplier, a Customer or a Bank Account, because saving a party with a VAT ID can start a confirmation of that VAT ID outside the site in installations that have such an extension; a value the master data lack is proposed, and a person enters it. A test holds `documents_site.py` to calls that read.
+
 ## Rules, outcomes and decisions
 
 The core describes a rule and its evaluation as values, without storing anything; [Rule model](rules.md) describes them in detail.

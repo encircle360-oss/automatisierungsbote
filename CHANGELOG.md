@@ -9,6 +9,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 ### Added
 
 - The setup of the context of a model step as pure values and functions (`core/context.py`): blocks of data with a name, a title, a default and a required flag, the selection of the blocks that are sent from the defaults and the ticks of an operator, the instruction composed of the fixed task, the guidance of the template that an operator's text extends or replaces, and the data blocks, and the version and SHA-256 of a setup for the record of a decision. Nothing is wired to it yet ([Architecture](docs/en/architecture.md#rules-outcomes-and-decisions)).
+- The first parts of the documents pack: the supplier of a document's reading from its VAT ID, account number and name, with the reason and the candidates and no supplier where the evidence is ambiguous or contradicts itself; the history of a supplier per line before a date (majority account with a share of two thirds and at least two lines as parameters, latest tax case, supplier split over several accounts); proposals for the master data a document prints and a supplier lacks; and the reads of Suppliers and Purchase Invoices behind them. The pack only reads parties and registers nothing yet ([Architecture](docs/en/architecture.md#the-documents-pack-supplier-and-history)).
 
 ## [0.7.0] - 2026-12-01
 
