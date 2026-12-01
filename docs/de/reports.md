@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 5642bbd543c2505326fab06de42e27485bd2bd0e7c6e09799236cd262d6ffe64 -->
+<!-- translated from docs/en/reports.md sha256 80a80ff0be9739f5939251e084bc653bdd63af1cc38232b0d8395f1508b30100 -->
 # Auswertungen
 
 [English](../en/reports.md)

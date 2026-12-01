@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 7ca467038a4259d75fcc651bf3c51a502103f635143abc12efb4b4e843967003 -->
+<!-- translated from CHANGELOG.md sha256 a1932b4f91ea1392aba2bf9eb678fbc70abd5e692d1fd762ce8465665a4a6059 -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
@@ -8,6 +8,20 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Ein Modell, für das die Bibliothek hinter dem Modelladapter keinen Eintrag hat (ein neues Modell, eines, das der Betreiber selbst betreibt, ein Alias eines Gateways), bekommt die Bilder der Seiten: Die Bibliothek sagt „keine Bilder“ für jedes Modell, das sie nicht kennt, sodass ein solches Modell keine Bilder bekam, die Lesung der Seiten jedes Belegs `model_images_unsupported` ergab und kein Beleg geklärt wurde. Ein Modell, dessen Eintrag sagt, dass es keine Bilder nimmt, wird weiterhin nicht aufgerufen. Die Lesung der Seiten weicht nie auf den Text aus ([Bilder](docs/de/model-steps.md#bilder)).
+- Ein Wechsel des Modus macht die Fälle, die eine Person erledigt hat, nicht mehr zu Vorschlägen: Eine Schattenentscheidung, deren Vergleich ein Ergebnis hat, ist Geschichte und wird nicht erneut ausgewertet, und bei einer noch nicht verglichenen wird zuerst der Vergleicher gefragt, sodass eine Bankzeile, die eine Person von Hand abgeglichen hat, verglichen wird und nicht zu einem Vorschlag, dessen Prüfungen scheitern müssen ([Nach einem Wechsel des Modus](docs/de/engine.md#nach-einem-wechsel-des-modus)).
+- Die Eingangsrechnung im Entwurf auf einer Entscheidung zeigt die Steuer, die jedes Steuerkonto bekommt, wie ERPNext sie rechnet, und die Verbindlichkeit an den Lieferanten auf der anderen Seite, sodass sie aufgeht; wo die Sätze in Artikelsteuervorlagen liegen, standen die Steuerkonten mit 0,00 da und die Zeile der Verbindlichkeit fehlte ([Das Formular der Entscheidung](docs/de/documents.md#das-entscheidungsformular)).
+- Dem Modell werden nur die Unternehmen der eigenen Gruppe des Unternehmens genannt (die unter demselben obersten Mutterunternehmen), nicht jedes Unternehmen der Site: Ihm wurde gesagt, fremde Unternehmen, etwa die anderen Mandanten einer Buchhalterin, gehörten zur Gruppe, und ihre Namen und USt-IdNrn. wurden mit jedem Beleg gesendet ([Fakten des Belegs](docs/de/documents.md#fakten-des-belegs)).
+- Eine Entscheidung über eine Datei nennt sie im Kopf des Formulars und unter Das Dokument mit ihrem Dateinamen und verlinkt sie nur für jemanden, der sie öffnen darf; sie zeigte den zufälligen Schlüssel der Datei.
+- Jede Beschriftung eines Felds der DocTypes der App wird im Kontext ihres DocTypes übersetzt, sodass keine andere App daneben sie ändert: Das Feld Outcome hieß auf Deutsch „Ergebnis laut ERiC“, wo eine andere App denselben englischen Text übersetzt ([Übersetzungen](docs/de/development.md#übersetzungen)).
+- Das Formular einer Regel zeigt Auslöser, Aktion und Vorlage mit ihren Titeln und dem Schlüssel daneben, auch bei einer freigegebenen Regel; einen Ja-oder-Nein-Wert einer Bedingung als Wort; mehrere Werte einer Bedingung in einer Zeile, die die Zeile der Tabelle abschnitt; die Gruppe einer Bedingung unter einer Überschrift, die in ihre Spalte passt.
+- Die Liste der Entscheidungen gibt dem Dokument und dem Modus mit seiner Regel die Breite, die sie brauchen, und die Liste der Regeln dem Titel.
+- Der Schattenvergleich bringt seine Überschriften und das Urteil der Schwelle in seinen Spalten unter, das Urteil in kurzen Worten (bestanden, oder wie viele von wie vielen übereinstimmen); die Schwelle einer Regel zählt eine Schattenentscheidung in der Einzahl ([Schattenvergleich](docs/de/reports.md#schattenvergleich)).
+- Die Startregeln schreiben die Bemerkung eines Belegs ohne den Schlüssel einer Regel (`Bankgebühr, Banktransaktion {bank_transaction}, Automatisierungsbote`); der Beleg verweist auf die Entscheidung, die die Regel nennt. Unternehmen, die sie geladen haben, wird die neue Startversion angeboten. Was ein Dokument nicht angibt, heißt „Im Dokument nicht angegeben: …“ statt „Nicht bekannt: …“ ([Buchhaltungspaket](docs/de/accounting.md#startregeln)).
+- Der Modellschritt einer Entscheidung nennt seine Frage mit ihrem Titel, Schlüssel und Version daneben, und zeigt, was an das Modell gesendet wurde, zugeklappt und mit den Beschriftungen der Fakten.
 
 ## [0.9.0] - 2026-12-01
 
