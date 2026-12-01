@@ -100,11 +100,29 @@ class IntakeTestCase(EngineTestCase):
 		name = intake.upload_name(datetime.now(), frappe.generate_hash(length=6))
 		return self.folder(intake.upload_path(company, name) if company else f"{intake.INTAKE}/{name}")
 
-	def settle(self, folder: str) -> None:
-		"""Makes the files of a folder as old as if nothing had been added for an hour."""
-		frappe.db.set_value(
-			FILE, {"folder": folder}, "creation", add_to_date(now_datetime(), hours=-1), update_modified=False
+	def settle(self, folder: str, *order: str) -> None:
+		"""Makes the files of a folder as old as if nothing had been added for an hour, each a second after the one
+		before it in the order given (else the order they have), so that no two share a time."""
+		names = list(order) or frappe.get_all(
+			FILE, {"folder": folder}, pluck="name", order_by="creation, name"
 		)
+		start = add_to_date(now_datetime(), hours=-1)
+		for number, name in enumerate(names):
+			frappe.db.set_value(
+				FILE, name, "creation", add_to_date(start, seconds=number), update_modified=False
+			)
+
+	def tie(self, folder: str) -> list[str]:
+		"""Gives the files of a folder one and the same time and returns their names in the order of the lead:
+		by name, as the tie is broken."""
+		frappe.db.set_value(
+			FILE,
+			{"folder": folder},
+			"creation",
+			add_to_date(now_datetime(), hours=-1),
+			update_modified=False,
+		)
+		return sorted(frappe.get_all(FILE, {"folder": folder}, pluck="name"))
 
 	def document(self, name: str):
 		return frappe.get_doc(FILE, name)
@@ -223,18 +241,35 @@ class SettleTest(IntakeTestCase):
 		with self.scheduled():
 			first = make_file("1.pdf", folder)
 			second = make_file("2.xml", folder, INVOICE)
-		self.settle(folder)
+		self.settle(folder, first, second)
 		self.assertTrue(intake_site.applies(self.document(first)))
 		self.assertFalse(intake_site.applies(self.document(second)))
 		with self.scheduled() as scheduled:
 			engine._sweep_company(site_registry.registry(), self.company)
 		self.assertEqual([item for item in scheduled if item[0] == FILE], [("File", first, 1)])
 
+	def test_files_with_one_and_the_same_time_have_the_lowest_name_as_lead_everywhere(self):
+		folder = self.folder(f"{intake.INTAKE}/Hand {MARKER['value']}")
+		with self.scheduled():
+			for number in range(4):
+				make_file(f"{number}.pdf", folder, INVOICE if number % 2 else PDF)
+		lead, *members = self.tie(folder)
+		self.assertTrue(intake_site.applies(self.document(lead)))
+		self.assertEqual([intake_site.applies(self.document(name)) for name in members], [False] * 3)
+		self.assertEqual(intake_site._first_of(folder), lead)
+		with self.scheduled() as scheduled:
+			engine._sweep_company(site_registry.registry(), self.company)
+			engine._sweep_company(site_registry.registry(), self.company)
+		self.assertEqual([item for item in scheduled if item[0] == FILE], [("File", lead, 1)] * 2)
+		self.assertEqual(
+			json.loads(intake_site.provide(self.document(members[1]))["bundle_files"])[0]["file"], lead
+		)
+
 	def test_a_file_added_late_keeps_the_bundle_waiting(self):
 		folder = self.folder(f"{intake.INTAKE}/Hand {MARKER['value']}")
 		with self.scheduled():
 			first = make_file("1.pdf", folder)
-		self.settle(folder)
+		self.settle(folder, first)
 		with self.scheduled():
 			make_file("2.xml", folder, INVOICE)
 		self.assertFalse(intake_site.applies(self.document(first)))
@@ -270,7 +305,7 @@ class SweepTest(IntakeTestCase):
 		with self.scheduled():
 			mine = make_file("1.pdf", self.folder(f"{intake.INTAKE}/{self.company}"))
 			theirs = make_file("2.pdf", self.folder(f"{intake.INTAKE}/{self.other}/March"))
-		self.settle(f"{intake.INTAKE}/{self.other}/March")
+		self.settle(f"{intake.INTAKE}/{self.other}/March", theirs)
 		self.assertEqual(self.missed(), [mine])
 		self.assertEqual(self.missed(self.other), [theirs])
 
@@ -278,8 +313,8 @@ class SweepTest(IntakeTestCase):
 		folder = self.folder(f"{intake.INTAKE}/Maerz {MARKER['value']}")
 		with self.scheduled():
 			first = make_file("1.pdf", folder)
-			make_file("2.xml", folder, INVOICE)
-		self.settle(folder)
+			second = make_file("2.xml", folder, INVOICE)
+		self.settle(folder, first, second)
 		self.assertEqual(self.missed(), [first])
 
 

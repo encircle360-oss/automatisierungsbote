@@ -36,7 +36,7 @@ For the sweep the trigger names a query (`Trigger.missed`): the files that arriv
 
 ## Bundles
 
-Files that arrive together are one case, not several: a PDF and a separate XML of the same invoice are one document. A bundle has no record of its own. It is the sub-folder and the files in it, and the **lead** is the first file of the folder by the time it was made and then its name. Only the lead is a case; the evaluation reads the other files as its members and records them in the decision, so that one decision covers the bundle.
+Files that arrive together are one case, not several: a PDF and a separate XML of the same invoice are one document. A bundle has no record of its own. It is the sub-folder and the files in it, and the **lead** is the first file of the folder by the time it was made and then its name, so that of two files with exactly the same time the one with the lower name leads. The hook, the job and the sweep all order the folder this way, so a bundle has one lead and gets one decision. Only the lead is a case; the evaluation reads the other files as its members and records them in the decision, so that one decision covers the bundle.
 
 How files come to be in one folder:
 

@@ -11,7 +11,7 @@ Files arrive in the folder "Incoming Documents" of the file manager. Below it:
 - "To Clarify" holds what the intake could not place; nothing in it is a case.
 
 A bundle has no record of its own: it is the folder and the files in it. The first file of the folder, by the time it
-was made and then its name, is the lead, and the lead is the document the evaluation is about; the other files are
+was made and then its name (the lowest name when two files have one and the same time), is the lead, and the lead is the document the evaluation is about; the other files are
 read as members of its bundle (`read_bundle`)."""
 
 import json
