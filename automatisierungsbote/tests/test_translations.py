@@ -18,7 +18,11 @@ from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import pickers, starter, tax_accounts, transit
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
+from automatisierungsbote.packs.documents import checks as documents_checks
+from automatisierungsbote.packs.documents import comparison as documents_comparison
 from automatisierungsbote.packs.documents import intake, structure_templates
+from automatisierungsbote.packs.documents import plans as documents_plans
+from automatisierungsbote.packs.documents import starter as documents_starter
 from automatisierungsbote.records import drafts, presentation, reports, sheet
 
 APP = Path(__file__).resolve().parents[1]
@@ -108,12 +112,24 @@ def parameter_texts() -> set[str]:
 def starter_texts() -> set[str]:
 	"""The titles of the starter rules, the templates of their remarks and the warnings of the optional ones, which the
 	desk translates as it offers and loads them."""
-	return set(starter.TITLES.values()) | set(starter.REMARKS.values()) | set(starter.WARNINGS.values())
+	return (
+		set(starter.TITLES.values())
+		| set(starter.REMARKS.values())
+		| set(starter.WARNINGS.values())
+		| set(documents_starter.TEXTS)
+	)
 
 
 def presentation_texts() -> set[str]:
 	"""The texts a decision is presented with: the sentences of the core and those the packs give."""
-	return set(presentation.TEXTS) | set(accounting_views.TEXTS) | set(drafts.TEXTS)
+	return (
+		set(presentation.TEXTS)
+		| set(accounting_views.TEXTS)
+		| set(drafts.TEXTS)
+		| set(documents_checks.TEXTS)
+		| set(documents_comparison.TEXTS)
+		| set(documents_plans.TEXTS)
+	)
 
 
 def report_texts() -> set[str]:

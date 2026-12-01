@@ -103,9 +103,36 @@ class HooksTest(TestCase):
 	def test_a_decision_with_a_result_links_the_voucher_of_the_accounting_pack(self):
 		self.assertEqual(sorted(hooks.doc_events), ["*", "Automation Decision", "File"])
 		link = "automatisierungsbote.packs.accounting.site.link_decision"
+		invoice = "automatisierungsbote.packs.documents.actions_site.link_decision"
 		self.assertEqual(
-			hooks.doc_events["Automation Decision"], {"after_insert": [link], "on_update": [link]}
+			hooks.doc_events["Automation Decision"],
+			{"after_insert": [link, invoice], "on_update": [link, invoice]},
 		)
+
+	def test_the_custom_field_of_the_documents_pack_is_the_one_of_the_vouchers_on_the_purchase_invoice(self):
+		"""The decision a purchase invoice was drafted for: read only and not copied, made on install and migrate by
+		install.py like the fields of the accounting pack, and removed with the app."""
+		from automatisierungsbote.packs.documents import actions_site
+
+		self.assertEqual(list(actions_site.CUSTOM_FIELDS), ["Purchase Invoice"])
+		(field,) = actions_site.CUSTOM_FIELDS["Purchase Invoice"]
+		self.assertEqual(
+			field,
+			{
+				"fieldname": "automation_decision",
+				"label": "Automation Decision",
+				"fieldtype": "Link",
+				"options": "Automation Decision",
+				"read_only": 1,
+				"no_copy": 1,
+				"print_hide": 1,
+				"insert_after": "remarks",
+			},
+		)
+		source = (APP / "install.py").read_text(encoding="utf-8")
+		for call in ("make_custom_fields", "remove_custom_fields"):
+			self.assertIn(f"actions_site.{call}()", source)
+		self.assertEqual(source.count("actions_site.make_custom_fields()"), 2)
 
 	def test_a_file_that_cannot_be_placed_moves_to_to_clarify_when_it_is_inserted(self):
 		self.assertEqual(

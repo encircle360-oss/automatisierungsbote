@@ -20,7 +20,11 @@ DOCTYPES = (
 	"Bank Posting Stop Counterparty",
 )
 # The custom fields of the accounting pack: the decision a voucher was posted for.
-CUSTOM_FIELDS = ("Journal Entry-automation_decision", "Payment Entry-automation_decision")
+CUSTOM_FIELDS = (
+	"Journal Entry-automation_decision",
+	"Payment Entry-automation_decision",
+	"Purchase Invoice-automation_decision",
+)
 # The indexes the party of a counterparty is looked up by, made without a Property Setter.
 BANK_ACCOUNT_INDEXES = ("iban_index", "bank_account_no_index")
 # The indexes the earlier rows of a counterparty are looked up by.
