@@ -46,13 +46,16 @@ def make_file(name: str, folder: str, content: bytes = PDF, **values) -> str:
 
 
 QUEUE = "Attachment Queue"
+MADE_ENTRIES: list[tuple[str, str]] = []
 
 
 def make_entry(
-	name: str = "q.pdf", content: bytes = PDF, document_type: str = "Purchase Invoice"
+	name: str = "q.pdf", content: bytes | None = None, document_type: str = "Purchase Invoice"
 ) -> tuple[str, str]:
 	"""A file as the framework's upload makes it: a File in the Attachments folder, then an entry of the upload queue
-	that attaches it to itself. Returns the entry and its File."""
+	that attaches it to itself. Its content is its own, since the framework attaches a file to an entry by its URL and
+	files of one content share one. Returns the entry and its File."""
+	content = content or invented.pdf([f"Rechnung {name} {frappe.generate_hash(length=8)}"])
 	file = frappe.get_doc(
 		{
 			"doctype": FILE,
@@ -65,6 +68,7 @@ def make_entry(
 	entry = frappe.get_doc(
 		{"doctype": QUEUE, "document_type": document_type, "source_file": file.file_url}
 	).insert()
+	MADE_ENTRIES.append((entry.name, file.name))
 	return entry.name, file.name
 
 
@@ -447,6 +451,22 @@ class UploadTest(IntakeTestCase):
 
 class QueueTest(IntakeTestCase):
 	"""The waiting entries of Frappe's upload queue for a Purchase Invoice are cases like files in the intake."""
+
+	def setUp(self):
+		super().setUp()
+		self.addCleanup(self.remove_entries)
+
+	@staticmethod
+	def remove_entries() -> None:
+		"""An evaluation commits, so the rollback of the test does not take what it made: the entries, their files and the
+		decisions about them are removed here, so that no sweep of another test finds them."""
+		while MADE_ENTRIES:
+			entry, file = MADE_ENTRIES.pop()
+			frappe.db.delete(DECISION, {"subject_type": FILE, "subject": file})
+			if frappe.db.exists(QUEUE, entry):
+				frappe.delete_doc(QUEUE, entry, ignore_permissions=True, force=True)
+			if frappe.db.exists(FILE, file):
+				frappe.delete_doc(FILE, file, ignore_permissions=True, force=True)
 
 	def test_a_waiting_entry_is_scheduled_like_a_file_in_the_intake_with_the_company_chosen_the_same_way(
 		self,
