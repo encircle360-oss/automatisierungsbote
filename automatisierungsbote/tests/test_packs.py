@@ -9,7 +9,7 @@ from unittest import TestCase
 from automatisierungsbote.core.evaluation import ENGINE_EVENTS
 from automatisierungsbote.core.registry import FactType, Kind, ParameterType, Registry, build
 from automatisierungsbote.packs import PACKS, accounting
-from automatisierungsbote.packs.accounting import labels, site
+from automatisierungsbote.packs.accounting import candidates_site, labels, site
 from automatisierungsbote.packs.accounting.actions import ACTIONS
 from automatisierungsbote.packs.accounting.actions.account_posting import ACCOUNT_POSTING
 from automatisierungsbote.packs.accounting.actions.direct_debit_return import DIRECT_DEBIT_RETURN
@@ -19,6 +19,7 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import INVOIC
 from automatisierungsbote.packs.accounting.actions.liability_payment import LIABILITY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
 from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
+from automatisierungsbote.packs.accounting.candidates import CANDIDATE_FACTS
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS, INVOICE_CHECKS
 from automatisierungsbote.packs.accounting.plans import PLACEHOLDERS
 from automatisierungsbote.packs.accounting.reading import FACTS
@@ -50,7 +51,7 @@ class AccountingDeclarationsTest(TestCase):
 
 	def test_the_names_it_declares(self):
 		self.assertEqual(self.registry.names(Kind.TRIGGER), ("bank.transaction_submitted",))
-		self.assertEqual(self.registry.names(Kind.FACT_PROVIDER), ("bank.transaction",))
+		self.assertEqual(self.registry.names(Kind.FACT_PROVIDER), ("bank.candidates", "bank.transaction"))
 		self.assertEqual(self.registry.names(Kind.ACTION), tuple(sorted((*ACTIONS, labels.LABEL))))
 		self.assertEqual(
 			self.registry.names(Kind.CHECK),
@@ -80,10 +81,12 @@ class AccountingDeclarationsTest(TestCase):
 
 	def test_the_facts_of_the_trigger(self):
 		self.assertEqual(
-			self.registry.facts("bank.transaction_submitted"), tuple(sorted(FACTS, key=lambda fact: fact.key))
+			self.registry.facts("bank.transaction_submitted"),
+			tuple(sorted((*FACTS, *CANDIDATE_FACTS), key=lambda fact: fact.key)),
 		)
 		self.assertEqual(self.registry.fact_types("bank.transaction_submitted")["amount"], FactType.NUMBER)
 		self.assertIs(self.registry.fact_provider("bank.transaction").provide, site.provide)
+		self.assertIs(self.registry.fact_provider("bank.candidates").provide, candidates_site.provide)
 
 	def test_a_form_offers_the_directions_and_links_the_facts_that_name_a_document(self):
 		facts = {fact.key: fact for fact in self.registry.facts("bank.transaction_submitted")}
