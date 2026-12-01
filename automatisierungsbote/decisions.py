@@ -172,7 +172,7 @@ def record_by_hand(
 	triggers = registry.triggers_of(subject_type)
 	document = frappe.get_doc(subject_type, subject)
 	collected = collect_facts(registry, triggers, document)
-	company = document.get(triggers[0].company_field if triggers else "company")
+	company = triggers[0].company_in(document) if triggers else document.get("company")
 	decision = Decision.by_hand(
 		Subject(subject_type, subject),
 		next_generation(rows),

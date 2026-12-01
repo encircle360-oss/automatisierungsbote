@@ -1308,3 +1308,10 @@ Drop the files here or choose them.,Ziehen Sie die Dateien hierher oder wählen 
 {0} files chosen,{0} Dateien gewählt
 {0} documents uploaded.,{0} Belege hochgeladen.
 The upload failed.,Das Hochladen ist fehlgeschlagen.
+Second Model,Zweites Modell
+A second model that is asked every reading as well; an answer then counts only when both models agree.,"Ein zweites Modell, dem jede Lesung ebenfalls gestellt wird; eine Antwort zählt dann nur, wenn beide Modelle übereinstimmen."
+"The Flow Model, or both when the company names a second one, as title and model id.","Das Flow Model, oder beide, wenn die Firma ein zweites nennt, mit Titel und Modell-ID."
+The second model must be another Flow Model than the first.,Das zweite Modell muss ein anderes Flow Model sein als das erste.
+Reading,Lesung
+Readings,Lesungen
+Repairs,Reparaturen

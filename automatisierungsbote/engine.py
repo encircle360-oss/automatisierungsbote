@@ -49,7 +49,7 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 	model_of,
 )
 from automatisierungsbote.core.canonical import freeze
-from automatisierungsbote.core.decision import Decision, Subject
+from automatisierungsbote.core.decision import Decision, StoredCall, Subject
 from automatisierungsbote.core.evaluation import (
 	ENGINE_EVENTS,
 	FAILURE_CODES,
@@ -63,12 +63,12 @@ from automatisierungsbote.core.evaluation import (
 	log_line,
 	withheld,
 )
-from automatisierungsbote.core.jobs import exhausted, job_limits
+from automatisierungsbote.core.jobs import exhausted, job_limits, model_seconds
 from automatisierungsbote.core.lifecycle import Mode, RuleState
-from automatisierungsbote.core.outcome import Outcome
+from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.questions import TIMEOUT_LIMIT
 from automatisierungsbote.core.recheck import differs, rechecked
-from automatisierungsbote.core.registry import Kind, Registry, Trigger
+from automatisierungsbote.core.registry import MAX_READINGS, Kind, Registry, Trigger
 from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import RuleRef, condition_fact_types
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
@@ -132,7 +132,13 @@ ATTEMPTS_SECONDS = 86400
 count is kept: after a day the sweep takes the document up again."""
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
-SETTINGS_FIELDS = ("evaluation_enabled", "evaluate_from", "automatic_allowed", "model_steps_allowed")
+SETTINGS_FIELDS = (
+	"evaluation_enabled",
+	"evaluate_from",
+	"automatic_allowed",
+	"model_steps_allowed",
+	"second_model",
+)
 
 # Savepoints of the steps of the job, the hook and the sweep.
 HOOK = "automatisierungsbote_hook"
@@ -259,10 +265,11 @@ def _enqueue_after_commit(subject_type: str, subject: str, generation: int) -> N
 
 
 def _longest_call(registry: Registry) -> int:
-	"""The seconds of the longest call a prompt template of the registry may take; 0 without a template."""
+	"""The seconds the model calls of one evaluation may take in all, at most: for each prompt template the time limit
+	of its call for each of its readings and each of the models a company may name; 0 without a template."""
 	return max(
 		(
-			entry.declaration.timeout_seconds
+			model_seconds(entry.declaration.timeout_seconds, len(entry.declaration.effective_readings()))
 			for entry in registry.entries(Kind.PROMPT_TEMPLATE)
 			if entry.declaration is not None
 		),
@@ -272,11 +279,11 @@ def _longest_call(registry: Registry) -> int:
 
 def _job_limits() -> tuple[str, int]:
 	"""The queue and the timeout of an evaluation job. A registry that cannot be read gives the longest limit a call
-	may have, so that the job is not stopped in the middle of a call."""
+	may have for each reading and each model, so that the job is not stopped in the middle of a call."""
 	try:
 		longest = _longest_call(site_registry.registry())
 	except Exception:
-		longest = TIMEOUT_LIMIT
+		longest = model_seconds(TIMEOUT_LIMIT, MAX_READINGS)
 	return job_limits(longest)
 
 
@@ -388,7 +395,9 @@ def _evaluate(subject_type: str, subject: str, generation: int) -> str | None:
 	if scope is None:
 		return None
 	with _as(scope.user):
-		evaluated = _evaluated(registry, scope, generation, ask=True)
+		evaluated = _evaluated(
+			registry, scope, generation, ask=True, previous=_earlier_call(subject_type, subject)
+		)
 		return _decide(registry, evaluated, scope.company, key)
 
 
@@ -436,10 +445,14 @@ def _scope(registry: Registry, subject_type: str, subject: str, generation: int,
 	return _Scope(subject_type, subject, document, triggers, company, settings, user)  # type: ignore[arg-type]
 
 
-def _evaluated(registry: Registry, scope: _Scope, generation: int, *, ask: bool) -> Evaluated:
+def _evaluated(
+	registry: Registry, scope: _Scope, generation: int, *, ask: bool, previous: StoredCall | None = None
+) -> Evaluated:
 	"""The evaluation of a document in its scope, as the acting user; without `ask`, the case has no way to ask a
-	model, so that a model step of the evaluation gets no answer and nothing reaches a model."""
+	model, so that a model step of the evaluation gets no answer and nothing reaches a model. `previous` is the model
+	call of an earlier decision about the document, whose readings are used again where they still fit."""
 	model = model_of(scope.company) or ""
+	second = scope.settings.second_model or ""  # type: ignore[attr-defined]
 	case = Case(
 		subject=Subject(scope.subject_type, scope.subject),
 		generation=generation,
@@ -450,11 +463,27 @@ def _evaluated(registry: Registry, scope: _Scope, generation: int, *, ask: bool)
 		company=scope.company,
 		ask=partial(flow_adapter.ask, model, scope.user) if ask else None,
 		model_steps_allowed=bool(scope.settings.model_steps_allowed),  # type: ignore[attr-defined]
+		second_model=flow_adapter.identity(second),
+		second_ask=partial(flow_adapter.ask, second, scope.user) if ask and second else None,
+		previous=previous,
 	)
 	key = _key(scope.subject_type, scope.subject)
 	return evaluate_case(
 		case, registry, _released_rules(registry, scope.company, scope.triggers), partial(_step, key)
 	)
+
+
+def _earlier_call(subject_type: str, subject: str) -> StoredCall | None:
+	"""The model call of the latest decision about the document that made one, for the readings an evaluation may use
+	again; None when there is none or it does not read."""
+	found = frappe.get_all(
+		DECISION,
+		filters={"subject_type": subject_type, "subject": subject, "prompt_template": ["is", "set"]},
+		fields=["canonical_json"],
+		order_by="generation desc",
+		limit=1,
+	)
+	return StoredCall.from_json(found[0].canonical_json) if found else None
 
 
 def _step(key: str, step: str, call: Callable[[], object]) -> object:
@@ -935,8 +964,8 @@ RECHECK_FIELDS = (
 def _recheck(registry: Registry, row) -> str:
 	"""Evaluates the document of an open decision again without writing, and records the next generation through
 	the same path as the job only when the result differs in substance. A decision or document another request
-	holds, such as a person confirming it, is skipped; a case that would need a model step is left to a person,
-	and nothing asks a model."""
+	holds, such as a person confirming it, is skipped. Nothing asks a model: a model step is evaluated again from the
+	readings the stored decision kept, and a case that would need a reading it lacks is left to a person."""
 	key = _key(row.subject_type, row.subject)
 	fields = frappe.db.get_value(
 		DECISION, row.name, list(RECHECK_FIELDS), as_dict=True, for_update=True, skip_locked=True
@@ -953,8 +982,11 @@ def _recheck(registry: Registry, row) -> str:
 	if scope is None:
 		return SKIPPED
 	with _as(scope.user):
-		evaluated = _evaluated(registry, scope, generation, ask=False)
-		if evaluated.decision.model_call is not None:
+		evaluated = _evaluated(
+			registry, scope, generation, ask=False, previous=StoredCall.from_json(fields.canonical_json)
+		)
+		call = evaluated.decision.model_call
+		if call is not None and call.answer != ModelAnswer.VALID:
 			return SKIPPED
 		changed = differs(fields.canonical_json, evaluated.decision)
 		if changed is not True:

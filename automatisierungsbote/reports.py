@@ -115,14 +115,16 @@ def _result(columns: list, rows: list, cut: bool, notice: str = NOTICE):
 
 def _dated_types() -> dict[str, str]:
 	"""The document types that triggers of the packs react to, with the date field each trigger names, where the
-	document type has that field."""
+	document type has that field and the trigger reads the date from it. A trigger that computes the date of its
+	document (`date_of`) has no field a query can read, so the decisions about its documents are dated by the day they
+	were made, as those of a document type without a date field are."""
 	found: dict[str, str] = {}
 	registry = site_registry.registry()
 	for name in registry.names(Kind.TRIGGER):
 		trigger = registry.trigger(name)
 		if trigger.document_type in found or not frappe.db.exists("DocType", trigger.document_type):
 			continue
-		if frappe.get_meta(trigger.document_type).has_field(trigger.date_field):
+		if trigger.date_of is None and frappe.get_meta(trigger.document_type).has_field(trigger.date_field):
 			found[trigger.document_type] = trigger.date_field
 	return found
 

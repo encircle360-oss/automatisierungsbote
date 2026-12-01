@@ -270,6 +270,38 @@ function presentation_html(frm, view) {
 	);
 }
 
+// The readings of the call as the canonical form keeps them: reading, model, duration, whether it was a valid answer
+// or why not, the repairs of a tolerant record, and the raw answer.
+function readings_html(frm) {
+	let readings = [];
+	try {
+		readings = JSON.parse(frm.doc.canonical_json || "null").model_call.readings || [];
+	} catch (error) {
+		return "";
+	}
+	if (!readings.length) {
+		return "";
+	}
+	const row_html = (item) => {
+		const outcome = item.answer === "valid" ? __("Valid") : __("No Answer");
+		const why = item.reason ? ` (${item.reason}${item.detail ? `: ${item.detail}` : ""})` : "";
+		const repairs = (item.repairs || []).join(", ");
+		return (
+			`<tr><td>${e(item.reading)}</td><td>${e(item.model)}</td><td class="abote-amount">${e(item.duration_ms)}</td>` +
+			`<td>${e(outcome + why)}</td><td>${e(repairs)}</td><td><pre>${e(item.raw_answer)}</pre></td></tr>`
+		);
+	};
+	const head_html =
+		`<thead><tr><th scope="col">${e(__("Reading"))}</th><th scope="col">${e(__("Model"))}</th>` +
+		`<th scope="col">${e(__("Duration in Milliseconds"))}</th><th scope="col">${e(__("Model Answer"))}</th>` +
+		`<th scope="col">${e(__("Repairs"))}</th><th scope="col">${e(__("Raw Answer"))}</th></tr></thead>`;
+	const body_html = readings.map(row_html).join("");
+	return (
+		`<h6>${e(__("Readings"))}</h6>` +
+		`<table class="table table-sm table-bordered">${head_html}<tbody>${body_html}</tbody></table>`
+	);
+}
+
 function model_step_html(frm) {
 	if (!frm.doc.prompt_template) {
 		return "";
@@ -280,6 +312,7 @@ function model_step_html(frm) {
 		`<p>${e(frm.doc.prompt_template)} v${e(frm.doc.template_version || "")}, ${e(frm.doc.model || "")}: ${e(__(frm.doc.model_answer || ""))}</p>`,
 		`<h6>${e(__("Facts Sent"))}</h6>`,
 		facts_html,
+		readings_html(frm),
 		`<h6>${e(__("Raw Answer"))}</h6>`,
 		`<pre>${e(frm.doc.raw_answer || "")}</pre>`,
 	].join("");
