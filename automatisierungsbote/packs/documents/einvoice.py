@@ -4,7 +4,7 @@ The syntaxes are the two the standard names: UN/CEFACT Cross Industry Invoice (C
 note. A file is either that XML or a PDF with such an XML embedded, as the hybrid formats carry it. `read` takes the
 bytes of a file and answers the structure or, for what is no e-invoice, None and the reason; it never raises.
 
-The structure has the sections of `SECTIONS` and `LISTS`; every value is a string and "" says the e-invoice does
+The structure is the one `schema.py` defines (its `SECTIONS` and `LISTS`); every value is a string and "" says the e-invoice does
 not carry it, so that a reading of the printed document can be compared with it field by field. Amounts and
 quantities are plain decimal numbers with their sign, dates are ISO dates, and the codes of the e-invoice are
 mapped to the words of `DOCUMENT_TYPES`, `VAT_CATEGORIES` and `PAYMENT_MEANS`.
@@ -21,6 +21,16 @@ from typing import NamedTuple
 from xml.parsers import expat
 
 from pypdf import PasswordType, PdfReader
+
+from automatisierungsbote.packs.documents.schema import (  # noqa: F401
+	DOCUMENT_TYPES,
+	LISTS,
+	PAYMENT_MEANS,
+	SECTION_LISTS,
+	SECTIONS,
+	VAT_CATEGORIES,
+	complete,
+)
 
 MAX_BYTES = 10 * 1024 * 1024
 """The largest file read: a PDF or an XML above it is not parsed."""
@@ -40,144 +50,6 @@ UBL = "UBL"
 # The names the hybrid formats give the XML they embed; any other embedded XML is looked at after these.
 KNOWN_NAMES = ("factur-x.xml", "zugferd-invoice.xml", "xrechnung.xml", "ubl-invoice.xml")
 
-ADDRESS = ("street", "address_line_2", "postcode", "city", "country")
-SECTIONS: dict[str, tuple[str, ...]] = {
-	"document": (
-		"number",
-		"issue_date",
-		"type",
-		"currency",
-		"buyer_reference",
-		"order_reference",
-		"contract_reference",
-		"preceding_invoice_number",
-		"preceding_invoice_date",
-		"delivery_date",
-		"period_start",
-		"period_end",
-	),
-	"seller": (
-		"name",
-		"trading_name",
-		*ADDRESS,
-		"vat_id",
-		"tax_number",
-		"registration",
-		"contact_name",
-		"email",
-		"phone",
-	),
-	"buyer": ("name", *ADDRESS, "vat_id", "customer_number"),
-	"addressee": ("kind", "name_as_printed", "evidence"),
-	"payee": ("name", "identifier"),
-	"delivery": ("name", *ADDRESS),
-	"payment": (
-		"means",
-		"status",
-		"status_text",
-		"mandate_reference",
-		"creditor_identifier",
-		"debited_iban",
-		"payment_reference",
-		"terms_text",
-		"due_date",
-		"discount_percent",
-		"discount_days",
-		"discount_amount",
-		"discount_date",
-	),
-	"totals": (
-		"sum_of_line_net",
-		"allowances",
-		"charges",
-		"total_net",
-		"total_vat",
-		"total_gross",
-		"prepaid",
-		"rounding",
-		"amount_due",
-	),
-}
-"""The sections of the structure and their fields. The addressee is what a reading decides, an e-invoice does not
-state it, so it stays empty here."""
-SECTION_LISTS: dict[str, dict[str, tuple[str, ...]]] = {
-	"document": {"notes": ("text",)},
-	"payment": {"accounts": ("iban", "bic", "account_holder", "bank_name", "role")},
-}
-"""The lists inside a section and the fields of their items."""
-LISTS: dict[str, tuple[str, ...]] = {
-	"vat_breakdown": ("category", "rate", "taxable_amount", "tax_amount", "exemption_reason"),
-	"lines": (
-		"position",
-		"item_name",
-		"description",
-		"seller_item_number",
-		"quantity",
-		"unit",
-		"unit_net_price",
-		"allowance_amount",
-		"charge_amount",
-		"line_net_amount",
-		"vat_rate",
-		"vat_category",
-		"period_start",
-		"period_end",
-		"order_line_reference",
-	),
-	"uncertain": ("field", "note"),
-}
-"""The lists of the structure and the fields of their items. `uncertain` is what a reading doubts, an e-invoice
-has none."""
-
-# UNTDID 1001 document type codes -> the word of the structure; any other code is "other".
-DOCUMENT_TYPES = {
-	"380": "invoice",
-	"389": "invoice",
-	"326": "invoice",
-	"383": "invoice",
-	"386": "invoice",
-	"751": "invoice",
-	"384": "correction",
-	"381": "credit_note",
-	"261": "credit_note",
-	"262": "credit_note",
-	"296": "credit_note",
-	"308": "credit_note",
-	"81": "credit_note",
-	"83": "credit_note",
-	"532": "credit_note",
-	"325": "proforma",
-}
-# UNTDID 5305 VAT category codes -> the word of the structure; a code that is not here stays empty.
-VAT_CATEGORIES = {
-	"S": "standard",
-	"L": "standard",
-	"M": "standard",
-	"Z": "zero",
-	"E": "exempt",
-	"AE": "reverse_charge",
-	"K": "intra_community",
-	"G": "export",
-	"O": "not_subject",
-}
-# UNTDID 4461 payment means codes -> how the invoice is paid. A code that is not here ("not defined", "mutually
-# defined", a standing agreement, clearing between partners) says nothing, and `means_undefined` of the meta data
-# records that the invoice carried codes but none of them says it.
-PAYMENT_MEANS = {
-	"2": "transfer",
-	"3": "direct_debit",
-	"10": "cash",
-	"20": "other",
-	"30": "transfer",
-	"31": "transfer",
-	"42": "transfer",
-	"48": "card",
-	"49": "direct_debit",
-	"54": "card",
-	"55": "card",
-	"58": "transfer",
-	"59": "direct_debit",
-}
 # UN/ECE Recommendation 20 codes that name the same unit as another one: the piece is H87, EA, NAR, XPP and C62.
 UNIT_GROUPS = {"H87": "C62", "EA": "C62", "NAR": "C62", "XPP": "C62"}
 
@@ -205,27 +77,6 @@ def unit_group(code: str) -> str:
 	"""The code of the unit group a UN/ECE unit code belongs to, so that H87 and EA compare equal to C62."""
 	code = code.strip().upper()
 	return UNIT_GROUPS.get(code, code)
-
-
-def _block(partial: dict | None, fields: dict[str, tuple[str, ...]] | tuple[str, ...], lists=None) -> dict:
-	partial = partial or {}
-	block = {field: str(partial.get(field) or "") for field in fields}
-	for name, item in (lists or {}).items():
-		block[name] = [_block(entry, item) for entry in partial.get(name) or []]
-	return block
-
-
-def complete(partial: dict | None = None) -> dict:
-	"""`partial` brought to the full structure: a missing value is "", a missing list empty and an unknown key
-	dropped."""
-	partial = partial or {}
-	structure: dict = {
-		section: _block(partial.get(section), fields, SECTION_LISTS.get(section))
-		for section, fields in SECTIONS.items()
-	}
-	for name, fields in LISTS.items():
-		structure[name] = [_block(entry, fields) for entry in partial.get(name) or []]
-	return structure
 
 
 def read(content: bytes) -> Result:
