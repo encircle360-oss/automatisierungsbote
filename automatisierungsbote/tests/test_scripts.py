@@ -46,6 +46,9 @@ class MarkupTest(TestCase):
 	def test_the_list_asks_once_per_page_and_never_per_row(self):
 		source = (DOCTYPE / "automation_decision_list.js").read_text(encoding="utf-8")
 		calls = re.compile(r"frappe\s*\.call\(")
-		self.assertEqual(len(calls.findall(source)), 1)
+		# One call for the summaries of each page, and one for the note of the setups that changed lately, which the
+		# list asks once when it is opened.
+		self.assertEqual(len(calls.findall(source)), 2)
+		self.assertEqual(source.count("automatisierungsbote.model_setup.recent_changes"), 1)
 		self.assertIn("refresh(listview)", source)
 		self.assertIsNone(calls.search(source.split("formatters:")[1].split("refresh(listview)")[0]))
