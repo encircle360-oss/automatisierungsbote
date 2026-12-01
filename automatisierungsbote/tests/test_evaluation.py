@@ -31,8 +31,10 @@ from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.questions import (
 	Choice,
 	Classification,
+	Evidence,
 	Extraction,
 	Field,
+	Image,
 	Question,
 	QuestionKind,
 	RawAnswer,
@@ -1008,3 +1010,80 @@ class ConstantsTest(TestCase):
 			FAILURE_CODES, frozenset({"fact_provider_failed", "rule_invalid", "execution_failed"})
 		)
 		self.assertEqual(PREVIEW_CHECK, "engine.preview")
+
+
+class EvidenceAndImagesTest(TestCase):
+	PAGES = (Image(1, "image/png", b"\x89PNG invented one"), Image(2, "image/png", b"\x89PNG invented two"))
+
+	def template(self, **changes):
+		values = {
+			"answer": Choice(fact=REFERENCE, evidence=Evidence((DESCRIPTION,), none=("none",))),
+			"required": (DESCRIPTION,),
+		}
+		return PromptTemplate("party.kind", 1, (DESCRIPTION, REFERENCE), render, **(values | changes))
+
+	def run_with(self, text, template=None, **options):
+		registry = make_registry(
+			template=template or self.template(),
+			bank=lambda document: {
+				DESCRIPTION: document.description,
+				REFERENCE: ("RE-1", "RE-2", "none"),
+			},
+		)
+		return ask([released(rule(model_step=STEP))], Stub(text), registry=registry, **options)
+
+	def test_the_question_carries_the_evidence_the_template_declares_and_a_found_quote_is_valid(self):
+		reply = '{"answer": "RE-2", "evidence": {"source": "bank.description", "quote": "Quorvex"}}'
+		evaluated, stub = self.run_with(reply)
+		(question,) = stub.questions
+		self.assertEqual(question.evidence, Evidence((DESCRIPTION,), none=("none",)))
+		decision = evaluated.decision
+		self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
+		self.assertEqual(decision.facts["party_kind"], "RE-2")
+		self.assertEqual(decision.facts["party_kind.evidence_quote"], "Quorvex")
+		self.assertEqual(decision.model_call.question["evidence"]["sources"], [DESCRIPTION])
+
+	def test_a_quote_that_is_not_in_the_fact_is_no_answer_with_the_detail_evidence_not_found(self):
+		reply = '{"answer": "RE-2", "evidence": {"source": "bank.description", "quote": "Invented words"}}'
+		evaluated, _stub = self.run_with(reply)
+		self.assertEqual(evaluated.decision.model_call.answer, ModelAnswer.NO_ANSWER)
+		self.assertEqual(evaluated.decision.reasons[-1], Reason("model_answer_invalid", "evidence_not_found"))
+		self.assertNotIn("party_kind", evaluated.decision.facts)
+
+	def test_a_none_value_needs_no_evidence(self):
+		evaluated, _stub = self.run_with('{"answer": "none", "evidence": null}')
+		self.assertEqual(evaluated.decision.facts["party_kind"], "none")
+
+	def test_a_template_sends_images_and_the_decision_records_hash_and_page_only(self):
+		template = self.template(images=lambda facts: self.PAGES)
+		evaluated, stub = self.run_with('{"answer": "none", "evidence": null}', template=template)
+		(question,) = stub.questions
+		self.assertEqual(question.images, self.PAGES)
+		recorded = evaluated.decision.model_call.question["images"]
+		self.assertEqual([item["page"] for item in recorded], [1, 2])
+		self.assertEqual([item["sha256"] for item in recorded], [page.sha256 for page in self.PAGES])
+		self.assertNotIn("invented", repr(evaluated.decision.model_call))
+
+	def test_images_are_built_from_what_is_sent(self):
+		seen = []
+
+		def pages(facts):
+			seen.append(dict(facts))
+			return self.PAGES
+
+		def redact(facts):
+			return {**facts, DESCRIPTION: "redacted"}
+
+		self.run_with(
+			'{"answer": "none", "evidence": null}', template=self.template(images=pages, redact=redact)
+		)
+		self.assertEqual(seen[0][DESCRIPTION], "redacted")
+
+	def test_images_that_cannot_be_built_ask_nothing(self):
+		def failing(facts):
+			raise RuntimeError("no pages")
+
+		for images in (failing, lambda facts: "pages"):
+			evaluated, stub = self.run_with("{}", template=self.template(images=images))
+			self.assertEqual(stub.questions, [])
+			self.assertEqual(evaluated.decision.reasons[-1], Reason("model_prompt_failed", "images"))

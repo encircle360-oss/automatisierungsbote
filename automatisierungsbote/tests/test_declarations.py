@@ -14,8 +14,10 @@ from automatisierungsbote.core.questions import (
 	TIMEOUT_SECONDS,
 	Choice,
 	Classification,
+	Evidence,
 	Extraction,
 	Field,
+	Image,
 	Many,
 	Record,
 )
@@ -648,6 +650,38 @@ class ValidationTest(TestCase):
 		):
 			with self.subTest(changes=changes):
 				self.assertRefused(PromptTemplate, "t", 1, (), render, **changes)
+
+
+class TemplateEvidenceAndImagesTest(TestCase):
+	def test_a_template_may_declare_images_and_evidence_for_facts_it_sends(self):
+		def pages(facts):
+			return [Image(1, "image/png", b"\x89PNG invented")]
+
+		template = PromptTemplate(
+			"t",
+			1,
+			("row_text", "options"),
+			render,
+			answer=Choice(fact="options", evidence=Evidence(("row_text",), none=("none",))),
+			images=pages,
+		)
+		self.assertIs(template.images, pages)
+		self.assertIsNone(PromptTemplate("plain", 1, (), render).images)
+
+	def test_evidence_may_only_be_taken_from_facts_the_template_sends(self):
+		with self.assertRaises(InvalidEntry):
+			PromptTemplate(
+				"t",
+				1,
+				("options",),
+				render,
+				answer=Choice(fact="options", evidence=Evidence(("row_text",))),
+			)
+
+	def test_the_images_of_a_template_are_a_function(self):
+		for images in ("pages", 3, [Image(1, "image/png", b"x")]):
+			with self.subTest(images=images), self.assertRaises(InvalidEntry):
+				PromptTemplate("t", 1, (), render, images=images)
 
 
 class ResultTest(TestCase):
