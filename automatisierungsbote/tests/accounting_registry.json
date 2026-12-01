@@ -37,7 +37,10 @@
 				"pending_fields": [
 					"docstatus",
 					"unallocated_amount"
-				]
+				],
+				"company_of": null,
+				"date_of": null,
+				"missed": null
 			}
 		},
 		{

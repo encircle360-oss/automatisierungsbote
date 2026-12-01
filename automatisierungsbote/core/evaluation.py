@@ -71,8 +71,9 @@ from automatisierungsbote.core.rules import (
 	validate_rule,
 )
 
-ENGINE_EVENTS = ("on_submit",)
-"""The document events the engine is hooked to; a trigger on another event never fires."""
+ENGINE_EVENTS = ("on_submit", "after_insert")
+"""The document events the engine is hooked to; a trigger on another event never fires. `after_insert` is for
+documents that are never submitted."""
 PREVIEW_CHECK = "engine.preview"
 """The check that fails when the action of the one matching rule builds no usable preview."""
 FAILURE_CODES = frozenset({"fact_provider_failed", "rule_invalid", "execution_failed"})
