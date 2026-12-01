@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 f56ede251eb9c36b333acb87c81450d818e22b346c6c5157ab49bacd6173c35d -->
+<!-- translated from docs/en/engine.md sha256 131b1e27b1e374a345cf8e574d23ae2102f153b33b211d8cd5d3d12e388b854c -->
 # Engine
 
 [English](../en/engine.md)
@@ -45,6 +45,8 @@ Passt keine deterministische Regel, ist eine Gegenprobe eine Regel mit Modellsch
 ### Regeln, die auf dieselbe Antwort warten
 
 Mehrere Regeln mit Modellschritt können auf dieselbe Antwort warten, wie die Startregeln für die Klassen einer Wahl ([Klassen einer Wahl](accounting.md#klassen-einer-wahl)). Wo keine deterministische Regel zutrifft und jede Regel, die zutrifft oder zutreffen könnte, einen Modellschritt mit derselben Vorlage, derselben Vorlagenversion und demselben Namen für ihre Antwort hat und mindestens eine auf die Antwort wartet, stellt die Engine eine Frage: Die erste von ihnen in der Reihenfolge der Regeln (Schlüssel, dann Version) wird gefragt, und jede von ihnen wird auf den Fakten mit der Antwort erneut ausgewertet. Genau eine, die jetzt zutrifft, ist die Regel des Falls; trifft keine zu, bleibt der Fall ohne Regel, treffen mehrere zu, bleibt er bei einer Person (`several_rules_match`), wie bei allen Regeln. Eine Gegenprobe unter ihnen ist hier eine Regel wie die anderen: Es wurde nichts vorgeschlagen, ihre Antwort bestätigt also nichts (`<Antwort als>.confirms_proposal` ist falsch). Die Schwelle der Regel, die entscheidet, gilt, mit `gate_not_met_for_models`, wo sie nicht erfüllt ist. Regeln mit verschiedenen Schritten werden nicht gemeinsam gefragt, und ein Fall wird höchstens einmal gefragt.
+
+Eine Regel mit Modellschritt im Modus Schatten, die keine Gegenprobe ist, misst nur und ändert so nie, was die anderen Regeln entscheiden (`evaluate_case`): Der Fall wird zuerst ohne solche Regeln ausgewertet, und nur wenn das nichts ergibt (keine Regel trifft zu oder könnte zutreffen), werden sie ausgewertet, neben den Regeln ohne Modellschritt und ohne die anderen Regeln mit einem, mit einer Frage, die nicht noch einmal gestellt wird, wo eine Regel in einem anderen Modus sie schon gestellt hat. Ihre Entscheidung ist eine Schattenentscheidung. Wo eine andere Regel ein Ergebnis hat, werden die messenden Regeln nicht gefragt, und die Entscheidung ist genau die ohne sie. Eine Regel im Modus Schatten ohne Modellschritt und eine Gegenprobe im Modus Schatten nehmen weiter teil wie zuvor: Sie sind Treffer wie jede andere, und eine Gegenprobe im Schatten ersetzt einen Vorschlag, den sie bestätigt, durch ihre Schattenentscheidung.
 
 ### Was einen Auftrag begrenzt
 

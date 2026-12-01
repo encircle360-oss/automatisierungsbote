@@ -709,11 +709,47 @@ def _cross_check(
 	return _Crossed(facts, asked.call, tuple(reasons), not detail, detail, preview)
 
 
+def _quiet(released: ReleasedRule) -> bool:
+	"""Whether a rule only measures: in the mode Shadow, with a model step that is no cross-check."""
+	rule = released.rule
+	return (
+		released.mode == Mode.SHADOW
+		and rule is not None
+		and rule.model_step is not None
+		and not rule.cross_check
+	)
+
+
 def evaluate_case(
 	case: Case, registry: Registry, rules: Sequence[ReleasedRule], guard: Guard = isolated
 ) -> Evaluated:
-	"""The decision of one case; it never raises for anything a pack, a stored rule or the model adapter does."""
+	"""The decision of one case; it never raises for anything a pack, a stored rule or the model adapter does.
+
+	A rule that only measures (`_quiet`) never changes what the other rules decide, what a person sees or what is
+	booked. The case is evaluated without such rules first; only when that leaves nothing (no rule matches or could
+	match) are they evaluated, beside the rules without a model step but without the other rules with one, which have
+	had their say. They ask one question, which is not asked again where it was asked already, and their decision is
+	a shadow decision, which nobody is shown. Where another rule has a result, they are not asked."""
 	collected = collect_facts(registry, case.triggers, case.document, guard)
+	quiet = [item for item in rules if _quiet(item)]
+	if not quiet:
+		return _evaluate(case, registry, rules, guard, collected)
+	first = _evaluate(case, registry, [item for item in rules if item not in quiet], guard, collected)
+	if first.decision.outcome != Outcome.NONE:
+		return first
+	asked = first.decision.model_call
+	later = replace(case, previous=StoredCall.of(asked) if asked is not None else case.previous)
+	measuring = [item for item in rules if item in quiet or item.rule is None or item.rule.model_step is None]
+	return _evaluate(later, registry, measuring, guard, collected)
+
+
+def _evaluate(
+	case: Case,
+	registry: Registry,
+	rules: Sequence[ReleasedRule],
+	guard: Guard,
+	collected: Collected,
+) -> Evaluated:
 	reasons = [Reason("fact_provider_failed", name) for name in collected.failed]
 	names = {trigger.name for trigger in case.triggers}
 	evaluations: list[RuleEvaluation] = []
