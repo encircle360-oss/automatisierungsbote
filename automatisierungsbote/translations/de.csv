@@ -1646,3 +1646,4 @@ Try the Model Provider Again,Modellanbieter erneut versuchen
 "The provider of the model could not be reached or was busy.","Der Anbieter des Modells war nicht erreichbar oder ausgelastet."
 "Waiting for the provider of the model: the case is tried again by itself ({detail}).","Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail})."
 "The provider of the model could not be reached in every attempt ({detail}), so a person decides; Try the Model Provider Again in the settings of the company tries every such case again.","Der Anbieter des Modells war bei keinem Versuch erreichbar ({detail}), daher entscheidet eine Person; Modellanbieter erneut versuchen in den Einstellungen des Unternehmens versucht jeden solchen Fall erneut."
+payable account of the supplier,Verbindlichkeitenkonto des Lieferanten

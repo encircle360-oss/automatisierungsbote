@@ -198,6 +198,25 @@ class Taxes:
 	blockers: list[str] = field(default_factory=list)
 	by_rate: list[dict[str, str]] = field(default_factory=list)
 	item_templates: dict[str, str] = field(default_factory=dict)
+	posted: list[dict[str, str]] = field(default_factory=list)
+	"""What each tax account gets, as ERPNext works it out: the account, whether its row adds or deducts, and the
+	amount. Where the rates lie in item tax templates the rows themselves carry no rate, so this is what the decision
+	shows of the tax."""
+
+
+def _posted(rows: Sequence[Mapping[str, Any]], amounts: Mapping[str, Decimal]) -> list[dict[str, str]]:
+	"""The tax of each row of the template: the amount of its rate (by the rate its account carries), on its side; a
+	row whose rate no item has gets nothing and is left out."""
+	return [
+		{"account": str(row["account"]), "add_deduct": str(row["add_deduct"]), "amount": money(amount)}  # type: ignore[arg-type]
+		for row in rows
+		if (amount := amounts.get(site_values.rate_key(_decimal(row.get("rate")) or Decimal(0)))) is not None
+		and amount != 0
+	]
+
+
+def _net_of_items(items: Sequence[Mapping[str, Any]]) -> Decimal:
+	return sum((Decimal(str(item["amount"])) for item in items), Decimal(0))
 
 
 def _net_of_rate(items: Sequence[Mapping[str, Any]], rate: Decimal) -> Decimal:
@@ -241,15 +260,18 @@ def taxes(
 		kept = [row for row in rows if _decimal(row.get("rate")) == rate]
 		if len({row["add_deduct"] for row in kept}) != 2:
 			return Taxes([], None, (TAX_RATE_UNKNOWN, format(rate, "f")))
+		tax = {site_values.rate_key(rate): _cents(_net_of_items(items) * rate / 100)}
 		if by_item is None:
 			return Taxes(
-				[_row(row, charge_type=row["charge_type"], rate=row["rate"]) for row in kept], Decimal(0)
+				[_row(row, charge_type=row["charge_type"], rate=row["rate"]) for row in kept],
+				Decimal(0),
+				posted=_posted(kept, tax),
 			)
 		name = by_item.get(site_values.rate_key(rate))
 		if name is None:
 			return Taxes([], None, (ITEM_TAX_TEMPLATE_UNKNOWN, format(rate, "f")))
 		built = [_row(row, charge_type=row["charge_type"], rate=row["row_rate"]) for row in rows]
-		return Taxes(built, Decimal(0), None, [], [], {site_values.rate_key(rate): name})
+		return Taxes(built, Decimal(0), None, [], [], {site_values.rate_key(rate): name}, _posted(kept, tax))
 	return _domestic(rows, by_item, structure, items, sign, allowance)
 
 
@@ -280,6 +302,7 @@ def _domestic(
 			found.blockers.append(VAT_BREAKDOWN)
 		found.by_rate.append({"rate": key, "printed": money(printed), "worked": money(worked)})  # type: ignore[arg-type]
 		found.vat = (found.vat or Decimal(0)) + worked
+		found.posted += _posted([template_row], {key: worked})
 		if by_item is None:
 			found.rows.append(_row(template_row, charge_type="Actual", tax_amount=money(printed)))
 		else:
@@ -368,6 +391,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		"currency": structure["document"].get("currency"),
 		"is_return": 1 if sign < 0 else 0,
 		"tax_rows": tax.rows,
+		"tax_posted": tax.posted,
 		"tax_by_rate": tax.by_rate,
 		"tax_problem": {"code": tax.problem[0], "detail": tax.problem[1]} if tax.problem else None,
 		"items": items,

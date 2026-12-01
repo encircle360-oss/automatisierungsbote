@@ -49,6 +49,7 @@ PROPOSED_AT = "The tax case is reverse charge by the seat of the issuer; the inv
 TAX_AT_RATE = "Tax at {rate} %: the document prints {printed}, ERPNext works out {worked}."
 ITEM_TEMPLATE_AT_RATE = "The items at {rate} % get the item tax template {name}."
 NOT_STATED = "not stated"
+PAYABLE = "payable account of the supplier"
 NONE_FILES = "no file"
 DOCUMENT = "Document {name}"
 DOCUMENT_ROWS = (
@@ -118,6 +119,7 @@ TEXTS = (
 	FILES_MOVED,
 	PROPOSED_AT,
 	NOT_STATED,
+	PAYABLE,
 	TAX_AT_RATE,
 	ITEM_TEMPLATE_AT_RATE,
 	NONE_FILES,
@@ -191,7 +193,30 @@ def _row(label: str, value: object) -> Row | None:
 	return None if value is None else Row(label, value)
 
 
+def _side(
+	account: object, amount: Decimal | None, currency: object, adds: bool, party: object = None
+) -> Line:
+	"""A line of the voucher: an amount that adds is a debit, one that deducts a credit, and a negative amount, as on a
+	credit note, changes the side."""
+	shown = Money(abs(amount), _text(currency)) if amount is not None else None
+	if amount is not None and amount < 0:
+		adds = not adds
+	return Line(account, shown if adds else None, None if adds else shown, party)
+
+
 def _tax_lines(preview: Mapping[str, Any], currency: object) -> tuple[Line, ...]:
+	posted = preview.get("tax_posted")
+	if isinstance(posted, list):
+		return tuple(
+			_side(
+				Link(ACCOUNT, str(row.get("account"))),
+				_amount(row.get("amount")),
+				currency,
+				row.get("add_deduct") == "Add",
+			)
+			for row in posted
+			if isinstance(row, Mapping)
+		)
 	lines = []
 	net = _amount((preview.get("expected") or {}).get("net")) or Decimal(0)
 	for row in preview.get("tax_rows") or ():
@@ -293,10 +318,17 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 	items = tuple(
 		_item_line(item, currency, _text(preview.get("supplier"))) for item in preview.get("items") or ()
 	)
+	supplier = _text(preview.get("supplier"))
+	total = _amount((preview.get("expected") or {}).get("gross"))
+	payable = (
+		(_side(Term(PAYABLE), total, currency, False, Link(SUPPLIER, supplier) if supplier else None),)
+		if total is not None
+		else ()
+	)
 	voucher = VoucherView(
 		Term(TITLE),
 		tuple(row for row in rows if row is not None),
-		(*items, *_tax_lines(preview, currency)),
+		(*items, *_tax_lines(preview, currency), *payable),
 		None,
 		None,
 	)
