@@ -96,6 +96,16 @@ class FailTest(TestCase):
 		self.assertEqual(found.reason.code, "totals_differ")
 		self.assertIn("tax at 7 % 3.60 printed, 3.50 worked out", found.reason.detail)
 
+	def test_totals_erpnext_could_not_work_out_fail_with_what_erpnext_said(self):
+		preview = {
+			"totals": {"net": "100.00", "vat": "19.00", "gross": "119.00"},
+			"expected": None,
+			"computed_error": "Row 1: account missing",
+		}
+		found = result(checks.TOTALS, preview=preview)
+		self.assertEqual((found.passed, found.reason.code), (False, "totals_differ"))
+		self.assertEqual(found.reason.detail, "ERPNext could not work them out: Row 1: account missing")
+
 	def test_totals_that_do_not_reproduce_fail_with_both_amounts(self):
 		found = result(
 			checks.TOTALS, preview={"totals": {"net": "100.00", "vat": "19.01", "gross": "119.01"}}

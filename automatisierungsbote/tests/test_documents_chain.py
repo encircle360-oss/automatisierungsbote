@@ -56,6 +56,7 @@ class Reads:
 		candidates=None,
 		lines=THREE,
 		rule=None,
+		computed=None,
 	):
 		self.values = {
 			"einvoice": einvoice,
@@ -67,8 +68,10 @@ class Reads:
 			"candidates": candidates or {},
 			"lines": lines,
 			"rule": rule,
+			"computed": computed,
 		}
 		self.asked = []
+		self.planned = []
 
 	def einvoice(self, bundle_files):
 		self.asked.append("einvoice")
@@ -108,6 +111,22 @@ class Reads:
 	def tax_rule_template(self, company, supplier_name, day):
 		self.asked.append(("tax_rule", supplier_name, day))
 		return self.values["rule"]
+
+	def compute_invoice(self, preview):
+		"""Stands in for ERPNext: what it works out is given, or else it agrees with what the document prints, each rate
+		on the row of the template that has it or as the row of a fixed amount says."""
+		self.planned.append(preview)
+		if self.values["computed"] is not None:
+			return self.values["computed"]
+		by_rate = {entry["rate"]: entry["printed"] for entry in preview["tax_by_rate"]}
+		rows = []
+		for row in preview["tax_rows"]:
+			amount = row.get("tax_amount") or by_rate.get(row.get("rate"))
+			if amount:
+				rows.append(
+					{"account": row["account_head"], "add_deduct": row["add_deduct_tax"], "amount": amount}
+				)
+		return {**preview["totals"], "by_rate": by_rate, "rows": rows}
 
 
 def facts(**changes):

@@ -14,6 +14,26 @@ from automatisierungsbote.tests import documents_taxes as taxes
 from automatisierungsbote.tests.test_documents_chain import BUNDLE, COMPANY, Reads, answered, facts, run
 from automatisierungsbote.tests.test_documents_consensus import document
 
+ONE_RATE = {
+	"net": "100.00",
+	"vat": "19.00",
+	"gross": "119.00",
+	"by_rate": {"19": "19.00"},
+	"rows": [{"account": "1576 - Abziehbare Vorsteuer 19 % - EXT", "add_deduct": "Add", "amount": "19.00"}],
+}
+"""What ERPNext works out for the default document: 100.00 net at 19 %."""
+TWO_RATES = {
+	"net": "150.00",
+	"vat": "22.50",
+	"gross": "172.50",
+	"by_rate": {"19": "19.00", "7": "3.50"},
+	"rows": [
+		{"account": "1576 - Abziehbare Vorsteuer 19 % - EXT", "add_deduct": "Add", "amount": "19.00"},
+		{"account": "1571 - Abziehbare Vorsteuer 7 % - EXT", "add_deduct": "Add", "amount": "3.50"},
+	],
+}
+"""What ERPNext works out for `two_rates`."""
+
 
 def made(value=None, reads=None, answer=None, parameters=None, **changes):
 	"""The facts of a decision for a document and what the invoice becomes."""
@@ -88,9 +108,10 @@ class InvoiceTest(TestCase):
 		self.assertEqual(preview["tax_template"], "Domestic Input Tax")
 		(row,) = preview["tax_rows"]
 		self.assertEqual(
-			(row["account_head"], row["charge_type"], row["tax_amount"], row["add_deduct_tax"]),
-			("1576 - Abziehbare Vorsteuer 19 % - EXT", "Actual", "19.00", "Add"),
+			(row["account_head"], row["charge_type"], row["rate"], row["add_deduct_tax"]),
+			("1576 - Abziehbare Vorsteuer 19 % - EXT", "On Net Total", "19", "Add"),
 		)
+		self.assertNotIn("tax_amount", row)
 		self.assertIsNone(preview["tax_problem"])
 		self.assertEqual(preview["totals"], preview["expected"])
 		self.assertEqual(preview["files"], [{"file": "FILE-1", "name": "invoice.pdf", "role": "document"}])
@@ -178,9 +199,28 @@ class InvoiceTest(TestCase):
 		self.assertEqual(preview["totals"], preview["expected"])
 
 	def test_totals_that_do_not_reproduce_are_there_for_the_check_to_name(self):
-		preview = made(document(totals__total_vat="19.01", totals__total_gross="119.01"))[1]
+		reads = Reads(computed=ONE_RATE)
+		preview = made(document(totals__total_vat="19.01", totals__total_gross="119.01"), reads=reads)[1]
 		self.assertEqual(preview["totals"]["vat"], "19.01")
 		self.assertEqual(preview["expected"]["vat"], "19.00")
+
+	def test_the_totals_are_what_erpnext_works_out_for_the_invoice_the_decision_drafts(self):
+		reads = Reads(computed=ONE_RATE)
+		found, preview = made(reads=reads)
+		self.assertEqual(json.loads(found["tax_computed"]), ONE_RATE)
+		self.assertEqual(reads.planned[0]["tax_rows"], preview["tax_rows"])
+		self.assertEqual(preview["tax_posted"], ONE_RATE["rows"])
+		refused = plans.invoice({**found, "tax_computed": json.dumps({"error": "no such supplier"})}, {})
+		self.assertEqual((refused["expected"], refused["computed_error"]), (None, "no such supplier"))
+		self.assertIsNone(plans.invoice({**found, "tax_computed": None}, {})["expected"])
+
+	def test_a_blocked_invoice_is_not_worked_out_by_erpnext(self):
+		reads = Reads()
+		found, _preview = made(
+			reads=reads, tax_template=None, tax_template_rows=None, tax_template_missing="domestic"
+		)
+		self.assertEqual(reads.planned, [])
+		self.assertIsNone(found["tax_computed"])
 
 	def test_where_no_template_is_identified_the_tax_is_not_known_and_the_case_names_itself(self):
 		_found, preview = made(tax_template=None, tax_template_rows=None, tax_template_missing="domestic")
@@ -235,6 +275,9 @@ class TaxRowsTest(TestCase):
 				"1571 - Abziehbare Vorsteuer 7 % - EXT": "3.50",
 			},
 		)
+		self.assertEqual({row["charge_type"] for row in preview["tax_rows"]}, {"Actual"})
+		self.assertTrue(preview["tax_as_printed"])
+		self.assertFalse(made()[1]["tax_as_printed"])
 		self.assertEqual(preview["expected"], {"net": "150.00", "vat": "22.50", "gross": "172.50"})
 		self.assertEqual(preview["blockers"], [])
 
@@ -335,16 +378,17 @@ class ItemTaxTemplateTest(TestCase):
 		_found, preview = made(two_rates(), reads=reads, answer=two_accounts())
 		self.assertEqual(preview["tax_problem"]["code"], "item_tax_template_unknown")
 
-	def test_the_tax_of_each_rate_is_worked_out_and_a_difference_to_the_printed_tax_is_named(self):
-		found, preview = made(two_rates(), reads=localised(), answer=two_accounts())
-		structure = json.loads(found["document_record"])["document"]
-		for entry in structure["vat_breakdown"]:
-			if entry["rate"] == "7":
-				entry["tax_amount"] = "3.60"
-		tax = plans.taxes(found, {}, structure, preview["items"], 1, False)
-		by_rate = {entry["rate"]: entry for entry in tax.by_rate}
+	def test_what_erpnext_works_out_for_each_rate_stands_beside_what_the_document_prints(self):
+		value = two_rates()
+		value["vat_breakdown"][1]["tax_amount"] = "3.60"
+		found, preview = made(value, reads=localised(computed=TWO_RATES), answer=two_accounts())
+		by_rate = {entry["rate"]: entry for entry in preview["tax_by_rate"]}
 		self.assertEqual(by_rate["7"], {"rate": "7", "printed": "3.60", "worked": "3.50"})
-		self.assertEqual(tax.vat, Decimal("22.50"))
+		structure = json.loads(found["document_record"])["document"]
+		tax = plans.taxes(found, {}, structure, preview["items"], 1, False)
+		self.assertEqual([entry.get("worked") for entry in tax.by_rate], [None, None])
+		missing = plans.worked_out({"tax_by_rate": [{"rate": "5", "printed": "1.00"}]}, TWO_RATES)
+		self.assertEqual(missing["tax_by_rate"], [{"rate": "5", "printed": "1.00", "worked": "0.00"}])
 
 	def test_a_reverse_charge_of_such_a_company_gets_the_item_template_of_its_rate(self):
 		value = document(totals__total_vat="0.00", totals__total_gross="100.00")
