@@ -117,11 +117,11 @@ def frappe_currency(company: str) -> str | None:
 
 
 def books_closed_through(company: str) -> object:
-	"""The last day the books of the company are closed: the later of the day frozen in the accounts settings and the
-	end of the latest submitted period closing voucher of the company; None where neither is set."""
+	"""The last day the books of the company are closed: the later of the day the company froze its accounts till and
+	the end of the latest submitted period closing voucher of the company; None where neither is set."""
 	import frappe
 
-	frozen = frappe.db.get_single_value("Accounts Settings", "acc_frozen_upto")
+	frozen = frappe.db.get_value(COMPANY, company, "accounts_frozen_till_date")
 	closed = frappe.db.get_value(
 		"Period Closing Voucher",
 		{"company": company, "docstatus": 1},
