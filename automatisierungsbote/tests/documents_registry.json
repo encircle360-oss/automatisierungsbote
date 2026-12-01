@@ -83,7 +83,8 @@
 					}
 				],
 				"provide": "provide",
-				"observe": null
+				"observe": null,
+				"with_proposal": null
 			}
 		}
 	]

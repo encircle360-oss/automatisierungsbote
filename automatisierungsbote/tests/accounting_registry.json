@@ -88,7 +88,8 @@
 					}
 				],
 				"provide": "provide",
-				"observe": null
+				"observe": null,
+				"with_proposal": "provide_with_proposal"
 			}
 		},
 		{
@@ -434,7 +435,8 @@
 					}
 				],
 				"provide": "provide",
-				"observe": "observe"
+				"observe": "observe",
+				"with_proposal": null
 			}
 		},
 		{
@@ -2640,7 +2642,8 @@
 				"compare": "compare",
 				"explain": "explain_comparison",
 				"describe": "describe_compared",
-				"suggest": "suggest"
+				"suggest": "suggest",
+				"same_booking": "same_booking"
 			}
 		}
 	],

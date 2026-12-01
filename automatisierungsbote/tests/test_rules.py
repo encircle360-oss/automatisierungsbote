@@ -11,6 +11,7 @@ from automatisierungsbote.core.questions import Choice, Classification, Extracti
 from automatisierungsbote.core.registry import (
 	Action,
 	Check,
+	Comparer,
 	Fact,
 	FactProvider,
 	FactType,
@@ -27,6 +28,7 @@ from automatisierungsbote.core.rules import (
 	RuleRef,
 	amend,
 	condition_fact_types,
+	confirms_key,
 	content,
 	needs_new_version,
 	next_version,
@@ -411,4 +413,69 @@ class ValidateTest(TestCase):
 				"no action is registered as 'unknown_action'",
 				"no prompt template is registered as 'unknown'",
 			),
+		)
+
+
+def judging() -> Registry:
+	built = registry()
+	built.declare(
+		Comparer("bank_transaction.compared", "bank_transaction.submitted", function, same_booking=function),
+		pack="accounting",
+	)
+	return built
+
+
+class CrossCheckTest(TestCase):
+	STEP = ModelStep("account_choice", 2, "account", cross_check=True)
+
+	def test_a_cross_check_is_part_of_the_content_of_its_model_step_and_only_then(self):
+		plain_step, crossing = ModelStep("account_choice", 2, "account"), self.STEP
+		self.assertNotIn("cross_check", content(fee_rule(model_step=plain_step))["model_step"])
+		self.assertIs(content(fee_rule(model_step=crossing))["model_step"]["cross_check"], True)
+		self.assertNotEqual(
+			rule_hash(fee_rule(model_step=plain_step)), rule_hash(fee_rule(model_step=crossing))
+		)
+		self.assertTrue(needs_new_version(fee_rule(model_step=plain_step), fee_rule(model_step=crossing)))
+
+	def test_a_rule_says_whether_it_is_a_cross_check(self):
+		self.assertTrue(fee_rule(model_step=self.STEP).cross_check)
+		self.assertFalse(fee_rule(model_step=ModelStep("account_choice", 2, "account")).cross_check)
+		self.assertFalse(fee_rule().cross_check)
+
+	def test_a_model_step_is_a_cross_check_or_it_is_not(self):
+		with self.assertRaises(InvalidRule):
+			ModelStep("account_choice", 2, "account", cross_check="yes")  # type: ignore[arg-type]
+
+	def test_the_answer_of_a_cross_check_adds_whether_it_confirms_the_proposal(self):
+		types = condition_fact_types(registry(), "bank_transaction.submitted", self.STEP)
+		self.assertEqual(types["account.confirms_proposal"], FactType.BOOLEAN)
+		self.assertEqual(confirms_key("account"), "account.confirms_proposal")
+		plain_types = condition_fact_types(
+			registry(), "bank_transaction.submitted", ModelStep("account_choice", 2, "account")
+		)
+		self.assertNotIn("account.confirms_proposal", plain_types)
+
+	def test_a_cross_check_is_valid_on_a_trigger_whose_comparer_can_tell_and_on_none_else(self):
+		rule = fee_rule(model_step=self.STEP)
+		validate_rule(rule, judging())
+		for built in (registry(), self.silent()):
+			with self.subTest(built=built), self.assertRaises(InvalidRule) as raised:
+				validate_rule(rule, built)
+			self.assertEqual([item.code for item in raised.exception.details], ["cross_check_unsupported"])
+			self.assertEqual(raised.exception.details[0].subject, "bank_transaction.submitted")
+
+	def silent(self) -> Registry:
+		built = registry()
+		built.declare(
+			Comparer("bank_transaction.compared", "bank_transaction.submitted", function), pack="accounting"
+		)
+		return built
+
+	def test_a_cross_check_with_a_template_without_an_answer_names_every_problem(self):
+		rule = fee_rule(model_step=ModelStep("remark_kind", 1, "kind", cross_check=True))
+		with self.assertRaises(InvalidRule) as raised:
+			validate_rule(rule, registry())
+		self.assertEqual(
+			[item.code for item in raised.exception.details],
+			["cross_check_unsupported", "template_fact_unknown", "template_without_answer"],
 		)
