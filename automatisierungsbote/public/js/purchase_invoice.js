@@ -6,12 +6,26 @@
 	const METHOD = "automatisierungsbote.documents_upload.queue_prefill";
 	const FIELDS = ["supplier", "bill_no", "bill_date"];
 
+	const NOTE = __(
+		"Supplier, number and date were filled in from what the rules read of the file. Check them against the file."
+	);
+
+	// The form clears its intro when it refreshes, so the note is put back after each refresh of the new invoice.
+	function show_note(frm) {
+		if (frm.is_new() && frm.automatisierungsbote_note) {
+			frm.set_intro(frm.automatisierungsbote_note, "blue");
+		}
+	}
+
 	function entry_of_route() {
 		const options = frappe.route_options && frappe.route_options.attachment_queue;
 		return options || new URLSearchParams(window.location.search).get("attachment_queue");
 	}
 
 	frappe.ui.form.on("Purchase Invoice", {
+		refresh(frm) {
+			show_note(frm);
+		},
 		onload(frm) {
 			const entry = frm.is_new() ? entry_of_route() : null;
 			if (!entry || frm.automatisierungsbote_prefilled === frm.docname) {
@@ -27,10 +41,8 @@
 					}
 				});
 				if (filled) {
-					frm.set_intro(
-						__("Supplier, number and date were filled in from what the rules read of the file. Check them against the file."),
-						"blue"
-					);
+					frm.automatisierungsbote_note = NOTE;
+					show_note(frm);
 				}
 			});
 		},
