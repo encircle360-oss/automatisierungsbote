@@ -2,7 +2,7 @@
 files are cases, which company a file belongs to, how a bundle is recognised, and the role of each file in it."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest import TestCase
 
 from automatisierungsbote.core.fact_types import FactType
@@ -312,3 +312,41 @@ class FactsTest(TestCase):
 		self.assertEqual(
 			{value for value, _label in fact.choices}, {intake.XML_UNREADABLE, intake.BUNDLE_TOO_LARGE}
 		)
+
+
+class SettleTest(TestCase):
+	def test_the_folder_of_an_upload_is_recognised_by_its_name(self):
+		made = intake.upload_name(datetime(2026, 12, 1, 9, 5, 7), "a1b2c3")
+		self.assertTrue(intake.is_upload_folder(f"{intake.INTAKE}/{made}"))
+		self.assertTrue(intake.is_upload_folder(intake.upload_path(ACME, made)))
+
+	def test_a_folder_a_person_names_is_not_one(self):
+		for name in (
+			"Upload",
+			"Upload 2026-12-01 09-05-07",
+			"Upload 2026-12-01 09-05-07 zzzzzz",
+			"March",
+			"my Upload 2026-12-01 09-05-07 a1b2c3",
+			"Upload 2026-12-01 09-05-07 a1b2c3 x",
+		):
+			with self.subTest(name=name):
+				self.assertFalse(intake.is_upload_folder(f"{intake.INTAKE}/{name}"))
+
+	def test_only_a_bundle_folder_a_person_made_has_to_settle(self):
+		made = f"{intake.INTAKE}/{intake.upload_name(datetime(2026, 12, 1), 'a1b2c3')}"
+		hand = f"{intake.INTAKE}/March"
+		self.assertTrue(intake.needs_settling(intake.placement(hand, COMPANIES)))
+		self.assertFalse(intake.needs_settling(intake.placement(made, COMPANIES)))
+		self.assertFalse(intake.needs_settling(intake.placement(intake.INTAKE, COMPANIES)))
+		self.assertFalse(intake.needs_settling(intake.placement(f"{intake.INTAKE}/{ACME}", COMPANIES)))
+
+	def test_a_bundle_has_settled_when_no_file_was_added_for_the_settle_time(self):
+		now = datetime(2026, 12, 1, 10, 0, 0)
+		wait = timedelta(seconds=intake.SETTLE_SECONDS)
+		self.assertFalse(intake.settled(now, now))
+		self.assertFalse(intake.settled(now - wait + timedelta(seconds=1), now))
+		self.assertTrue(intake.settled(now - wait, now))
+		self.assertTrue(intake.settled(None, now))
+
+	def test_the_settle_time_is_a_few_minutes_and_less_than_the_sweep_interval(self):
+		self.assertEqual(intake.SETTLE_SECONDS, 180)

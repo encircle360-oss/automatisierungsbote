@@ -5,11 +5,12 @@ decision of a file for which no rule exists, and the upload from the list of Pur
 Every file here is invented. No job reaches a queue: the tests replace frappe.enqueue and run the job themselves."""
 
 import json
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
 import frappe
-from frappe.utils import getdate, nowdate
+from frappe.utils import add_to_date, getdate, now_datetime, nowdate
 
 from automatisierungsbote import documents_upload, engine, site_registry
 from automatisierungsbote.core.registry import build
@@ -94,6 +95,17 @@ class IntakeTestCase(EngineTestCase):
 		intake_site.ensure_folder(path)
 		return path
 
+	def upload_folder(self, company: str | None = None) -> str:
+		"""The folder a one-request upload would make, which is never held back to settle."""
+		name = intake.upload_name(datetime.now(), frappe.generate_hash(length=6))
+		return self.folder(intake.upload_path(company, name) if company else f"{intake.INTAKE}/{name}")
+
+	def settle(self, folder: str) -> None:
+		"""Makes the files of a folder as old as if nothing had been added for an hour."""
+		frappe.db.set_value(
+			FILE, {"folder": folder}, "creation", add_to_date(now_datetime(), hours=-1), update_modified=False
+		)
+
 	def document(self, name: str):
 		return frappe.get_doc(FILE, name)
 
@@ -149,7 +161,7 @@ class TriggerTest(IntakeTestCase):
 		self.assertEqual(scheduled, [])
 
 	def test_the_files_of_one_upload_folder_are_one_case_led_by_the_first(self):
-		folder = self.folder(f"{intake.INTAKE}/Upload Test {MARKER['value']}")
+		folder = self.upload_folder()
 		with self.scheduled() as scheduled:
 			first = make_file("1.pdf", folder)
 			make_file("2.xml", folder, INVOICE)
@@ -194,6 +206,48 @@ class TriggerTest(IntakeTestCase):
 		self.assertEqual(frappe.db.get_value(FILE, name, "folder"), intake.INTAKE)
 
 
+class SettleTest(IntakeTestCase):
+	"""A bundle in a sub-folder a person made is evaluated only once nothing was added for the settle time; a file in
+	the intake or in the folder of a company, and the files of an upload, are evaluated at once."""
+
+	def test_the_files_of_a_sub_folder_made_by_hand_do_not_start_an_evaluation_while_they_arrive(self):
+		folder = self.folder(f"{intake.INTAKE}/Hand {MARKER['value']}")
+		with self.scheduled() as scheduled:
+			first = make_file("1.pdf", folder)
+			make_file("2.xml", folder, INVOICE)
+		self.assertEqual(scheduled, [])
+		self.assertFalse(intake_site.applies(self.document(first)))
+
+	def test_once_nothing_was_added_for_the_settle_time_the_lead_is_a_case_and_the_sweep_takes_it(self):
+		folder = self.folder(f"{intake.INTAKE}/Hand {MARKER['value']}")
+		with self.scheduled():
+			first = make_file("1.pdf", folder)
+			second = make_file("2.xml", folder, INVOICE)
+		self.settle(folder)
+		self.assertTrue(intake_site.applies(self.document(first)))
+		self.assertFalse(intake_site.applies(self.document(second)))
+		with self.scheduled() as scheduled:
+			engine._sweep_company(site_registry.registry(), self.company)
+		self.assertEqual([item for item in scheduled if item[0] == FILE], [("File", first, 1)])
+
+	def test_a_file_added_late_keeps_the_bundle_waiting(self):
+		folder = self.folder(f"{intake.INTAKE}/Hand {MARKER['value']}")
+		with self.scheduled():
+			first = make_file("1.pdf", folder)
+		self.settle(folder)
+		with self.scheduled():
+			make_file("2.xml", folder, INVOICE)
+		self.assertFalse(intake_site.applies(self.document(first)))
+
+	def test_a_file_in_the_intake_and_the_files_of_an_upload_folder_are_evaluated_at_once(self):
+		upload = self.upload_folder()
+		with self.scheduled() as scheduled:
+			loose = make_file("1.pdf", intake.INTAKE)
+			lead = make_file("2.pdf", upload)
+			make_file("3.xml", upload, INVOICE)
+		self.assertEqual(scheduled, [("File", loose, 1), ("File", lead, 1)])
+
+
 class SweepTest(IntakeTestCase):
 	def missed(self, company: str | None = None) -> list[str]:
 		with self.scheduled() as scheduled:
@@ -216,14 +270,16 @@ class SweepTest(IntakeTestCase):
 		with self.scheduled():
 			mine = make_file("1.pdf", self.folder(f"{intake.INTAKE}/{self.company}"))
 			theirs = make_file("2.pdf", self.folder(f"{intake.INTAKE}/{self.other}/March"))
+		self.settle(f"{intake.INTAKE}/{self.other}/March")
 		self.assertEqual(self.missed(), [mine])
 		self.assertEqual(self.missed(self.other), [theirs])
 
 	def test_a_bundle_is_swept_as_its_lead_alone(self):
-		folder = self.folder(f"{intake.INTAKE}/Upload Sweep {MARKER['value']}")
+		folder = self.folder(f"{intake.INTAKE}/Maerz {MARKER['value']}")
 		with self.scheduled():
 			first = make_file("1.pdf", folder)
 			make_file("2.xml", folder, INVOICE)
+		self.settle(folder)
 		self.assertEqual(self.missed(), [first])
 
 
@@ -237,7 +293,7 @@ class EvaluationTest(IntakeTestCase):
 		)
 
 	def test_a_file_without_a_rule_ends_as_a_decision_that_no_rule_matches_and_is_not_asked_again(self):
-		folder = self.folder(f"{intake.INTAKE}/Upload Job {MARKER['value']}")
+		folder = self.upload_folder()
 		with self.scheduled():
 			name = make_file("re.pdf", folder)
 			make_file("re.xml", folder, INVOICE)
@@ -257,7 +313,7 @@ class EvaluationTest(IntakeTestCase):
 		self.assertEqual(len(self.decisions(name)), 1)
 
 	def test_an_xml_that_cannot_be_read_is_a_fact_of_the_bundle(self):
-		folder = self.folder(f"{intake.INTAKE}/Upload Broken {MARKER['value']}")
+		folder = self.upload_folder()
 		with self.scheduled():
 			name = make_file("re.pdf", folder)
 			make_file("re.xml", folder, b"<Invoice><broken></Invoice>")
