@@ -1,10 +1,12 @@
 """The decision record: an immutable value with a canonical form and a duplicate key per subject and generation,
 whose logged form carries ids and classes only."""
 
+import json
 from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import (
 	DECISION_FORMAT,
@@ -13,6 +15,7 @@ from automatisierungsbote.core.decision import (
 	ModelCall,
 	Origin,
 	ReadingRecord,
+	StoredCall,
 	Subject,
 )
 from automatisierungsbote.core.lifecycle import Mode, RuleState
@@ -370,3 +373,50 @@ class ReadingRecordTest(TestCase):
 					**{name: getattr(CALL, name) for name in CALL.__dataclass_fields__}
 					| {"readings": readings}
 				)
+
+
+class StoredCallTest(TestCase):
+	def call(self, **changes):
+		base = {name: getattr(CALL, name) for name in CALL.__dataclass_fields__}
+		return ModelCall(**(base | {"facts_sent": {"amount": Decimal("12.50"), "text": "x"}} | changes))
+
+	def stored(self, call):
+		return StoredCall.from_json(decision(model_call=call).canonical_json())
+
+	def test_the_readings_and_the_facts_sent_of_a_stored_decision_are_read_back_as_they_were_written(self):
+		call = self.call(readings=(READING, READING_CUT))
+		found = self.stored(call)
+		self.assertEqual((found.template, found.template_version), ("account_choice", 2))
+		self.assertEqual(found.facts_sent, canonical_json(call.facts_sent))
+		self.assertEqual(found.readings, (READING, READING_CUT))
+
+	def test_a_decision_of_the_earlier_form_with_a_valid_answer_has_one_text_reading(self):
+		content = json.loads(decision(model_call=self.call()).canonical_json())
+		del content["model_call"]["readings"]
+		found = StoredCall.from_json(json.dumps(content))
+		self.assertEqual(
+			found.readings,
+			(ReadingRecord("text", "local-model", 850, ModelAnswer.VALID, CALL.raw_answer),),
+		)
+
+	def test_a_decision_of_the_earlier_form_without_a_valid_answer_has_no_reading_to_reuse(self):
+		content = json.loads(decision(model_call=self.call(answer="no_answer")).canonical_json())
+		del content["model_call"]["readings"]
+		self.assertEqual(StoredCall.from_json(json.dumps(content)).readings, ())
+
+	def test_what_is_no_stored_model_call_is_none(self):
+		good = json.loads(decision(model_call=self.call()).canonical_json())
+		broken = {**good, "model_call": {**good["model_call"], "readings": [{"reading": "Text"}]}}
+		odd = {**good, "model_call": {**good["model_call"], "facts_sent": 5}}
+		for text in (
+			decision(model_call=None).canonical_json(),
+			"not json",
+			"[]",
+			None,
+			json.dumps({"model_call": 3}),
+			json.dumps({"model_call": {}}),
+			json.dumps(broken),
+			json.dumps(odd),
+		):
+			with self.subTest(text=text):
+				self.assertIsNone(StoredCall.from_json(text))
