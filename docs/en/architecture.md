@@ -74,6 +74,34 @@ The core describes a rule and its evaluation as values, without storing anything
 - **Context of a model step** (`core/context.py`): the blocks of data a question may hold (`Block`: name, title, on by default, required), the selection of the blocks that are sent (the defaults, a required block never off, the ticks of the operator), the instruction made of the fixed task, the guidance of the template that the text of the operator extends or replaces, and the data blocks, and the canonical form and SHA-256 of a `Setup` (mode, version and hash of the text, blocks sent) that a decision can record. It is not wired into the registry, the settings or a form yet.
 - **Evaluation** (`core/evaluation.py`): the evaluation of one case from the facts of its providers to the decision, the decision withheld from execution, the comparison of a shadow decision, and the line of the engine's log ([Engine](engine.md)).
 
+## Fixed rules for documents
+
+The directory `automatisierungsbote/packs/documents/` is the start of a second pack, for documents that arrive as files. It holds three modules without Frappe, a model or a registration yet; they are covered to 100 % by the tests without a bench. They take the structured reading of a document, a plain dict with the sections `document`, `seller`, `buyer`, `addressee`, `totals`, `vat_breakdown` and `lines` in the field names of an EN 16931 record, and the master data of the company as values. Each rule returns a `Decision` with a `Code`, an `Effect` (hold, fixed, allowed, attach, propose, none), the tax case or tax cases it names and string details; the codes are never renamed. A rule applies before the model is asked, as a fixed value or as the set of values the model may choose among, and again after the answer: an answer that contradicts a rule is held for a person.
+
+| Rule | Reason code | Effect |
+|---|---|---|
+| The addressee is not the company, by the master data or by the reading | `addressee_not_company` | hold |
+| The printed address and the VAT ID name different regions | `seat_unclear` | hold |
+| No seat is named | `seat_unknown` | the model may choose any tax case |
+| A domestic issuer | `domestic_issuer` | `domestic` or `no_tax` |
+| Reverse charge by the seat in the Union | `reverse_charge_eu` | `eu_goods` or `eu_service_rc` |
+| Reverse charge by the seat in a third country | `reverse_charge_third_country` | `third_country_rc` |
+| A foreign issuer prints domestic VAT: it is cost and never input tax; the model only tells goods from a service | `foreign_issuer_domestic_vat` | Union: `domestic`, `eu_goods` or `eu_service_rc`; third country: `third_country_rc` (a service) or `third_country_goods`; nothing is fixed |
+| Goods from a foreign seller with domestic VAT printed, answered as `domestic`, `eu_goods` or `third_country_goods`, except `domestic` where the invoice names a domestic tax number or VAT ID; the detail `origin` says `eu` or `third`. For a third-country seller (import scheme for small consignments, marketplace as deemed supplier) the treatment for a business recipient is not settled | `foreign_goods_domestic_vat` | hold after the answer, no input tax |
+| The VAT breakdown has a rate or an amount that is no number | `vat_unreadable` | hold |
+| Insurance tax is no value added tax and no input tax | `insurance_tax_not_input_tax` | `no_tax` fixed |
+| The name of a line is a device of the list | `hardware_fixed_asset` | fixed asset, useful life one year, whatever the price; the model chooses the asset account only |
+| Another durable good costs more than 800 EUR net per piece | `asset_rule_contradicted` | an asset account needs the decision and the price, otherwise the answer is held; `asset_value_unknown` where the price is not read |
+| The answer is `unknown` or empty, or outside what the rules allow | `answer_unknown`, `tax_case_contradicts_rule` | hold |
+| The same seller and the same number seen again (a copy of an invoice, a refund receipt that prints the number of the credit note) | `duplicate_document` | attach to the document that exists, never book again |
+| An invoice seen again as a credit note of the same number, or the other way round | `duplicate_type_conflict` | hold |
+| The sign of a credit note comes from the type of the document, not from the printed sign | `credit_note_sign_from_type`, `document_type_has_no_sign` | fixed, or hold for a type without a sign |
+| A credit note over a net amount of 0 that refunds only VAT and names the invoice before it | `vat_refund_credit_note` | propose reverse charge for that invoice by the seat of the issuer; `vat_refund_without_reference`, `vat_refund_seat_not_foreign` and `amount_inconsistent` hold |
+
+The seat is the country of the printed address; the country of the VAT ID counts where no country is printed, and a number with the prefix `EU` of the non-Union OSS scheme names none. The rules rest on § 3a Abs. 2, § 13b, § 14 Abs. 4 Satz 1 Nr. 2, § 14c Abs. 1, § 15 Abs. 1 Satz 1 Nr. 1 and § 4 Nr. 10 Buchst. a of the German VAT Act (UStG), on § 1 Abs. 1 and § 6 Abs. 1 of the Insurance Tax Act (VersStG), on UStAE 1a.1 Abs. 2, 14.5 Abs. 5, 14c.1 Abs. 1 and 15.2 Abs. 1 and 15.2a Abs. 3, on § 6 Abs. 2 of the Income Tax Act (EStG), which sets the limit of 800 EUR net per piece, and on the letter of the Federal Ministry of Finance of 22 February 2022, Rz. 1, 1.1, 1.2 and 1.4, which sets a useful life of one year for computer hardware.
+
+Everything that is a number or a list is a named constant or a field of `Parameters`: the country of the company, the countries of the Union, the limit of 800 EUR, the useful life of one year, the device terms, the terms of accessories, consumables and rented servers, the terms of insurance tax, the shapes of a domestic VAT ID and tax number, and the function that tells an asset account (class 0 of the standard charts). A device is a line whose own name is on the device list; a device that is only named as what a thing is for, an accessory, a consumable and a rented server are not. Where the reading does not allow a rule to be applied, for instance a rate that is no number, the decision holds the document; nothing uncertain is booked.
+
 ## Frappe side
 
 The parts that need Frappe are outside the core: `hooks.py`, the module with its workspace and sidebar, the entry on the rail (`dock/`), the block "About Automatisierungsbote" (`about.py` without Frappe, `about_block.py` for the desk, `fixtures/`), the translations (`translations/de.csv`), and the roles and the clean-up when the app is removed (`install.py`).
