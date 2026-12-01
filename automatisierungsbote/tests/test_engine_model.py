@@ -517,10 +517,10 @@ class UnprovenModelsTest(ModelStepTestCase):
 	def test_a_rule_without_a_model_step_is_not_held(self):
 		self.settings(automatic_allowed=1)
 		transaction_rule("Automatic")
-		with self.gate(False) as read:
+		with mock.patch.object(engine, "_proven", wraps=engine._proven) as asked:
 			doc = self.decision(self.evaluate(transaction()))
 		self.assertEqual((doc.mode, doc.executed), ("Automatic", 1))
-		read.assert_not_called()
+		asked.assert_not_called()
 
 	def test_the_register_counts_the_decisions_that_were_held(self):
 		made = self.model_rule("Automatic")
