@@ -38,7 +38,7 @@ from automatisierungsbote.core.display import (
 	text,
 )
 from automatisierungsbote.core.registry import Kind, Registry, RegistryError, Trigger
-from automatisierungsbote.records.decisions import read_confirmation
+from automatisierungsbote.records.decisions import draft_of, read_confirmation
 from automatisierungsbote.records.values import StoredValueError, restore
 
 CORE_REASONS: Mapping[str, str] = {
@@ -87,6 +87,11 @@ CORE_REASONS: Mapping[str, str] = {
 	"execution_failed": "Executing the action failed, so nothing was posted and a person decides ({detail}).",
 	"sweep_result_changed": "Evaluated again by the sweep because the result changed.",
 	"recorded_by_hand": "Done by hand: a person posted or assigned the voucher outside the rules.",
+	"draft_changed": "A person changed the draft, so it was left as it is and nothing was submitted.",
+	"draft_submitted": "The draft was submitted already, so nothing more was done with it.",
+	"draft_failed": "The draft could not be made, so a person decides ({detail}).",
+	"draft_deleted": "The draft was deleted instead of submitted, which counts as a rejection.",
+	"draft_cancelled": "The draft was cancelled after it was submitted, which counts as a rejection.",
 }
 """The sentence of each reason code the core and the app give, with the detail of the reason as `{detail}`."""
 CHECKS_FAILED = "The checks {detail} did not pass, so a person decides."
@@ -151,6 +156,15 @@ REVIEWS = {
 	"Changed": "Changed by {person} on {moment}, with the own values {values}.",
 	"Rejected": "Rejected by {person} on {moment}: {reason}",
 }
+DRAFT_WAITING = "A draft was made for a person to correct and submit:"
+DRAFT_CONFIRMED = "Submitted as proposed by {person} on {moment}."
+DRAFT_CHANGED_BY = "Submitted with changes by {person} on {moment}."
+DRAFT_AGREED = "The draft was submitted as proposed, so the decision agrees."
+DRAFT_DISAGREED = "The draft was submitted with changes, so the decision disagrees."
+DRAFT_DIFFERS = "The submitted draft differs from the proposal in:"
+DRAFT_DIFFERENCE = "{field}: proposed {proposed}, submitted {submitted}"
+DRAFT_NOTHING = "nothing"
+DRAFT_REJECTED_BASES = frozenset({"draft_deleted", "draft_cancelled"})
 UNDONE = "Undone by {person} on {moment}: {reason}"
 CONFIRMED_DESPITE = "Confirmed despite the check {title}: {text}"
 REMEDIED = "Recorded with the confirmation:"
@@ -687,7 +701,7 @@ def _basis(decision: _Decision) -> object:
 	basis_code = str(decision.fields.get("comparison_basis") or "")
 	if not basis_code:
 		return None
-	basis: object = basis_code
+	basis: object = Sentence(CORE_REASONS[basis_code]) if basis_code in DRAFT_REJECTED_BASES else basis_code
 	for trigger in decision.triggers:
 		comparer = _attempt(lambda trigger=trigger: decision.registry.comparer_for(trigger.name), object)
 		if comparer is not None and comparer.explain is not None:
@@ -711,6 +725,47 @@ def _comparison(decision: _Decision) -> dict[str, object] | None:
 	if basis is not None:
 		return _item(render(Sentence(SHADOW_PENDING, {"basis": basis}), formatter))
 	return _item(decision.translated(SHADOW_FRESH))
+
+
+def _differences(values: object) -> list[Sentence]:
+	"""The fields in which a submitted draft differs from the proposal, from the own values the decision records, as
+	sentences; an entry that does not read is left out."""
+	found = values.get("differences") if isinstance(values, Mapping) else None
+	if not isinstance(found, list):
+		return []
+	return [
+		Sentence(
+			DRAFT_DIFFERENCE,
+			{
+				"field": item["field"],
+				"proposed": item["proposed"] or Sentence(DRAFT_NOTHING),
+				"submitted": item["submitted"] or Sentence(DRAFT_NOTHING),
+			},
+		)
+		for item in found
+		if isinstance(item, Mapping) and all(isinstance(item.get(key), str) for key in DIFFERENCE_KEYS)
+	]
+
+
+DIFFERENCE_KEYS = ("field", "proposed", "submitted")
+
+
+def _drafted(fields: Mapping[str, object]) -> bool:
+	"""Whether a decision records the comparison of a draft a person submitted."""
+	return fields.get("mode") == "Proposal" and fields.get("shadow_agreement") in ("Agreed", "Disagreed")
+
+
+def _draft_comparison(decision: _Decision) -> dict[str, object] | None:
+	"""What the comparison of a draft came to: whether the draft a person submitted agreed with the proposal, or why
+	a draft that was deleted or cancelled counts as a rejection."""
+	fields = decision.fields
+	if not _drafted(fields):
+		return None
+	if fields.get("comparison_basis") in DRAFT_REJECTED_BASES:
+		return _item(decision.say(_basis(decision)))
+	return _item(
+		decision.translated(DRAFT_AGREED if fields.get("shadow_agreement") == "Agreed" else DRAFT_DISAGREED)
+	)
 
 
 def _line_key(line: Mapping[str, Mapping[str, object]]) -> tuple[object, ...]:
@@ -770,6 +825,9 @@ def _compared(decision: _Decision) -> dict[str, object] | None:
 def _happened(decision: _Decision) -> list[dict[str, object]]:
 	fields, circumstances, formatter = decision.fields, decision.circumstances, decision.formatter
 	items = _reasons_happened(decision)
+	waiting = draft_of(fields)
+	if waiting is not None:
+		items.append(_item(decision.translated(DRAFT_WAITING), _link(*waiting)))
 	comparison = _comparison(decision)
 	if comparison is not None:
 		items.append(comparison)
@@ -796,11 +854,18 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 				decision.translated(created), _link(fields.get("result_type"), fields.get("result_document"))
 			)
 		)
+	submitted = _draft_comparison(decision)
+	if submitted is not None:
+		items.append(submitted)
 	review = fields.get("review")
 	if review in REVIEWS:
 		values = _stored(fields.get("review_values"))
+		differences = _differences(values)
+		template = REVIEWS[review]  # type: ignore[index]
+		if submitted is not None and review in ("Confirmed", "Changed"):
+			template = DRAFT_CONFIRMED if review == "Confirmed" else DRAFT_CHANGED_BY
 		sentence = Sentence(
-			REVIEWS[review],  # type: ignore[index]
+			template,
 			{
 				"person": circumstances.reviewed_by or str(fields.get("reviewed_by") or ""),
 				"moment": _moment(fields.get("reviewed_at")),
@@ -809,6 +874,9 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 			},
 		)
 		items.append(_item(render(sentence, formatter)))
+		if differences:
+			items.append(_item(decision.translated(DRAFT_DIFFERS)))
+			items += [_item(render(difference, formatter)) for difference in differences]
 		items += _confirmed_despite(decision, fields.get("review_reason"))
 	if fields.get("undone_at"):
 		sentence = Sentence(
@@ -1023,6 +1091,14 @@ TEXTS = tuple(
 			EXECUTED_BY_PERSON,
 			EXECUTED_ALONE,
 			*REVIEWS.values(),
+			DRAFT_WAITING,
+			DRAFT_CONFIRMED,
+			DRAFT_CHANGED_BY,
+			DRAFT_AGREED,
+			DRAFT_DISAGREED,
+			DRAFT_DIFFERS,
+			DRAFT_DIFFERENCE,
+			DRAFT_NOTHING,
 			UNDONE,
 			CONFIRMED_DESPITE,
 			REMEDIED,

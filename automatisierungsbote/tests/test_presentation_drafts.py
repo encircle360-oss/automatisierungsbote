@@ -44,7 +44,7 @@ class SubmittedDraftTest(TestCase):
 		items = happened(
 			review="Confirmed", shadow_agreement="Agreed", comparison_basis="draft_same", **SUBMITTED
 		)
-		self.assertIn("Submitted as proposed by anna@example.com on 2026-12-03 09:00:00.", texts(items))
+		self.assertIn("Submitted as proposed by anna@example.com on 2026-12-03T09:00:00.", texts(items))
 		self.assertIn("The draft was submitted as proposed, so the decision agrees.", texts(items))
 
 	def test_a_draft_submitted_with_changes_names_the_fields(self):
@@ -63,15 +63,15 @@ class SubmittedDraftTest(TestCase):
 			comparison_basis="draft_differs",
 			**SUBMITTED,
 		)
-		self.assertIn("Submitted with changes by anna@example.com on 2026-12-03 09:00:00.", texts(items))
+		self.assertIn("Submitted with changes by anna@example.com on 2026-12-03T09:00:00.", texts(items))
 		self.assertIn("The draft was submitted with changes, so the decision disagrees.", texts(items))
 		self.assertIn("Bill No: proposed RE-1, submitted RE-2", texts(items))
 		self.assertIn("Remarks: proposed nothing, submitted paid", texts(items))
 
-	def test_a_change_without_named_fields_keeps_the_text_of_a_change_by_a_person(self):
+	def test_a_change_without_named_fields_names_none(self):
 		items = happened(review="Changed", shadow_agreement="Disagreed", **SUBMITTED)
 		self.assertIn("The draft was submitted with changes, so the decision disagrees.", texts(items))
-		self.assertFalse([text for text in texts(items) if text.startswith("Submitted with changes")])
+		self.assertFalse([text for text in texts(items) if "differs from the proposal" in text])
 
 	def test_a_difference_that_does_not_read_is_left_out(self):
 		values = json.dumps({"differences": [1, {"field": "Bill No"}, {"field": "A", "proposed": "x"}]})
@@ -94,7 +94,7 @@ class RejectedDraftTest(TestCase):
 			comparison_basis="draft_deleted",
 		)
 		self.assertIn(
-			"Rejected by engine@example.com on 2026-12-03 09:00:00: The draft Purchase Invoice PINV-1 was deleted.",
+			"Rejected by engine@example.com on 2026-12-03T09:00:00: The draft Purchase Invoice PINV-1 was deleted.",
 			texts(items),
 		)
 		self.assertIn(

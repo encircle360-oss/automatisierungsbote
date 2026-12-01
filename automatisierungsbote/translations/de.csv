@@ -1317,3 +1317,15 @@ Readings,Lesungen
 Repairs,Reparaturen
 "The rule is Automatic, but its models ({detail}) have no shadow record that meets the hit-rate gate yet: nothing was executed, and the case counts as a shadow decision for them.","Die Regel ist Automatisch, aber für ihre Modelle ({detail}) liegt noch kein Schattenprotokoll vor, das die Trefferquoten-Schwelle erfüllt: Nichts wurde ausgeführt, und der Fall zählt für sie als Schattenentscheidung."
 Held for Models,Gehalten für Modelle
+"A person changed the draft, so it was left as it is and nothing was submitted.","Eine Person hat den Entwurf geändert, deshalb blieb er unverändert und nichts wurde eingereicht."
+"The draft was submitted already, so nothing more was done with it.","Der Entwurf wurde bereits eingereicht, deshalb wurde nichts weiter damit getan."
+"The draft could not be made, so a person decides ({detail}).","Der Entwurf konnte nicht angelegt werden, deshalb entscheidet eine Person ({detail})."
+"The draft was deleted instead of submitted, which counts as a rejection.","Der Entwurf wurde gelöscht statt eingereicht, das gilt als Ablehnung."
+"The draft was cancelled after it was submitted, which counts as a rejection.","Der Entwurf wurde nach dem Einreichen storniert, das gilt als Ablehnung."
+"A draft was made for a person to correct and submit:","Für eine Person wurde ein Entwurf angelegt, den sie korrigieren und einreichen kann:"
+Submitted as proposed by {person} on {moment}.,Von {person} am {moment} wie vorgeschlagen eingereicht.
+Submitted with changes by {person} on {moment}.,Von {person} am {moment} mit Änderungen eingereicht.
+"The draft was submitted as proposed, so the decision agrees.","Der Entwurf wurde wie vorgeschlagen eingereicht, die Entscheidung stimmt also überein."
+"The draft was submitted with changes, so the decision disagrees.","Der Entwurf wurde mit Änderungen eingereicht, die Entscheidung weicht also ab."
+The submitted draft differs from the proposal in:,Der eingereichte Entwurf weicht vom Vorschlag ab in:
+"{field}: proposed {proposed}, submitted {submitted}","{field}: vorgeschlagen {proposed}, eingereicht {submitted}"
