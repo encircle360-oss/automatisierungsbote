@@ -21,7 +21,12 @@ account and side); the party of a line where the preview names one;
 the cost center of a line where the preview names one; and the posting date. For a Payment Entry: its payment type,
 the bank's ledger account and no deduction, the paid amount, the party, the invoices with an allocation, the same as
 the preview's, or none for a payment on account, each allocation, and the posting date. Texts do not count: the remark, the reference and its date, and the voucher type
-of a Journal Entry."""
+of a Journal Entry.
+
+`same_booking` applies the same measure to two previews instead of a preview and a voucher a person posted: whether
+the preview of a cross-check books what the preview of the rules books. A payment of an invoice and a payment to its
+party that allocates exactly to that invoice are the same booking, as they are for a person's voucher; a preview that
+names the proposal of the rules as its candidate stands for it."""
 
 from collections import Counter
 from collections.abc import Callable, Mapping
@@ -30,6 +35,7 @@ from datetime import date
 from decimal import Decimal
 
 from automatisierungsbote.core.results import Agreement, Comparison, Reason
+from automatisierungsbote.packs.accounting.candidates import PROPOSAL
 from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 from automatisierungsbote.packs.accounting.results import Code
 
@@ -291,3 +297,45 @@ def _proposed_references(proposed: Mapping[str, object]) -> list[InvoiceReferenc
 		except ValueError:
 			return None
 	return sorted(found, key=lambda item: (item.doctype, item.name))
+
+
+def _voucher_of(preview: Mapping[str, object]) -> Voucher | None:
+	"""The voucher of a preview read as a voucher that was posted, or None when it cannot be read."""
+	kind, posting = preview.get("doctype"), preview.get("posting_date")
+	if kind == JOURNAL_ENTRY:
+		lines = _proposed_lines(preview.get("lines"))
+		return None if lines is None else Voucher(kind, "", posting, lines=lines)  # type: ignore[arg-type]
+	if kind == PAYMENT_ENTRY:
+		references, paid = _proposed_references(preview), preview.get("paid_amount")
+		if references is None or not isinstance(paid, Decimal):
+			return None
+		return Voucher(
+			kind,  # type: ignore[arg-type]
+			"",
+			posting,  # type: ignore[arg-type]
+			payment_type=preview.get("payment_type"),  # type: ignore[arg-type]
+			party_type=preview.get("party_type"),  # type: ignore[arg-type]
+			party=preview.get("party"),  # type: ignore[arg-type]
+			paid_amount=paid,
+			bank_ledger_account=preview.get("bank_ledger_account"),  # type: ignore[arg-type]
+			references=tuple(references),
+		)
+	return None
+
+
+def same_booking(proposed: object, other: object) -> bool:
+	"""Whether the preview `other` books what the preview `proposed` books, in substance as `compare_settlement`
+	reads it, or names the proposal as its candidate. A preview without a voucher, or whose voucher cannot be read,
+	books nothing the same."""
+	if not isinstance(proposed, Mapping) or not isinstance(other, Mapping):
+		return False
+	wanted, made = proposed.get("voucher"), other.get("voucher")
+	if not isinstance(wanted, Mapping):
+		return False
+	candidate = other.get("candidate")
+	if isinstance(candidate, Mapping) and candidate.get("type") == PROPOSAL:
+		return True
+	if not isinstance(made, Mapping):
+		return False
+	voucher = _voucher_of(made)
+	return voucher is not None and _difference(wanted, voucher, proposed.get("action")) is None

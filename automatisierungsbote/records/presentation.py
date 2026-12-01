@@ -63,6 +63,11 @@ CORE_REASONS: Mapping[str, str] = {
 	"gate_not_met_for_models": "The rule is Automatic, but its models ({detail}) have no shadow record that meets "
 	"the hit-rate gate yet: nothing was executed, and the case counts as a shadow decision for them.",
 	"model_step_yields": "The rule {detail} asks a model and yields to a rule that does not.",
+	"cross_check_yields": "The cross-check {detail} yields to another cross-check that was asked.",
+	"proposal_confirmed": "The cross-check {detail} confirmed the proposal of the rules: the case is handled in "
+	"the mode of the cross-check.",
+	"cross_check_not_confirmed": "The cross-check did not confirm the proposal ({detail}), which stays as it "
+	"was.",
 	"fallback_yields": "The rule {detail} is a fallback and yields to a rule that applies or could apply.",
 	"fallback_declined": "The rule {detail} is a fallback and found nothing to propose:",
 	"fallback_proposal_only": "The action of the rule is a fallback, which is only ever proposed, so a person "
@@ -178,6 +183,8 @@ RULE_REASONS = frozenset(
 		"rule_not_evaluated",
 		"rule_invalid",
 		"model_step_yields",
+		"cross_check_yields",
+		"proposal_confirmed",
 		"fallback_yields",
 		"fallback_declined",
 	}

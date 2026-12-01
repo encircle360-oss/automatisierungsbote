@@ -13,6 +13,7 @@ from automatisierungsbote.records.rules import (
 	InvalidFields,
 	acting_role,
 	amended_mode,
+	declares_cross_check,
 	model_step_of,
 	parse_checks,
 	rule_from_fields,
@@ -173,3 +174,53 @@ class StoredHashTest(TestCase):
 			rule_hash(rule_from_fields(fields, to_conditions(rows, types))),
 			"6c9c980c02db057f5aba594340ab23c3a125c5ca653246af0fd975875a44ec99",
 		)
+
+
+STEP = {"prompt_template": "account_choice", "template_version": 3, "answer_as": "account"}
+
+
+class CrossCheckTest(TestCase):
+	def test_the_parameter_cross_check_makes_the_model_step_a_cross_check_and_is_not_a_parameter(self):
+		rule = rule_from_fields(
+			FIELDS | STEP | {"parameters": '{"account": "4970", "cross_check": true}'}, CONDITIONS
+		)
+		self.assertEqual(rule.model_step, ModelStep("account_choice", 3, "account", cross_check=True))
+		self.assertTrue(rule.cross_check)
+		self.assertEqual(dict(rule.parameters), {"account": "4970"})
+		self.assertEqual(
+			model_step_of(FIELDS | STEP | {"parameters": '{"cross_check": true}'}), rule.model_step
+		)
+
+	def test_without_the_parameter_the_model_step_is_no_cross_check(self):
+		for parameters in ('{"account": "4970"}', "", None):
+			with self.subTest(parameters=parameters):
+				fields = FIELDS | STEP | {"parameters": parameters}
+				self.assertFalse(rule_from_fields(fields, CONDITIONS).cross_check)
+
+	def test_the_parameter_is_true_or_it_is_not_there(self):
+		for value in ("false", '"yes"', "1", "null"):
+			with self.subTest(value=value):
+				self.assertEqual(
+					problems(**STEP, parameters=f'{{"cross_check": {value}}}'),
+					(FieldProblem("parameters", "cross_check_invalid"),),
+				)
+
+	def test_only_a_rule_with_a_model_step_can_be_a_cross_check(self):
+		self.assertEqual(
+			problems(parameters='{"cross_check": true}'),
+			(FieldProblem("parameters", "cross_check_without_model_step"),),
+		)
+
+	def test_the_fields_declare_a_cross_check_only_by_true(self):
+		self.assertTrue(declares_cross_check({"parameters": '{"cross_check": true}'}))
+		for parameters in (
+			'{"cross_check": 1}',
+			'{"cross_check": "true"}',
+			"{}",
+			"",
+			None,
+			"[1]",
+			"not json",
+		):
+			with self.subTest(parameters=parameters):
+				self.assertFalse(declares_cross_check({"parameters": parameters}))

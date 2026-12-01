@@ -1056,3 +1056,37 @@ class ComparerReadsTest(TestCase):
 		for arguments in ({"describe": "x"}, {"suggest": 1}):
 			with self.subTest(arguments=arguments), self.assertRaises(InvalidEntry):
 				Comparer("compared", "bank.booked", compare, **arguments)
+
+
+class CrossCheckDeclarationTest(TestCase):
+	"""What a pack gives a cross-check: facts that take the proposal of the rules, and a comparer that tells whether
+	two previews book the same."""
+
+	def test_a_fact_provider_may_give_its_facts_for_a_case_with_a_proposal(self):
+		def with_proposal(document, proposed):
+			return {}
+
+		provider = FactProvider(
+			"bank_transaction", ("bank_transaction.submitted",), FACTS, provide, with_proposal=with_proposal
+		)
+		self.assertIs(provider.with_proposal, with_proposal)
+		self.assertIsNone(PROVIDER.with_proposal)
+		with self.assertRaises(InvalidEntry):
+			FactProvider(
+				"bank_transaction", ("bank_transaction.submitted",), FACTS, provide, with_proposal="x"
+			)
+
+	def test_a_comparer_may_tell_whether_two_previews_book_the_same(self):
+		def same(proposed, other):
+			return True
+
+		comparer = Comparer("compared", "bank.booked", compare, same_booking=same)
+		self.assertIs(comparer.same_booking, same)
+		self.assertIsNone(COMPARER.same_booking)
+		with self.assertRaises(InvalidEntry):
+			Comparer("compared", "bank.booked", compare, same_booking=1)
+
+	def test_an_action_declares_no_parameter_that_is_the_engines(self):
+		for key in ("rule", "cross_check"):
+			with self.subTest(key=key), self.assertRaises(InvalidEntry):
+				Parameter(key, ParameterType.TEXT, "Title")

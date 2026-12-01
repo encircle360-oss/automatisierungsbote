@@ -44,7 +44,7 @@ from automatisierungsbote.records.reports import (
 	SUSPEND,
 	Event,
 )
-from automatisierungsbote.records.rules import parse_checks
+from automatisierungsbote.records.rules import declares_cross_check, parse_checks
 from automatisierungsbote.records.values import StoredValueError
 
 PHRASES: Mapping[Operator, str] = {
@@ -109,6 +109,7 @@ LABELS: Mapping[str, str] = {
 	"template": "Prompt Template",
 	"template_version": "Template Version",
 	"answer_as": "Answer As",
+	"cross_check": "Cross-Check",
 	"facts_sent": "Facts Sent",
 	"answers": "Answers",
 	"question": "Question",
@@ -343,6 +344,7 @@ def _model_step(
 		"template": name,
 		"version": fields.get("template_version"),
 		"answer_as": fields.get("answer_as") or "",
+		"cross_check": formatter.translate("Yes") if declares_cross_check(fields) else "",
 		"facts": [],
 		"answers": "",
 		"question": "",

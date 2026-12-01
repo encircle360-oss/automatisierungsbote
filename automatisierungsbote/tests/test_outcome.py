@@ -374,3 +374,9 @@ class InvariantTest(TestCase):
 					self.assertIn(f"{item.rule.key} v{item.rule.version}", named)
 			if not undecided:
 				self.assertEqual(named, set())
+
+
+class CrossCheckTest(TestCase):
+	def test_a_rule_says_whether_its_model_step_is_a_cross_check(self):
+		self.assertFalse(evaluation().cross_check)
+		self.assertTrue(evaluation(cross_check=True).cross_check)

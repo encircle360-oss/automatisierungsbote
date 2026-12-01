@@ -156,6 +156,33 @@ class ReleaseTest(RuleTestCase):
 			reload(rule).submit()
 
 
+class CrossCheckTest(RuleTestCase):
+	PARAMETERS = '{"description": "Check the invoice", "priority": "Medium"%s}'
+
+	def step(self, parameters: str):
+		return make_rule(
+			new_key(),
+			prompt_template=pack.TEMPLATE,
+			template_version=2,
+			answer_as="summary",
+			parameters=parameters,
+		)
+
+	def test_only_a_rule_with_a_model_step_can_be_a_cross_check(self):
+		with self.assertRaises(frappe.ValidationError):
+			make_rule(new_key(), parameters=self.PARAMETERS % ', "cross_check": true')
+
+	def test_the_parameter_is_true_or_it_is_not_there(self):
+		with self.assertRaises(frappe.ValidationError):
+			self.step(self.PARAMETERS % ', "cross_check": "yes"')
+
+	def test_a_cross_check_is_part_of_the_content_of_the_version(self):
+		plain = self.step(self.PARAMETERS % "")
+		crossing = self.step(self.PARAMETERS % ', "cross_check": true')
+		self.assertNotEqual(plain.content_hash, crossing.content_hash)
+		self.assertEqual(self.step(self.PARAMETERS % "").content_hash, plain.content_hash)
+
+
 class ImmutabilityTest(RuleTestCase):
 	def setUp(self):
 		super().setUp()

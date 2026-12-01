@@ -95,8 +95,10 @@ LINK_TYPES = frozenset({ParameterType.LINK, ParameterType.LINKS})
 """The types of a parameter whose values name documents."""
 
 
-RESERVED_PARAMETERS = frozenset({"rule"})
-"""The parameters the engine passes to every action itself (`evaluation.with_rule`)."""
+RESERVED_PARAMETERS = frozenset({"rule", "cross_check"})
+"""The parameters of a rule that are the engine's: `rule` it passes to every action itself (`evaluation.with_rule`),
+and `cross_check` declares the rule a cross-check of a proposal (`rules.ModelStep.cross_check`); an action declares
+no parameter of these names."""
 
 
 class RegistryError(Exception):
@@ -341,13 +343,18 @@ class FactProvider:
 
 	`observe(company, fact, limit)`, when given, offers the values of its observed facts (`Fact.observed`): it returns, as
 	`observed.Seen`, the values of that fact on the latest documents of the company that the triggers evaluate, at
-	most `limit` documents, read as `provide` reads them; it only reads."""
+	most `limit` documents, read as `provide` reads them; it only reads.
+
+	`with_proposal(document, proposed)`, when given, returns the same facts as `provide` for a case whose
+	deterministic rules left a proposal (`outcome.Proposed`), so that the facts can take the proposal into account;
+	the engine asks it, instead of `provide`, for the question of a cross-check."""
 
 	name: str
 	triggers: tuple[str, ...]
 	facts: tuple[Fact, ...]
 	provide: Callable[[Any], Facts]
 	observe: Callable[[str, str, int], Iterable[Any]] | None = None
+	with_proposal: Callable[[Any, Any], Facts] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.FACT_PROVIDER, self.name)
@@ -364,6 +371,9 @@ class FactProvider:
 		object.__setattr__(self, "facts", facts)
 		_check_callable(Kind.FACT_PROVIDER, self.name, "provide function", self.provide)
 		_check_optional_callable(Kind.FACT_PROVIDER, self.name, "observe function", self.observe)
+		_check_optional_callable(
+			Kind.FACT_PROVIDER, self.name, "function with a proposal", self.with_proposal
+		)
 
 	def observes(self, key: str) -> bool:
 		"""Whether the form may offer the values of a fact from the rows: the fact is observed and the provider has
@@ -844,7 +854,11 @@ class Comparer:
 	form of a decision shows next to the proposal, or None; `suggest(document)` returns the name of the action whose
 	form the document a person posted for the subject has, or a `Suggestion` with the action and its parameters, or
 	None, for a rule made from the decision. Both read the site, only for a reader the app has let read what they
-	show, and write nothing."""
+	show, and write nothing.
+
+	`same_booking(proposed, other)`, when given, tells whether the preview `other` of a cross-check books what the
+	preview `proposed` of the deterministic rules books, or stands for it; it reads the previews only. A rule is a
+	cross-check only on a trigger whose comparer has it."""
 
 	name: str
 	trigger: str
@@ -852,6 +866,7 @@ class Comparer:
 	explain: Callable[[str], Any] | None = None
 	describe: Callable[[str, str], Any] | None = None
 	suggest: Callable[[Any], str | Suggestion | None] | None = None
+	same_booking: Callable[[Preview, Preview], bool] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.COMPARER, self.name)
@@ -863,6 +878,7 @@ class Comparer:
 		_check_optional_callable(Kind.COMPARER, self.name, "explanation", self.explain)
 		_check_optional_callable(Kind.COMPARER, self.name, "description", self.describe)
 		_check_optional_callable(Kind.COMPARER, self.name, "suggestion", self.suggest)
+		_check_optional_callable(Kind.COMPARER, self.name, "same-booking function", self.same_booking)
 
 
 type Declaration = Trigger | FactProvider | Action | Check | PromptTemplate | Comparer

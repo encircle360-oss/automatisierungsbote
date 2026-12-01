@@ -10,6 +10,7 @@ from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import (
 	DECISION_FORMAT,
+	CrossCheck,
 	Decision,
 	InvalidDecision,
 	ModelCall,
@@ -420,3 +421,67 @@ class StoredCallTest(TestCase):
 		):
 			with self.subTest(text=text):
 				self.assertIsNone(StoredCall.from_json(text))
+
+
+CHECKER = RuleRef("bank.cross", 1, "c" * 64)
+CROSSED = CrossCheck(FEES, CHECKER, True, (Reason("mode_proposal"),), {"action": "bank.candidate_choice"})
+
+
+class CrossCheckTest(TestCase):
+	def test_a_decision_without_a_cross_check_has_none_in_its_canonical_form(self):
+		self.assertNotIn("cross_check", decision().content())
+		self.assertNotIn("cross_check", decision().log_fields())
+
+	def test_a_decision_records_both_rules_with_the_proposal_the_rules_left(self):
+		crossed = decision(cross_check=CROSSED)
+		self.assertEqual(
+			crossed.content()["cross_check"],
+			{
+				"proposal": {"key": "bank.fees", "version": 2, "hash": "a" * 64},
+				"check": {"key": "bank.cross", "version": 1, "hash": "c" * 64},
+				"confirmed": True,
+				"proposal_reasons": [{"code": "mode_proposal", "detail": ""}],
+				"check_preview": {"action": "bank.candidate_choice"},
+			},
+		)
+		self.assertEqual(json.loads(crossed.canonical_json())["cross_check"]["confirmed"], True)
+		self.assertNotEqual(crossed.digest(), decision().digest())
+		self.assertEqual(crossed.log_fields()["cross_check"], "confirmed")
+		unconfirmed = decision(cross_check=CrossCheck(FEES, CHECKER, False))
+		self.assertEqual(unconfirmed.log_fields()["cross_check"], "not_confirmed")
+		self.assertIsNone(unconfirmed.content()["cross_check"]["check_preview"])
+
+	def test_a_cross_check_is_well_formed_or_refused(self):
+		wrong = (
+			{"proposal": "bank.fees"},
+			{"check": None},
+			{"confirmed": 1},
+			{"proposal_reasons": [Reason("x")]},
+			{"proposal_reasons": ("x",)},
+			{"check_preview": [("a", 1)]},
+		)
+		values = {"proposal": FEES, "check": CHECKER, "confirmed": True}
+		for changes in wrong:
+			with self.subTest(changes=changes), self.assertRaises(InvalidDecision):
+				CrossCheck(**(values | changes))
+
+	def test_the_cross_check_of_a_decision_is_one_and_never_of_a_decision_by_hand(self):
+		base = decision()
+		fields = {name: getattr(base, name) for name in base.__dataclass_fields__}
+		with self.assertRaises(InvalidDecision):
+			Decision(**(fields | {"cross_check": "bank.cross"}))
+		with self.assertRaises(InvalidDecision):
+			Decision(
+				subject=SUBJECT,
+				generation=1,
+				outcome=Outcome.NONE,
+				mode=Mode.OFF,
+				execute=False,
+				rules=(),
+				facts={},
+				checks=(),
+				reasons=(Reason("recorded_by_hand"),),
+				preview={"x": "y"},
+				origin=Origin.PERSON,
+				cross_check=CROSSED,
+			)
