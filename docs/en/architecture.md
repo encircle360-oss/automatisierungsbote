@@ -86,3 +86,13 @@ The DocTypes of the core are in `automatisierungsbote/automatisierungsbote/docty
 The accounting pack brings the DocTypes of its settings per company, Bank Posting Settings, and of their stop list, and the field `automation_decision` on Journal Entry and Payment Entry, which `install.py` makes and removes, as it makes and removes the indexes on the IBAN and the account number of Bank Account that the party of a counterparty is looked up by; a hook on the decision log links a voucher to the decision it was posted for.
 
 The engine reacts to the submit of any document through one wildcard hook, evaluates in a background job and sweeps every 15 minutes; [Engine](engine.md) describes it.
+
+## Reading documents
+
+Three modules below `automatisierungsbote/packs/documents/` read a document file; they import no Frappe, call no model and are covered to 100 % by tests without a bench. They are building blocks: nothing registers them yet, and the directory has no pack of its own yet.
+
+- **`text.py`** reads the text layer of a PDF, page by page (`read`). A scan has pages without text; `has_text` tells a text from the remains of a scan. A file that is no PDF, is too large, needs a password or is damaged has no pages and a reason.
+- **`pages.py`** renders the pages of a PDF, or reads an image, as JPEG with the long edge at 2000 pixels (`render`): at most 8 pages, and a document with more pages is marked as capped (`Pages.capped`), so that what was not seen is recorded. An image is only ever made smaller. `file_hash` is the SHA-256 of the file.
+- **`einvoice.py`** reads an e-invoice of EN 16931 (Cross Industry Invoice and UBL, invoice and credit note) from a standalone XML file or from the XML a PDF embeds (`read`). The result has the sections of `einvoice.SECTIONS` and the lists of `einvoice.LISTS`, every value a string and "" for what the e-invoice does not carry; amounts keep their sign, dates are ISO dates, and the codes for the type of document, the VAT category and the payment means are mapped to words. The accounts of the payment are only the accounts to pay to; the account a direct debit takes the money from is `payment.debited_iban`. A document with a DOCTYPE is refused, so no entity is ever expanded or fetched.
+
+The modules use the PDF and image libraries that Frappe installs for itself: one for the text layer and the embedded files, one for the page images. The app adds no dependency of its own and needs no program on the system; `requirements-dev.txt` pins the same libraries for the tests without a bench.

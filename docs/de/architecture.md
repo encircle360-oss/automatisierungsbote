@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 3c9b9b573d882bde7f92c70b59d6b165dba25705a0780131ad7b6d5cd0e517aa -->
+<!-- translated from docs/en/architecture.md sha256 21d33a18547a8166d5c9c6fa7b064f8e007d86eddd1aab48a83ad08d4b91c326 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -87,3 +87,13 @@ Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doct
 Das Paket Buchhaltung bringt die DocTypes seiner Einstellungen je Unternehmen, Bank Posting Settings, und ihrer Sperrliste mit sowie das Feld `automation_decision` an Buchungssatz und Zahlung, das `install.py` anlegt und entfernt, wie es auch die Indizes auf IBAN und Kontonummer des Bankkontos anlegt und entfernt, über die die Partei einer Gegenseite nachgeschlagen wird; ein Hook am Entscheidungsprotokoll verknüpft einen Beleg mit der Entscheidung, für die er gebucht wurde.
 
 Die Engine reagiert über einen Platzhalter-Hook auf das Buchen jedes Dokuments, wertet in einem Hintergrundauftrag aus und geht alle 15 Minuten nach; [Engine](engine.md) beschreibt sie.
+
+## Dokumente lesen
+
+Drei Module unter `automatisierungsbote/packs/documents/` lesen eine Belegdatei; sie importieren kein Frappe, rufen kein Modell auf und werden von Tests ohne Bench vollständig abgedeckt. Sie sind Bausteine: Noch registriert sie nichts, und das Verzeichnis hat noch kein eigenes Paket.
+
+- **`text.py`** liest die Textebene eines PDF seitenweise (`read`). Ein Scan hat Seiten ohne Text; `has_text` unterscheidet einen Text von den Resten eines Scans. Eine Datei, die kein PDF ist, zu groß ist, ein Passwort verlangt oder beschädigt ist, hat keine Seiten und einen Grund.
+- **`pages.py`** rendert die Seiten eines PDF oder liest ein Bild als JPEG mit 2000 Pixeln auf der langen Kante (`render`): höchstens 8 Seiten, und ein Dokument mit mehr Seiten wird als gekappt vermerkt (`Pages.capped`), damit festgehalten ist, was nicht gesehen wurde. Ein Bild wird nur verkleinert. `file_hash` ist der SHA-256 der Datei.
+- **`einvoice.py`** liest eine E-Rechnung nach EN 16931 (Cross Industry Invoice und UBL, Rechnung und Gutschrift) aus einer alleinstehenden XML-Datei oder aus dem XML, das ein PDF einbettet (`read`). Das Ergebnis hat die Abschnitte von `einvoice.SECTIONS` und die Listen von `einvoice.LISTS`, jeder Wert ist ein Text und "" steht für das, was die E-Rechnung nicht enthält; Beträge behalten ihr Vorzeichen, Daten sind ISO-Daten, und die Codes für die Belegart, die Steuerkategorie und die Zahlungsart sind auf Wörter abgebildet. Die Konten der Zahlung sind nur die Konten, auf die zu zahlen ist; das Konto, von dem eine Lastschrift einzieht, steht in `payment.debited_iban`. Ein Dokument mit DOCTYPE wird abgelehnt, so dass nie eine Entität aufgelöst oder geholt wird.
+
+Die Module nutzen die PDF- und Bildbibliotheken, die Frappe für sich selbst installiert: eine für die Textebene und die eingebetteten Dateien, eine für die Seitenbilder. Die App fügt keine eigene Abhängigkeit hinzu und braucht kein Programm im System; `requirements-dev.txt` legt dieselben Bibliotheken für die Tests ohne Bench fest.
