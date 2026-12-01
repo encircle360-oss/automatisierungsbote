@@ -633,3 +633,12 @@ class QueueTest(IntakeTestCase):
 			entry, _file = make_entry()
 		self.assertEqual(scheduled, [])
 		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": QUEUE, "reference_name": entry}), 0)
+
+	def test_a_person_can_delete_an_entry_the_rules_have_read_which_is_the_only_way_to_dismiss_one(self):
+		entry, file = make_entry()
+		engine.evaluate(FILE, file, 1)
+		self.assertTrue(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}))
+		frappe.delete_doc(QUEUE, entry)
+		self.assertFalse(frappe.db.exists(QUEUE, entry))
+		self.assertFalse(frappe.db.exists(FILE, file))
+		self.assertTrue(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}))
