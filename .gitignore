@@ -10,7 +10,7 @@ coverage.xml
 htmlcov/
 .pytest_cache/
 .ruff_cache/
-.venv/
+.venv
 
 # Editors
 .idea/
