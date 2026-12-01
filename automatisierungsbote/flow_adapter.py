@@ -27,8 +27,8 @@ record, and neither is read.
 What this module relies on of Frappe, which `tests/test_flow_adapter.py` checks against the Frappe the CI installs:
 the DocType Flow Model with its fields title, enabled, embedding, model_id and roles; `model_config(model,
 check_permission=...)` and `litellm_route(model_id, api_base)` of `frappe.flow.lib.model`; and of the library
-`completion` with its option `drop_params`, `Timeout`, `supports_response_schema`, `get_supported_openai_params` and
-the finish reason of a choice.
+`completion` with its option `drop_params`, `Timeout`, `supports_response_schema`, `get_supported_openai_params`,
+`get_model_info` and the finish reason of a choice.
 
 The log gets one line per call with the template and its version, the model, the duration, the limits of the call and
 the reason and the class of a failure; never the prompt, the facts or the answer, which the decision holds."""
@@ -206,14 +206,17 @@ def _temperature_accepted(route: str) -> bool:
 
 
 def _vision_accepted(route: str) -> bool:
-	"""Whether the model takes images: no only where the library knows the model and says it does not; a model it
-	does not know is tried, as the operator who set it up expects it to take what the question sends."""
+	"""Whether the model takes images: no only where the library has an entry for the model that says it does not; a
+	model it has no entry for, or whose entry does not say, is tried, as the operator who set it up expects it to take
+	what the question sends. The library's own `supports_vision` says no for a model it does not know, so the entry is
+	read instead."""
 	import litellm
 
 	try:
-		return bool(litellm.supports_vision(model=route))
+		info = litellm.get_model_info(model=route)
 	except Exception:
 		return True
+	return (info.get("supports_vision") if isinstance(info, Mapping) else None) is not False
 
 
 def request(resolved: _Resolved, question: Question) -> dict[str, object]:

@@ -57,7 +57,7 @@ Eine Vorlage sendet die Seiten eines Dokuments mit ihrem Text, indem sie `images
 
 Der Adapter legt den Prompt und danach die Bilder in der gegebenen Reihenfolge als Bildteile in die Benutzernachricht, und die Anweisung sagt, wie viele Seiten folgen. Die Entscheidung hält von jedem Bild die Seite, den Medientyp und den SHA-256 seiner Bytes fest (`question.images`), nie die Bytes. Eine Antwort ändert nie, was gesendet wird: Die Bilder sind das, was die Vorlage für die Fakten des Falls erklärt hat.
 
-Ein Modell, von dem die Bibliothek weiß, dass es keine Bilder nimmt, wird nicht aufgerufen und gibt den Grund `model_images_unsupported`; ein Modell, das sie nicht kennt, wird versucht, und ein Anbieter, der die Bilder ablehnt, gibt `model_provider_error`.
+Ein Modell, dessen Eintrag in der Bibliothek sagt, dass es keine Bilder nimmt, wird nicht aufgerufen und gibt den Grund `model_images_unsupported`; ein Modell, für das die Bibliothek keinen Eintrag hat (ein neues Modell, eines, das der Betreiber selbst betreibt, ein Alias eines Gateways), oder dessen Eintrag es nicht sagt, bekommt die Bilder, wie der Betreiber es erwartet, der es eingerichtet hat, und ein Anbieter, der sie ablehnt, gibt `model_provider_error`. Die Lesung der Seiten weicht nie auf den Text aus: Wo keine Bilder gesendet werden können, ist sie keine Lesung, mit ihrem Grund, und der Beleg ist nicht geklärt.
 
 ## Grenzen eines Aufrufs
 
