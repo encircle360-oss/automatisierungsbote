@@ -6,6 +6,7 @@ amount is invented."""
 import json
 
 import frappe
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 from automatisierungsbote.packs.documents import actions_site, intake, intake_site, record
 from automatisierungsbote.tests.test_accounting_site import COMPANY, DAY, AccountingSiteTestCase, make_account
@@ -33,7 +34,15 @@ def make_file(name: str = "rechnung.pdf") -> str:
 	)
 
 
+PROTECTED = ("Purchase Invoice", "Sales Invoice", "Payment Entry", "Journal Entry", "Bank Transaction")
+
+
 class DocumentsActionsSiteTest(AccountingSiteTestCase):
+	"""The actions with the DocType property Protect Attached Files off; `ProtectedDocumentsActionsSiteTest` runs every
+	test again with it on for the DocTypes of the books."""
+
+	protected = False
+
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -43,6 +52,17 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		supplier(SUPPLIES, tax_id="DE811111111")
 		tax_template()
 		actions_site.make_custom_fields()
+		if cls.protected:
+			for doctype in PROTECTED:
+				make_property_setter(doctype, None, "protect_attached_files", 1, "Check", for_doctype=True)
+			frappe.clear_cache()
+			cls.addClassCleanup(cls.unprotect)
+
+	@staticmethod
+	def unprotect() -> None:
+		for doctype in PROTECTED:
+			frappe.db.delete("Property Setter", {"doc_type": doctype, "property": "protect_attached_files"})
+		frappe.clear_cache()
 
 	def preview(self, file: str, **changes) -> dict:
 		values = {
@@ -140,7 +160,7 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		attached = actions_site.compare(frappe.get_doc(FILE, file), preview)
 		self.assertEqual(attached.compared_with, (INVOICE, reference["name"]))
 
-	def test_a_document_seen_before_is_attached_to_the_invoice_that_exists_and_taken_back(self):
+	def test_a_document_seen_before_is_added_to_the_invoice_that_exists_as_a_file_of_its_own(self):
 		first = make_file()
 		reference = actions_site.prepare(self.preview(first), None)
 		actions_site.submit(reference)
@@ -154,10 +174,56 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		}
 		done = actions_site.attach_to_invoice(preview)
 		self.assertEqual(done["name"], reference["name"])
-		self.assertEqual(frappe.db.get_value(FILE, second, "attached_to_name"), reference["name"])
+		self.assertFalse(frappe.db.exists(FILE, second))
+		names = frappe.get_all(FILE, {"attached_to_name": reference["name"]}, pluck="file_name")
+		self.assertIn("copy.pdf", names)
+		self.assertIn(record.FILE_NAME, names)
+		self.assertEqual(frappe.db.get_value(FILE, first, "attached_to_name"), reference["name"])
 		self.assertEqual(frappe.db.get_value(INVOICE, reference["name"], "docstatus"), 1)
-		actions_site.undo_attachment(done, "test")
-		self.assertIsNone(frappe.db.get_value(FILE, second, "attached_to_name"))
+		self.assertTrue(
+			frappe.get_doc(
+				FILE, {"file_name": "copy.pdf", "attached_to_name": reference["name"]}
+			).get_content()
+		)
+
+	def test_the_files_of_a_submitted_invoice_come_back_only_where_the_invoice_lets_them_go(self):
+		reference = actions_site.prepare(self.preview(make_file()), None)
+		actions_site.submit(reference)
+		second = make_file("copy.pdf")
+		done = actions_site.attach_to_invoice(
+			{
+				"kind": "duplicate",
+				"target": reference["name"],
+				"files": [{"file": second}],
+				"record": None,
+			}
+		)
+		if self.protected:
+			with self.assertRaises(actions_site.Refused):
+				actions_site.undo_attachment(done, "test")
+			self.assertTrue(
+				frappe.db.exists(FILE, {"file_name": "copy.pdf", "attached_to_name": reference["name"]})
+			)
+			self.assertFalse(frappe.db.exists(FILE, {"file_name": "copy.pdf", "folder": intake.INTAKE}))
+		else:
+			actions_site.undo_attachment(done, "test")
+			self.assertFalse(
+				frappe.db.exists(FILE, {"file_name": "copy.pdf", "attached_to_name": reference["name"]})
+			)
+			self.assertTrue(frappe.db.exists(FILE, {"file_name": "copy.pdf", "folder": intake.INTAKE}))
+
+	def test_the_files_of_a_draft_a_person_submitted_stay_attached_for_good(self):
+		file = make_file()
+		reference = actions_site.prepare(self.preview(file), None)
+		actions_site.submit(reference)
+		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), reference["name"])
+		self.assertEqual(
+			len(frappe.get_all(FILE, {"attached_to_name": reference["name"], "file_name": record.FILE_NAME})),
+			1,
+		)
+		if self.protected:
+			with self.assertRaises(frappe.ValidationError):
+				frappe.delete_doc(FILE, file, ignore_permissions=True, force=True)
 
 	def test_a_credit_note_of_the_tax_alone_is_a_comment_at_the_invoice_it_names(self):
 		bill = f"RE-{frappe.generate_hash(length=6)}"
@@ -215,3 +281,38 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 			Decision(result_type="Journal Entry", result_document="JV-1", mode="Automatic")
 		)
 		self.assertTrue(frappe.get_meta(INVOICE).has_field(field))
+
+
+class ProtectedDocumentsActionsSiteTest(DocumentsActionsSiteTest):
+	"""The same tests on a site that keeps its accounting evidence unchangeable: a File that hangs on a submitted
+	Purchase Invoice can no longer be moved, changed or deleted, a new File can still be added."""
+
+	protected = True
+
+	def test_a_file_cannot_be_deleted_from_a_submitted_invoice_but_one_can_be_added(self):
+		reference = actions_site.prepare(self.preview(make_file()), None)
+		actions_site.submit(reference)
+		attached = frappe.get_all(FILE, {"attached_to_name": reference["name"]}, pluck="name")
+		with self.assertRaises(frappe.ValidationError):
+			frappe.delete_doc(FILE, attached[0], ignore_permissions=True, force=True)
+		added = (
+			frappe.get_doc(
+				{
+					"doctype": FILE,
+					"file_name": "more.txt",
+					"content": b"more",
+					"is_private": 1,
+					"attached_to_doctype": INVOICE,
+					"attached_to_name": reference["name"],
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+		self.assertTrue(frappe.db.exists(FILE, added))
+
+	def test_a_draft_that_is_discarded_still_gives_its_files_back_while_it_is_a_draft(self):
+		file = make_file()
+		reference = actions_site.prepare(self.preview(file), None)
+		actions_site.discard(reference, "settled another way")
+		self.assertIsNone(frappe.db.get_value(FILE, file, "attached_to_name"))

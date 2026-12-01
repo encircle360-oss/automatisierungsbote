@@ -265,38 +265,94 @@ def _target(preview: Mapping[str, Any]) -> str:
 	return found
 
 
+def _copy_to(preview: Mapping[str, Any], target: str) -> list[dict[str, Any]]:
+	"""Gives the invoice a File of its own for each file of the bundle and for the record, and removes the copy that lay
+	in the intake. An invoice that is booked may protect its attached files (the property Protect Attached Files of
+	its DocType): a File that hangs on it can no longer be moved, changed or deleted, but a new File may be added, as
+	ERPNext's own attach does. So the file is never moved to the invoice: it is made again there, with the same content
+	(the file on disk is shared, so it stays when the copy in the intake is deleted), and the copy in the intake, which
+	hangs on no document, is deleted. Returns what an undo needs: for each file the name of the new File and the
+	name, folder and privacy of the one that was removed."""
+	import frappe
+
+	made = []
+	for item in preview["files"]:
+		original = frappe.get_doc(FILE, item["file"])
+		new = frappe.get_doc(
+			{
+				"doctype": FILE,
+				"file_name": original.file_name,
+				"file_url": original.file_url,
+				"is_private": original.is_private,
+				"attached_to_doctype": INVOICE,
+				"attached_to_name": target,
+			}
+		).insert(ignore_permissions=True)
+		made.append(
+			{
+				"new": new.name,
+				"file_name": original.file_name,
+				"folder": original.folder,
+				"is_private": original.is_private,
+			}
+		)
+		frappe.delete_doc(FILE, original.name, ignore_permissions=True, force=True)
+	if preview.get("record") and not frappe.db.exists(
+		FILE, {"attached_to_doctype": INVOICE, "attached_to_name": target, "file_name": record.FILE_NAME}
+	):
+		kept = frappe.get_doc(
+			{
+				"doctype": FILE,
+				"file_name": record.FILE_NAME,
+				"content": preview["record"].encode(),
+				"is_private": 1,
+				"attached_to_doctype": INVOICE,
+				"attached_to_name": target,
+			}
+		).insert(ignore_permissions=True)
+		made.append({"new": kept.name, "file_name": record.FILE_NAME, "folder": None, "is_private": 1})
+	return made
+
+
 def attach_to_invoice(preview: Mapping[str, Any]) -> dict[str, str]:
 	"""Attaches the document to the invoice that exists, and, for a credit note of the tax alone, leaves a comment that
-	proposes its tax case. The invoice itself is never changed."""
+	proposes its tax case. The invoice itself is never changed; the files are added to it (`_copy_to`)."""
 	import frappe
 
 	plain = _plain(preview)
 	target = _target(plain)
-	names = _attach(plain, target)
+	made = _copy_to(plain, target)
 	if plain["kind"] == plans.TAX_CHANGE:
 		frappe.get_doc(INVOICE, target).add_comment("Info", frappe._(plans.PROPOSAL_COMMENT))
-	return {"doctype": INVOICE, "name": target, "files": ",".join(names)}
+	return {"doctype": INVOICE, "name": target, "files": json.dumps(made)}
 
 
 def undo_attachment(reference: Mapping[str, Any], reason: str) -> None:
-	"""Gives the files back that were attached and removes the record that was made."""
+	"""Takes the files off the invoice and gives the originals back to the intake. An invoice that is booked and
+	protects its attached files refuses to lose them: the undo then fails, naming that, and changes nothing."""
 	import frappe
 
-	for name in str(reference.get("files") or "").split(","):
-		if name:
-			frappe.db.set_value(
-				FILE, name, {"attached_to_doctype": None, "attached_to_name": None}, update_modified=False
-			)
-	for name in frappe.get_all(
-		FILE,
-		filters={
-			"attached_to_doctype": INVOICE,
-			"attached_to_name": reference["name"],
-			"file_name": record.FILE_NAME,
-		},
-		pluck="name",
-	):
-		frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
+	for item in json.loads(str(reference.get("files") or "[]")):
+		if not frappe.db.exists(FILE, item["new"]):
+			continue
+		new = frappe.get_doc(FILE, item["new"])
+		back = None
+		if item["folder"]:
+			back = frappe.get_doc(
+				{
+					"doctype": FILE,
+					"file_name": item["file_name"],
+					"file_url": new.file_url,
+					"is_private": item["is_private"],
+					"folder": item["folder"],
+				}
+			).insert(ignore_permissions=True)
+		try:
+			frappe.delete_doc(FILE, new.name, ignore_permissions=True, force=True)
+		except frappe.ValidationError:
+			if back is not None:
+				frappe.delete_doc(FILE, back.name, ignore_permissions=True, force=True)
+			raise Refused("the invoice protects its attached files, so the document stays attached") from None
 
 
 def file_away(preview: Mapping[str, Any]) -> dict[str, str]:
