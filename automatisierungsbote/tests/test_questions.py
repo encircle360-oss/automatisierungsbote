@@ -15,11 +15,11 @@ from automatisierungsbote.core.questions import (
 	ITEMS_LIMIT,
 	MAX_TOKENS,
 	MAX_TOKENS_LIMIT,
+	MEMBERS_LIMIT,
+	RECORD_ANSWER_LIMIT,
 	TIMEOUT_LIMIT,
 	TIMEOUT_SECONDS,
 	VALUE_LIMIT,
-	MEMBERS_LIMIT,
-	RECORD_ANSWER_LIMIT,
 	VALUES_LIMIT,
 	Choice,
 	Classification,
@@ -481,7 +481,7 @@ RECORD = Record(
 
 
 def record(**changes) -> Question:
-	return classification(kind=QuestionKind.RECORD, allowed=(), fields=RECORD.fields, **changes)
+	return classification(**({"kind": QuestionKind.RECORD, "allowed": (), "fields": RECORD.fields} | changes))
 
 
 VALID_RECORD = {
@@ -679,17 +679,17 @@ class ReadRecordTest(TestCase):
 				"number": "7",
 				"issued": "",
 				"seller": {"name": "Quorvex", "vat_id": " ", "address": None},
-				"lines": None,
-				"notes": [{"text": "x"}, {}],
+				"lines": [{"net": 1}, {"text": "", "net": 2}],
+				"notes": None,
 			}
 		)
 		self.assertEqual(
-			dict(empty.facts) | {"doc.notes": [dict(item) for item in empty.facts["doc.notes"]]},
+			dict(empty.facts),
 			{
 				"doc.number": "7",
 				"doc.seller.name": "Quorvex",
-				"doc.lines": (),
-				"doc.notes": [{"text": "x"}, {"text": None}],
+				"doc.lines": ({"text": None, "net": Decimal(1)}, {"text": None, "net": Decimal(2)}),
+				"doc.notes": (),
 			},
 		)
 		item = read_record({"number": "7", "seller": {"name": "q"}, "lines": [{"net": 1}]}).facts[
@@ -769,3 +769,27 @@ class ReadRecordTest(TestCase):
 			with self.subTest(text=text):
 				self.assertEqual(read_answer(question, text, "doc"), Reading(None, "answer_empty"))
 		self.assertTrue(read_answer(question, '{"rows": [{"a": "x"}]}', "doc").valid)
+
+	def test_a_list_inside_a_list_is_read_within_its_entry_and_is_no_fact_of_its_own(self):
+		nested = Record(
+			(
+				Many(
+					"lines",
+					(
+						Field("net", FactType.NUMBER),
+						Many("taxes", (Field("rate", FactType.NUMBER),), min_items=1),
+					),
+				),
+			)
+		)
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=nested.fields)
+		self.assertIn('- "lines[].taxes": a list of at most 500 objects, at least 1', question.instructions())
+		reading = read_answer(question, '{"lines": [{"net": 10, "taxes": [{"rate": 19}]}]}', "doc")
+		self.assertEqual(
+			dict(reading.facts),
+			{"doc.lines": ({"net": Decimal(10), "taxes": ({"rate": Decimal(19)},)},)},
+		)
+		self.assertEqual(
+			read_answer(question, '{"lines": [{"net": 10, "taxes": []}]}', "doc"),
+			Reading(None, "field_missing.lines.0.taxes"),
+		)
