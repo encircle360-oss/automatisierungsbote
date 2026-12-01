@@ -101,7 +101,7 @@ from automatisierungsbote.core.questions import (
 	read_answer,
 )
 from automatisierungsbote.core.readings import Given, model_set_identity, settle
-from automatisierungsbote.core.registry import ContextBlock, PromptTemplate, Registry, Trigger
+from automatisierungsbote.core.registry import ContextBlock, PromptTemplate, Registry, Stage, Then, Trigger
 from automatisierungsbote.core.results import CheckResult, Comparison, Reason
 from automatisierungsbote.core.rules import (
 	InvalidRule,
@@ -496,73 +496,73 @@ def _reused(
 	return None
 
 
-def _model_step(
-	case: Case, registry: Registry, rule: Rule, facts: Mapping[str, object], guard: Guard
-) -> _Asked:
-	"""Asks the models of the case every reading of the rule's model step, one after the other, reads each answer
-	strictly and settles the answer from them."""
-	step: ModelStep = rule.model_step  # type: ignore[assignment]
-	template = registry.prompt_template(step.template)
-	models = [(case.model, case.ask)]
-	if case.second_model:
-		models.append((case.second_model, case.second_ask))
-	identities = {slot: name or "none" for slot, (name, _ask) in enumerate(models, 1)}
-	records: list[ReadingRecord] = []
+@dataclass
+class _Round:
+	"""What asking every reading of one template of every model gave: the readings as they happened, what each valid
+	one gave, the first question, and why there is no answer, if there is none."""
 
-	def unanswered(reason: Reason, question: Question | None = None) -> _Asked:
-		call = ModelCall(
-			template=step.template,
-			template_version=step.template_version,
-			model=model_set_identity(identities.values()),
-			facts_sent=question.facts_sent if question else {},
-			raw_answer=records[0].raw_answer if records else "",
-			answer=ModelAnswer.NO_ANSWER,
-			duration_ms=sum(item.duration_ms for item in records),
-			question=question.form() if question else {},
-			readings=tuple(records),
-		)
-		return _Asked({}, call, reason)
+	records: list[ReadingRecord]
+	given: list[Given]
+	first: Question | None = None
+	reason: Reason | None = None
 
-	if case.previous is None and any(ask is None for _name, ask in models):
-		return unanswered(Reason("model_adapter_missing", step.template))
-	if not case.model_steps_allowed:
-		return unanswered(Reason("model_steps_not_allowed"))
+
+def _round(
+	case: Case,
+	registry: Registry,
+	template: PromptTemplate,
+	answer_as: str,
+	parameters: Mapping[str, object],
+	facts: Mapping[str, object],
+	guard: Guard,
+	previous: StoredCall | None,
+	models: Sequence[tuple[str, Ask | None]],
+	identities: dict[int, str],
+) -> _Round:
+	"""Asks every reading of the template of every model, one after the other, and reads each answer strictly. The
+	models are asked only when a fact the template requires is known and every question can be made; a reading
+	of an earlier call is read again from its stored text where it still fits."""
+	done = _Round([], [])
 	missing = [key for key in template.required if facts.get(key) is None]
 	if missing:
-		return unanswered(Reason("model_facts_missing", ", ".join(missing)))
-	questions = _questions(template, facts, rule.parameters, guard, case.setups, registry)
+		done.reason = Reason("model_facts_missing", ", ".join(missing))
+		return done
+	questions = _questions(template, facts, parameters, guard, case.setups, registry)
 	if isinstance(questions, Reason):
-		return unanswered(questions)
-	first = questions[0]
+		done.reason = questions
+		return done
+	done.first = questions[0]
 	readings = template.effective_readings()
 	several = len(models) * len(readings) > 1
-	given: list[Given] = []
 	for slot, (_name, ask) in enumerate(models, 1):
 		for reading, question in zip(readings, questions, strict=True):
 			label = reading.name + (f"#{slot}" if len(models) > 1 else "")
-			raw = _reused(case.previous, template, question, identities[slot], reading.name)
+			raw = _reused(previous, template, question, identities[slot], reading.name)
 			if raw is None:
 				if ask is None:
-					return unanswered(Reason("model_adapter_missing", step.template), first)
+					done.reason = Reason("model_adapter_missing", template.name)
+					return done
 				ok, raw = _attempt(guard, "model", partial(ask, question))
 				if not ok or not isinstance(raw, RawAnswer):
-					records.append(
+					done.records.append(
 						ReadingRecord(
 							reading.name, identities[slot], 0, ModelAnswer.NO_ANSWER, "", "model_call_failed"
 						)
 					)
-					return unanswered(Reason("model_call_failed", label if several else ""), first)
+					done.reason = Reason("model_call_failed", label if several else "")
+					return done
 			identities[slot] = raw.model
 			if raw.failure:
-				records.append(
+				done.records.append(
 					ReadingRecord(
 						reading.name, raw.model, raw.duration_ms, ModelAnswer.NO_ANSWER, raw.text, raw.failure
 					)
 				)
-				return unanswered(Reason(raw.failure, label if several else ""), first)
-			read = read_answer(question, raw.text, step.answer_as)
+				done.reason = Reason(raw.failure, label if several else "")
+				return done
+			read = read_answer(question, raw.text, answer_as)
 			if not read.valid:
-				records.append(
+				done.records.append(
 					ReadingRecord(
 						reading.name,
 						raw.model,
@@ -573,12 +573,12 @@ def _model_step(
 						read.problem,
 					)
 				)
-				return unanswered(
-					Reason("model_answer_invalid", f"{label}: {read.problem}" if several else read.problem),
-					first,
+				done.reason = Reason(
+					"model_answer_invalid", f"{label}: {read.problem}" if several else read.problem
 				)
-			repairs = read.facts.get(f"{step.answer_as}.repaired", ())  # type: ignore[union-attr]
-			records.append(
+				return done
+			repairs = read.facts.get(f"{answer_as}.repaired", ())  # type: ignore[union-attr]
+			done.records.append(
 				ReadingRecord(
 					reading.name,
 					raw.model,
@@ -588,23 +588,170 @@ def _model_step(
 					repairs=tuple(repairs),  # type: ignore[arg-type]
 				)
 			)
-			given.append(Given(label, read.facts))  # type: ignore[arg-type]
-	settled = settle(first.kind, step.answer_as, given, template.core_fields)
-	if not settled.settled:
-		return unanswered(Reason("readings_disagree", settled.detail()), first)
-	call = ModelCall(
-		template=step.template,
-		template_version=step.template_version,
+			done.given.append(Given(label, read.facts))  # type: ignore[arg-type]
+	return done
+
+
+def _call(
+	template: PromptTemplate,
+	version: int,
+	identities: Mapping[int, str],
+	done: _Round,
+	answer: ModelAnswer,
+	answer_facts: Mapping[str, object] | None = None,
+	then: ModelCall | None = None,
+) -> ModelCall:
+	"""The call of one template as it happened: with the models asked, the facts sent, the readings, and the follow-up
+	call where there is one."""
+	question = done.first
+	return ModelCall(
+		template=template.name,
+		template_version=version,
 		model=model_set_identity(identities.values()),
-		facts_sent=first.facts_sent,
-		raw_answer=records[0].raw_answer,
-		answer=ModelAnswer.VALID,
-		duration_ms=sum(item.duration_ms for item in records),
-		question=first.form(),
-		answer_facts=settled.facts,  # type: ignore[arg-type]
-		readings=tuple(records),
+		facts_sent=question.facts_sent if question else {},
+		raw_answer=done.records[0].raw_answer if done.records else "",
+		answer=answer,
+		duration_ms=sum(item.duration_ms for item in done.records),
+		question=question.form() if question else {},
+		answer_facts=answer_facts or {},
+		readings=tuple(done.records),
+		then=then,
 	)
-	return _Asked({**settled.facts, **_derived(template, facts, settled.facts, step.answer_as, guard)}, call)  # type: ignore[arg-type]
+
+
+def _staged(then: Then, facts: Mapping[str, object], given: Sequence[Given], guard: Guard) -> Stage | None:
+	"""What the follow-up question makes of the settled answer, or None where its preparation fails or gives no stage."""
+	ok, stage = _attempt(guard, "follow_up", partial(then.prepare, facts, given))
+	return stage if ok and isinstance(stage, Stage) else None
+
+
+def _declared_facts(
+	then: Then, guard: Guard, step: str, call: Callable[[], object]
+) -> dict[str, object] | None:
+	"""The facts a step of a follow-up question gave, only those the question declares; None where it failed."""
+	return _provided(guard, step, call, {item.key for item in then.facts})
+
+
+def _model_step(
+	case: Case, registry: Registry, rule: Rule, facts: Mapping[str, object], guard: Guard
+) -> _Asked:
+	"""Asks the models of the case every reading of the rule's model step, one after the other, reads each answer
+	strictly and settles the answer from them; then, where the template has a follow-up question, asks that the same
+	way on the facts the answer settled."""
+	step: ModelStep = rule.model_step  # type: ignore[assignment]
+	template = registry.prompt_template(step.template)
+	models = [(case.model, case.ask)]
+	if case.second_model:
+		models.append((case.second_model, case.second_ask))
+	identities = {slot: name or "none" for slot, (name, _ask) in enumerate(models, 1)}
+
+	def unanswered(
+		reason: Reason, done: _Round, added: Mapping[str, object] | None = None, then: ModelCall | None = None
+	) -> _Asked:
+		return _Asked(
+			added or {},
+			_call(template, step.template_version, identities, done, ModelAnswer.NO_ANSWER, then=then),
+			reason,
+		)
+
+	if case.previous is None and any(ask is None for _name, ask in models):
+		return unanswered(Reason("model_adapter_missing", step.template), _Round([], []))
+	if not case.model_steps_allowed:
+		return unanswered(Reason("model_steps_not_allowed"), _Round([], []))
+	done = _round(
+		case,
+		registry,
+		template,
+		step.answer_as,
+		rule.parameters,
+		facts,
+		guard,
+		case.previous,
+		models,
+		identities,
+	)
+	if done.reason is not None:
+		return unanswered(done.reason, done)
+	settled = settle(done.first.kind, step.answer_as, done.given, template.core_fields)  # type: ignore[union-attr]
+	if not settled.settled:
+		return unanswered(Reason("readings_disagree", settled.detail()), done)
+	answer = {**settled.facts, **_derived(template, facts, settled.facts, step.answer_as, guard)}
+	if template.then is None:
+		call = _call(template, step.template_version, identities, done, ModelAnswer.VALID, settled.facts)
+		return _Asked(answer, call)  # type: ignore[arg-type]
+	return _follow_up(case, registry, rule, template, facts, answer, done, models, identities, guard)  # type: ignore[arg-type]
+
+
+def _follow_up(
+	case: Case,
+	registry: Registry,
+	rule: Rule,
+	template: PromptTemplate,
+	facts: Mapping[str, object],
+	answer: Mapping[str, object],
+	lead: _Round,
+	models: Sequence[tuple[str, Ask | None]],
+	identities: dict[int, str],
+	guard: Guard,
+) -> _Asked:
+	"""The follow-up question of a settled answer: what the answer makes of the facts, the question it asks of the same
+	models, and what its answer concludes. The call records both. A follow-up that is not asked, or whose answer is
+	no answer, leaves the facts of the first answer and the stage in place, and the call is no answer in the second
+	case."""
+	step: ModelStep = rule.model_step  # type: ignore[assignment]
+	then: Then = template.then  # type: ignore[assignment]
+	follow = registry.prompt_template(then.template)
+	merged = freeze({**facts, **answer})
+	stage = _staged(then, merged, lead.given, guard)
+	if stage is None:
+		call = _call(template, step.template_version, identities, lead, ModelAnswer.NO_ANSWER)
+		return _Asked(answer, call, Reason("model_prompt_failed", "follow_up"))  # type: ignore[arg-type]
+	added = _declared_facts(then, guard, "follow_up", lambda: stage.facts)
+	if added is None:
+		call = _call(template, step.template_version, identities, lead, ModelAnswer.NO_ANSWER)
+		return _Asked(answer, call, Reason("model_prompt_failed", "follow_up"))  # type: ignore[arg-type]
+	found: dict[str, object] = {**answer, **added}
+	if not stage.ask:
+		concluded = _declared_facts(then, guard, "follow_up", partial(then.conclude, stage.state, None))
+		found.update(concluded or {})
+		call = _call(template, step.template_version, identities, lead, ModelAnswer.VALID, answer)
+		return _Asked(found, call)
+	sent = freeze({**merged, **added})
+	done = _round(
+		case,
+		registry,
+		follow,
+		then.answer_as,
+		rule.parameters,
+		sent,  # type: ignore[arg-type]
+		guard,
+		case.previous.then if case.previous else None,
+		models,
+		identities,
+	)
+	second = None
+	if done.reason is None:
+		again = settle(done.first.kind, then.answer_as, done.given, follow.core_fields)  # type: ignore[union-attr]
+		if not again.settled:
+			done.reason = Reason("readings_disagree", f"{then.answer_as}: {again.detail()}")
+		else:
+			second = again.facts
+	follow_call = _call(
+		follow,
+		then.version,
+		identities,
+		done,
+		ModelAnswer.VALID if second is not None else ModelAnswer.NO_ANSWER,
+		second,
+	)
+	concluded = _declared_facts(then, guard, "follow_up", partial(then.conclude, stage.state, second))
+	found.update(concluded or {})
+	if second is not None:
+		found.update(second)
+	top = ModelAnswer.VALID if second is not None else ModelAnswer.NO_ANSWER
+	call = _call(template, step.template_version, identities, lead, top, answer, follow_call)
+	call = replace(call, duration_ms=call.duration_ms + follow_call.duration_ms)
+	return _Asked(found, call, done.reason)  # type: ignore[arg-type]
 
 
 def _derived(

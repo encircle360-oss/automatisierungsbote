@@ -77,7 +77,7 @@ from automatisierungsbote.core.evaluation import (
 	log_line,
 	withheld,
 )
-from automatisierungsbote.core.jobs import exhausted, job_limits, model_seconds
+from automatisierungsbote.core.jobs import exhausted, job_limits, question_seconds
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.questions import TIMEOUT_LIMIT
@@ -290,10 +290,15 @@ def _enqueue_after_commit(subject_type: str, subject: str, generation: int) -> N
 
 def _longest_call(registry: Registry) -> int:
 	"""The seconds the model calls of one evaluation may take in all, at most: for each prompt template the time limit
-	of its call for each of its readings and each of the models a company may name; 0 without a template."""
+	of its call for each of its readings and each of the models a company may name, and that of the question that
+	follows it, where there is one; 0 without a template."""
 	return max(
 		(
-			model_seconds(entry.declaration.timeout_seconds, len(entry.declaration.effective_readings()))
+			question_seconds(
+				entry.declaration.timeout_seconds,
+				len(entry.declaration.effective_readings()),
+				_follow_up(registry, entry.declaration),
+			)
 			for entry in registry.entries(Kind.PROMPT_TEMPLATE)
 			if entry.declaration is not None
 		),
@@ -301,13 +306,25 @@ def _longest_call(registry: Registry) -> int:
 	)
 
 
+def _follow_up(registry: Registry, template) -> tuple[int, int] | None:
+	"""The time limit of the call and the number of readings of the question that follows a template; the longest a
+	question may have where that template cannot be read."""
+	if template.then is None:
+		return None
+	try:
+		follow = registry.prompt_template(template.then.template)
+	except RegistryError:
+		return TIMEOUT_LIMIT, MAX_READINGS
+	return follow.timeout_seconds, len(follow.effective_readings())
+
+
 def _job_limits() -> tuple[str, int]:
 	"""The queue and the timeout of an evaluation job. A registry that cannot be read gives the longest limit a call
-	may have for each reading and each model, so that the job is not stopped in the middle of a call."""
+	may have for each reading and each model, and for the question that follows it, so that the job is not stopped in the middle of a call."""
 	try:
 		longest = _longest_call(site_registry.registry())
 	except Exception:
-		longest = model_seconds(TIMEOUT_LIMIT, MAX_READINGS)
+		longest = question_seconds(TIMEOUT_LIMIT, MAX_READINGS, (TIMEOUT_LIMIT, MAX_READINGS))
 	return job_limits(longest)
 
 

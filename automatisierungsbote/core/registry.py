@@ -32,6 +32,7 @@ from automatisierungsbote.core.questions import (
 	Record,
 	within_limits,
 )
+from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.results import CheckResult, Comparison
 from automatisierungsbote.core.setups import Request, guidance_slot
 
@@ -59,6 +60,8 @@ __all__ = [
 	"Registry",
 	"RegistryError",
 	"Remedy",
+	"Stage",
+	"Then",
 	"Trigger",
 	"UnknownName",
 	"build",
@@ -766,6 +769,58 @@ class Reading:
 
 
 @dataclass(frozen=True)
+class Stage:
+	"""What a `Then` makes of the settled answer of the first question: the facts to add, whatever it wants handed back
+	to `conclude` (the engine never looks at it and never records it), and whether the follow-up question is asked."""
+
+	facts: Mapping[str, object] = field(default_factory=dict)
+	state: object = None
+	ask: bool = True
+
+
+@dataclass(frozen=True)
+class Then:
+	"""The question that follows the question of a template, asked of the same models when the first is settled.
+
+	`template` names the follow-up template, which is declared in the registry, has no follow-up of its own and is at
+	`version`; `answer_as` is the name its answer takes. `prepare(facts, given)` receives the facts of the case with
+	those of the settled answer and what each reading gave, and returns a `Stage`: the facts to add, which the
+	follow-up question sends and which rules may test, such as what a document settles to, and whether the follow-up
+	is asked. `facts` declares every fact `prepare` and `conclude` may return, with its type; the follow-up template
+	names the ones it sends. `conclude(state, answer)` receives the state of the stage and the facts of the settled
+	answer of the follow-up, or None where it was not asked or gave none, and returns the facts that depend on it, such
+	as the gate facts of an assignment. A step that fails leaves the facts it declares unknown.
+
+	The follow-up is part of the question: a change of its template is a new version of the template that names it
+	(`version` is the one it was built for), so that the hit-rate gate, which counts per template version, starts again.
+	The decision records the follow-up call beside the first (`ModelCall.then`)."""
+
+	template: str
+	answer_as: str
+	version: int
+	facts: tuple[Fact, ...]
+	prepare: Callable[[Facts, Sequence[Given]], Stage]
+	conclude: Callable[[Any, Facts | None], Facts]
+
+	def __post_init__(self) -> None:
+		_check_name(Kind.PROMPT_TEMPLATE, self.template)
+		owner = f"the follow-up question {self.template!r}"
+		if not is_name(self.answer_as):
+			raise InvalidEntry(f"the answer of {owner} takes no plain name")
+		if not isinstance(self.version, int) or isinstance(self.version, bool) or self.version < 1:
+			raise InvalidEntry(f"{owner} has no version from 1 up")
+		if isinstance(self.facts, str) or not isinstance(self.facts, Iterable):
+			raise InvalidEntry(f"the facts of {owner} are not a list of facts")
+		facts = tuple(self.facts)
+		if not facts or not all(isinstance(item, Fact) for item in facts):
+			raise InvalidEntry(f"{owner} declares no facts, or something that is not a fact")
+		_names(owner, "fact keys", (item.key for item in facts))
+		object.__setattr__(self, "facts", facts)
+		_check_callable(Kind.PROMPT_TEMPLATE, self.template, "preparation", self.prepare)
+		_check_callable(Kind.PROMPT_TEMPLATE, self.template, "conclusion", self.conclude)
+
+
+@dataclass(frozen=True)
 class PromptTemplate:
 	"""A prompt for a model step: its id, its version, the facts it may send, how it renders them, and the only
 	answers it accepts (`answer`, see `questions.py`).
@@ -804,7 +859,10 @@ class PromptTemplate:
 	candidate of a bank row is; `derive(facts, answer_as)` receives the facts of the case with those of the answer,
 	whose name the rule gives, and returns the values of the facts it declares. The conditions of a rule with the
 	template's model step test them like the facts of the answer. A derived fact has the name of no fact the trigger
-	declares, and a function that fails or returns another fact leaves the declared facts unknown."""
+	declares, and a function that fails or returns another fact leaves the declared facts unknown.
+
+	`then` names a second question that follows this one on the same case (`Then`): the engine asks it when the
+	answer of this one is settled, and a rule with this template as its model step may test the facts of both."""
 
 	name: str
 	version: int
@@ -824,6 +882,7 @@ class PromptTemplate:
 	compose: Callable[[Facts, Request], str] | None = None
 	derives: tuple[Fact, ...] = ()
 	derive: Callable[[Facts, str], Facts] | None = None
+	then: Then | None = None
 
 	@property
 	def takes_setup(self) -> bool:
@@ -896,6 +955,8 @@ class PromptTemplate:
 		self._check_readings(owner)
 		self._check_context(owner)
 		self._check_derived(owner)
+		if self.then is not None and not isinstance(self.then, Then):
+			raise InvalidEntry(f"the follow-up question of {owner} is not a follow-up question")
 
 	def _check_context(self, owner: str) -> None:
 		object.__setattr__(self, "blocks", _names(owner, "blocks", self.blocks))
@@ -1165,6 +1226,40 @@ class Registry:
 		declared is refused."""
 		return {name: self.context_block(name) for name in self.prompt_template(template).blocks}
 
+	def _follow_up_problems(self) -> list[str]:
+		"""What the follow-up questions name but the registry lacks or does not allow: the follow-up template is
+		declared, at the version the question was built for, has no follow-up of its own and is the follow-up of one
+		template only, and no fact it declares is one a provider declares."""
+		found: list[str] = []
+		taken: dict[str, str] = {}
+		for template in self._declarations(Kind.PROMPT_TEMPLATE):
+			then = template.then
+			if then is None:
+				continue
+			owner = f"the prompt template {template.name!r}"
+			try:
+				follow = self.prompt_template(then.template)
+			except RegistryError:
+				found.append(f"{owner} is followed by the unknown prompt template {then.template!r}")
+				continue
+			if follow.then is not None:
+				found.append(f"{owner} is followed by {then.template!r}, which has a follow-up of its own")
+			if follow.version != then.version:
+				found.append(
+					f"{owner} is built for version {then.version} of {then.template!r}, which is at version "
+					f"{follow.version}"
+				)
+			if then.template in taken:
+				found.append(f"{then.template!r} follows both {taken[then.template]!r} and {template.name!r}")
+			taken[then.template] = template.name
+			found += [
+				f"{owner} declares the fact {fact.key!r}, which the fact provider {self._facts[fact.key][1]!r} "
+				"declares too"
+				for fact in then.facts
+				if fact.key in self._facts
+			]
+		return found
+
 	def comparer_for(self, trigger: str) -> Comparer | None:
 		"""The comparer of a trigger, or None; more than one is an error that `build` refuses."""
 		found = [comparer for comparer in self._declarations(Kind.COMPARER) if comparer.trigger == trigger]
@@ -1235,17 +1330,23 @@ class Registry:
 				for name in check.actions
 				if name not in actions
 			]
+		followed = {
+			template.then.template: {fact.key for fact in template.then.facts}
+			for template in self._declarations(Kind.PROMPT_TEMPLATE)
+			if template.then is not None
+		}
 		for template in self._declarations(Kind.PROMPT_TEMPLATE):
 			found += [
 				f"the prompt template {template.name!r} names the unknown fact {name!r}"
 				for name in template.facts
-				if name not in facts
+				if name not in facts and name not in followed.get(template.name, ())
 			]
 			found += [
 				f"the prompt template {template.name!r} names the unknown context block {name!r}"
 				for name in template.blocks
 				if name not in blocks
 			]
+		found += self._follow_up_problems()
 		for trigger in self._declarations(Kind.TRIGGER):
 			known = {fact.key for fact in self.facts(trigger.name)}
 			found += [
