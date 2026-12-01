@@ -18,6 +18,7 @@ from automatisierungsbote.tests.test_accounting_site import (
 	make_account,
 )
 from automatisierungsbote.tests.test_documents_site import (
+	LOCALISED_REVERSE,
 	LOCALISED_TEMPLATE,
 	TEMPLATE,
 	localised_company,
@@ -175,6 +176,75 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		self.assertEqual(invoice.items[0].item_tax_template, item_templates["19"])
 		self.assertEqual(float(invoice.total_taxes_and_charges), 19.0)
 
+	def test_a_reverse_charge_draft_of_such_a_company_adds_and_deducts_the_same_tax_and_the_total_is_the_net(
+		self,
+	):
+		item_templates = localised_company()
+		file = make_file()
+		rows = [
+			{
+				"account_head": row.account_head,
+				"description": row.description,
+				"cost_center": None,
+				"add_deduct_tax": row.add_deduct_tax,
+				"category": "Total",
+				"charge_type": "On Net Total",
+				"rate": "0",
+			}
+			for row in frappe.get_doc("Purchase Taxes and Charges Template", LOCALISED_REVERSE).taxes
+		]
+		preview = self.preview(file)
+		item = {
+			**preview["items"][0],
+			"amount": "10.00",
+			"rate": "10.00",
+			"item_tax_template": item_templates["19"],
+		}
+		totals = {"net": "10.00", "vat": "0.00", "gross": "10.00"}
+		reference = actions_site.prepare(
+			preview
+			| {
+				"tax_template": LOCALISED_REVERSE,
+				"tax_rows": rows,
+				"items": [item],
+				"totals": totals,
+				"expected": totals,
+			},
+			None,
+		)
+		invoice = frappe.get_doc(INVOICE, reference["name"])
+		amounts = {
+			(row.add_deduct_tax, row.account_head.split(" - ")[0]): float(row.tax_amount)
+			for row in invoice.taxes
+		}
+		self.assertEqual(
+			amounts,
+			{
+				("Add", "Example Input Tax 13b 19 Localised"): 1.9,
+				("Add", "Example Input Tax 13b 7 Localised"): 0.0,
+				("Deduct", "Example Tax Owed 13b 19 Localised"): 1.9,
+				("Deduct", "Example Tax Owed 13b 7 Localised"): 0.0,
+			},
+		)
+		self.assertEqual((float(invoice.total_taxes_and_charges), float(invoice.grand_total)), (0.0, 10.0))
+
+	def test_a_document_without_tax_needs_no_template_and_gets_none(self):
+		file = make_file()
+		totals = {"net": "100.00", "vat": "0.00", "gross": "100.00"}
+		reference = actions_site.prepare(
+			self.preview(
+				file,
+				tax_template=None,
+				tax_case="no_tax",
+				tax_rows=[],
+				totals=totals,
+				expected=totals,
+			),
+			None,
+		)
+		invoice = frappe.get_doc(INVOICE, reference["name"])
+		self.assertEqual((len(invoice.taxes), float(invoice.grand_total)), (0, 100.0))
+
 	def test_a_draft_is_not_made_where_erpnext_works_out_other_totals_than_the_document_prints(self):
 		file = make_file()
 		printed = self.preview(file, totals={"net": "100.00", "vat": "19.01", "gross": "119.01"})
@@ -262,10 +332,10 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		reference = actions_site.prepare(self.preview(file), None)
 		actions_site.release_files(frappe.get_doc(INVOICE, reference["name"]))
 		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), reference["name"])
+		actions_site.submit(reference)
 		frappe.db.set_value(
 			INVOICE, reference["name"], "automation_decision", "AUTO-DEC-0001", update_modified=False
 		)
-		actions_site.submit(reference)
 		actions_site.release_files(frappe.get_doc(INVOICE, reference["name"]))
 		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), reference["name"])
 

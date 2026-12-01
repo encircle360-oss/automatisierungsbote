@@ -11,6 +11,7 @@ from automatisierungsbote.packs.documents import chain, plans, views
 from automatisierungsbote.tests.test_documents_consensus import document
 from automatisierungsbote.tests.test_documents_plans import (
 	chain_template,
+	localised,
 	made,
 	two_accounts,
 	two_rates,
@@ -62,9 +63,12 @@ class InvoiceViewTest(TestCase):
 		self.assertEqual(read(view.voucher.title), "Purchase invoice (draft)")
 		self.assertEqual(
 			[render(item, F) for item in view.why],
-			["The original invoice.pdf and the record of the document are attached to the invoice."],
+			[
+				"Tax at 19 %: the document prints 19.00 EUR, ERPNext works out 19.00 EUR.",
+				"The original invoice.pdf and the record of the document are attached to the invoice.",
+			],
 		)
-		self.assertEqual(view.why_states, ("info",))
+		self.assertEqual(view.why_states, ("info", "info"))
 
 	def test_a_credit_note_shows_its_amounts_on_the_credit_side(self):
 		_found, preview = made(document(document__type="credit_note"))
@@ -80,6 +84,16 @@ class InvoiceViewTest(TestCase):
 		_item, add, deduct = view.voucher.lines
 		self.assertEqual((read(add.debit), read(add.credit)), ("19.00 EUR", ""))
 		self.assertEqual((read(deduct.debit), read(deduct.credit)), ("", "19.00 EUR"))
+
+	def test_the_tax_of_each_rate_and_the_item_tax_template_of_its_items_are_told(self):
+		_found, preview = made(two_rates(), reads=localised(), answer=two_accounts())
+		view = views.describe_invoice(preview)
+		told = [render(sentence, F) for sentence in view.why]
+		self.assertIn("Tax at 19 %: the document prints 19.00 EUR, ERPNext works out 19.00 EUR.", told)
+		self.assertIn("Tax at 7 %: the document prints 3.50 EUR, ERPNext works out 3.50 EUR.", told)
+		self.assertIn("The items at 7 % get the item tax template 7 %.", told)
+		differing = {**preview, "tax_by_rate": [{"rate": "7", "printed": "3.60", "worked": "3.50"}]}
+		self.assertIn("failed", views.describe_invoice(differing).why_states)
 
 	def test_a_document_with_two_rates_shows_a_tax_row_for_each(self):
 		_found, preview = made(two_rates(), answer=two_accounts())

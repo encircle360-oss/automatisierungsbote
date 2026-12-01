@@ -80,36 +80,53 @@ def tax_template() -> str:
 
 
 LOCALISED_TEMPLATE = f"Example Localised Input Tax - {ABBR}"
+LOCALISED_REVERSE = f"Example Localised Reverse Charge - {ABBR}"
 
 
 def localised_company() -> dict[str, str]:
-	"""The setup of ERPNext's German localisation in the test company: a template whose rows name the tax accounts and
-	have no rate (the rate lies in the account), and an item tax template per rate. Returns the names by rate."""
+	"""The setup of ERPNext's German localisation in the test company: templates whose rows name the tax accounts and
+	have no rate (the rate lies in the account), and an item tax template per rate that maps every tax account of the
+	templates to its rate. A domestic template and a reverse charge template (input tax added, tax owed deducted).
+	Returns the names of the item tax templates by rate."""
 	accounts = {
-		19: make_account("Example Input Tax 19 Localised", "Duties and Taxes", "Liability", "Tax"),
-		7: make_account("Example Input Tax 7 Localised", "Duties and Taxes", "Liability", "Tax"),
+		"input19": (19, "Example Input Tax 19 Localised"),
+		"input7": (7, "Example Input Tax 7 Localised"),
+		"rc_in19": (19, "Example Input Tax 13b 19 Localised"),
+		"rc_in7": (7, "Example Input Tax 13b 7 Localised"),
+		"rc_out19": (19, "Example Tax Owed 13b 19 Localised"),
+		"rc_out7": (7, "Example Tax Owed 13b 7 Localised"),
 	}
-	for rate, name in accounts.items():
-		frappe.db.set_value("Account", name, "tax_rate", rate)
-	if not frappe.db.exists("Purchase Taxes and Charges Template", LOCALISED_TEMPLATE):
-		frappe.get_doc(
-			{
-				"doctype": "Purchase Taxes and Charges Template",
-				"title": "Example Localised Input Tax",
-				"company": COMPANY,
-				"taxes": [
-					{
-						"category": "Total",
-						"add_deduct_tax": "Add",
-						"charge_type": "On Net Total",
-						"account_head": name,
-						"description": "Input tax",
-						"rate": 0,
-					}
-					for name in accounts.values()
-				],
-			}
-		).insert()
+	named = {}
+	for key, (rate, title) in accounts.items():
+		named[key] = make_account(title, "Duties and Taxes", "Liability", "Tax")
+		frappe.db.set_value("Account", named[key], "tax_rate", rate)
+	for name, title, rows in (
+		(LOCALISED_TEMPLATE, "Example Localised Input Tax", (("Add", "input19"), ("Add", "input7"))),
+		(
+			LOCALISED_REVERSE,
+			"Example Localised Reverse Charge",
+			(("Add", "rc_in19"), ("Add", "rc_in7"), ("Deduct", "rc_out19"), ("Deduct", "rc_out7")),
+		),
+	):
+		if not frappe.db.exists("Purchase Taxes and Charges Template", name):
+			frappe.get_doc(
+				{
+					"doctype": "Purchase Taxes and Charges Template",
+					"title": title,
+					"company": COMPANY,
+					"taxes": [
+						{
+							"category": "Total",
+							"add_deduct_tax": effect,
+							"charge_type": "On Net Total",
+							"account_head": named[key],
+							"description": "Tax",
+							"rate": 0,
+						}
+						for effect, key in rows
+					],
+				}
+			).insert()
 	found = {}
 	for rate in (19, 7, 0):
 		title = f"Example {rate} %"
@@ -121,8 +138,8 @@ def localised_company() -> dict[str, str]:
 					"title": title,
 					"company": COMPANY,
 					"taxes": [
-						{"tax_type": account_name, "tax_rate": rate if rate == account_rate else 0}
-						for account_rate, account_name in accounts.items()
+						{"tax_type": named[key], "tax_rate": rate if rate == account_rate else 0}
+						for key, (account_rate, _title) in accounts.items()
 					],
 				}
 			).insert()
