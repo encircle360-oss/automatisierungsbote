@@ -94,8 +94,7 @@ class BuildTaxPaymentTest(TestCase):
 		)
 		self.assertEqual(
 			preview["voucher"]["user_remark"],
-			"Automatisierungsbote bank.transfers v2, Bank Transaction row-1: Wage tax 2026-10 412.50, "
-			"VAT 2026-09 1190.00",
+			"Bank Transaction row-1, Automatisierungsbote: Wage tax 2026-10 412.50, VAT 2026-09 1190.00",
 		)
 		self.assertEqual(
 			preview["tax_accounts"], ["1741 Wage tax", "1780 VAT prepayment", "1791 VAT earlier years"]

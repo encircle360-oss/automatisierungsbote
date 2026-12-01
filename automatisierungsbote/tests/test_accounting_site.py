@@ -465,7 +465,7 @@ class TransferTest(AccountingSiteTestCase):
 		self.assertEqual(
 			(entry.voucher_type, entry.cheque_no, getdate(entry.cheque_date)), ("Bank Entry", first, DAY)
 		)
-		self.assertEqual(entry.user_remark, f"Automatisierungsbote bank.example v1, Bank Transaction {first}")
+		self.assertEqual(entry.user_remark, f"Bank Transaction {first}, Automatisierungsbote")
 		self.assertEqual(balance(transit) - before, Decimal(1000))
 		_preview, back = self.run_action("bank.transfer_leg", second)
 		self.assertEqual(
@@ -648,7 +648,7 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 			"posting_date": DAY,
 			"reference_no": name,
 			"reference_date": DAY,
-			"remarks": f"Automatisierungsbote bank.example v1, Bank Transaction {name}",
+			"remarks": f"Bank Transaction {name}, Automatisierungsbote",
 			"bank_transaction": name,
 			"bank_account": GIRO,
 			"bank_ledger_account": account("Giro"),

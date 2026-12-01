@@ -145,7 +145,7 @@ GENERIC_HEADLINE = "{doctype} {name}"
 GENERIC_PROPOSAL = "Proposed: {action}"
 GENERIC_WHAT = "{action}"
 GENERIC_VOUCHER = "Proposed action"
-NOT_KNOWN = "Not known: {facts}"
+NOT_KNOWN = "Not given in the document: {facts}"
 PASSED_ONE, PASSED_MANY = "1 check passed", "{count} checks passed"
 
 SHADOW_AGREED = "Shadow: nothing was posted. A person posted the same voucher, so the decision agrees."

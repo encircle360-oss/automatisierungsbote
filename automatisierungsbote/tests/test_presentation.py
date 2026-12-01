@@ -177,7 +177,7 @@ class FeeProposalTest(TestCase):
 			(voucher["totals"]["debit"]["text"], voucher["totals"]["credit"]["text"]),
 			("7.50 EUR", "7.50 EUR"),
 		)
-		self.assertIn("bank.transfers v2", voucher["remark"])
+		self.assertIn("Bank Transaction row-1, Automatisierungsbote", voucher["remark"])
 		self.assertEqual(self.view["proposal"]["no_voucher"], "")
 
 	def test_why_in_plain_sentences(self):

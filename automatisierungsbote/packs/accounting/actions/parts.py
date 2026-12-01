@@ -19,7 +19,7 @@ from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 EQUALS, NOT_EQUALS, ONE_OF, NOT_ONE_OF = "equals", "is not", "is one of", "is not one of"
 PATTERN = "matches pattern"
 IS_SET, IS_NOT_SET, GREATER_THAN = "is set", "is not set", "greater than"
-SOURCE = "Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+SOURCE = "Bank Transaction {bank_transaction}, Automatisierungsbote"
 """The end of the remark of every starter rule: the row and the rule it was posted for."""
 
 

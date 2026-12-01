@@ -48,7 +48,7 @@ from automatisierungsbote.packs.accounting.results import (
 from automatisierungsbote.packs.accounting.settings import AccountInfo, BankPostingSettings
 from automatisierungsbote.packs.accounting.shared import amount_of
 
-DEFAULT_REMARK = "Automatisierungsbote {rule_key} v{rule_version}, Bank Transaction {bank_transaction}"
+DEFAULT_REMARK = "Bank Transaction {bank_transaction}, Automatisierungsbote"
 PLACEHOLDERS = frozenset(
 	{"rule_key", "rule_version", "bank_transaction", "posting_date", "amount", "currency", "invoice"}
 )
