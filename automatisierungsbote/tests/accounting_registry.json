@@ -581,7 +581,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -650,7 +651,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -765,7 +767,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -884,7 +887,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -983,7 +987,8 @@
 				"fallback": true,
 				"declines": "declines",
 				"explain_decline": "explain_check",
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -1102,7 +1107,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -1171,7 +1177,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -1192,7 +1199,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -1281,7 +1289,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -1400,7 +1409,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -1901,7 +1911,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": "tax_account_suggestions"
+				"suggest_parameters": "tax_account_suggestions",
+				"draft": null
 			}
 		},
 		{
@@ -1970,7 +1981,8 @@
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
-				"suggest_parameters": null
+				"suggest_parameters": null,
+				"draft": null
 			}
 		},
 		{
@@ -2643,7 +2655,8 @@
 				"explain": "explain_comparison",
 				"describe": "describe_compared",
 				"suggest": "suggest",
-				"same_booking": "same_booking"
+				"same_booking": "same_booking",
+				"compare_draft": null
 			}
 		}
 	],

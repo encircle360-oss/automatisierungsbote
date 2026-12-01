@@ -1,4 +1,4 @@
-MARKER
+<!-- translated from docs/en/documents.md sha256 7b77ab433d50fb201e31685c002caf8fc7dfff45a681dcb82152216c3d4e0705 -->
 # Paket Belege
 
 [English](../en/documents.md)

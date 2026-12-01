@@ -1325,3 +1325,23 @@ The cross-check {detail} confirmed the proposal of the rules: the case is handle
 "The cross-check did not confirm the proposal ({detail}), which stays as it was.","Die Gegenprobe hat den Vorschlag nicht bestätigt ({detail}); er bleibt, wie er war."
 Cross-Check,Gegenprobe
 "This rule is a cross-check: it is asked when the deterministic rules only propose, and confirms the proposal when its answer books the same.","Diese Regel ist eine Gegenprobe: Sie wird gefragt, wenn die deterministischen Regeln nur vorschlagen, und bestätigt den Vorschlag, wenn ihre Antwort dasselbe bucht."
+"A person changed the draft, so it was left as it is and nothing was submitted.","Eine Person hat den Entwurf geändert, deshalb blieb er unverändert und nichts wurde eingereicht."
+"The draft was submitted already, so nothing more was done with it.","Der Entwurf wurde bereits eingereicht, deshalb wurde nichts weiter damit getan."
+"The draft could not be made, so a person decides ({detail}).","Der Entwurf konnte nicht angelegt werden, deshalb entscheidet eine Person ({detail})."
+"The draft was deleted instead of submitted, which counts as a rejection.","Der Entwurf wurde gelöscht statt eingereicht, das gilt als Ablehnung."
+"The draft was cancelled after it was submitted, which counts as a rejection.","Der Entwurf wurde nach dem Einreichen storniert, das gilt als Ablehnung."
+"A draft was made for a person to correct and submit:","Für eine Person wurde ein Entwurf angelegt, den sie korrigieren und einreichen kann:"
+Submitted as proposed by {person} on {moment}.,Von {person} am {moment} wie vorgeschlagen eingereicht.
+Submitted with changes by {person} on {moment}.,Von {person} am {moment} mit Änderungen eingereicht.
+"The draft was submitted as proposed, so the decision agrees.","Der Entwurf wurde wie vorgeschlagen eingereicht, die Entscheidung stimmt also überein."
+"The draft was submitted with changes, so the decision disagrees.","Der Entwurf wurde mit Änderungen eingereicht, die Entscheidung weicht also ab."
+The submitted draft differs from the proposal in:,Der eingereichte Entwurf weicht vom Vorschlag ab in:
+"{field}: proposed {proposed}, submitted {submitted}","{field}: vorgeschlagen {proposed}, eingereicht {submitted}"
+"The draft {0} {1} is no longer an open draft, so the proposal cannot be confirmed.",Der Entwurf {0} {1} ist kein offener Entwurf mehr; der Vorschlag kann deshalb nicht bestätigt werden.
+"A person changed the draft {0} {1}. Open it, check it and submit it there.","Eine Person hat den Entwurf {0} {1} geändert. Öffne ihn, prüfe ihn und reiche ihn dort ein."
+"The proposal is a draft. Open the draft, correct it and submit it there.","Der Vorschlag ist ein Entwurf. Öffne den Entwurf, korrigiere ihn und reiche ihn dort ein."
+Automatisierungsbote made this draft for the decision {0}.,Der Automatisierungsbote hat diesen Entwurf für die Entscheidung {0} angelegt.
+The proposal was rejected.,Der Vorschlag wurde abgelehnt.
+A person handled the document by hand.,Eine Person hat den Beleg von Hand bearbeitet.
+The rule no longer proposes it.,Die Regel schlägt ihn nicht mehr vor.
+The draft stands as a person left it:,"Der Entwurf steht so da, wie eine Person ihn hinterlassen hat:"

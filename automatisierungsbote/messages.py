@@ -98,6 +98,13 @@ DECISION_PROBLEMS = {
 	"subject_handled": "Another decision about the document was executed and is not undone.",
 	"done_by_hand": "A decision done by hand is not undone here: cancel or unreconcile its voucher where it was posted.",
 }
+DRAFT_NOT_OPEN = "The draft {0} {1} is no longer an open draft, so the proposal cannot be confirmed."
+DRAFT_CHANGED = "A person changed the draft {0} {1}. Open it, check it and submit it there."
+DRAFT_CHANGE_REFUSED = "The proposal is a draft. Open the draft, correct it and submit it there."
+DRAFT_NOTE = "Automatisierungsbote made this draft for the decision {0}."
+DRAFT_DISCARD_REJECTED = "The proposal was rejected."
+DRAFT_DISCARD_BY_HAND = "A person handled the document by hand."
+DRAFT_DISCARD_SETTLED = "The rule no longer proposes it."
 SUPERSEDED_BY = "A newer decision about the document supersedes this one: {0}. Handle that decision instead."
 
 # Why a user cannot act for the app (records.settings), with the user as {0}.

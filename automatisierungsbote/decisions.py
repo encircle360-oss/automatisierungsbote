@@ -25,6 +25,11 @@ need, and what a person does with a proposal.
 - `record_shadow_comparison` records, for the engine and the packs, whether a shadow decision agreed with what was
   done, and `withdraw_shadow_comparison` takes such a result back once the document it was compared with is gone;
   neither is a method of the desk or of REST.
+- `open_drafts`, `draft_stand`, `record_draft`, `forget_draft`, `record_draft_submitted`, `record_draft_rejected`,
+  `release_draft` and `note_draft` are how the engine keeps the draft of a decision that an action working on a draft
+  made (`core.drafts`): the draft is named, not linked, in the compared fields of the decision until a person
+  submits, deletes or cancels it; a draft left behind when the decision is settled another way is discarded when
+  nobody changed it.
 - `confirm`, `change`, `reject` and `undo` are what the reviewer or the manager does with a decision. Confirm and change run the
   checks again on the stored facts, refuse when a document the link parameters name no longer fits
   (`parameter_links`), and execute the action the pack registered, as the acting user of the company;
@@ -42,7 +47,15 @@ from contextlib import contextmanager
 
 import frappe
 from frappe import _
-from frappe.utils import format_datetime, formatdate, get_fullname, get_system_timezone, now_datetime
+from frappe.utils import (
+	escape_html,
+	format_datetime,
+	formatdate,
+	get_fullname,
+	get_system_timezone,
+	get_url_to_form,
+	now_datetime,
+)
 from frappe.utils.number_format import NUMBER_FORMAT_MAP
 
 from automatisierungsbote import access, messages, parameter_links, site_registry
@@ -52,13 +65,14 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 from automatisierungsbote.core.canonical import CanonicalError, canonical_json, freeze
 from automatisierungsbote.core.decision import Decision, Subject
 from automatisierungsbote.core.display import Formatter, Found, Reference, number_text, render
+from automatisierungsbote.core.drafts import DraftState, changed_by_person, discards, state_of
 from automatisierungsbote.core.evaluation import collect_facts, with_rule
 from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.names import key_suffix
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.registry import RegistryError, Suggestion
-from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.results import CheckResult, Comparison, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.decisions import (
@@ -71,6 +85,9 @@ from automatisierungsbote.records.decisions import (
 	confirmation_record,
 	decision_fields,
 	document_reference,
+	draft_of,
+	draft_rejection,
+	draft_submission,
 	latest_after,
 	next_generation,
 	recorded_by_hand,
@@ -108,6 +125,8 @@ from automatisierungsbote.transactions import rollback_to
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
 SAVEPOINT = "automatisierungsbote_decision"
+RELEASE = "automatisierungsbote_release"
+NOTE = "automatisierungsbote_note"
 SUMMARY_LIMIT = 500
 """The most decisions one call of the list summarises: the largest page the list of the desk loads."""
 INDIAN = "#,##,###.##"
@@ -191,6 +210,8 @@ def record_by_hand(
 			"reviewed_at": now_datetime(),
 		},
 	)
+	for row in open_drafts(subject_type, subject):
+		release_draft(row.name, draft_of(row), row.company, why=messages.DRAFT_DISCARD_BY_HAND)  # type: ignore[arg-type]
 	return name, True
 
 
@@ -214,6 +235,134 @@ def record_execution(decision: str, reference: object) -> None:
 	reference that names no document."""
 	result_type, result_document = document_reference(reference)
 	_write(frappe.get_doc(DECISION, decision), result_type=result_type, result_document=result_document)
+
+
+def open_drafts(subject_type: str, subject: str) -> list:
+	"""The decisions about a document that still name a draft they wait for, by evaluation."""
+	rows = frappe.get_all(
+		DECISION,
+		filters={"subject_type": subject_type, "subject": subject, "compared_document": ["is", "set"]},
+		fields=[
+			"name",
+			"generation",
+			"company",
+			"rule",
+			"preview",
+			"mode",
+			"executed",
+			"review",
+			"shadow_agreement",
+			"compared_type",
+			"compared_document",
+		],
+		order_by="generation asc",
+	)
+	return [row for row in rows if draft_of(row) is not None]
+
+
+def draft_stand(draft: tuple[str, str], user: str) -> tuple[DraftState, bool]:
+	"""Where a draft stands, and whether somebody other than the acting user `user` saved it last."""
+	doctype, name = draft
+	if not (frappe.db.exists("DocType", doctype) and frappe.db.exists(doctype, name)):
+		return DraftState.GONE, False
+	docstatus, modified_by = frappe.db.get_value(doctype, name, ["docstatus", "modified_by"])
+	return state_of(True, docstatus), changed_by_person(modified_by, user)
+
+
+def _waiting_for_draft(decision: str):
+	"""The decision, locked, when it still waits for the draft it names; None when something else handled it."""
+	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
+		return None
+	doc = frappe.get_doc(DECISION, decision)
+	return doc if draft_of(doc.as_dict()) is not None else None
+
+
+def record_draft(decision: str, reference: object) -> None:
+	"""Records on a proposal the draft its action made, as the document it names: named and not linked, so that a
+	person can delete the draft; for the engine."""
+	doctype, name = document_reference(reference)
+	_write(frappe.get_doc(DECISION, decision), compared_type=doctype, compared_document=name)
+
+
+def forget_draft(decision: str) -> None:
+	"""Takes the draft off a decision that no longer holds it, because a newer decision took it over, it was
+	discarded or it was submitted through the decision; for the engine."""
+	_write(frappe.get_doc(DECISION, decision), compared_type=None, compared_document=None)
+
+
+def record_draft_submitted(
+	decision: str, comparison: Comparison | None, draft: tuple[str, str], *, by: str, at: object
+) -> bool:
+	"""Records that a person submitted the draft the decision waited for: executed with the submitted document as
+	its result, confirmed or changed by that person, and the comparison with the proposal when a comparer made one.
+	Returns False when the decision no longer waits for its draft; for the engine."""
+	doc = _waiting_for_draft(decision)
+	if doc is None:
+		return False
+	_write(doc, **draft_submission(comparison, draft, by=by, at=at, now=now_datetime()))  # type: ignore[arg-type]
+	return True
+
+
+def record_draft_rejected(decision: str, code: str, draft: tuple[str, str], *, by: str) -> bool:
+	"""Records that the draft the decision waited for was deleted or cancelled instead of submitted, which counts as
+	the person's rejection, with the fact as the reason; for the engine."""
+	doc = _waiting_for_draft(decision)
+	if doc is None:
+		return False
+	_write(doc, **draft_rejection(code, draft, by=by, at=now_datetime()))
+	return True
+
+
+def note_draft(draft: tuple[str, str], decision: str, text: str) -> None:
+	"""A comment on the draft that names its decision with a link, so that nobody finds a draft without knowing where
+	it came from; a draft that cannot take a comment gets none."""
+	url = get_url_to_form(DECISION, decision)
+	frappe.db.savepoint(NOTE)
+	try:
+		frappe.get_doc(*draft).add_comment(
+			"Info", _(text).format(f'<a href="{url}">{escape_html(decision)}</a>')
+		)
+	except Exception:
+		rollback_to(NOTE)
+	else:
+		frappe.db.release_savepoint(NOTE)
+
+
+def _draft_of_rule(decision: str):
+	"""The `Draft` of the action of the rule a decision rests on, or None."""
+	rule = frappe.db.get_value(DECISION, decision, "rule")
+	action = frappe.db.get_value(RULE, rule, "action") if rule else None
+	try:
+		return site_registry.registry().action(action).draft if action else None
+	except RegistryError:
+		return None
+
+
+def release_draft(decision: str, draft: tuple[str, str], company: str, *, why: str) -> bool:
+	"""Lets go of the draft of a decision that is settled another way: a draft that is gone is forgotten, an open draft
+	nobody changed is discarded by its action and forgotten, and any other draft stays, with the decision still naming
+	it. Returns whether the decision forgot the draft; a draft that cannot be discarded stays."""
+	try:
+		user = acting_user(company)
+	except frappe.ValidationError:
+		return False
+	state, changed = draft_stand(draft, user)
+	if state != DraftState.GONE and not discards(state, changed=changed):
+		return False
+	if state != DraftState.GONE:
+		action = _draft_of_rule(decision)
+		if action is None:
+			return False
+		frappe.db.savepoint(RELEASE)
+		try:
+			with _as(user):
+				action.discard({"doctype": draft[0], "name": draft[1]}, why)
+		except Exception:
+			rollback_to(RELEASE)
+			return False
+		frappe.db.release_savepoint(RELEASE)
+	forget_draft(decision)
+	return True
 
 
 WAITING_OUTCOMES = (OUTCOMES[Outcome.PROPOSAL], OUTCOMES[Outcome.CANDIDATE])
@@ -376,15 +525,19 @@ def decisions_of(subject_type: str, subject: str, *, lock: bool = False) -> list
 
 
 def shadow_records(rule_hash: str) -> list[ShadowRecord]:
-	"""The shadow decisions with this rule hash as the hit-rate gate reads them, each with the key of its rule, so
-	that the gate counts only those of the rule it judges, and with its shadow comparison as `agreed` (None while it
-	is unknown). A model step without a valid answer counts as checks that did not pass: such a case is never
+	"""The shadow decisions with this rule hash as the hit-rate gate reads them, and the decisions of a draft action
+	whose draft a person submitted and which were compared with it, each with the key of its rule, so that the gate
+	counts only those of the rule it judges, and with its comparison as `agreed` (None while it is unknown). A model step without a valid answer counts as checks that did not pass: such a case is never
 	executed, so it is no evidence for what a valid answer leads to. A check that only decides whether a person
 	confirms (`Check.confirmation_only`), such as a cap that is not set yet, does not keep a decision from counting:
 	the gate measures whether the rule proposes the right result, and the check applies again in the mode Automatic."""
 	rows = frappe.get_all(
 		DECISION,
-		filters={"rule_hash": rule_hash, "mode": MODES[Mode.SHADOW]},
+		filters={"rule_hash": rule_hash},
+		or_filters=[
+			["mode", "=", MODES[Mode.SHADOW]],
+			["shadow_agreement", "in", [AGREEMENTS[True], AGREEMENTS[False]]],
+		],
 		fields=[
 			"name",
 			"rule_key",
@@ -562,6 +715,22 @@ def _remedies(despite, chosen: Mapping[str, object]) -> list:
 	]
 
 
+def _carry_out(action, preview, draft: tuple[str, str] | None, user: str):
+	"""What a person's confirmation executes: the action itself, or, for an action that works on a draft, the
+	submission of its draft as it stands, which is refused once the draft is no longer open or a person changed it,
+	because what a person corrected is submitted from the draft itself; a proposal without a draft makes it first."""
+	if action.draft is None:
+		return action.execute(freeze(preview))
+	if draft is None:
+		return action.draft.submit(action.draft.prepare(freeze(preview), None))
+	state, changed = draft_stand(draft, user)
+	if state != DraftState.OPEN:
+		frappe.throw(_(messages.DRAFT_NOT_OPEN).format(_(draft[0]), draft[1]))
+	if changed:
+		frappe.throw(_(messages.DRAFT_CHANGED).format(_(draft[0]), draft[1]))
+	return action.draft.submit({"doctype": draft[0], "name": draft[1]})
+
+
 def _execute(doc, rule, action, preview, remedies: Mapping[str, object] | None = None, **review) -> None:
 	"""Executes a preview as the acting user and records it with the review of the person, the checks the person
 	confirmed it despite, and what the remedies the person chose created as the person, all or nothing."""
@@ -580,8 +749,9 @@ def _execute(doc, rule, action, preview, remedies: Mapping[str, object] | None =
 			except ValueError:
 				frappe.throw(_(messages.REFERENCE_INVALID))
 			remedied.append({"check": check.name, "doctype": created_type, "name": created_name})
+		draft = draft_of(doc.as_dict())
 		with _as(user):
-			reference = action.execute(freeze(preview))
+			reference = _carry_out(action, preview, draft, user)
 		try:
 			result_type, result_document = document_reference(reference)
 		except ValueError:
@@ -591,6 +761,7 @@ def _execute(doc, rule, action, preview, remedies: Mapping[str, object] | None =
 			executed=1,
 			result_type=result_type,
 			result_document=result_document,
+			**({"compared_type": None, "compared_document": None} if draft else {}),
 			reviewed_by=person,
 			reviewed_at=now_datetime(),
 			review_reason=confirmation_record([record for _check, record in despite], remedied),
@@ -660,6 +831,8 @@ def change(decision: str, values: str) -> None:
 	if not own:
 		frappe.throw(_(messages.VALUES_INVALID))
 	rule, action = _rule_and_action(doc, released=True)
+	if action.draft is not None:
+		frappe.throw(_(messages.DRAFT_CHANGE_REFUSED))
 	parameter_links.refuse_execution(action.parameters, rule.name, doc.company, own)
 	facts = restore(json.loads(doc.facts or "{}"))
 	try:
@@ -712,9 +885,11 @@ def change_preview(decision: str, values: str) -> dict:
 @frappe.whitelist(methods=["POST"])
 def reject(decision: str, reason: str) -> None:
 	"""Rejects an open proposal or candidate with a reason; nothing is executed, and the document stays for a
-	person to handle."""
+	person to handle. The draft of a proposal is discarded when nobody changed it, and stays with the decision when
+	somebody did."""
 	doc = _locked(decision)
 	_refuse(reject_problem(doc.as_dict()))
+	draft = draft_of(doc.as_dict())
 	_write(
 		doc,
 		review=REVIEWS[Review.REJECTED],
@@ -722,6 +897,8 @@ def reject(decision: str, reason: str) -> None:
 		reviewed_at=now_datetime(),
 		review_reason=_reason(reason),
 	)
+	if draft:
+		release_draft(doc.name, draft, doc.company, why=messages.DRAFT_DISCARD_REJECTED)
 
 
 @frappe.whitelist(methods=["POST"])
