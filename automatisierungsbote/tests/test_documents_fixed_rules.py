@@ -426,7 +426,9 @@ class AfterTheModelTest(TestCase):
 		value = reading(country="US", vat_id="", tax_number=DOMESTIC_TAX_NUMBER)
 		self.assertEqual(self.check(value, answer("domestic")), ())
 		self.assertEqual(self.check(value, answer("third_country_rc")), ())
-		self.assertEqual(codes(self.check(value, answer("third_country_goods"))), [Code.FOREIGN_GOODS_DOMESTIC_VAT])
+		self.assertEqual(
+			codes(self.check(value, answer("third_country_goods"))), [Code.FOREIGN_GOODS_DOMESTIC_VAT]
+		)
 
 	def test_a_small_consignment_from_a_third_country_with_domestic_vat_is_held_as_goods(self):
 		value = reading(country="US", vat_id="", lines=[line("Phone case set", net="40.00")])
@@ -437,7 +439,9 @@ class AfterTheModelTest(TestCase):
 		self.assertEqual(fixed_rules(value, "company").input_tax_cases, frozenset())
 
 	def test_a_software_subscription_from_a_third_country_with_domestic_vat_is_reverse_charge(self):
-		value = reading(country="US", vat_id="", lines=[line("Software subscription 12 months", net="100.00")])
+		value = reading(
+			country="US", vat_id="", lines=[line("Software subscription 12 months", net="100.00")]
+		)
 		self.assertEqual(self.check(value, answer("third_country_rc")), ())
 		self.assertEqual(fixed_rules(value, "company").input_tax_cases, frozenset())
 

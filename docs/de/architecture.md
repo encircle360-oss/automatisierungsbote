@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 d86214ee51c45564fe84519a8d1f6deed3528dc06016b4bee0adb15f7ef68bbb -->
+<!-- translated from docs/en/architecture.md sha256 011c92eaeacb1abc248900e39d4ff775cfa49b4611e76c327a2745bc9c9df781 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -77,8 +77,8 @@ Das Verzeichnis `automatisierungsbote/packs/documents/` ist der Anfang eines zwe
 | Ein inländischer Aussteller | `domestic_issuer` | `domestic` oder `no_tax` |
 | Reverse Charge nach dem Sitz in der Union | `reverse_charge_eu` | `eu_goods` oder `eu_service_rc` |
 | Reverse Charge nach dem Sitz in einem Drittland | `reverse_charge_third_country` | `third_country_rc` |
-| Ein ausländischer Aussteller druckt inländische USt: sie ist Kosten und nie Vorsteuer | `foreign_issuer_domestic_vat` | wie die beiden Zeilen davor, bei einem Aussteller in der Union kommt `domestic` hinzu |
-| Ware eines ausländischen Verkäufers mit gedruckter inländischer USt, beantwortet mit `domestic` oder `eu_goods`, außer `domestic`, wenn die Rechnung eine inländische Steuernummer oder USt-IdNr. nennt | `foreign_goods_domestic_vat` | halten nach der Antwort |
+| Ein ausländischer Aussteller druckt inländische USt: sie ist Kosten und nie Vorsteuer; das Modell unterscheidet nur Ware von Dienstleistung | `foreign_issuer_domestic_vat` | Union: `domestic`, `eu_goods` oder `eu_service_rc`; Drittland: `third_country_rc` (Dienstleistung) oder `third_country_goods`; nichts wird festgelegt |
+| Ware eines ausländischen Verkäufers mit gedruckter inländischer USt, beantwortet mit `domestic`, `eu_goods` oder `third_country_goods`, außer `domestic`, wenn die Rechnung eine inländische Steuernummer oder USt-IdNr. nennt; das Detail `origin` nennt `eu` oder `third`. Bei einem Verkäufer im Drittland (Import-Verfahren für Kleinsendungen, Marktplatz als fiktiver Lieferer) ist die Behandlung für einen Unternehmer als Empfänger nicht entschieden | `foreign_goods_domestic_vat` | halten nach der Antwort, keine Vorsteuer |
 | Die Steueraufteilung hat einen Satz oder Betrag, der keine Zahl ist | `vat_unreadable` | halten |
 | Versicherungsteuer ist keine Umsatzsteuer und keine Vorsteuer | `insurance_tax_not_input_tax` | `no_tax` festgelegt |
 | Der Name einer Zeile ist ein Gerät der Liste | `hardware_fixed_asset` | Anlagegut, Nutzungsdauer ein Jahr, gleich welcher Preis; das Modell wählt nur das Anlagekonto |

@@ -76,8 +76,8 @@ The directory `automatisierungsbote/packs/documents/` is the start of a second p
 | A domestic issuer | `domestic_issuer` | `domestic` or `no_tax` |
 | Reverse charge by the seat in the Union | `reverse_charge_eu` | `eu_goods` or `eu_service_rc` |
 | Reverse charge by the seat in a third country | `reverse_charge_third_country` | `third_country_rc` |
-| A foreign issuer prints domestic VAT: it is cost and never input tax | `foreign_issuer_domestic_vat` | as the two rows before, `domestic` added for an issuer in the Union |
-| Goods from a foreign seller with domestic VAT printed, answered as `domestic` or `eu_goods`, except `domestic` where the invoice names a domestic tax number or VAT ID | `foreign_goods_domestic_vat` | hold after the answer |
+| A foreign issuer prints domestic VAT: it is cost and never input tax; the model only tells goods from a service | `foreign_issuer_domestic_vat` | Union: `domestic`, `eu_goods` or `eu_service_rc`; third country: `third_country_rc` (a service) or `third_country_goods`; nothing is fixed |
+| Goods from a foreign seller with domestic VAT printed, answered as `domestic`, `eu_goods` or `third_country_goods`, except `domestic` where the invoice names a domestic tax number or VAT ID; the detail `origin` says `eu` or `third`. For a third-country seller (import scheme for small consignments, marketplace as deemed supplier) the treatment for a business recipient is not settled | `foreign_goods_domestic_vat` | hold after the answer, no input tax |
 | The VAT breakdown has a rate or an amount that is no number | `vat_unreadable` | hold |
 | Insurance tax is no value added tax and no input tax | `insurance_tax_not_input_tax` | `no_tax` fixed |
 | The name of a line is a device of the list | `hardware_fixed_asset` | fixed asset, useful life one year, whatever the price; the model chooses the asset account only |

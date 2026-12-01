@@ -15,8 +15,9 @@ The rules and what they rest on:
   address first, the country of the VAT ID where no country is printed. Where both name different regions, the seat is
   unclear and the document is held.
 - Domestic VAT that a foreign issuer prints is never input tax (§ 14c Abs. 1, § 15 Abs. 1 Satz 1 Nr. 1 UStG; UStAE
-  14c.1 Abs. 1 Satz 6 und 7, 15.2 Abs. 1). Goods from a foreign seller with domestic VAT printed are held for a
-  person, unless the answer is the domestic case and the invoice carries a domestic tax number or VAT ID (§ 3c Abs. 1
+  14c.1 Abs. 1 Satz 6 und 7, 15.2 Abs. 1). Where such an issuer prints domestic VAT, the model only tells goods from
+  a service (reverse charge); goods are held for a person, whether the seller sits in the Union or in a third country,
+  unless the answer is the domestic case and the invoice carries a domestic tax number or VAT ID (§ 3c Abs. 1
   Satz 3, § 14 Abs. 4 Satz 1 Nr. 2 UStG; UStAE 1a.1 Abs. 2, 14.5 Abs. 5 Satz 1).
 - Insurance tax is no value added tax and no input tax (§ 4 Nr. 10 Buchst. a, § 15 Abs. 1 Satz 1 Nr. 1 UStG; § 1
   Abs. 1, § 6 Abs. 1 VersStG).
@@ -136,12 +137,15 @@ DOMESTIC = "domestic"
 EU_GOODS = "eu_goods"
 EU_SERVICE_RC = "eu_service_rc"
 THIRD_COUNTRY_RC = "third_country_rc"
+THIRD_COUNTRY_GOODS = "third_country_goods"
 NO_TAX = "no_tax"
 UNKNOWN = "unknown"
 TAX_CASES = (DOMESTIC, EU_GOODS, EU_SERVICE_RC, THIRD_COUNTRY_RC, NO_TAX)
 """The tax cases an answer may name; `unknown` is the answer that a person decides."""
-GOODS_CASES = frozenset({DOMESTIC, EU_GOODS})
-"""The tax cases that treat the supply as goods of the domestic market or the Union."""
+GOODS_CASES = frozenset({DOMESTIC, EU_GOODS, THIRD_COUNTRY_GOODS})
+"""The tax cases that treat the supply as goods. `third_country_goods` is an answer only where a third-country seller
+printed domestic VAT: the model tells goods from a service by it, and the tax treatment of such goods for a business
+recipient is not settled (import scheme for small consignments, marketplace as deemed supplier)."""
 
 
 class Code(StrEnum):
@@ -239,7 +243,8 @@ class Rules:
 	"""The outcome of `fixed_rules`: the decisions, and from them the fixed tax case (or None), the tax cases the model
 	may choose among (none when the document is held), the tax cases in which the VAT printed on the document may be
 	input tax, the numbers of the lines that are devices (counted from 1), whether a foreign issuer printed VAT, and
-	whether the invoice names a domestic tax number or VAT ID."""
+	whether the invoice names a domestic tax number or VAT ID, and the region of the seat (`home`, `eu`, `third`, or
+	empty where it is not known)."""
 
 	decisions: tuple[Decision, ...]
 	tax_case: str | None = None
@@ -248,6 +253,7 @@ class Rules:
 	hardware: tuple[int, ...] = ()
 	foreign_vat: bool = False
 	domestic_tax_id: bool = False
+	seat_region: str = ""
 
 	@property
 	def held(self) -> bool:
@@ -483,14 +489,14 @@ def fixed_rules(reading: Mapping[str, object], master_kind: str, params: Paramet
 	if region is Region.EU:
 		code = Code.FOREIGN_ISSUER_DOMESTIC_VAT if charged else Code.REVERSE_CHARGE_EU
 		choices = (DOMESTIC, EU_GOODS, EU_SERVICE_RC) if charged else (EU_GOODS, EU_SERVICE_RC)
-	elif charged and named:
-		code, choices = Code.FOREIGN_ISSUER_DOMESTIC_VAT, (THIRD_COUNTRY_RC, DOMESTIC)
+	elif charged:
+		code, choices = Code.FOREIGN_ISSUER_DOMESTIC_VAT, (THIRD_COUNTRY_RC, THIRD_COUNTRY_GOODS)
+		choices += (DOMESTIC,) if named else ()
 	else:
-		code = Code.FOREIGN_ISSUER_DOMESTIC_VAT if charged else Code.REVERSE_CHARGE_THIRD_COUNTRY
-		fixed, choices = THIRD_COUNTRY_RC, (THIRD_COUNTRY_RC,)
+		code, fixed, choices = Code.REVERSE_CHARGE_THIRD_COUNTRY, THIRD_COUNTRY_RC, (THIRD_COUNTRY_RC,)
 	detail = {"seat": seat.country, "region": region.value}
 	decisions.append(Decision(code, Effect.FIXED if fixed else Effect.ALLOWED, fixed, choices, detail))
-	return Rules(tuple(decisions), fixed, choices, cases, hardware, charged, named)
+	return Rules(tuple(decisions), fixed, choices, cases, hardware, charged, named, region.value)
 
 
 # ---------------------------------------------------------------- after the model has answered
@@ -518,7 +524,7 @@ def check_answer(
 	elif (
 		rules.foreign_vat and tax_case in GOODS_CASES and not (tax_case == DOMESTIC and rules.domestic_tax_id)
 	):
-		violations.append(hold(Code.FOREIGN_GOODS_DOMESTIC_VAT, answered=tax_case))
+		violations.append(hold(Code.FOREIGN_GOODS_DOMESTIC_VAT, answered=tax_case, origin=rules.seat_region))
 	answered = answer.get("lines")
 	answered = answered if isinstance(answered, Mapping) else {}
 	for number, line in enumerate(rows(reading, "lines"), 1):
