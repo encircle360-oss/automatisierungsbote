@@ -41,7 +41,7 @@ Files that arrive together are one case, not several: a PDF and a separate XML o
 How files come to be in one folder:
 
 - **Upload from the list of Purchase Invoices:** the action Upload Documents sends all files of one upload in one request, and the server stores them in a new sub-folder of the folder of the company, `Upload <date> <time> <token>`, in one transaction, so that the evaluation that follows the commit sees the whole bundle.
-- **A sub-folder made by a person:** files put into one sub-folder one after another are one bundle; the lead is the first of them. A file that arrives after the lead was evaluated is a member of a bundle that has a decision already and is not evaluated again by itself.
+- **A sub-folder made by a person:** files put into one sub-folder one after another are one bundle; the lead is the first of them. Such a bundle is not evaluated while its files arrive: the hook schedules nothing for it, and it is evaluated only when no file has been added to the folder for 3 minutes (`SETTLE_SECONDS`), by the next sweep. A file that arrives after the lead was evaluated is a member of a bundle that has a decision already and is not evaluated again by itself.
 - **Later, the attachments of one e-mail** ([below](#the-e-mail-path)).
 
 ### What each file of a bundle is
@@ -66,10 +66,14 @@ An XML that cannot be read never lets the bundle pass silently: the bundle is he
 | `bundle_files` | The files of the bundle as JSON, each with File, name, role, hash and reason. |
 | `bundle_hold` | Why the bundle is held: `xml_unreadable` or `bundle_too_large`; empty otherwise. |
 
+### Filing by hand
+
+Make one sub-folder for each bundle of documents (the PDF and the XML of an invoice, or the attachments that belong together) and put its files in. The bundle is evaluated once the folder has been quiet for 3 minutes, and the sweep that takes it up runs every 15 minutes, so it is evaluated between 3 and 18 minutes after the last file arrived (on average about 10 minutes). Adding a file to the folder restarts the wait while the bundle has no decision. A single file put directly into the incoming folder or into the folder of a company, and an upload from the list of Purchase Invoices, are evaluated at once and do not wait.
+
 ## What happens to a file
 
 1. The file is inserted into the incoming folder, by an upload, by the file manager or by a patch. If its company cannot be told, it moves to To Clarify with a comment, and nothing more happens.
-2. Otherwise the hook schedules the evaluation for after the commit, for the company and the day computed as above; the sweep does the same every 15 minutes for a file the hook missed.
+2. Otherwise the hook schedules the evaluation for after the commit, for the company and the day computed as above, except for a bundle a person made, which waits to settle; the sweep schedules every 15 minutes the files the hook missed and the bundles that have settled.
 3. The job reads the files of the bundle, gives the facts above to the engine and evaluates the rules of the company on the trigger `documents.file_received`.
 4. With no rule released for the trigger, the result is the decision `none` with the reason `no_rule_matches`: a clean decision, not an error. It is recorded once for the file, and neither the sweep nor a second look at open decisions records another one while nothing changes.
 

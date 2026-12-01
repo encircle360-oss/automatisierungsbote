@@ -5,7 +5,7 @@ decision of a file for which no rule exists, and the upload from the list of Pur
 Every file here is invented. No job reaches a queue: the tests replace frappe.enqueue and run the job themselves."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime
 from types import SimpleNamespace
 from unittest import mock
 

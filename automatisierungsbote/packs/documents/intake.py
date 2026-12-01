@@ -15,8 +15,9 @@ was made and then its name, is the lead, and the lead is the document the evalua
 read as members of its bundle (`read_bundle`)."""
 
 import json
+import re
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import NamedTuple
 
 from automatisierungsbote.core.fact_types import FactType
@@ -33,6 +34,10 @@ FOLDERS = (INTAKE, CLARIFY)
 
 TITLE = "Documents"
 UPLOAD = "Upload"
+SETTLE_SECONDS = 180
+"""How long nothing must have been added to a sub-folder a person made before its bundle is evaluated: long enough
+for files filed by hand one after another, short beside the 15 minutes of the sweep that takes the bundle up."""
+_UPLOAD_FOLDER = re.compile(rf"{UPLOAD} \d{{4}}-\d\d-\d\d \d\d-\d\d-\d\d [0-9a-f]{{6}}")
 MAX_FILES = 50
 """How many files one upload takes, and how many files of a bundle are read."""
 UPLOAD_EXTENSIONS = frozenset({"pdf", "xml", "png", "jpg", "jpeg", "webp"})
@@ -147,6 +152,22 @@ def upload_name(moment: datetime, token: str) -> str:
 
 def upload_path(company: str, name: str) -> str:
 	return f"{INTAKE}/{company}/{name}"
+
+
+def is_upload_folder(path: str) -> bool:
+	"""Whether a folder is named as `upload_name` names the folder of a one-request upload."""
+	return _UPLOAD_FOLDER.fullmatch(name_of(path)) is not None
+
+
+def needs_settling(place: Placement) -> bool:
+	"""Whether the bundle of a placement is one a person made: its files arrive one after another, so it is
+	evaluated only once it has settled. A file in the intake or in the folder of a company, and an upload, are not."""
+	return place.bundle_folder is not None and not is_upload_folder(place.bundle_folder)
+
+
+def settled(latest: datetime | None, now: datetime) -> bool:
+	"""Whether the newest file of a bundle was added at least `SETTLE_SECONDS` ago."""
+	return latest is None or now - latest >= timedelta(seconds=SETTLE_SECONDS)
 
 
 def clean_name(name: object) -> str:

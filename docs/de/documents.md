@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 f36173c8b2cbe66348bf71ef309569aa7fadaecd20da55600acbc71c9c716f05 -->
+<!-- translated from docs/en/documents.md sha256 a97709fff05409033f1ab8a6a4c883610430f119cbe2a49123924cdb2b553b96 -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -42,7 +42,7 @@ Dateien, die zusammen ankommen, sind ein Fall, nicht mehrere: Ein PDF und eine g
 Wie Dateien in einen Ordner kommen:
 
 - **Hochladen von der Liste der Eingangsrechnungen:** Die Aktion Belege hochladen sendet alle Dateien eines Hochladens in einer Anfrage, und der Server legt sie in einer Transaktion in einem neuen Unterordner des Ordners des Unternehmens ab, `Upload <Datum> <Uhrzeit> <Kennung>`, sodass die Auswertung, die auf das Commit folgt, das ganze Bündel sieht.
-- **Ein Unterordner, den eine Person anlegt:** Dateien, die nacheinander in einen Unterordner gelegt werden, sind ein Bündel; der Anführer ist die erste davon. Eine Datei, die nach der Auswertung des Anführers ankommt, gehört zu einem Bündel, das schon eine Entscheidung hat, und wird nicht von selbst noch einmal ausgewertet.
+- **Ein Unterordner, den eine Person anlegt:** Dateien, die nacheinander in einen Unterordner gelegt werden, sind ein Bündel; der Anführer ist die erste davon. Ein solches Bündel wird nicht ausgewertet, während seine Dateien ankommen: Der Hook plant nichts dafür ein, und es wird erst ausgewertet, wenn 3 Minuten lang keine Datei in den Ordner gekommen ist (`SETTLE_SECONDS`), und zwar vom nächsten Durchlauf. Eine Datei, die nach der Auswertung des Anführers ankommt, gehört zu einem Bündel, das schon eine Entscheidung hat, und wird nicht von selbst noch einmal ausgewertet.
 - **Später die Anhänge einer E-Mail** ([unten](#der-e-mail-weg)).
 
 ### Was jede Datei eines Bündels ist
@@ -67,10 +67,14 @@ Eine XML-Datei, die nicht gelesen werden kann, lässt das Bündel nie stillschwe
 | `bundle_files` | Die Dateien des Bündels als JSON, je mit File, Name, Rolle, Hash und Grund. |
 | `bundle_hold` | Warum das Bündel gehalten wird: `xml_unreadable` oder `bundle_too_large`; sonst leer. |
 
+### Von Hand ablegen
+
+Legen Sie für jedes Bündel von Belegen einen eigenen Unterordner an (das PDF und die XML einer Rechnung oder die Anhänge, die zusammengehören) und legen Sie seine Dateien hinein. Das Bündel wird ausgewertet, sobald der Ordner 3 Minuten ruhig war, und der Durchlauf, der es aufnimmt, läuft alle 15 Minuten, sodass es zwischen 3 und 18 Minuten nach der letzten angekommenen Datei ausgewertet wird (im Mittel etwa 10 Minuten). Kommt eine Datei in den Ordner, beginnt das Warten von vorn, solange das Bündel noch keine Entscheidung hat. Eine einzelne Datei, die direkt in den Eingangsordner oder in den Ordner eines Unternehmens gelegt wird, und ein Hochladen von der Liste der Eingangsrechnungen werden sofort ausgewertet und warten nicht.
+
 ## Was mit einer Datei geschieht
 
 1. Die Datei wird in den Eingangsordner eingefügt, durch ein Hochladen, durch den Dateimanager oder durch einen Patch. Lässt sich ihr Unternehmen nicht bestimmen, wird sie mit einem Kommentar nach To Clarify verschoben, und mehr geschieht nicht.
-2. Sonst plant der Hook die Auswertung für nach dem Commit ein, für das Unternehmen und den Tag, die wie oben berechnet sind; der Durchlauf tut dasselbe alle 15 Minuten für eine Datei, die der Hook verpasst hat.
+2. Sonst plant der Hook die Auswertung für nach dem Commit ein, für das Unternehmen und den Tag, die wie oben berechnet sind, außer für ein Bündel, das eine Person angelegt hat und das sich erst setzen muss; der Durchlauf plant alle 15 Minuten die Dateien ein, die der Hook verpasst hat, und die Bündel, die sich gesetzt haben.
 3. Der Auftrag liest die Dateien des Bündels, gibt der Engine die obigen Fakten und wertet die Regeln des Unternehmens auf dem Auslöser `documents.file_received` aus.
 4. Ist für den Auslöser keine Regel freigegeben, ist das Ergebnis die Entscheidung `none` mit dem Grund `no_rule_matches`: eine saubere Entscheidung, kein Fehler. Sie wird einmal für die Datei festgehalten, und weder der Durchlauf noch ein zweiter Blick auf offene Entscheidungen hält eine weitere fest, solange sich nichts ändert.
 

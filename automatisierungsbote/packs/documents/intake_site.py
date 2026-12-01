@@ -94,15 +94,39 @@ def _first_of(folder: str) -> str | None:
 	return found[0] if found else None
 
 
+def _latest_of(folder: str) -> Any:
+	"""When the newest file of a bundle folder was made."""
+	import frappe
+	from frappe.query_builder.functions import Max
+
+	table = frappe.qb.DocType(FILE)
+	found = (
+		frappe.qb.from_(table)
+		.select(Max(table.creation))
+		.where(table.folder == folder)
+		.where(table.is_folder == 0)
+		.where(_unattached(table))
+		.run()
+	)
+	return found[0][0] if found else None
+
+
 def applies(document: Any) -> bool:
 	"""Whether a File is a case: a file in the intake that is not attached to a record, and, in a bundle folder, the
-	lead of its bundle. Only a file in a bundle folder asks the database, once."""
+	lead of its bundle, once a bundle a person made has settled. Only a file in a bundle folder asks the database."""
 	if not intake.is_candidate(document):
 		return False
 	place = intake.placement(document.folder, _companies())
 	if place is None or place.bundle_folder is None:
 		return True
-	return intake.is_lead(document.name, _first_of(place.bundle_folder))
+	from frappe.utils import get_datetime, now_datetime
+
+	if not intake.is_lead(document.name, _first_of(place.bundle_folder)):
+		return False
+	if not intake.needs_settling(place):
+		return True
+	latest = _latest_of(place.bundle_folder)
+	return intake.settled(get_datetime(latest) if latest else None, now_datetime())
 
 
 def company_of(document: Any) -> str | None:
