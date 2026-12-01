@@ -45,7 +45,11 @@ PROPOSAL_COMMENT = (
 QUEUE_FILED_COMMENT = "Not an invoice: the document is a {0}. The upload stays in the queue for a person."
 QUEUE_HELD_COMMENT = "The rules read this upload and hold it for a person: {0}."
 QUEUE_DELETED_COMMENT = "The draft {0} made from this upload was deleted. The upload waits for a person; the rules read it again only when a person asks."
+QUEUE_FILE_DELETED = "The uploaded file was deleted on {0} by {1}."
+FILE_GONE = "A file of the document was deleted, so nothing is made of it: {0}."
 TEXTS = (
+	QUEUE_FILE_DELETED,
+	FILE_GONE,
 	NOT_TAKEN_OVER,
 	FILED_COMMENT,
 	PROPOSAL_COMMENT,

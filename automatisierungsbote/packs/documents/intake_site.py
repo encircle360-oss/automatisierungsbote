@@ -242,10 +242,20 @@ def release_entry_file(entry: Any, method: str | None = None) -> None:
 	deleting is the only way a person can dismiss an entry. The File is the person's own upload, which goes with the entry
 	they delete; the decision stays as the record of what the rules did."""
 	import frappe
+	from frappe.utils import format_date, nowdate
+
+	from automatisierungsbote.packs.documents import plans
 
 	for name in frappe.get_all(
 		FILE, {"attached_to_doctype": QUEUE, "attached_to_name": entry.name}, pluck="name"
 	):
+		for decision in frappe.get_all(
+			"Automation Decision", {"subject_type": FILE, "subject": name}, pluck="name"
+		):
+			frappe.get_doc("Automation Decision", decision).add_comment(
+				"Info",
+				frappe._(plans.QUEUE_FILE_DELETED).format(format_date(nowdate()), frappe.session.user),
+			)
 		frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
 
 

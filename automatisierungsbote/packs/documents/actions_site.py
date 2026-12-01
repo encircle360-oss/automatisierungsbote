@@ -131,6 +131,16 @@ def _taxes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 	return [{key: value for key, value in row.items() if value is not None} for row in rows]
 
 
+def _require_files(preview: Mapping[str, Any]) -> None:
+	"""Refuses to make anything of a document one of whose files was deleted since the decision, with a plain sentence;
+	without the file the draft would lack its original."""
+	import frappe
+
+	for item in preview.get("files") or ():
+		if not frappe.db.exists(FILE, item["file"]):
+			raise Refused(frappe._(plans.FILE_GONE).format(item.get("name") or item["file"]))
+
+
 def _entry_of(file: str) -> str | None:
 	"""The entry of the upload queue a File of the bundle is the file of, None for a file of the intake."""
 	import frappe
@@ -219,6 +229,7 @@ def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> d
 	plain = _plain(preview)
 	if plain["blockers"]:
 		raise Refused(f"the invoice cannot be made: {plain['blockers'][0]}")
+	_require_files(plain)
 	values = _values(plain)
 	taxes = _taxes(plain["tax_rows"])
 	if existing:
@@ -373,6 +384,7 @@ def attach_to_invoice(preview: Mapping[str, Any]) -> dict[str, str]:
 	import frappe
 
 	plain = _plain(preview)
+	_require_files(plain)
 	target = _target(plain)
 	made = _copy_to(plain, target)
 	if plain["kind"] == plans.TAX_CHANGE:
@@ -422,6 +434,7 @@ def file_away(preview: Mapping[str, Any]) -> dict[str, str]:
 	import frappe
 
 	plain = _plain(preview)
+	_require_files(plain)
 	folders = {}
 	for item in plain["files"]:
 		document = frappe.get_doc(FILE, item["file"])
