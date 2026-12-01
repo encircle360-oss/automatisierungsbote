@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 c7b7d873427bc1e505b2a35db8df59d85fd0b10b5acb4278a2ff3b77bea45f2f -->
+<!-- translated from docs/en/model-steps.md sha256 bd851e1f61769e0f6da2dd0b12ddf4279e3b6e75672d29282e80a4f0b8c95593 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -189,7 +189,9 @@ PromptTemplate(
 	render,
 	answer=Choice(
 		fact="candidate_options",
-		evidence=Evidence(("description", "reference", "counterparty_name", "end_to_end_reference"), ("none",)),
+		evidence=Evidence(
+			("description", "reference", "counterparty_name", "end_to_end_reference"), ("none",)
+		),
 	),
 	required=("candidate_options", "candidate_context"),
 	max_tokens=48000,

@@ -188,7 +188,9 @@ PromptTemplate(
 	render,
 	answer=Choice(
 		fact="candidate_options",
-		evidence=Evidence(("description", "reference", "counterparty_name", "end_to_end_reference"), ("none",)),
+		evidence=Evidence(
+			("description", "reference", "counterparty_name", "end_to_end_reference"), ("none",)
+		),
 	),
 	required=("candidate_options", "candidate_context"),
 	max_tokens=48000,
