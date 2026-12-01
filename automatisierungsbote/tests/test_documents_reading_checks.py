@@ -243,6 +243,12 @@ class TestGross(TestCase):
 		self.assertEqual(run(reading).result("net_plus_vat_eq_gross").status, Status.OK)
 		self.assertEqual(run(reading).result("due_eq_gross_minus_prepaid").status, Status.OK)
 
+	def test_a_rounding_amount_may_also_make_up_the_difference_of_the_amount_due(self):
+		reading = changed(totals__amount_due="128.52", totals__rounding="0.02")
+		self.assertEqual(run(reading).result("due_eq_gross_minus_prepaid").status, Status.OK)
+		reading = changed(totals__amount_due="128.60", totals__rounding="0.02")
+		self.assertEqual(run(reading).result("due_eq_gross_minus_prepaid").status, Status.FAILED)
+
 	def test_the_vat_rows_stand_in_for_a_missing_vat_total(self):
 		self.assertEqual(run(changed(totals__total_vat="")).result("net_plus_vat_eq_gross").status, Status.OK)
 
