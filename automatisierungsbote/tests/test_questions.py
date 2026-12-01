@@ -713,8 +713,8 @@ class ReadRecordTest(TestCase):
 	def test_anything_that_does_not_fit_the_structure_is_no_valid_answer_and_names_the_place(self):
 		ok = {"number": "7", "seller": {"name": "q"}}
 		cases = (
-			({}, "answer_empty"),
-			({"number": None, "seller": {}, "lines": [], "notes": []}, "answer_empty"),
+			({}, "field_missing.number"),
+			({"number": None, "seller": {}, "lines": [], "notes": []}, "field_missing.number"),
 			({"number": "7", "colour": "red"}, "answer_keys"),
 			({**ok, "seller": {"name": "q", "fax": "1"}}, "answer_keys.seller"),
 			({**ok, "seller": {"name": "q", "address": {"zip": "1"}}}, "answer_keys.seller.address"),
@@ -759,3 +759,13 @@ class ReadRecordTest(TestCase):
 		loose = Record((Field("net", FactType.NUMBER, required=False),))
 		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=loose.fields)
 		self.assertEqual(read_answer(question, '{"net": 1e999999999}', "doc").problem, "answer_not_exact")
+
+	def test_a_record_of_empty_values_is_no_answer(self):
+		loose = Record(
+			(Field("net", FactType.NUMBER, required=False), Many("rows", (Field("a", FactType.TEXT),)))
+		)
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=loose.fields)
+		for text in ("{}", '{"net": null, "rows": []}', '{"net": "", "rows": null}'):
+			with self.subTest(text=text):
+				self.assertEqual(read_answer(question, text, "doc"), Reading(None, "answer_empty"))
+		self.assertTrue(read_answer(question, '{"rows": [{"a": "x"}]}', "doc").valid)
