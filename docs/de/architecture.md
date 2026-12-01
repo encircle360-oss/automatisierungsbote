@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 cabaf440bfcfca99aac372122171b5af123bc81ed07583e7b6f7842a1227fe1b -->
+<!-- translated from docs/en/architecture.md sha256 3c9b9b573d882bde7f92c70b59d6b165dba25705a0780131ad7b6d5cd0e517aa -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -62,6 +62,7 @@ Der Kern beschreibt eine Regel und ihre Auswertung als Werte, ohne etwas zu spei
 - **Trefferquoten-Schwelle** (`core/gate.py`): ob eine Regel vom Schatten- in den automatischen Modus wechseln darf.
 - **Kanonische Form** (`core/canonical.py`): der JSON-Text und der SHA-256 eines Werts, unabhängig von der Reihenfolge seiner Schlüssel, mit exakten Dezimalzahlen, und das JSON, das ein Mensch für einen Wert schreiben würde, so wie die Editoren des Desks es speichern.
 - **Fragen** (`core/questions.py`): die begrenzte Frage eines Modellschritts, ihre kanonische Form und das strenge Lesen ihrer Antwort ([Modellschritte](model-steps.md)).
+- **Kontext eines Modellschritts** (`core/context.py`): die Datenbausteine, die eine Frage enthalten kann (`Block`: Name, Titel, standardmäßig an, Pflicht), die Auswahl der gesendeten Bausteine (die Voreinstellung, ein Pflichtbaustein nie aus, die Haken des Betreibers), die Anweisung aus der festen Aufgabe, der Anleitung der Vorlage, die der Text des Betreibers ergänzt oder ersetzt, und den Datenbausteinen sowie die kanonische Form und der SHA-256 einer `Setup` (Modus, Version und Hash des Textes, gesendete Bausteine), die eine Entscheidung festhalten kann. Er ist noch nicht an die Registry, die Einstellungen oder ein Formular angeschlossen.
 - **Auswertung** (`core/evaluation.py`): die Auswertung eines Falls von den Fakten seiner Quellen bis zur Entscheidung, die von der Ausführung zurückgehaltene Entscheidung, der Vergleich einer Schattenentscheidung und die Zeile des Protokolls der Engine ([Engine](engine.md)).
 
 ## Die Seite von Frappe

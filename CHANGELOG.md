@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- The setup of the context of a model step as pure values and functions (`core/context.py`): blocks of data with a name, a title, a default and a required flag, the selection of the blocks that are sent from the defaults and the ticks of an operator, the instruction composed of the fixed task, the guidance of the template that an operator's text extends or replaces, and the data blocks, and the version and SHA-256 of a setup for the record of a decision. Nothing is wired to it yet ([Architecture](docs/en/architecture.md#rules-outcomes-and-decisions)).
+
 ## [0.7.0] - 2026-12-01
 
 ### Changed
