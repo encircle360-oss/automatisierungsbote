@@ -303,7 +303,7 @@ class FallbackReplayTest(TestCase):
 				after = evaluate(
 					[*existing_rules(), released(fallback_rule(rows=(Row(AMOUNT, "is_set"),)))], document
 				)
-				if before.outcome == Outcome.NONE:
+				if before.outcome == Outcome.NONE or before.mode == Mode.SHADOW:
 					self.assertEqual((after.outcome, after.execute), (Outcome.PROPOSAL, False))
 					self.assertEqual(codes(after), ["fallback_proposal_only"])
 					continue
@@ -334,6 +334,8 @@ class FallbackRecheckTest(TestCase):
 		for document in DOCUMENTS[:4]:
 			with self.subTest(description=document.description):
 				stored = evaluate(existing_rules(), document)
+				if stored.mode == Mode.SHADOW:
+					continue
 				fresh = evaluate(
 					[*existing_rules(), released(fallback_rule(rows=(Row(AMOUNT, "is_set"),)))], document
 				)

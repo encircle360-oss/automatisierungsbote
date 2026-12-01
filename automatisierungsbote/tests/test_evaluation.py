@@ -367,13 +367,39 @@ class OutcomeTest(TestCase):
 
 	def test_several_matching_rules_are_a_proposal_without_a_preview(self):
 		first, second = rule("bank.fees"), rule("bank.charges")
-		decision = run([released(first), released(second, Mode.SHADOW)]).decision
+		decision = run([released(first), released(second, Mode.PROPOSAL)]).decision
 		self.assertEqual(
 			(decision.outcome, decision.mode, decision.execute), (Outcome.PROPOSAL, Mode.PROPOSAL, False)
 		)
 		self.assertEqual(decision.rules, (second.ref, first.ref))
 		self.assertEqual((decision.preview, decision.checks), (None, ()))
 		self.assertEqual(codes(decision), ["several_rules_match"])
+
+	def test_a_rule_in_shadow_beside_a_rule_that_matches_changes_nothing_and_has_its_result_beside(self):
+		first, second = rule("bank.fees"), rule("bank.charges")
+		alone = run([released(first)])
+		evaluated = run([released(first), released(second, Mode.SHADOW)])
+		self.assertEqual(evaluated.decision, alone.decision)
+		self.assertEqual((evaluated.action, evaluated.preview), (alone.action, alone.preview))
+		(result,) = evaluated.shadows
+		self.assertEqual(
+			(result.outcome, result.mode, result.execute, result.rules),
+			(Outcome.CERTAIN, Mode.SHADOW, False, (second.ref,)),
+		)
+		self.assertEqual(result.subject, alone.decision.subject)
+		self.assertEqual(codes(result), ["shadow"])
+		self.assertIsNotNone(result.preview)
+
+	def test_a_rule_in_shadow_that_does_not_match_leaves_no_result(self):
+		made = rule("bank.interest", rows=(Row(DESCRIPTION, "starts_with", "Interest"),))
+		evaluated = run([released(rule()), released(made, Mode.SHADOW)])
+		self.assertEqual(evaluated.shadows, ())
+		self.assertTrue(evaluated.decision.execute)
+
+	def test_where_no_other_rule_has_a_result_the_decision_of_a_rule_in_shadow_is_the_decision(self):
+		evaluated = run([released(rule(), Mode.SHADOW)])
+		self.assertEqual(evaluated.decision.mode, Mode.SHADOW)
+		self.assertEqual(evaluated.shadows, ())
 
 	def test_a_failing_check_makes_a_proposal_with_the_preview(self):
 		made = rule(parameters={"title": ""}, rows=(Row(AMOUNT, "less_than", Decimal(10)),))
@@ -466,13 +492,19 @@ class InvalidRuleTest(TestCase):
 				self.assertEqual(decision.reasons[1].detail, f"{item.ref.key} v{item.ref.version}")
 
 	def test_an_invalid_rule_beside_a_matching_one_withholds_the_execution(self):
-		lost = ReleasedRule(RuleRef("bank.lost", 1, "0" * 64), Mode.SHADOW)
+		lost = ReleasedRule(RuleRef("bank.lost", 1, "0" * 64), Mode.PROPOSAL)
 		decision = run([released(rule()), lost]).decision
 		self.assertEqual(
 			(decision.outcome, decision.mode, decision.execute), (Outcome.PROPOSAL, Mode.PROPOSAL, False)
 		)
 		self.assertEqual(decision.reasons, (Reason("rule_invalid", "bank.lost v1"),))
 		self.assertIsNotNone(decision.preview)
+
+	def test_an_invalid_rule_in_shadow_beside_a_matching_one_changes_nothing(self):
+		lost = ReleasedRule(RuleRef("bank.lost", 1, "0" * 64), Mode.SHADOW)
+		evaluated = run([released(rule()), lost])
+		self.assertEqual(evaluated.decision, run([released(rule())]).decision)
+		self.assertEqual(evaluated.shadows, ())
 
 	def test_in_shadow_an_invalid_rule_beside_leaves_the_class_the_rule_reaches(self):
 		lost = ReleasedRule(RuleRef("bank.lost", 1, "0" * 64), Mode.SHADOW)

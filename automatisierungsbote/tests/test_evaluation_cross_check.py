@@ -234,26 +234,44 @@ class ConfirmedTest(TestCase):
 		self.assertEqual(codes(decision), ["certain", "proposal_confirmed"])
 		self.assertEqual((evaluated.action, evaluated.preview), (CREATE, decision.preview))
 
-	def test_in_the_mode_shadow_the_decision_is_a_shadow_decision_of_the_cross_check(self):
+	def test_in_the_mode_shadow_the_proposal_stays_and_the_confirmation_is_recorded_beside_it(self):
 		det, cross = deterministic(), crosscheck(Mode.SHADOW)
-		decision = run([det, cross])[0].decision
-		self.assertEqual(
-			(decision.outcome, decision.mode, decision.execute), (Outcome.CERTAIN, Mode.SHADOW, False)
-		)
-		self.assertEqual(decision.rules, (cross.ref,))
-		self.assertEqual(codes(decision), ["shadow", "proposal_confirmed"])
-		self.assertEqual(dict(decision.preview)["action"], CREATE)
-		self.assertEqual(decision.cross_check.proposal, det.ref)
-		self.assertTrue(decision.cross_check.confirmed)
+		evaluated = run([det, cross])[0]
+		decision = evaluated.decision
+		self.assertEqual(decision, run([det])[0].decision)
+		self.assertIsNone(decision.cross_check)
+		(result,) = evaluated.shadows
+		self.assertEqual((result.outcome, result.mode, result.execute), (Outcome.CERTAIN, Mode.SHADOW, False))
+		self.assertEqual(result.rules, (cross.ref,))
+		self.assertEqual(codes(result), ["shadow", "proposal_confirmed"])
+		self.assertEqual(dict(result.preview)["action"], CREATE)
+		self.assertEqual((result.cross_check.proposal, result.cross_check.check), (det.ref, cross.ref))
+		self.assertTrue(result.cross_check.confirmed)
+		self.assertEqual(result.model_call.template, "party.kind")
 
-	def test_a_cross_check_the_gate_has_no_record_for_is_a_shadow_decision_and_says_so(self):
-		cross = ReleasedRule(crosscheck().ref, Mode.SHADOW, crosscheck().rule, unproven=MODEL)
-		decision = run([deterministic(), cross])[0].decision
+	def test_in_the_mode_shadow_an_answer_that_does_not_confirm_is_recorded_beside_the_proposal(self):
+		det, cross = deterministic(), crosscheck(Mode.SHADOW)
+		evaluated = run([det, cross], "invoice_2")[0]
+		self.assertEqual(evaluated.decision, run([det])[0].decision)
+		(result,) = evaluated.shadows
 		self.assertEqual(
-			(decision.outcome, decision.mode, decision.execute), (Outcome.CERTAIN, Mode.SHADOW, False)
+			(result.outcome, result.mode, result.rules), (Outcome.NONE, Mode.SHADOW, (cross.ref,))
 		)
-		self.assertEqual(codes(decision), ["shadow", "proposal_confirmed", "gate_not_met_for_models"])
-		self.assertEqual(decision.reasons[-1].detail, MODEL)
+		self.assertEqual(result.reasons, (Reason("cross_check_not_confirmed", "differs"),))
+		self.assertIsNone(result.preview)
+		self.assertEqual(result.model_call.template, "party.kind")
+
+	def test_a_cross_check_in_the_mode_shadow_is_not_asked_where_nothing_is_proposed(self):
+		evaluated, _model = run([crosscheck(Mode.SHADOW)], "invoice_1")
+		self.assertEqual(evaluated.shadows, ())
+
+	def test_a_cross_check_the_gate_has_no_record_for_is_recorded_beside_the_proposal_and_says_so(self):
+		cross = ReleasedRule(crosscheck().ref, Mode.SHADOW, crosscheck().rule, unproven=MODEL)
+		evaluated = run([deterministic(), cross])[0]
+		self.assertEqual(evaluated.decision, run([deterministic()])[0].decision)
+		(result,) = evaluated.shadows
+		self.assertEqual(codes(result), ["shadow", "proposal_confirmed", "gate_not_met_for_models"])
+		self.assertEqual(result.reasons[-1].detail, MODEL)
 
 	def test_the_master_switch_and_a_failed_check_keep_a_confirmed_proposal_a_proposal(self):
 		evaluated, _model = run([deterministic(), crosscheck()], automatic_allowed=False)
@@ -434,8 +452,9 @@ class NotAskedTest(TestCase):
 		self.assertTrue(evaluated.decision.execute)
 		self.assertEqual(evaluated.decision.rules, (det.ref,))
 
-	def test_a_case_a_deterministic_rule_measures_in_shadow_is_not_cross_checked(self):
-		self.yields([deterministic(Mode.SHADOW), crosscheck()], ["shadow", "model_step_yields"])
+	def test_a_deterministic_rule_in_shadow_leaves_the_cross_check_what_it_is_without_it(self):
+		evaluated, _model = run([deterministic(Mode.SHADOW), crosscheck()])
+		self.assertEqual(evaluated.decision, run([crosscheck()])[0].decision)
 
 	def test_several_deterministic_rules_leave_nothing_to_confirm(self):
 		rules = [deterministic(), deterministic(key="bank.other"), crosscheck()]
@@ -451,24 +470,6 @@ class NotAskedTest(TestCase):
 		evaluated, model = run([det, crosscheck()], None, built=built)
 		self.assertEqual(model.questions, [])
 		self.assertEqual(codes(evaluated.decision), ["check_failed", "model_step_yields"])
-
-	def test_a_deterministic_rule_in_the_shadow_mode_whose_check_fails_is_not_cross_checked(self):
-		det = deterministic(Mode.SHADOW, checks=(SMALL,))
-		case_document = Document(amount=Document().amount * 100)
-		built = registry()
-		case = Case(
-			subject=SUBJECT,
-			generation=1,
-			triggers=(built.trigger(TRIGGER),),
-			document=case_document,
-			automatic_allowed=True,
-			model=MODEL,
-			ask=Model(),
-			model_steps_allowed=True,
-		)
-		decision = evaluate_case(case, built, [det, crosscheck()]).decision
-		self.assertIsNone(decision.cross_check)
-		self.assertEqual(codes(decision), ["check_failed", "model_step_yields"])
 
 	def test_a_rule_with_a_model_step_that_is_no_cross_check_still_yields_to_a_deterministic_rule(self):
 		ordinary = released(
