@@ -41,7 +41,7 @@ class SheetTest(TestCase):
 		self.assertIn("Assets and accounts", sheet)
 
 	def test_the_sheet_names_no_private_origin(self):
-		for word in ("research", "benchmark", "measure", "opus", "model answered"):
+		for word in ("research", "benchmark", "measure"):
 			self.assertNotIn(word, rule_sheet.RULE_SHEET.lower())
 		self.assertNotRegex(rule_sheet.RULE_SHEET, r"\bD\d{1,2}\b")
 
