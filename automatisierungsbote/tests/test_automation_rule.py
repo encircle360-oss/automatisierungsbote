@@ -348,6 +348,20 @@ class TransitionsTest(RuleTestCase):
 			self.assertEqual(rules.change_mode(draft.name, "Proposal", "Start with proposals"), "Proposal")
 		self.assertEqual(reload(rule).mode, "Off")
 
+	def test_the_gate_counts_one_shadow_decision_in_the_singular(self):
+		rule = self.released()
+		one = [
+			ShadowRecord(
+				rules.gate_subject(rule),
+				frappe.utils.get_datetime("2026-01-05 10:00").astimezone(),
+				checks_passed=True,
+				agreed=True,
+			)
+		]
+		with as_user(user("manager")), self.patch_records(one):
+			summary = rules.gate(rule.name)["summary"]
+		self.assertEqual(summary, "1 shadow decision counted; 1 of 1 agrees with what the person did.")
+
 	def test_automatic_only_from_shadow_and_only_when_the_gate_passes(self):
 		rule = self.released()
 		with as_user(user("manager")):
