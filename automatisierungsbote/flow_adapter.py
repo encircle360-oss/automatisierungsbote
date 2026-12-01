@@ -8,9 +8,12 @@
 The model is called in-process, as Frappe's own test of a Flow Model's connection does, so it needs neither Flow's
 daemon nor a web worker: it runs inside the background job of the engine. The request takes the messages of the
 question, the output tokens and the timeout its template declares (`Question.max_tokens`, `Question.timeout_seconds`),
-no retry, and a structured output: a JSON schema where the model takes one, otherwise a JSON object. It sets no
-temperature: the service's default applies unless the operator set one in the model's extra params. The library
-drops what a model does not take; the answer is read strictly by the core either way.
+no retry, and a structured output: a JSON schema where the model takes one, otherwise a JSON object. A record is
+always asked as a JSON object, because the provider refuses a schema of its size as a grammar; the instructions
+describe it and the core checks it strictly. The adapter sets no temperature: the service's default applies unless
+the operator set one in the model's extra params, and that one is sent only where the library says the model takes
+a temperature (and where it does not know, as the operator set it). The library drops what else a model does not
+take; the answer is read strictly by the core either way.
 
 An answer the service reports as cut at the length limit (the finish reason `length` of its choice, to which the
 library maps each service's own name for it) is no answer with the reason `model_answer_truncated`, and one that
@@ -20,7 +23,8 @@ record, and neither is read.
 What this module relies on of Frappe, which `tests/test_flow_adapter.py` checks against the Frappe the CI installs:
 the DocType Flow Model with its fields title, enabled, embedding, model_id and roles; `model_config(model,
 check_permission=...)` and `litellm_route(model_id, api_base)` of `frappe.flow.lib.model`; and of the library
-`completion` with its option `drop_params`, `Timeout`, `supports_response_schema` and the finish reason of a choice.
+`completion` with its option `drop_params`, `Timeout`, `supports_response_schema`, `get_supported_openai_params` and
+the finish reason of a choice.
 
 The log gets one line per call with the template and its version, the model, the duration, the limits of the call and
 the reason and the class of a failure; never the prompt, the facts or the answer, which the decision holds."""
@@ -165,9 +169,24 @@ def _schema_supported(route: str) -> bool:
 		return False
 
 
+def _temperature_accepted(route: str) -> bool:
+	"""Whether the model takes a temperature: no where the library lists the parameters of the model and the
+	temperature is not among them, as for a model that reasons; yes where it lists it, and where it does not know
+	the model, so that what the operator set is sent."""
+	import litellm
+
+	try:
+		supported = litellm.get_supported_openai_params(model=route)
+	except Exception:
+		return True
+	return supported is None or "temperature" in supported
+
+
 def request(resolved: _Resolved, question: Question) -> dict[str, object]:
 	"""The keyword arguments of the call: the extra params of the Flow Model, then what bounds the call."""
 	kwargs: dict[str, object] = {key: value for key, value in resolved.params.items() if key not in FIXED}
+	if "temperature" in kwargs and not _temperature_accepted(resolved.route):
+		del kwargs["temperature"]
 	kwargs |= {
 		"model": resolved.route,
 		"messages": question.messages(),
@@ -185,7 +204,7 @@ def request(resolved: _Resolved, question: Question) -> dict[str, object]:
 			"type": "json_schema",
 			"json_schema": {"name": "answer", "schema": question.json_schema(), "strict": True},
 		}
-		if _schema_supported(resolved.route)
+		if question.grammar and _schema_supported(resolved.route)
 		else {"type": "json_object"}
 	)
 	return kwargs
