@@ -7,7 +7,7 @@ confirmation, because nothing sound can be made of it: the addressee is not the 
 the document has been seen, a fixed rule is not respected, a line has no account, the totals do not reproduce, the
 period is closed, the currency is not the company's, the bundle is held. A check that **only bars automation**
 (`confirmation_only`) turns a certain result into a proposal and says why, and a person who confirms the proposal
-confirms despite it: the tax template is not known, and the rule is one that only proposes.
+confirms despite it: the rule is one that only proposes.
 
 The codes of the reasons are part of the public contract."""
 
@@ -71,8 +71,9 @@ SENTENCES = {
 	"bundle_not_held": "The files that came together are all read.",
 	"bundle_held": "The bundle is held: {detail}. Check the file that cannot be read.",
 	"tax_template_known": "The tax template is {detail}.",
-	"tax_template_unknown": "No tax template of the company is identified for the tax case {detail}. Choose the tax template in the draft.",
-	"tax_rate_unknown": "The tax template of the tax case has no row for the rate {detail} %. Choose the tax rows in the draft.",
+	"tax_template_unknown": "No tax template of the company is identified for the tax case {detail}, so no invoice is made. Make or choose the template, then evaluate the document again.",
+	"item_tax_template_unknown": "The company has no item tax template for the rate {detail} % that fits the tax template of the tax case, so no invoice is made.",
+	"tax_rate_unknown": "The tax template of the tax case has no row for the rate {detail} %, so no invoice is made.",
 	"automatic_allowed": "The rule may act without a person.",
 	"proposal_only_rule": "This rule only proposes: a person confirms what it makes.",
 	"attach_target_known": "The document belongs to {detail}.",
@@ -140,6 +141,11 @@ def totals_reproduce(facts: Mapping[str, object], preview: Mapping[str, object])
 		for name in ("net", "vat", "gross")
 		if _amount(printed.get(name)) != _amount(worked.get(name))
 	]
+	for entry in preview.get("tax_by_rate") or ():
+		if isinstance(entry, Mapping) and _amount(entry.get("printed")) != _amount(entry.get("worked")):
+			differing.append(
+				f"tax at {entry.get('rate')} % {entry.get('printed')} printed, {entry.get('worked')} worked out"
+			)
 	return _result(TOTALS, not differing, "totals_reproduce", "totals_differ", "; ".join(differing))
 
 
@@ -212,7 +218,7 @@ CHECKS: tuple[tuple[str, Evaluate, tuple[str, ...], bool], ...] = (
 	(PERIOD, period_open, (plans.DRAFT_INVOICE,), False),
 	(CURRENCY, currency_is_company_currency, (plans.DRAFT_INVOICE,), False),
 	(BUNDLE, bundle_not_held, (plans.DRAFT_INVOICE, plans.ATTACH_TO_INVOICE, plans.FILE_AWAY), False),
-	(TAX_TEMPLATE, tax_template_known, (plans.DRAFT_INVOICE,), True),
+	(TAX_TEMPLATE, tax_template_known, (plans.DRAFT_INVOICE,), False),
 	(AUTOMATIC, automatic_allowed, (plans.DRAFT_INVOICE,), True),
 	(TARGET, attach_target_known, (plans.ATTACH_TO_INVOICE,), False),
 )

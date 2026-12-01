@@ -243,7 +243,7 @@ class SiteReads:
 			for row in frappe.get_all(
 				ACCOUNT,
 				filters={"name": ["in", sorted(heads) or [""]]},
-				fields=["name", "account_number", "account_name", "root_type"],
+				fields=["name", "account_number", "account_name", "root_type", "tax_rate"],
 			)
 		}
 		return [
@@ -262,12 +262,36 @@ class SiteReads:
 						accounts[row.account_head].account_name or "" if row.account_head in accounts else "",
 						row.description or "",
 						row.cost_center or "",
+						Decimal(str(accounts[row.account_head].tax_rate or 0))
+						if row.account_head in accounts
+						else Decimal(0),
 					)
 					for row in rows[name]
 				),
 			)
 			for name in names
 		]
+
+	def item_tax_templates(self, company: str) -> Sequence[site_values.ItemTaxTemplate]:
+		"""The item tax templates of the company with the rate each gives to each tax account."""
+		import frappe
+
+		found = []
+		for name in frappe.get_all(
+			"Item Tax Template", filters={"company": company, "disabled": 0}, pluck="name", order_by="name"
+		):
+			rows = frappe.get_all(
+				"Item Tax Template Detail",
+				filters={"parent": name, "parenttype": "Item Tax Template"},
+				fields=["tax_type", "tax_rate"],
+				parent_doctype="Item Tax Template",
+			)
+			found.append(
+				site_values.ItemTaxTemplate(
+					name, {row.tax_type: Decimal(str(row.tax_rate or 0)) for row in rows}
+				)
+			)
+		return found
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]:
 		return documents_site.seen_documents(company)

@@ -79,6 +79,14 @@ class TaxRow:
 	account_name: str = ""
 	description: str = ""
 	cost_center: str = ""
+	account_rate: Decimal = Decimal(0)
+
+	@property
+	def effective(self) -> Decimal:
+		"""The rate the row posts at: its own, and where that is 0 the rate of its account. ERPNext's German templates
+		carry the rate in the account (`Account.tax_rate`) and leave the rate of the row at 0, because the tax is then
+		worked out by the item tax templates."""
+		return self.rate if self.rate > 0 else self.account_rate
 
 	@property
 	def role(self) -> str:
@@ -102,7 +110,8 @@ class TaxTemplate:
 
 def _rated(rows: Iterable[TaxRow]) -> bool:
 	return all(
-		row.charge_type == ON_NET_TOTAL and row.add_deduct in (ADD, DEDUCT) and row.rate > 0 for row in rows
+		row.charge_type == ON_NET_TOTAL and row.add_deduct in (ADD, DEDUCT) and row.effective > 0
+		for row in rows
 	)
 
 
@@ -120,7 +129,7 @@ def kind_of(template: TaxTemplate) -> str | None:
 	roles = {row.role for row in rows} - {""}
 	if not deducts:
 		return "domestic" if roles <= {DOMESTIC_INPUT} else None
-	same = {row.rate for row in adds} == {row.rate for row in deducts}
+	same = {row.effective for row in adds} == {row.effective for row in deducts}
 	if not same or any(row.root_type != LIABILITY for row in deducts):
 		return None
 	if roles and roles <= {IG_INPUT, IG_TAX}:
@@ -132,7 +141,7 @@ def kind_of(template: TaxTemplate) -> str | None:
 
 def signature(template: TaxTemplate) -> frozenset[tuple[str, str, Decimal]]:
 	"""What a template posts, whatever it is called."""
-	return frozenset((row.account, row.add_deduct, row.rate) for row in template.rows)
+	return frozenset((row.account, row.add_deduct, row.effective) for row in template.rows)
 
 
 CASES_OF = {
@@ -140,6 +149,42 @@ CASES_OF = {
 	"eu_goods": (fixed_rules.EU_GOODS,),
 	"b13": (fixed_rules.EU_SERVICE_RC, fixed_rules.THIRD_COUNTRY_RC),
 }
+
+
+def rate_key(rate: Decimal) -> str:
+	"""A rate as the text that names it: 19, 7, 5.5, whatever zeros it was written with."""
+	return format(rate.normalize(), "f")
+
+
+@dataclass(frozen=True)
+class ItemTaxTemplate:
+	"""An item tax template of the company: for each tax account the rate it gives an item, in percent."""
+
+	name: str
+	rates: Mapping[str, Decimal]
+
+
+def rates_in_accounts(template: TaxTemplate) -> bool:
+	"""Whether a company carries its rates the way ERPNext's German localisation does: the rows of the template name
+	the tax accounts but no rate (the rate of every row is 0), and the item tax template of each item row gives the
+	rate. Otherwise the rows carry the rates."""
+	return bool(template.rows) and all(row.rate == 0 and row.effective > 0 for row in template.rows)
+
+
+def item_templates(template: TaxTemplate, candidates: Iterable[ItemTaxTemplate]) -> dict[Decimal, str]:
+	"""The item tax template that gives each rate of a document template, by what it maps: it fits a rate where it gives
+	every account of the template the rate of its row where that row is at the rate and 0 elsewhere. Templates that fit
+	map alike, so the first by name stands. A rate where no template fits has none."""
+	found: dict[Decimal, list[ItemTaxTemplate]] = {}
+	for rate in sorted({row.effective for row in template.rows}):
+		for candidate in candidates:
+			if all(
+				candidate.rates.get(row.account, Decimal(0))
+				== (row.effective if row.effective == rate else Decimal(0))
+				for row in template.rows
+			):
+				found.setdefault(rate, []).append(candidate)
+	return {rate: min(fit.name for fit in fits) for rate, fits in found.items()}
 
 
 @dataclass(frozen=True)

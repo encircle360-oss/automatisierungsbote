@@ -91,6 +91,7 @@ STAGE_FACTS = (
 	Fact("tax_case", FactType.CODE, "The tax case of the document"),
 	Fact("tax_template", FactType.TEXT, "The tax template of the tax case"),
 	Fact("tax_template_rows", FactType.TEXT, "The rows of the tax template of the tax case"),
+	Fact("tax_item_templates", FactType.TEXT, "The item tax template of each rate of the tax template"),
 	Fact("tax_template_missing", FactType.CODE, "The tax case no tax template was identified for"),
 	Fact("assignment_state", FactType.CODE, "Whether the lines are assigned or held", choices=_ASSIGNMENTS),
 	Fact("assignment_reason", FactType.CODE, "Why the lines are held"),
@@ -126,6 +127,8 @@ class Reads(Protocol):
 	def company_lines(self, company: str) -> Sequence[HistoryLine]: ...
 
 	def tax_templates(self, company: str) -> Sequence[site_values.TaxTemplate]: ...
+
+	def item_tax_templates(self, company: str) -> Sequence[site_values.ItemTaxTemplate]: ...
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]: ...
 
@@ -242,6 +245,7 @@ class _State:
 	context: line_accounts.Context
 	routed: Routed
 	identified: site_values.Identified
+	item_templates: Sequence[site_values.ItemTaxTemplate] = ()
 
 
 def _bundle_files(facts: Mapping[str, object]) -> list[dict[str, object]]:
@@ -290,10 +294,12 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	}
 	context = line_accounts.Context()
 	identified = site_values.Identified({}, ())
+	items: Sequence[site_values.ItemTaxTemplate] = ()
 	ask = routed.route is Route.BOOK
 	if ask:
 		lines = reads.supplier_lines(match.supplier, company) if match.supplier else ()
 		identified = site_values.identify(reads.tax_templates(company), _last_templates(lines, structure))
+		items = reads.item_tax_templates(company)
 		context = line_accounts.Context(
 			chart=reads.chart(company),
 			supplier_lines=lines,
@@ -302,7 +308,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 			supplier=match.supplier,
 		)
 		made |= line_accounts.request_facts(prepared, context)
-	return Stage(made, _State(result, prepared, context, routed, identified), ask)
+	return Stage(made, _State(result, prepared, context, routed, identified, items), ask)
 
 
 def _last_templates(lines: Sequence[HistoryLine], structure: Mapping[str, object] | None) -> set[str]:
@@ -337,9 +343,25 @@ def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str)
 		"tax_case": assignment.tax_case,
 		"tax_template": template.name if template else (NO_TAX if case == fixed_rules.NO_TAX else None),
 		"tax_template_rows": _rows_json(template) if template else None,
+		"tax_item_templates": _item_templates_json(template, state.item_templates) if template else None,
 		"tax_template_missing": missing,
 		"booked_lines": lines_json(assignment) if assignment.lines else None,
 	}
+
+
+def _item_templates_json(
+	template: site_values.TaxTemplate, candidates: Sequence[site_values.ItemTaxTemplate]
+) -> str | None:
+	"""The item tax template of each rate of a template whose rows carry no rate (`site_values.rates_in_accounts`) as
+	JSON by rate; None where the rows carry the rates."""
+	if not site_values.rates_in_accounts(template):
+		return None
+	return _dump(
+		{
+			site_values.rate_key(rate): name
+			for rate, name in site_values.item_templates(template, candidates).items()
+		}
+	)
 
 
 def _rows_json(template: site_values.TaxTemplate) -> str:
@@ -349,7 +371,8 @@ def _rows_json(template: site_values.TaxTemplate) -> str:
 			{
 				"account": row.account,
 				"add_deduct": row.add_deduct,
-				"rate": format(row.rate, "f"),
+				"rate": format(row.effective, "f"),
+				"row_rate": format(row.rate, "f"),
 				"charge_type": row.charge_type,
 				"description": row.description,
 				"cost_center": row.cost_center,

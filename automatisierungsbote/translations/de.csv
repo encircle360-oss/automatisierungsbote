@@ -1582,7 +1582,9 @@ Documents: purchase invoice proposed from a document,Belege: Eingangsrechnung al
 The document is an e-invoice and nothing else,Der Beleg ist eine E-Rechnung und sonst nichts
 The rows of the tax template of the tax case,Die Zeilen der Steuervorlage des Steuerfalls
 The tax case no tax template was identified for,"Der Steuerfall, für den keine Steuervorlage erkannt wurde"
-No tax template of the company is identified for the tax case {detail}. Choose the tax template in the draft.,Für den Steuerfall {detail} ist keine Steuervorlage des Unternehmens erkannt. Wählen Sie die Steuervorlage im Entwurf.
-The tax template of the tax case has no row for the rate {detail} %. Choose the tax rows in the draft.,Die Steuervorlage des Steuerfalls hat keine Zeile für den Satz {detail} %. Wählen Sie die Steuerzeilen im Entwurf.
+"No tax template of the company is identified for the tax case {detail}, so no invoice is made. Make or choose the template, then evaluate the document again.","Für den Steuerfall {detail} ist keine Steuervorlage des Unternehmens erkannt, deshalb wird keine Rechnung gemacht. Legen Sie die Vorlage an oder wählen Sie sie und bewerten Sie den Beleg dann neu."
+"The tax template of the tax case has no row for the rate {detail} %, so no invoice is made.","Die Steuervorlage des Steuerfalls hat keine Zeile für den Satz {detail} %, deshalb wird keine Rechnung gemacht."
+"The company has no item tax template for the rate {detail} % that fits the tax template of the tax case, so no invoice is made.","Das Unternehmen hat keine Artikelsteuervorlage für den Satz {detail} %, die zur Steuervorlage des Steuerfalls passt, deshalb wird keine Rechnung gemacht."
+The item tax template of each rate of the tax template,Die Artikelsteuervorlage je Satz der Steuervorlage
 Rate of the reverse charge,Satz des Reverse Charge
 The German rate in percent at which a reverse charge adds and deducts the tax; the document prints none. 19 if empty.,"Der deutsche Satz in Prozent, zu dem ein Reverse Charge die Steuer hinzufügt und abzieht; der Beleg druckt keinen. 19, wenn leer."

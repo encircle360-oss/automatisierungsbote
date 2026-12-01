@@ -95,6 +95,7 @@ def _items(preview: Mapping[str, Any]) -> list[dict[str, Any]]:
 			"discount_amount": item["discount_amount"],
 			"rate": item["rate"],
 			"expense_account": item["expense_account"],
+			"item_tax_template": item.get("item_tax_template"),
 		}
 		for item in preview["items"]
 	]
