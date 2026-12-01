@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 21d33a18547a8166d5c9c6fa7b064f8e007d86eddd1aab48a83ad08d4b91c326 -->
+<!-- translated from docs/en/architecture.md sha256 d86214ee51c45564fe84519a8d1f6deed3528dc06016b4bee0adb15f7ef68bbb -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -64,6 +64,34 @@ Der Kern beschreibt eine Regel und ihre Auswertung als Werte, ohne etwas zu spei
 - **Fragen** (`core/questions.py`): die begrenzte Frage eines Modellschritts, ihre kanonische Form und das strenge Lesen ihrer Antwort ([Modellschritte](model-steps.md)).
 - **Kontext eines Modellschritts** (`core/context.py`): die Datenbausteine, die eine Frage enthalten kann (`Block`: Name, Titel, standardmäßig an, Pflicht), die Auswahl der gesendeten Bausteine (die Voreinstellung, ein Pflichtbaustein nie aus, die Haken des Betreibers), die Anweisung aus der festen Aufgabe, der Anleitung der Vorlage, die der Text des Betreibers ergänzt oder ersetzt, und den Datenbausteinen sowie die kanonische Form und der SHA-256 einer `Setup` (Modus, Version und Hash des Textes, gesendete Bausteine), die eine Entscheidung festhalten kann. Er ist noch nicht an die Registry, die Einstellungen oder ein Formular angeschlossen.
 - **Auswertung** (`core/evaluation.py`): die Auswertung eines Falls von den Fakten seiner Quellen bis zur Entscheidung, die von der Ausführung zurückgehaltene Entscheidung, der Vergleich einer Schattenentscheidung und die Zeile des Protokolls der Engine ([Engine](engine.md)).
+
+## Feste Regeln für Belege
+
+Das Verzeichnis `automatisierungsbote/packs/documents/` ist der Anfang eines zweiten Pakets, für Belege, die als Dateien eingehen. Es enthält drei Module ohne Frappe, ohne Modell und noch ohne Registrierung; die Tests ohne Bench decken sie zu 100 % ab. Sie nehmen die strukturierte Lesung eines Belegs, ein einfaches Dict mit den Abschnitten `document`, `seller`, `buyer`, `addressee`, `totals`, `vat_breakdown` und `lines` in den Feldnamen eines EN-16931-Datensatzes, und die Stammdaten der Firma als Werte. Jede Regel liefert eine `Decision` mit einem `Code`, einem `Effect` (halten, festgelegt, erlaubt, anhängen, vorschlagen, keine), dem Steuerfall oder den Steuerfällen, die sie nennt, und Details als Text; die Codes werden nie umbenannt. Eine Regel gilt, bevor das Modell gefragt wird, als fester Wert oder als Menge, aus der das Modell wählen darf, und noch einmal nach der Antwort: Eine Antwort, die einer Regel widerspricht, wird für eine Person gehalten.
+
+| Regel | Grundcode | Wirkung |
+|---|---|---|
+| Der Adressat ist nicht die Firma, nach den Stammdaten oder nach der Lesung | `addressee_not_company` | halten |
+| Die gedruckte Anschrift und die USt-IdNr. nennen verschiedene Regionen | `seat_unclear` | halten |
+| Kein Sitz ist genannt | `seat_unknown` | das Modell darf jeden Steuerfall wählen |
+| Ein inländischer Aussteller | `domestic_issuer` | `domestic` oder `no_tax` |
+| Reverse Charge nach dem Sitz in der Union | `reverse_charge_eu` | `eu_goods` oder `eu_service_rc` |
+| Reverse Charge nach dem Sitz in einem Drittland | `reverse_charge_third_country` | `third_country_rc` |
+| Ein ausländischer Aussteller druckt inländische USt: sie ist Kosten und nie Vorsteuer | `foreign_issuer_domestic_vat` | wie die beiden Zeilen davor, bei einem Aussteller in der Union kommt `domestic` hinzu |
+| Ware eines ausländischen Verkäufers mit gedruckter inländischer USt, beantwortet mit `domestic` oder `eu_goods`, außer `domestic`, wenn die Rechnung eine inländische Steuernummer oder USt-IdNr. nennt | `foreign_goods_domestic_vat` | halten nach der Antwort |
+| Die Steueraufteilung hat einen Satz oder Betrag, der keine Zahl ist | `vat_unreadable` | halten |
+| Versicherungsteuer ist keine Umsatzsteuer und keine Vorsteuer | `insurance_tax_not_input_tax` | `no_tax` festgelegt |
+| Der Name einer Zeile ist ein Gerät der Liste | `hardware_fixed_asset` | Anlagegut, Nutzungsdauer ein Jahr, gleich welcher Preis; das Modell wählt nur das Anlagekonto |
+| Ein anderes dauerhaftes Gut kostet mehr als 800 EUR netto je Stück | `asset_rule_contradicted` | ein Anlagekonto braucht die Entscheidung und den Preis, sonst wird die Antwort gehalten; `asset_value_unknown`, wo der Preis nicht gelesen ist |
+| Die Antwort ist `unknown` oder leer oder liegt außerhalb dessen, was die Regeln erlauben | `answer_unknown`, `tax_case_contradicts_rule` | halten |
+| Derselbe Verkäufer und dieselbe Nummer noch einmal gesehen (eine Rechnungskopie, ein Erstattungsbeleg, der die Nummer der Gutschrift druckt) | `duplicate_document` | an den vorhandenen Beleg anhängen, nie neu buchen |
+| Eine Rechnung noch einmal als Gutschrift derselben Nummer gesehen oder umgekehrt | `duplicate_type_conflict` | halten |
+| Das Vorzeichen einer Gutschrift kommt aus der Belegart, nicht aus dem gedruckten Vorzeichen | `credit_note_sign_from_type`, `document_type_has_no_sign` | festgelegt, oder halten bei einer Art ohne Vorzeichen |
+| Eine Gutschrift über netto 0, die nur USt erstattet und die Vorrechnung nennt | `vat_refund_credit_note` | Reverse Charge für diese Rechnung nach dem Sitz des Ausstellers vorschlagen; `vat_refund_without_reference`, `vat_refund_seat_not_foreign` und `amount_inconsistent` halten |
+
+Der Sitz ist das Land der gedruckten Anschrift; das Land der USt-IdNr. gilt, wo kein Land gedruckt ist, und eine Nummer mit dem Präfix `EU` des OSS-Verfahrens für Drittländer nennt keines. Die Regeln beruhen auf § 3a Abs. 2, § 13b, § 14 Abs. 4 Satz 1 Nr. 2, § 14c Abs. 1, § 15 Abs. 1 Satz 1 Nr. 1 und § 4 Nr. 10 Buchst. a des Umsatzsteuergesetzes (UStG), auf § 1 Abs. 1 und § 6 Abs. 1 des Versicherungsteuergesetzes (VersStG), auf UStAE 1a.1 Abs. 2, 14.5 Abs. 5, 14c.1 Abs. 1, 15.2 Abs. 1 und 15.2a Abs. 3, auf § 6 Abs. 2 des Einkommensteuergesetzes (EStG), der die Grenze von 800 EUR netto je Stück setzt, und auf das Schreiben des Bundesministeriums der Finanzen vom 22. Februar 2022, Rz. 1, 1.1, 1.2 und 1.4, das für Computerhardware eine Nutzungsdauer von einem Jahr setzt.
+
+Alles, was eine Zahl oder eine Liste ist, ist eine benannte Konstante oder ein Feld von `Parameters`: das Land der Firma, die Länder der Union, die Grenze von 800 EUR, die Nutzungsdauer von einem Jahr, die Begriffe der Geräteliste, die Begriffe für Zubehör, Verbrauchsmaterial und gemietete Server, die Begriffe der Versicherungsteuer, die Formen einer inländischen USt-IdNr. und Steuernummer und die Funktion, die ein Anlagekonto erkennt (Klasse 0 der Standardkontenrahmen). Ein Gerät ist eine Zeile, deren eigener Name auf der Geräteliste steht; ein Gerät, das nur als Zweck einer Sache genannt wird, Zubehör, Verbrauchsmaterial und ein gemieteter Server sind es nicht. Wo die Lesung eine Regel nicht anzuwenden erlaubt, zum Beispiel bei einem Satz, der keine Zahl ist, hält die Entscheidung den Beleg; nichts Unsicheres wird gebucht.
 
 ## Die Seite von Frappe
 
