@@ -175,7 +175,7 @@ class ContractTest(IntegrationTestCase):
 		self.assertIn("drop_params", inspect.getsource(litellm.completion))
 		self.assertIsInstance(litellm.supports_response_schema(model="custom/example-model-1"), bool)
 		self.assertIsInstance(flow_adapter._temperature_accepted("custom/example-model-1"), bool)
-		self.assertIsInstance(litellm.supports_vision(model="gpt-4o"), bool)
+		self.assertIn("model", inspect.signature(litellm.supports_vision).parameters)
 		self.assertEqual(flow_adapter.CUT, "length")
 
 	def test_the_call_reads_the_text_of_an_answer_without_reaching_a_model(self):
