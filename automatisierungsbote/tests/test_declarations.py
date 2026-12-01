@@ -16,6 +16,8 @@ from automatisierungsbote.core.questions import (
 	Classification,
 	Extraction,
 	Field,
+	Many,
+	Record,
 )
 from automatisierungsbote.core.registry import (
 	RULE_COMPANY,
@@ -610,6 +612,7 @@ class ValidationTest(TestCase):
 			Choice(fact="description"),
 			Choice(parameter="accounts"),
 			Extraction((Field("number", FactType.CODE),)),
+			Record((Field("number", FactType.CODE), Many("lines", (Field("net", FactType.NUMBER),)))),
 		):
 			with self.subTest(answer=answer):
 				self.assertIs(PromptTemplate("t", 1, ("description",), render, answer=answer).answer, answer)
@@ -632,6 +635,7 @@ class ValidationTest(TestCase):
 			"t", 1, (), render, max_tokens=MAX_TOKENS_LIMIT, timeout_seconds=TIMEOUT_LIMIT
 		)
 		self.assertEqual((declared.max_tokens, declared.timeout_seconds), (MAX_TOKENS_LIMIT, TIMEOUT_LIMIT))
+		self.assertEqual((MAX_TOKENS_LIMIT, TIMEOUT_LIMIT), (64000, 900))
 		for changes in (
 			{"max_tokens": 0},
 			{"max_tokens": MAX_TOKENS_LIMIT + 1},

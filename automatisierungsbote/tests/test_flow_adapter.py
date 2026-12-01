@@ -14,7 +14,8 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from automatisierungsbote import flow_adapter
-from automatisierungsbote.core.questions import Question, QuestionKind, RawAnswer
+from automatisierungsbote.core.fact_types import FactType
+from automatisierungsbote.core.questions import Field, Many, Question, QuestionKind, RawAnswer
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import make_flow_model, user
 
@@ -35,6 +36,18 @@ def question(**changes) -> Question:
 		"allowed": ("fee", "other"),
 	}
 	return Question(**(values | changes))
+
+
+def record_question(**changes) -> Question:
+	values = {
+		"kind": QuestionKind.RECORD,
+		"allowed": (),
+		"fields": (
+			Field("number", FactType.CODE),
+			Many("lines", (Field("net", FactType.NUMBER, required=False),)),
+		),
+	}
+	return question(**(values | changes))
 
 
 class StubTransport:
@@ -143,7 +156,7 @@ class ContractTest(IntegrationTestCase):
 	def test_the_library_offers_what_the_adapter_calls(self):
 		import litellm
 
-		for name in ("completion", "supports_response_schema"):
+		for name in ("completion", "supports_response_schema", "get_supported_openai_params"):
 			with self.subTest(name=name):
 				self.assertTrue(callable(getattr(litellm, name)))
 		self.assertTrue(issubclass(litellm.Timeout, Exception))
@@ -161,6 +174,7 @@ class ContractTest(IntegrationTestCase):
 				self.assertIn(name, parameters)
 		self.assertIn("drop_params", inspect.getsource(litellm.completion))
 		self.assertIsInstance(litellm.supports_response_schema(model="custom/example-model-1"), bool)
+		self.assertIsInstance(flow_adapter._temperature_accepted("custom/example-model-1"), bool)
 		self.assertEqual(flow_adapter.CUT, "length")
 
 	def test_the_call_reads_the_text_of_an_answer_without_reaching_a_model(self):
@@ -289,6 +303,51 @@ class AdapterTest(IntegrationTestCase):
 			self.transport.requests[-2]["response_format"]["json_schema"],
 			{"name": "answer", "schema": question().json_schema(), "strict": True},
 		)
+
+	def test_a_record_is_never_asked_as_a_schema_but_as_an_object_described_in_the_instructions(self):
+		name = make_flow_model()
+		with mock.patch.object(flow_adapter, "_schema_supported", return_value=True):
+			self.ask(name, record_question())
+		request = self.transport.requests[-1]
+		self.assertEqual(request["response_format"], {"type": "json_object"})
+		self.assertEqual(request["messages"], record_question().messages())
+		self.assertIn('"lines[].net"', request["messages"][0]["content"])
+
+	def test_a_call_may_take_the_highest_limits_of_a_template(self):
+		name = make_flow_model(extra_params='{"max_tokens": 99999, "timeout": 5}')
+		self.ask(name, record_question(max_tokens=64000, timeout_seconds=900))
+		request = self.transport.requests[-1]
+		self.assertEqual((request["max_tokens"], request["timeout"]), (64000, 900))
+
+	def test_a_temperature_of_the_model_is_sent_only_where_the_model_takes_one(self):
+		name = make_flow_model(extra_params='{"temperature": 0, "top_p": 0.5}')
+		for accepted, expected in ((True, True), (False, False)):
+			with (
+				self.subTest(accepted=accepted),
+				mock.patch.object(flow_adapter, "_temperature_accepted", return_value=accepted),
+			):
+				self.ask(name)
+				request = self.transport.requests[-1]
+				self.assertEqual("temperature" in request, expected)
+				self.assertEqual(request["top_p"], 0.5)
+
+	def test_the_library_decides_what_a_model_takes_and_an_unknown_model_gets_what_the_operator_set(self):
+		import litellm
+
+		with mock.patch.object(
+			litellm, "get_supported_openai_params", return_value=["temperature", "max_tokens"]
+		):
+			self.assertTrue(flow_adapter._temperature_accepted("example/known-model"))
+		with mock.patch.object(litellm, "get_supported_openai_params", return_value=["max_tokens"]):
+			self.assertFalse(flow_adapter._temperature_accepted("example/reasoning-model"))
+		for unknown in (None, RuntimeError("unknown model")):
+			with mock.patch.object(
+				litellm,
+				"get_supported_openai_params",
+				side_effect=unknown if isinstance(unknown, Exception) else None,
+				return_value=unknown if not isinstance(unknown, Exception) else None,
+			):
+				self.assertTrue(flow_adapter._temperature_accepted("example/unknown-model"))
 
 	def test_the_extra_params_of_a_model_apply_but_never_to_what_bounds_the_call(self):
 		name = make_flow_model(

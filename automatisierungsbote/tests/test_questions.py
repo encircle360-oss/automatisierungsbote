@@ -6,13 +6,18 @@ import json
 from datetime import date, datetime
 from decimal import Decimal
 from types import MappingProxyType
+from typing import ClassVar
 from unittest import TestCase
 
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.questions import (
 	ANSWER_LIMIT,
+	DEPTH_LIMIT,
+	ITEMS_LIMIT,
 	MAX_TOKENS,
 	MAX_TOKENS_LIMIT,
+	MEMBERS_LIMIT,
+	RECORD_ANSWER_LIMIT,
 	TIMEOUT_LIMIT,
 	TIMEOUT_SECONDS,
 	VALUE_LIMIT,
@@ -21,11 +26,14 @@ from automatisierungsbote.core.questions import (
 	Classification,
 	Extraction,
 	Field,
+	Group,
 	InvalidQuestion,
+	Many,
 	Question,
 	QuestionKind,
 	RawAnswer,
 	Reading,
+	Record,
 	allowed_values,
 	answer_fact_types,
 	read_answer,
@@ -223,11 +231,11 @@ class QuestionTest(TestCase):
 
 	def test_a_question_carries_the_limits_of_its_call(self):
 		self.assertEqual(
-			(MAX_TOKENS, TIMEOUT_SECONDS, MAX_TOKENS_LIMIT, TIMEOUT_LIMIT), (512, 30, 32768, 120)
+			(MAX_TOKENS, TIMEOUT_SECONDS, MAX_TOKENS_LIMIT, TIMEOUT_LIMIT), (512, 30, 64000, 900)
 		)
 		self.assertEqual((classification().max_tokens, classification().timeout_seconds), (512, 30))
 		question = classification(max_tokens=MAX_TOKENS_LIMIT, timeout_seconds=TIMEOUT_LIMIT)
-		self.assertEqual((question.form()["max_tokens"], question.form()["timeout_seconds"]), (32768, 120))
+		self.assertEqual((question.form()["max_tokens"], question.form()["timeout_seconds"]), (64000, 900))
 		self.assertEqual((classification(max_tokens=1, timeout_seconds=1).max_tokens), 1)
 
 	def test_the_instructions_name_the_only_answers_accepted(self):
@@ -444,3 +452,477 @@ class ReadExtractionTest(TestCase):
 			read_answer(unbounded, '{"amount": 1e999999999}', "invoice").problem, "answer_not_exact"
 		)
 		self.assertTrue(read_answer(unbounded, '{"amount": -12.5}', "invoice").valid)
+
+
+RECORD = Record(
+	(
+		Field("number", FactType.CODE, max_length=20, description="the invoice number as printed"),
+		Field("issued", FactType.DATE, required=False),
+		Group(
+			"seller",
+			(
+				Field("name", FactType.TEXT, max_length=40),
+				Field("vat_id", FactType.CODE, required=False),
+				Group("address", (Field("city", FactType.TEXT, required=False),)),
+			),
+			description="who issued the document",
+		),
+		Many(
+			"lines",
+			(
+				Field("text", FactType.TEXT, required=False),
+				Field("net", FactType.NUMBER, places=2, minimum=Decimal(0)),
+			),
+			max_items=3,
+			description="every line in order",
+		),
+		Many("notes", (Field("text", FactType.TEXT),)),
+	)
+)
+
+
+def record(**changes) -> Question:
+	return classification(**({"kind": QuestionKind.RECORD, "allowed": (), "fields": RECORD.fields} | changes))
+
+
+VALID_RECORD = {
+	"number": "RE-2026-0015",
+	"issued": "2026-12-01",
+	"seller": {"name": "Quorvex Musterbau GmbH", "vat_id": "DE123456789", "address": {"city": "Musterstadt"}},
+	"lines": [{"text": "Beratung", "net": 100.5}, {"text": None, "net": 20}],
+	"notes": [],
+}
+
+
+def read_record(value: object, **changes) -> Reading:
+	text = value if isinstance(value, str) else json.dumps(value)
+	return read_answer(record(**changes), text, "doc")
+
+
+class RecordDeclarationTest(TestCase):
+	def test_a_record_is_a_tree_of_fields_groups_and_lists_of_objects(self):
+		self.assertEqual(Record(list(RECORD.fields)).fields, RECORD.fields)
+		self.assertEqual(Record(RECORD.fields).kind, QuestionKind.RECORD)
+		many = RECORD.fields[3]
+		self.assertEqual((many.max_items, many.min_items), (3, 0))
+		self.assertEqual(Many("rows", [Field("a", "text")]).fields, (Field("a", FactType.TEXT),))
+		self.assertEqual(Many("rows", (Field("a", "text"),)).max_items, ITEMS_LIMIT)
+
+	def test_a_malformed_record_is_refused(self):
+		deep: object = Field("leaf", FactType.TEXT)
+		for level in range(DEPTH_LIMIT + 1):
+			deep = Group(f"level_{level}", (deep,))
+		wide = tuple(Field(f"f_{n}", FactType.TEXT) for n in range(MEMBERS_LIMIT + 1))
+		wrong = (
+			"seller",
+			(),
+			(Field("a", FactType.TEXT), Field("a", FactType.TEXT)),
+			(Field("a", FactType.TEXT), Group("a", (Field("b", FactType.TEXT),))),
+			("a",),
+			(deep,),
+			wide,
+		)
+		for fields in wrong:
+			with self.subTest(fields=str(fields)[:60]), self.assertRaises(InvalidQuestion):
+				Record(fields)
+		self.assertEqual(len(Record(wide[:MEMBERS_LIMIT]).fields), MEMBERS_LIMIT)
+
+	def test_a_group_and_a_list_have_a_plain_name_members_and_bounds_that_fit(self):
+		member = Field("a", FactType.TEXT)
+		wrong = (
+			(Group, ("Seller", (member,))),
+			(Group, ("seller", ())),
+			(Group, ("seller", "a")),
+			(Group, ("seller", (member, member))),
+			(Group, ("seller", (3,))),
+			(Group, ("seller", (member,), 5)),
+			(Many, ("rows", ())),
+			(Many, ("rows", (member,), 0)),
+			(Many, ("rows", (member,), ITEMS_LIMIT + 1)),
+			(Many, ("rows", (member,), True)),
+			(Many, ("rows", (member,), 5, -1)),
+			(Many, ("rows", (member,), 5, 6)),
+			(Many, ("rows", (member,), 5, 0, 7)),
+			(Many, ("Rows", (member,))),
+		)
+		for kind, arguments in wrong:
+			with (
+				self.subTest(kind=kind.__name__, arguments=str(arguments)[:50]),
+				self.assertRaises(InvalidQuestion),
+			):
+				kind(*arguments)
+		with self.assertRaises(InvalidQuestion):
+			Field("a", FactType.TEXT, description=3)
+
+	def test_a_record_names_its_fields_and_the_kind_is_part_of_a_question(self):
+		self.assertEqual(
+			answer_fact_types(RECORD, "doc"),
+			{
+				"doc.number": FactType.CODE,
+				"doc.issued": FactType.DATE,
+				"doc.seller.name": FactType.TEXT,
+				"doc.seller.vat_id": FactType.CODE,
+				"doc.seller.address.city": FactType.TEXT,
+			},
+		)
+		self.assertEqual(record().kind, QuestionKind.RECORD)
+		for changes in (
+			{"allowed": ("a", "b")},
+			{"fields": ()},
+			{"fields": (Field("a", FactType.TEXT),) * 2},
+		):
+			with self.subTest(changes=changes), self.assertRaises(InvalidQuestion):
+				record(**changes)
+
+
+class RecordQuestionTest(TestCase):
+	def test_the_form_holds_the_whole_tree_and_the_limits(self):
+		form = record(max_tokens=64000, timeout_seconds=900).form()
+		self.assertEqual((form["kind"], form["max_tokens"], form["timeout_seconds"]), ("record", 64000, 900))
+		first, issued, seller, lines, notes = form["fields"]
+		self.assertEqual(
+			first,
+			{
+				"name": "number",
+				"type": "code",
+				"required": True,
+				"max_length": 20,
+				"description": "the invoice number as printed",
+			},
+		)
+		self.assertEqual(issued, {"name": "issued", "type": "date", "required": False})
+		self.assertEqual(
+			(seller["name"], seller["type"], seller["description"], len(seller["fields"])),
+			("seller", "object", "who issued the document", 3),
+		)
+		self.assertEqual(
+			seller["fields"][2]["fields"],
+			[{"name": "city", "type": "text", "required": False, "max_length": 200}],
+		)
+		self.assertEqual(
+			(lines["name"], lines["type"], lines["max_items"], lines["min_items"]), ("lines", "list", 3, 0)
+		)
+		self.assertEqual([item["name"] for item in lines["fields"]], ["text", "net"])
+		self.assertEqual(notes["max_items"], ITEMS_LIMIT)
+		self.assertNotIn("description", notes)
+
+	def test_the_instructions_describe_every_key_and_show_the_shape_of_the_object(self):
+		text = record().instructions()
+		for line in (
+			'- "number": required, a string of at most 20 characters: the invoice number as printed',
+			'- "issued": optional, a date as a string YYYY-MM-DD',
+			'- "seller": an object, who issued the document',
+			'  - "seller.name": required, a string of at most 40 characters',
+			'  - "seller.address": an object',
+			'    - "seller.address.city": optional, a string of at most 200 characters',
+			'- "lines": a list of at most 3 objects, every line in order',
+			'  - "lines[].net": required, a JSON number with at most 2 decimal places, at least 0',
+			'- "notes": a list of at most 500 objects',
+			'  - "notes[].text": required, a string of at most 200 characters',
+		):
+			self.assertIn(line, text)
+		self.assertIn("exactly one JSON object and nothing else", text)
+		shape = text.splitlines()[-1]
+		self.assertEqual(
+			json.loads(shape),
+			{
+				"number": None,
+				"issued": None,
+				"seller": {"name": None, "vat_id": None, "address": {"city": None}},
+				"lines": [{"text": None, "net": None}],
+				"notes": [{"text": None}],
+			},
+		)
+		self.assertIn("Every key of the shape is present", text)
+		self.assertIn("null for a value", text)
+		self.assertIn("[] for a list", text)
+
+	def test_a_record_is_described_by_its_instructions_and_asked_without_a_grammar(self):
+		self.assertFalse(record().grammar)
+		self.assertTrue(extraction().grammar)
+		self.assertTrue(classification().grammar)
+		with self.assertRaises(InvalidQuestion):
+			record().json_schema()
+
+
+class ReadRecordTest(TestCase):
+	def test_a_whole_answer_gives_typed_facts_and_the_lists_as_they_are_read(self):
+		reading = read_record(VALID_RECORD)
+		self.assertTrue(reading.valid)
+		facts = dict(reading.facts)
+		self.assertEqual(
+			{key: value for key, value in facts.items() if key not in ("doc.lines", "doc.notes")},
+			{
+				"doc.number": "RE-2026-0015",
+				"doc.issued": date(2026, 12, 1),
+				"doc.seller.name": "Quorvex Musterbau GmbH",
+				"doc.seller.vat_id": "DE123456789",
+				"doc.seller.address.city": "Musterstadt",
+			},
+		)
+		first, second = facts["doc.lines"]
+		self.assertEqual((first["text"], first["net"]), ("Beratung", Decimal("100.5")))
+		self.assertEqual((second["text"], second["net"]), (None, Decimal(20)))
+		self.assertNotIsInstance(first["net"], float)
+		self.assertEqual(facts["doc.notes"], ())
+		self.assertIsInstance(reading.facts, MappingProxyType)
+		self.assertIsInstance(first, MappingProxyType)
+
+	def test_absent_keys_are_empty(self):
+		reading = read_record({"number": "7", "seller": {"name": "Quorvex"}})
+		self.assertTrue(reading.valid)
+		self.assertEqual(
+			dict(reading.facts),
+			{"doc.number": "7", "doc.seller.name": "Quorvex", "doc.lines": (), "doc.notes": ()},
+		)
+		empty = read_record(
+			{
+				"number": "7",
+				"issued": "",
+				"seller": {"name": "Quorvex", "vat_id": " ", "address": None},
+				"lines": [{"net": 1}, {"text": "", "net": 2}],
+				"notes": None,
+			}
+		)
+		self.assertEqual(
+			dict(empty.facts),
+			{
+				"doc.number": "7",
+				"doc.seller.name": "Quorvex",
+				"doc.lines": ({"text": None, "net": Decimal(1)}, {"text": None, "net": Decimal(2)}),
+				"doc.notes": (),
+			},
+		)
+		item = read_record({"number": "7", "seller": {"name": "q"}, "lines": [{"net": 1}]}).facts[
+			"doc.lines"
+		][0]
+		self.assertEqual(dict(item), {"text": None, "net": Decimal(1)})
+
+	def test_the_text_is_read_like_any_answer_but_may_be_much_longer(self):
+		fenced = "```json\n" + json.dumps(VALID_RECORD) + "\n```"
+		self.assertTrue(read_record(fenced).valid)
+		many = {"number": "7", "seller": {"name": "q"}, "notes": [{"text": "x" * 190}] * 400}
+		text = json.dumps(many)
+		self.assertGreater(len(text), ANSWER_LIMIT)
+		self.assertTrue(read_record(text).valid)
+		self.assertLess(RECORD_ANSWER_LIMIT, 10**7)
+		self.assertEqual(read_record("x" * (RECORD_ANSWER_LIMIT + 1)).problem, "answer_too_long")
+		for text, problem in (("", "answer_empty"), ("[]", "answer_not_an_object"), ("{", "answer_not_json")):
+			with self.subTest(text=text):
+				self.assertEqual(read_record(text), Reading(None, problem))
+
+	def test_anything_that_does_not_fit_the_structure_is_no_valid_answer_and_names_the_place(self):
+		ok = {"number": "7", "seller": {"name": "q"}}
+		cases = (
+			({}, "field_missing.number"),
+			({"number": None, "seller": {}, "lines": [], "notes": []}, "field_missing.number"),
+			({"number": "7", "colour": "red"}, "answer_keys"),
+			({**ok, "seller": {"name": "q", "fax": "1"}}, "answer_keys.seller"),
+			({**ok, "seller": {"name": "q", "address": {"zip": "1"}}}, "answer_keys.seller.address"),
+			({**ok, "lines": [{"net": 1, "tax": 2}]}, "answer_keys.lines.0"),
+			({"seller": {"name": "q"}}, "field_missing.number"),
+			({"number": "7"}, "field_missing.seller.name"),
+			({**ok, "lines": [{"net": 1}, {"text": "x"}]}, "field_missing.lines.1.net"),
+			({**ok, "notes": [{"text": ""}]}, "field_missing.notes.0.text"),
+			({**ok, "number": 7}, "field_invalid.number"),
+			({**ok, "number": "7" * 21}, "field_out_of_bounds.number"),
+			({**ok, "issued": "01.12.2026"}, "field_invalid.issued"),
+			({**ok, "seller": {"name": "q" * 41}}, "field_out_of_bounds.seller.name"),
+			({**ok, "seller": "q"}, "field_invalid.seller"),
+			({**ok, "seller": {"name": "q", "address": []}}, "field_invalid.seller.address"),
+			({**ok, "lines": {"net": 1}}, "field_invalid.lines"),
+			({**ok, "lines": ["x"]}, "field_invalid.lines.0"),
+			({**ok, "lines": [{"net": "1.00"}]}, "field_invalid.lines.0.net"),
+			({**ok, "lines": [{"net": 1.005}]}, "field_out_of_bounds.lines.0.net"),
+			({**ok, "lines": [{"net": -1}]}, "field_out_of_bounds.lines.0.net"),
+			({**ok, "lines": [{"net": 1}] * 4}, "field_out_of_bounds.lines"),
+			({**ok, "notes": [{"text": "x\ud800"}]}, "answer_not_exact"),
+		)
+		for value, problem in cases:
+			with self.subTest(problem=problem, value=str(value)[:60]):
+				text = json.dumps(value)
+				self.assertEqual(read_record(text), Reading(None, problem))
+
+	def test_a_list_can_be_required_to_have_entries(self):
+		needs = Record(
+			(Field("number", FactType.CODE), Many("lines", (Field("net", FactType.NUMBER),), min_items=1))
+		)
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=needs.fields)
+		self.assertEqual(
+			read_answer(question, '{"number": "7", "lines": []}', "doc"), Reading(None, "field_missing.lines")
+		)
+		self.assertEqual(
+			read_answer(question, '{"number": "7"}', "doc"), Reading(None, "field_missing.lines")
+		)
+		self.assertTrue(read_answer(question, '{"number": "7", "lines": [{"net": 1}]}', "doc").valid)
+
+	def test_a_number_beyond_what_the_core_stores_exactly_is_no_valid_answer(self):
+		loose = Record((Field("net", FactType.NUMBER, required=False),))
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=loose.fields)
+		self.assertEqual(read_answer(question, '{"net": 1e999999999}', "doc").problem, "answer_not_exact")
+
+	def test_a_record_of_empty_values_is_no_answer(self):
+		loose = Record(
+			(Field("net", FactType.NUMBER, required=False), Many("rows", (Field("a", FactType.TEXT),)))
+		)
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=loose.fields)
+		for text in ("{}", '{"net": null, "rows": []}', '{"net": "", "rows": null}'):
+			with self.subTest(text=text):
+				self.assertEqual(read_answer(question, text, "doc"), Reading(None, "answer_empty"))
+		self.assertTrue(read_answer(question, '{"rows": [{"a": "x"}]}', "doc").valid)
+
+	def test_a_list_inside_a_list_is_read_within_its_entry_and_is_no_fact_of_its_own(self):
+		nested = Record(
+			(
+				Many(
+					"lines",
+					(
+						Field("net", FactType.NUMBER),
+						Many("taxes", (Field("rate", FactType.NUMBER),), min_items=1),
+					),
+				),
+			)
+		)
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=nested.fields)
+		self.assertIn('- "lines[].taxes": a list of at most 500 objects, at least 1', question.instructions())
+		reading = read_answer(question, '{"lines": [{"net": 10, "taxes": [{"rate": 19}]}]}', "doc")
+		self.assertEqual(
+			dict(reading.facts),
+			{"doc.lines": ({"net": Decimal(10), "taxes": ({"rate": Decimal(19)},)},)},
+		)
+		self.assertEqual(
+			read_answer(question, '{"lines": [{"net": 10, "taxes": []}]}', "doc"),
+			Reading(None, "field_missing.lines.0.taxes"),
+		)
+
+
+TOLERANT = Record(
+	(
+		Field("number", FactType.CODE),
+		Field("kind", FactType.CODE, required=False, values=("invoice", "credit_note")),
+		Group("seller", (Field("name", FactType.TEXT), Field("vat_id", FactType.CODE, required=False))),
+		Many("lines", (Field("ref", FactType.TEXT, required=False), Field("net", FactType.NUMBER))),
+	),
+	tolerant=True,
+)
+
+
+def tolerant(value: object, **changes) -> Reading:
+	question = classification(
+		**({"kind": QuestionKind.RECORD, "allowed": (), "fields": TOLERANT.fields} | changes)
+	)
+	return read_answer(question, value if isinstance(value, str) else json.dumps(value), "doc")
+
+
+class TolerantRecordTest(TestCase):
+	BASE: ClassVar[dict] = {"number": "7", "seller": {"name": "Quorvex"}, "lines": [{"net": 1}]}
+
+	def test_the_option_is_off_by_default_and_is_part_of_the_question(self):
+		self.assertFalse(RECORD.fields.tolerant)
+		self.assertTrue(TOLERANT.fields.tolerant)
+		self.assertEqual(TOLERANT.fields, tuple(TOLERANT.fields))
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=TOLERANT.fields)
+		self.assertTrue(question.tolerant)
+		self.assertEqual(question.form()["tolerant"], True)
+		self.assertNotIn("tolerant", record().form())
+		self.assertFalse(record().tolerant)
+		self.assertTrue(record(tolerant=True).tolerant)
+		self.assertIn("Unknown keys are dropped", question.instructions())
+		self.assertNotIn("Unknown keys are dropped", record().instructions())
+		with self.assertRaises(InvalidQuestion):
+			Record((Field("repairs", FactType.NUMBER),), tolerant=True)
+		with self.assertRaises(InvalidQuestion):
+			Record((Field("a", FactType.TEXT),), tolerant="yes")
+		Record((Field("repairs", FactType.NUMBER),))
+
+	def test_a_closed_field_names_its_values(self):
+		self.assertEqual(TOLERANT.fields[1].form()["values"], ["invoice", "credit_note"])
+		asked = classification(kind=QuestionKind.RECORD, allowed=(), fields=TOLERANT.fields)
+		self.assertIn('one of ["invoice", "credit_note"]', asked.instructions())
+		for values in ("invoice", (), ("a", "a"), ("",), (" a",), ("x" * 201,), (1,)):
+			with self.subTest(values=values), self.assertRaises(InvalidQuestion):
+				Field("kind", FactType.CODE, values=values)
+		with self.assertRaises(InvalidQuestion):
+			Field("n", FactType.NUMBER, values=("1",))
+
+	def test_a_closed_field_is_strict_where_the_option_is_off(self):
+		strict = Record((Field("number", FactType.CODE), Field("kind", FactType.CODE, values=("invoice",))))
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=strict.fields)
+		self.assertTrue(read_answer(question, '{"number": "7", "kind": "invoice"}', "doc").valid)
+		for kind in ("Invoice", "other"):
+			self.assertEqual(
+				read_answer(question, json.dumps({"number": "7", "kind": kind}), "doc"),
+				Reading(None, "field_out_of_bounds.kind"),
+			)
+
+	def test_a_clean_answer_has_no_repair(self):
+		facts = tolerant(self.BASE).facts
+		self.assertEqual((facts["doc.repairs"], facts["doc.repaired"]), (Decimal(0), ()))
+		self.assertEqual(answer_fact_types(TOLERANT, "doc")["doc.repairs"], FactType.NUMBER)
+		self.assertNotIn("doc.repaired", answer_fact_types(TOLERANT, "doc"))
+		self.assertNotIn("doc.repairs", answer_fact_types(RECORD, "doc"))
+		self.assertNotIn("doc.repairs", read_record(VALID_RECORD).facts)
+
+	def test_an_unknown_key_is_dropped_at_any_level_and_recorded(self):
+		value = {
+			**self.BASE,
+			"colour": "red",
+			"seller": {"name": "Quorvex", "fax": "1"},
+			"lines": [{"net": 1, "tax": 2}],
+		}
+		facts = tolerant(value).facts
+		self.assertEqual(
+			facts["doc.repaired"], ("dropped_key.colour", "dropped_key.seller.fax", "dropped_key.lines.0.tax")
+		)
+		self.assertEqual(facts["doc.repairs"], Decimal(3))
+		self.assertNotIn("doc.seller.fax", facts)
+
+	def test_a_number_given_for_a_text_is_taken_as_its_exact_text(self):
+		value = {**self.BASE, "number": 4711, "lines": [{"ref": 12.50, "net": 1}, {"ref": True, "net": 2}]}
+		self.assertEqual(tolerant(value), Reading(None, "field_invalid.lines.1.ref"))
+		value["lines"] = [{"ref": 12.50, "net": 1}]
+		facts = tolerant(value).facts
+		self.assertEqual(facts["doc.number"], "4711")
+		self.assertEqual(facts["doc.lines"][0]["ref"], "12.5")
+		self.assertEqual(facts["doc.repaired"], ("number_as_text.number", "number_as_text.lines.0.ref"))
+		strict = read_record({"number": 7, "seller": {"name": "q"}})
+		self.assertEqual(strict.problem, "field_invalid.number")
+
+	def test_a_number_field_does_not_take_a_text(self):
+		value = {**self.BASE, "lines": [{"net": "1.00"}]}
+		self.assertEqual(tolerant(value), Reading(None, "field_invalid.lines.0.net"))
+
+	def test_a_value_outside_a_closed_field_is_empty_and_its_case_is_the_declared_one(self):
+		facts = tolerant({**self.BASE, "kind": "Credit_Note"}).facts
+		self.assertEqual((facts["doc.kind"], facts["doc.repairs"]), ("credit_note", Decimal(0)))
+		facts = tolerant({**self.BASE, "kind": "receipt"}).facts
+		self.assertNotIn("doc.kind", facts)
+		self.assertEqual(facts["doc.repaired"], ("outside_list.kind",))
+
+	def test_a_placeholder_for_a_value_is_empty_and_text_is_stripped(self):
+		value = {**self.BASE, "seller": {"name": "  Quorvex  ", "vat_id": "n/a"}, "number": " 7 "}
+		facts = tolerant(value).facts
+		self.assertEqual((facts["doc.number"], facts["doc.seller.name"]), ("7", "Quorvex"))
+		self.assertNotIn("doc.seller.vat_id", facts)
+		self.assertEqual(facts["doc.repaired"], ("placeholder.seller.vat_id",))
+		for word in ("none", "unknown", "na", "None"):
+			with self.subTest(word=word):
+				kept = tolerant({**self.BASE, "seller": {"name": word}}).facts
+				self.assertEqual((kept["doc.seller.name"], kept["doc.repairs"]), (word, Decimal(0)))
+
+	def test_a_required_value_that_a_repair_emptied_is_still_missing(self):
+		self.assertEqual(tolerant({**self.BASE, "number": "null"}), Reading(None, "field_missing.number"))
+
+	def test_everything_else_stays_strict(self):
+		cases = (
+			({**self.BASE, "seller": "q"}, "field_invalid.seller"),
+			({**self.BASE, "lines": {"net": 1}}, "field_invalid.lines"),
+			({**self.BASE, "lines": ["x"]}, "field_invalid.lines.0"),
+			({**self.BASE, "lines": [{"net": True}]}, "field_invalid.lines.0.net"),
+			({**self.BASE, "lines": [{}]}, "field_missing.lines.0.net"),
+			({**self.BASE, "number": "7" * 201}, "field_out_of_bounds.number"),
+			({**self.BASE, "number": ["7"]}, "field_invalid.number"),
+		)
+		for value, problem in cases:
+			with self.subTest(problem=problem):
+				self.assertEqual(tolerant(value), Reading(None, problem))

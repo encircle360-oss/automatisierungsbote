@@ -722,7 +722,9 @@ class PromptTemplate:
 		object.__setattr__(self, "facts", _names(owner, "facts", self.facts))
 		_check_callable(Kind.PROMPT_TEMPLATE, self.name, "render function", self.render)
 		if self.answer is not None and not isinstance(self.answer, ANSWER_TYPES):
-			raise InvalidEntry(f"{owner} declares an answer that is no choice, classification or extraction")
+			raise InvalidEntry(
+				f"{owner} declares an answer that is no choice, classification, extraction or record"
+			)
 		object.__setattr__(self, "required", _names(owner, "required facts", self.required))
 		if not set(self.required) <= set(self.facts):
 			raise InvalidEntry(f"{owner} requires a fact it does not send")
