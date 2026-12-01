@@ -270,15 +270,9 @@ function presentation_html(frm, view) {
 	);
 }
 
-// The readings of the call as the canonical form keeps them: reading, model, duration, whether it was a valid answer
+// The readings of a call as the canonical form keeps them: reading, model, duration, whether it was a valid answer
 // or why not, the repairs of a tolerant record, and the raw answer.
-function readings_html(frm) {
-	let readings = [];
-	try {
-		readings = JSON.parse(frm.doc.canonical_json || "null").model_call.readings || [];
-	} catch (error) {
-		return "";
-	}
+function readings_table_html(readings) {
 	if (!readings.length) {
 		return "";
 	}
@@ -300,6 +294,36 @@ function readings_html(frm) {
 		`<h6>${e(__("Readings"))}</h6>` +
 		`<table class="table table-sm table-bordered">${head_html}<tbody>${body_html}</tbody></table>`
 	);
+}
+
+function model_call(frm) {
+	try {
+		return JSON.parse(frm.doc.canonical_json || "null").model_call || null;
+	} catch (error) {
+		return null;
+	}
+}
+
+function readings_html(frm) {
+	const call = model_call(frm);
+	return call ? readings_table_html(call.readings || []) : "";
+}
+
+// The question that follows the first one on the same case (a document: the account of each of its lines): its template,
+// the facts it sent, its readings and its answer, as the canonical form keeps them beside the first call.
+function follow_up_html(frm) {
+	const call = model_call(frm);
+	const then = call ? call.then : null;
+	if (!then) {
+		return "";
+	}
+	return [
+		`<h6>${e(__("Follow-up Question"))}</h6>`,
+		`<p>${e(then.template)} v${e(then.template_version)}, ${e(then.model)}: ${e(__(then.answer || ""))}</p>`,
+		`<h6>${e(__("Facts Sent"))}</h6>`,
+		rows_html(stored_rows(JSON.stringify(then.facts_sent || {}))),
+		readings_table_html(then.readings || []),
+	].join("");
 }
 
 // The setup the question was asked with, as the canonical form keeps it: the version of the operator's text and its SHA-256,
@@ -338,6 +362,7 @@ function model_step_html(frm) {
 		readings_html(frm),
 		`<h6>${e(__("Raw Answer"))}</h6>`,
 		`<pre>${e(frm.doc.raw_answer || "")}</pre>`,
+		follow_up_html(frm),
 	].join("");
 }
 

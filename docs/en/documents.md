@@ -338,6 +338,27 @@ The period is closed through the later of the day frozen in the accounts setting
 
 The comparer of the trigger tells the engine what a person did. For a draft a person submitted, `compare_draft` agrees where the invoice is the proposal and disagrees where it is not, with the fields that differ and both values each: the supplier, the number and the dates of the document, the currency, the tax template, the net total, the tax and the gross total, the number of items, and for each item its account and its amount. A decision records exactly what the person changed. For a shadow decision it looks at the file: an invoice the file is attached to is compared the same way; a file attached to the proposed invoice agrees for an attachment, and a file out of the intake with nothing booked agrees for a document filed away.
 
+## The decision form
+
+A person who opens a decision of the pack reads in words what the rule would do or did (`views.py`; the actions declare `describe`, the trigger describes the document):
+
+- **The document:** its file, type, number, date, seller and total, what becomes of it (book, attach, propose the tax case, file away, hold for a person) and why it is held, and what is not known.
+- **`documents.draft_invoice`:** the supplier (or the supplier to make, with the name and VAT ID the document prints), the number and the dates, the currency, the tax case and its template, the net total, the tax and the grand total, each line with its account and amount on the debit or credit side, each tax row with its account, and in sentences the tax at each rate (what the document prints and what ERPNext works out, shown as failed where they differ), the item tax template the items of a rate get, what keeps the invoice from being made, what is wrong with the tax, that the rule only proposes, and which original files and record are attached to the invoice.
+- **`documents.attach_to_invoice`:** the invoice the document is added to and the files that are added, or the invoice a credit note of the tax alone names, with the sentence that its tax case is only proposed there.
+- **`documents.file_away`:** the type of the document, that its files leave the intake and that nothing is booked.
+
+The second question is visible on the decision beside the first: below the model step the form shows the follow-up question with its template and version, its model, the facts it sent (the document summary, the lines, the history of the supplier, the chart, the tax decision), its readings with their answers and its raw answer; the facts it added are among the facts the decision used.
+
+## A person's change of a proposal
+
+A proposal that made a draft ends in one of three ways, and the core's draft mechanism records each:
+
+- The person **submits the draft as it is**: the comparer agrees, and the decision is confirmed.
+- The person **corrects the draft and submits it**: the comparer disagrees and names every field that differs with both values. It compares every field the draft is made with: the supplier, the number and dates, the currency, the tax template, whether it is a return, the discount of the document, the remarks (only where the payment terms the draft wrote are gone from them), the totals, the number of items and for each item its name, quantity, unit, list price, discount, price, account, item tax template and amount, and the number of tax rows and for each its account, its effect and its amount (or its rate). The decision records the corrected draft as the person's change, which is what a rule is improved from and what the gate counts.
+- The person **rejects the draft by deleting or cancelling it**: the core records the rejection (`draft_deleted`, `draft_cancelled`). Deleting a document deletes the files attached to it, and the draft holds the original documents, so a hook on the deletion of a Purchase Invoice (`release_files`) first gives the originals of a draft that a decision made back to the intake, where no decision waits for them; the record of the document goes with the draft. A cancelled invoice keeps its files. A draft that no decision made, and an invoice that is submitted, are left alone.
+
+A draft that a person changed is never overwritten and never submitted by the engine, as the core says ([Draft actions](engine.md#draft-actions)).
+
 ## The starter rules
 
 `documents_rules.load_starter_rules(company)` (POST, manager only; the button **Load Document Rules** of the Automation Company Settings) loads five rules as drafts in the mode Shadow with their titles in the language of the manager; nothing is released, and a key that exists, in any version, is left as it is. Each rule asks `documents.structure` as its model step (the answer is named `reading`).

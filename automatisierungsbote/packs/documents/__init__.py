@@ -18,6 +18,7 @@ from automatisierungsbote.packs.documents import (
 	intake_site,
 	line_accounts,
 	structure_templates,
+	views,
 )
 
 NAME = "documents"
@@ -39,6 +40,7 @@ def intake_declarations() -> tuple[object, ...]:
 			company_of=intake_site.company_of,
 			date_of=intake_site.date_of,
 			missed=intake_site.missed,
+			describe=views.describe_document,
 		),
 		FactProvider(INTAKE_PROVIDER, (TRIGGER,), intake.FACTS, intake_site.provide),
 	)

@@ -1588,3 +1588,38 @@ The tax case no tax template was identified for,"Der Steuerfall, für den keine 
 The item tax template of each rate of the tax template,Die Artikelsteuervorlage je Satz der Steuervorlage
 Rate of the reverse charge,Satz des Reverse Charge
 The German rate in percent at which a reverse charge adds and deducts the tax; the document prints none. 19 if empty.,"Der deutsche Satz in Prozent, zu dem ein Reverse Charge die Steuer hinzufügt und abzieht; der Beleg druckt keinen. 19, wenn leer."
+Discount of the document,Rabatt des Belegs
+Document {name},Beleg {name}
+Domestic input tax,Inländische Vorsteuer
+Intra-community acquisition of goods,Innergemeinschaftlicher Erwerb von Waren
+No invoice can be made: {reason},Es kann keine Rechnung gemacht werden: {reason}
+No tax,Keine Steuer
+Purchase invoice (draft),Eingangsrechnung (Entwurf)
+Remarks,Bemerkungen
+Return,Rücksendung
+"Service from a third country, reverse charge","Leistung aus einem Drittland, Reverse Charge"
+"Service from the EU, reverse charge","Leistung aus der EU, Reverse Charge"
+Tax case,Steuerfall
+Tax rows,Steuerzeilen
+The files {files} and the record of the document are added to the invoice as files of its own; nothing of the invoice is changed.,Die Dateien {files} und der Datensatz des Belegs werden der Rechnung als eigene Dateien hinzugefügt; an der Rechnung wird nichts geändert.
+The files {files} are moved out of the intake; nothing is booked.,Die Dateien {files} werden aus dem Eingang verschoben; nichts wird gebucht.
+The original {files} and the record of the document are attached to the invoice.,Das Original {files} und der Datensatz des Belegs werden an die Rechnung gehängt.
+The supplier to make: {name} (VAT ID {vat_id}).,Der anzulegende Lieferant: {name} (USt-IdNr. {vat_id}).
+The tax case is reverse charge by the seat of the issuer; the invoice {number} of the supplier gets a comment that proposes it.,"Der Steuerfall ist Reverse Charge nach dem Sitz des Ausstellers; die Rechnung {number} des Lieferanten bekommt einen Kommentar, der ihn vorschlägt."
+a charge of the whole document is not taken over,ein Zuschlag des ganzen Belegs wird nicht übernommen
+a discount of the whole document is not taken over on a credit note,ein Rabatt des ganzen Belegs wird bei einer Gutschrift nicht übernommen
+a line has no account,eine Zeile hat kein Konto
+an unknown supplier,einen unbekannten Lieferanten
+no file,keine Datei
+no number,keine Nummer
+not stated,nicht angegeben
+purchase invoice {number} of {supplier} for {gross},Eingangsrechnung {number} von {supplier} über {gross}
+the document attached to the invoice {invoice},"der Beleg, angehängt an die Rechnung {invoice}"
+"the document filed away: it is a {kind}, not an invoice","der Beleg abgelegt: Er ist ein {kind}, keine Rechnung"
+the document has no lines to book,der Beleg hat keine Zeilen zu buchen
+the items of a tax rate do not add up to what the document taxes at it,"die Positionen eines Steuersatzes ergeben nicht, was der Beleg zu ihm besteuert"
+the record of the document is missing,der Datensatz des Belegs fehlt
+"the tax case proposed at the invoice {number} of {supplier}, which a credit note of the tax alone names","der Steuerfall, vorgeschlagen an der Rechnung {number} von {supplier}, die eine reine Steuer-Gutschrift nennt"
+Follow-up Question,Folgefrage
+"Tax at {rate} %: the document prints {printed}, ERPNext works out {worked}.","Steuer zu {rate} %: Der Beleg druckt {printed}, ERPNext rechnet {worked}."
+The items at {rate} % get the item tax template {name}.,Die Positionen zu {rate} % bekommen die Artikelsteuervorlage {name}.

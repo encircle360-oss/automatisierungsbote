@@ -388,7 +388,7 @@ def file_values(document: Any) -> tuple[tuple[str, str] | None, str | None]:
 
 
 def invoice_values(name: str) -> dict[str, Any]:
-	"""The fields of a purchase invoice as the comparison reads them."""
+	"""The fields of a purchase invoice as the comparison reads them: its header, its items and its tax rows."""
 	import frappe
 
 	document = frappe.get_doc(INVOICE, name)
@@ -397,8 +397,48 @@ def invoice_values(name: str) -> dict[str, Any]:
 			field: (str(value) if hasattr(value, "isoformat") else value)
 			for field, value in document.as_dict().items()
 		},
-		[{"expense_account": item.expense_account, "amount": item.amount} for item in document.get("items")],
+		[
+			{
+				"item_name": item.item_name,
+				"qty": item.qty,
+				"uom": item.uom,
+				"price_list_rate": item.price_list_rate,
+				"discount_amount": item.discount_amount,
+				"rate": item.rate,
+				"expense_account": item.expense_account,
+				"item_tax_template": item.item_tax_template,
+				"amount": item.amount,
+			}
+			for item in document.get("items")
+		],
+		[
+			{
+				"account_head": row.account_head,
+				"add_deduct_tax": row.add_deduct_tax,
+				"tax_amount": row.tax_amount,
+				"rate": row.rate,
+			}
+			for row in document.get("taxes")
+		],
 	)
+
+
+def release_files(document: Any, method: str | None = None) -> None:
+	"""Gives the original files of a draft back before it is deleted. Deleting a document deletes the files attached to it,
+	and the draft a decision made holds the original documents of the bundle: a person who rejects the draft by deleting it
+	must not lose them. They become files of the intake again, which no decision is waiting for any more; the record of the
+	document goes with the draft. A draft that no decision made, and an invoice that is not a draft, are left alone."""
+	import frappe
+
+	if document.docstatus != 0 or not document.get(DECISION_FIELD):
+		return
+	for name in frappe.get_all(
+		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": document.name}, pluck="name"
+	):
+		if frappe.db.get_value(FILE, name, "file_name") != record.FILE_NAME:
+			frappe.db.set_value(
+				FILE, name, {"attached_to_doctype": None, "attached_to_name": None}, update_modified=False
+			)
 
 
 def compare(document: Any, preview: Mapping[str, Any]) -> Any:
