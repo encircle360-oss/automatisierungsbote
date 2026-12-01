@@ -44,6 +44,10 @@ LOADED = (
 	"direct_debit_return",
 	"tax_office",
 	"history",
+	"choice_confirms",
+	"choice_number",
+	"choice_internal",
+	"choice_open",
 )
 
 
@@ -88,6 +92,31 @@ class StarterRulesTest(IntegrationTestCase):
 				self.assertEqual(parameters["remark"], starter.REMARKS[case])
 				self.assertTrue(rule.conditions)
 				self.assertEqual(rule.owner, user("manager"))
+
+	def test_the_rules_of_the_classes_of_a_choice_arrive_with_their_model_step_in_shadow(self):
+		self.load()
+		for case, cross_check in (
+			("choice_confirms", True),
+			("choice_number", False),
+			("choice_internal", False),
+			("choice_open", False),
+		):
+			with self.subTest(case=case):
+				rule = frappe.get_doc(RULE, f"{key(case)}-v1")
+				self.assertEqual(
+					(rule.prompt_template, rule.template_version, rule.answer_as, rule.mode, rule.state),
+					("bank.candidate_choice", 1, "candidate", "Shadow", "Draft"),
+				)
+				parameters = json.loads(rule.parameters)
+				self.assertEqual(parameters.get("cross_check") is True, cross_check)
+				self.assertEqual(parameters.get("proposal_only") is True, case == "choice_open")
+
+	def test_loading_again_leaves_the_rules_of_the_classes_unchanged(self):
+		self.load()
+		again = self.load()
+		self.assertEqual(again["newer"], [])
+		self.assertIn(key("choice_confirms"), again["unchanged"])
+		self.assertIn(key("choice_open"), again["unchanged"])
 
 	def test_a_rule_whose_settings_are_missing_is_named_with_the_setting(self):
 		missing = {item["key"]: item for item in self.load()["missing"]}

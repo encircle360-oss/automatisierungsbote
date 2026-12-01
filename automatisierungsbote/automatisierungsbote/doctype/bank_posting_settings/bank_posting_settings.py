@@ -575,7 +575,7 @@ def _remarks(rule, rows) -> set[str]:
 
 
 def _standing(rule, rows) -> starter.Standing:
-	types = site_registry.registry().fact_types(rule.trigger)
+	types = starter.condition_types(rule, site_registry.registry())
 	return starter.standing(starter.starter_hashes(rule, types, _remarks(rule, rows)), _known(rows))
 
 
@@ -593,6 +593,7 @@ def _starter_doc(rule, company: str, version: int | None = None):
 			"action": rule.action,
 			"parameters": json.dumps(parameters, ensure_ascii=False, sort_keys=True),
 			"checks": "\n".join(rule.checks),
+			**starter.model_fields(rule),
 			"mode": MODES[Mode.SHADOW],
 			"conditions": [
 				{

@@ -61,7 +61,7 @@ def proposal(n, booking="payment to Supplier SUP-0001, 119.00, against PINV-0001
 def facts(entries, answer, *, description="", reference="", amount="119.00", kinds=None, own=None, **more):
 	found = {
 		"candidate_context": candidates.context(entries),
-		"candidate_options": tuple(str(entry["n"]) for entry in entries) + ("none",),
+		"candidate_options": (*(str(entry["n"]) for entry in entries), "none"),
 		"amount": Decimal(amount),
 		"description": description,
 		"reference": reference,
@@ -81,7 +81,7 @@ class KindTest(TestCase):
 		found = facts([invoice(1)], "1")
 		self.assertEqual(derive(found, ANSWER)["choice_kind"], "single_invoice")
 
-	def test_none_is_none_and_every_other_fact_is_false(self):
+	def test_none_is_none_and_no_fact_of_the_chosen_candidate_is_true(self):
 		found = facts([invoice(1)], "none", description=NUMBER)
 		self.assertEqual(
 			derive(found, ANSWER),
@@ -89,7 +89,7 @@ class KindTest(TestCase):
 				"choice_kind": "none",
 				"choice_matches_proposal": False,
 				"invoice_number_in_text": False,
-				"invoice_numbers_in_text": Decimal(0),
+				"invoice_numbers_in_text": Decimal(1),
 				"amount_exact": False,
 				"first_candidate": False,
 			},
@@ -255,6 +255,10 @@ class AmountTest(TestCase):
 
 	def test_a_party_has_no_exact_amount(self):
 		self.assertIs(derive(facts([party(1)], "1"), ANSWER)["amount_exact"], False)
+
+	def test_an_open_amount_that_is_no_number_is_no_exact_amount(self):
+		found = facts([invoice(1, gross="about 119")], "1", amount="119.00")
+		self.assertIs(derive(found, ANSWER)["amount_exact"], False)
 
 	def test_an_amount_that_is_unknown_or_not_a_number_is_no_exact_amount(self):
 		found = facts([invoice(1)], "1") | {"amount": None}
@@ -451,8 +455,8 @@ class WithKindTest(TestCase):
 		entries = [invoice(1), party(2)]
 		found = facts(entries, "2")
 		parameters = {"choice": {"answer": "2", "entry": entries[1]}}
-		self.assertEqual(with_kind(parameters, found, ANSWER)["choice"]["kind"], "party")
+		self.assertEqual(with_kind(parameters, found)["choice"]["kind"], "party")
 
 	def test_nothing_changes_for_parameters_without_a_choice(self):
-		self.assertEqual(with_kind({"a": 1}, {}, ANSWER), {"a": 1})
-		self.assertEqual(with_kind({"choice": "x"}, {}, ANSWER), {"choice": "x"})
+		self.assertEqual(with_kind({"a": 1}, {}), {"a": 1})
+		self.assertEqual(with_kind({"choice": "x"}, {}), {"choice": "x"})

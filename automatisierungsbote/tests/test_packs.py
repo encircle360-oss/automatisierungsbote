@@ -21,6 +21,7 @@ from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PA
 from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.candidates import CANDIDATE_FACTS
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS, INVOICE_CHECKS
+from automatisierungsbote.packs.accounting.choice_classes import ACCOUNT_KINDS_PROVIDED
 from automatisierungsbote.packs.accounting.choice_template import (
 	CANDIDATE_CHOICE as CANDIDATE_CHOICE_TEMPLATE,
 )
@@ -87,7 +88,7 @@ class AccountingDeclarationsTest(TestCase):
 	def test_the_facts_of_the_trigger(self):
 		self.assertEqual(
 			self.registry.facts("bank.transaction_submitted"),
-			tuple(sorted((*FACTS, *CANDIDATE_FACTS), key=lambda fact: fact.key)),
+			tuple(sorted((*FACTS, *CANDIDATE_FACTS, ACCOUNT_KINDS_PROVIDED), key=lambda fact: fact.key)),
 		)
 		self.assertEqual(self.registry.fact_types("bank.transaction_submitted")["amount"], FactType.NUMBER)
 		self.assertIs(self.registry.fact_provider("bank.transaction").provide, site.provide)
@@ -178,6 +179,7 @@ class AccountingDeclarationsTest(TestCase):
 			DIRECT_DEBIT_RETURN: ("account", "remark"),
 			TAX_PAYMENT: taxes,
 			"bank.history_proposal": ("min_history", "window", "max_age_days", "remark"),
+			"bank.candidate_choice": ("proposal_only", "remark"),
 			labels.LABEL: (),
 		}
 		for name, keys in expected.items():
@@ -194,6 +196,7 @@ class AccountingDeclarationsTest(TestCase):
 			"propose_nearest": ParameterType.CHECK,
 			"creditor_id_from_description": ParameterType.CHECK,
 			"allow_on_account": ParameterType.CHECK,
+			"proposal_only": ParameterType.CHECK,
 			"max_days_invoice_after_payment": ParameterType.NUMBER,
 			"max_days_payment_after_invoice": ParameterType.NUMBER,
 			"period_phrases": ParameterType.LINES,

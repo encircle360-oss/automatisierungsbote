@@ -602,10 +602,46 @@ def _model_step(
 		answer_facts=settled.facts,  # type: ignore[arg-type]
 		readings=tuple(records),
 	)
-	return _Asked(settled.facts, call)  # type: ignore[arg-type]
+	return _Asked({**settled.facts, **_derived(template, facts, settled.facts, step.answer_as, guard)}, call)  # type: ignore[arg-type]
+
+
+def _derived(
+	template: PromptTemplate,
+	facts: Mapping[str, object],
+	answer: Mapping[str, object],
+	answer_as: str,
+	guard: Guard,
+) -> dict[str, object]:
+	"""The facts the template derives from the settled answer and the facts of the case: only those it declares, and
+	none where the derivation fails, gives no mapping or a value without a canonical form."""
+	if template.derive is None:
+		return {}
+	declared = {item.key for item in template.derives}
+	given = _provided(
+		guard, "derivation", partial(template.derive, freeze({**facts, **answer}), answer_as), declared
+	)  # type: ignore[arg-type]
+	return given or {}
 
 
 type _Candidate = tuple[ReleasedRule, int, CompiledConditions]
+
+
+def _one_question(matching: Sequence[_Candidate], pending: Sequence[_Candidate]) -> list[_Candidate]:
+	"""The rules that wait for the answer of one model step, in the order of the rules, when there are several: they
+	match or could match only with that answer and all take the same template, version and name for it, so one
+	question settles them all and each is evaluated on the facts with the answer. Empty otherwise."""
+	found = sorted(matching + pending, key=lambda item: item[1])  # type: ignore[operator]
+	steps = {
+		(
+			item[0].rule.model_step.template,
+			item[0].rule.model_step.template_version,
+			item[0].rule.model_step.answer_as,
+		)  # type: ignore[union-attr]
+		for item in found
+		if item[0].rule.model_step is not None  # type: ignore[union-attr]
+	}
+	same = len(steps) == 1 and all(item[0].rule.model_step is not None for item in found)  # type: ignore[union-attr]
+	return found if len(found) > 1 and pending and same else []
 
 
 def _takes_part(evaluation: RuleEvaluation) -> bool:
@@ -744,11 +780,36 @@ def evaluate_case(
 	single = matching[0] if len(matching) == 1 else pending[0] if not matching and len(pending) == 1 else None
 	facts: Mapping[str, object] = collected.facts
 	preview, checks, model_call = None, (), None
+	group = _one_question(matching, pending) if single is None else []
+	if group:
+		asked = _model_step(case, registry, group[0][0].rule, collected.facts, guard)  # type: ignore[arg-type]
+		model_call = asked.call
+		if asked.reason is not None:
+			reasons.append(asked.reason)
+		facts = freeze({**collected.facts, **asked.facts})  # type: ignore[assignment]
+		if asked.reason is None and any(item[0].rule.cross_check for item in group):  # type: ignore[union-attr]
+			name = group[0][0].rule.model_step.answer_as  # type: ignore[union-attr]
+			facts = freeze({**facts, confirms_key(name): False})  # type: ignore[assignment]
+		fits = []
+		for item in group:
+			again = item[2].evaluate(facts)
+			evaluations[item[1]] = replace(
+				evaluations[item[1]],
+				match=again.truth,
+				unknown_facts=again.unknown | collected.unknown,
+				model_step=True,
+				model_answer=asked.call.answer,
+			)
+			if again.truth == Truth.TRUE:
+				fits.append(item)
+		single = fits[0] if len(fits) == 1 else None
+		if single is not None and single[0].unproven:
+			reasons.append(Reason("gate_not_met_for_models", single[0].unproven))
 	if single is not None:
 		released, index, compiled = single
 		evaluation = evaluations[index]
 		rule = released.rule  # type: ignore[assignment]
-		if rule.model_step is not None:
+		if rule.model_step is not None and not group:
 			asked = _model_step(case, registry, rule, collected.facts, guard)
 			model_call = asked.call
 			if released.unproven:

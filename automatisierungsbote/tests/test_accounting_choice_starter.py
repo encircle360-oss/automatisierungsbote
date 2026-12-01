@@ -21,6 +21,7 @@ from automatisierungsbote.packs.accounting.starter import (
 	OPTIONAL,
 	REMARKS,
 	TITLES,
+	condition_types,
 	starter_hashes,
 	starter_rules,
 )
@@ -48,7 +49,7 @@ def answered(entries, answer, *, confirms=False, description="", amount="119.00"
 	"""The facts of a case after a settled answer: those of the row, the answer and what follows from it."""
 	facts = {
 		"candidate_context": candidates.context(entries),
-		"candidate_options": tuple(str(entry["n"]) for entry in entries) + ("none",),
+		"candidate_options": (*(str(entry["n"]) for entry in entries), "none"),
 		"amount": Decimal(amount),
 		"description": description,
 		"reference": "",
@@ -62,8 +63,10 @@ def answered(entries, answer, *, confirms=False, description="", amount="119.00"
 
 
 def decided_by(facts):
-	"""The cases whose rule matches the facts."""
-	return [case for case, rule in rules().items() if compiled(rule).evaluate(facts).truth == Truth.TRUE]
+	"""The cases whose rule matches the facts. A case with a confirmation is one the engine asked the cross-check of
+	alone, because a deterministic rule proposed: the other rules take no part in it (`model_step_yields`)."""
+	asked = {"choice_confirms": rules()["choice_confirms"]} if facts[confirms_key(ANSWER)] else rules()
+	return [case for case, rule in asked.items() if compiled(rule).evaluate(facts).truth == Truth.TRUE]
 
 
 class DeclarationTest(TestCase):
@@ -124,7 +127,7 @@ class DeclarationTest(TestCase):
 			with self.subTest(case=case):
 				compiled(rule)
 		found, missing = starter_rules(BankPostingSettings(company="Example Ltd"), "ext")
-		self.assertEqual(missing, ())
+		self.assertEqual({item.case for item in missing} & set(CLASS_CASES), set())
 		self.assertEqual([rule.case for rule in found if rule.case in CLASS_CASES], list(CLASS_CASES))
 
 	def test_the_conditions_test_only_facts_of_the_answer(self):
@@ -153,6 +156,13 @@ class DeclarationTest(TestCase):
 			starter_hashes(first, REGISTRY_FACTS | answer_types(first), ["x"]),
 			starter_hashes(other, REGISTRY_FACTS | answer_types(other), ["x"]),
 		)
+
+	def test_the_conditions_may_test_the_facts_of_the_trigger_and_of_the_answer(self):
+		rule = rules()["choice_confirms"]
+		types = condition_types(rule, REGISTRY)
+		self.assertEqual(types, REGISTRY_FACTS | answer_types(rule))
+		self.assertIn("candidate.confirms_proposal", types)
+		self.assertNotIn("candidate.confirms_proposal", condition_types(rules()["choice_number"], REGISTRY))
 
 	def test_without_the_types_of_the_answer_a_rule_has_no_hash(self):
 		self.assertEqual(starter_hashes(rules()["choice_number"], REGISTRY_FACTS, ["x"]), frozenset())

@@ -6,7 +6,13 @@ from unittest import TestCase
 
 from automatisierungsbote.core.canonical import canonical_json, freeze
 from automatisierungsbote.core.display import Formatter, Found
-from automatisierungsbote.core.registry import RULE_COMPANY, LinkFilter, Parameter, ParameterType
+from automatisierungsbote.core.registry import (
+	RESERVED_PARAMETERS,
+	RULE_COMPANY,
+	LinkFilter,
+	Parameter,
+	ParameterType,
+)
 from automatisierungsbote.packs.accounting.actions import PARAMETERS
 from automatisierungsbote.packs.accounting.starter import starter_rules
 from automatisierungsbote.records.parameters import (
@@ -246,7 +252,7 @@ class ParametersTextTest(TestCase):
 				declared = PARAMETERS[rule.action]
 				stored = canonical_json(rule.parameters)
 				values, other = editor_values(declared, stored)
-				self.assertEqual(other, {})
+				self.assertLessEqual(set(other), RESERVED_PARAMETERS)
 				built = build_parameters(declared, values, other)
 				self.assertEqual(canonical_json(built), canonical_json(parse_object(stored)))
 

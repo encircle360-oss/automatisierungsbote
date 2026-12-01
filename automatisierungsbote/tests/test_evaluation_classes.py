@@ -12,7 +12,7 @@ from automatisierungsbote.core.evaluation import Case, evaluate_case
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.questions import Classification, Question, RawAnswer
-from automatisierungsbote.core.registry import Fact, FactType, InvalidEntry, PromptTemplate
+from automatisierungsbote.core.registry import Comparer, Fact, FactType, InvalidEntry, PromptTemplate
 from automatisierungsbote.core.rules import ModelStep, answer_facts
 from automatisierungsbote.tests.test_evaluation import (
 	AMOUNT,
@@ -42,7 +42,10 @@ def derive(facts, answer_as):
 	return {LARGE: amount >= 100 and answer == "supplier", SIZE: "large" if amount >= 100 else "small"}
 
 
-def template(derives=(Fact(LARGE, FactType.BOOLEAN, "Large"), Fact(SIZE, FactType.CODE, "Size")), fn=derive):
+DERIVED = (Fact(LARGE, FactType.BOOLEAN, "Large"), Fact(SIZE, FactType.CODE, "Size"))
+
+
+def template(derives=DERIVED, fn=derive):
 	return PromptTemplate(
 		"party.kind",
 		1,
@@ -100,7 +103,7 @@ class DerivedFactsTest(TestCase):
 		self.assertEqual(answer_facts(STEP, make_registry(template=clash), TRIGGER), {})
 
 	def test_a_rule_that_tests_a_derived_fact_waits_for_the_answer_and_matches_on_it(self):
-		made = waiting("bank.large", Row(LARGE, "equals", "yes"))
+		made = waiting("bank.large", Row(LARGE, "equals", True))
 		evaluated, model = run([made], "supplier")
 		self.assertEqual(len(model.questions), 1)
 		decision = evaluated.decision
@@ -110,7 +113,7 @@ class DerivedFactsTest(TestCase):
 		self.assertEqual(decision.facts[SIZE], "large")
 
 	def test_the_derived_facts_follow_from_the_facts_of_the_case_and_the_answer(self):
-		made = waiting("bank.large", Row(LARGE, "equals", "yes"))
+		made = waiting("bank.large", Row(LARGE, "equals", True))
 		evaluated, _model = run([made], "other")
 		self.assertFalse(evaluated.decision.rules)
 		self.assertIs(evaluated.decision.facts[LARGE], False)
@@ -120,7 +123,7 @@ class DerivedFactsTest(TestCase):
 			raise RuntimeError("Example Supplies Ltd")
 
 		registry = make_registry(template=template(fn=failing))
-		made = waiting("bank.large", Row(LARGE, "equals", "yes"))
+		made = waiting("bank.large", Row(LARGE, "equals", True))
 		evaluated, _model = run([made], "supplier", registry=registry)
 		decision = evaluated.decision
 		self.assertNotIn(LARGE, decision.facts)
@@ -129,19 +132,21 @@ class DerivedFactsTest(TestCase):
 
 	def test_a_derivation_that_gives_a_fact_it_did_not_declare_is_ignored(self):
 		registry = make_registry(template=template(fn=lambda facts, name: {LARGE: True, "stray": "x"}))
-		decision = run([waiting("bank.large", Row(LARGE, "equals", "yes"))], "supplier", registry=registry)[
+		decision = run([waiting("bank.large", Row(LARGE, "equals", True))], "supplier", registry=registry)[
 			0
 		].decision
 		self.assertNotIn("stray", decision.facts)
 
 	def test_a_derivation_that_gives_no_mapping_leaves_the_derived_facts_unknown(self):
 		registry = make_registry(template=template(fn=lambda facts, name: "text"))
-		decision = run([waiting("bank.large", Row(LARGE, "equals", "yes"))], "supplier", registry=registry)[
+		decision = run([waiting("bank.large", Row(LARGE, "equals", True))], "supplier", registry=registry)[
 			0
 		].decision
 		self.assertNotIn(LARGE, decision.facts)
 
 	def test_a_template_declares_derived_facts_and_a_function_together(self):
+		with self.assertRaises(InvalidEntry):
+			template(derives=5)
 		with self.assertRaises(InvalidEntry):
 			template(fn=None)
 		with self.assertRaises(InvalidEntry):
@@ -155,9 +160,9 @@ class DerivedFactsTest(TestCase):
 class OneQuestionTest(TestCase):
 	def classes(self):
 		return [
-			waiting("bank.a.large", Row(LARGE, "equals", "yes")),
+			waiting("bank.a.large", Row(LARGE, "equals", True)),
 			waiting("bank.b.small", Row(SIZE, "equals", "small")),
-			waiting("bank.c.rest", Row(LARGE, "equals", "no"), Row(SIZE, "equals", "large")),
+			waiting("bank.c.rest", Row(LARGE, "equals", False), Row(SIZE, "equals", "large")),
 		]
 
 	def test_rules_with_one_model_step_ask_one_question_and_the_rule_the_answer_fits_decides(self):
@@ -181,7 +186,7 @@ class OneQuestionTest(TestCase):
 
 	def test_rules_that_match_the_same_answer_are_several_rules_that_match(self):
 		rules = [
-			waiting("bank.a", Row(LARGE, "equals", "yes")),
+			waiting("bank.a", Row(LARGE, "equals", True)),
 			waiting("bank.b", Row(SIZE, "equals", "large")),
 		]
 		evaluated, model = run(rules, "supplier")
@@ -215,7 +220,9 @@ class OneQuestionTest(TestCase):
 		self.assertIn("model_steps_not_allowed", codes(evaluated.decision))
 
 	def test_a_deterministic_rule_that_matches_still_comes_first(self):
-		deterministic = released(rule("bank.fixed", rows=(Row(AMOUNT, "greater_than", "10"),)), Mode.PROPOSAL)
+		deterministic = released(
+			rule("bank.fixed", rows=(Row(AMOUNT, "greater_than", Decimal("10")),)), Mode.PROPOSAL
+		)
 		evaluated, model = run([deterministic, *self.classes()], "supplier")
 		self.assertEqual(model.questions, [])
 		self.assertEqual(evaluated.decision.rules, (deterministic.ref,))
@@ -223,7 +230,7 @@ class OneQuestionTest(TestCase):
 
 	def test_a_rule_with_a_gate_that_is_not_met_is_named_when_it_decides(self):
 		rules = self.classes()
-		unproven = type(rules[0])(rules[0].ref, Mode.AUTOMATIC, rules[0].rule, unproven=MODEL)
+		unproven = type(rules[0])(rules[0].ref, Mode.SHADOW, rules[0].rule, unproven=MODEL)
 		evaluated, _model = run([unproven, *rules[1:]], "supplier")
 		self.assertIn("gate_not_met_for_models", codes(evaluated.decision))
 		self.assertFalse(evaluated.decision.execute)
@@ -233,3 +240,53 @@ class OneQuestionTest(TestCase):
 		self.assertEqual(len(model.questions), 1)
 		self.assertFalse(evaluated.decision.execute)
 		self.assertIn("model_answer_invalid", codes(evaluated.decision))
+
+
+def with_comparer():
+	registry = make_registry(template=template())
+	registry.declare(
+		Comparer("bank.compared", TRIGGER, lambda document, preview: None, same_booking=lambda a, b: True),
+		pack="test",
+	)
+	return registry
+
+
+class CrossCheckInTheGroupTest(TestCase):
+	"""Where no deterministic rule proposed anything, a cross-check is a rule like the others: its answer confirms
+	nothing."""
+
+	def test_a_cross_check_in_the_group_never_confirms_and_the_others_decide(self):
+		from automatisierungsbote.core.rules import confirms_key
+
+		cross = released(
+			rule(
+				"bank.a.cross",
+				rows=(Row(confirms_key("party_kind"), "equals", True),),
+				model_step=ModelStep("party.kind", 1, "party_kind", cross_check=True),
+			),
+			Mode.AUTOMATIC,
+		)
+		other = waiting("bank.b.large", Row(LARGE, "equals", True))
+		evaluated, model = run([cross, other], "supplier", registry=with_comparer())
+		self.assertEqual(len(model.questions), 1)
+		self.assertEqual(evaluated.decision.rules, (other.ref,))
+		self.assertIs(evaluated.decision.facts[confirms_key("party_kind")], False)
+
+	def test_an_answer_that_is_no_answer_confirms_nothing_either(self):
+		from automatisierungsbote.core.rules import confirms_key
+
+		cross = released(
+			rule(
+				"bank.a.cross",
+				rows=(Row(confirms_key("party_kind"), "equals", True),),
+				model_step=ModelStep("party.kind", 1, "party_kind", cross_check=True),
+			),
+			Mode.AUTOMATIC,
+		)
+		evaluated, _model = run(
+			[cross, waiting("bank.b.large", Row(LARGE, "equals", True))],
+			"not offered",
+			registry=with_comparer(),
+		)
+		self.assertNotIn(confirms_key("party_kind"), evaluated.decision.facts)
+		self.assertFalse(evaluated.decision.execute)

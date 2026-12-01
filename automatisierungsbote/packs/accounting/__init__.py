@@ -19,6 +19,7 @@ from automatisierungsbote.packs.accounting.actions import DECLARED
 from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.candidates import CANDIDATE_FACTS
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS
+from automatisierungsbote.packs.accounting.choice_classes import ACCOUNT_KINDS_PROVIDED
 from automatisierungsbote.packs.accounting.reading import FACTS, site_amount
 from automatisierungsbote.packs.accounting.suggestions import IDENTITY
 
@@ -79,7 +80,7 @@ def register(registry: Registry) -> None:
 		FactProvider(
 			"bank.candidates",
 			(TRIGGER,),
-			CANDIDATE_FACTS,
+			(*CANDIDATE_FACTS, ACCOUNT_KINDS_PROVIDED),
 			candidates_site.provide,
 			with_proposal=candidates_site.provide_with_proposal,
 		),

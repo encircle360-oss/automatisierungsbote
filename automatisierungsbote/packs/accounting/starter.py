@@ -30,7 +30,8 @@ from enum import StrEnum
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.lifecycle import RuleState
 from automatisierungsbote.core.names import key_suffix as key_suffix
-from automatisierungsbote.core.rules import InvalidRule, rule_hash
+from automatisierungsbote.core.registry import Registry
+from automatisierungsbote.core.rules import InvalidRule, ModelStep, condition_fact_types, rule_hash
 from automatisierungsbote.packs.accounting.actions import DECLARED
 from automatisierungsbote.packs.accounting.actions.parts import (
 	Built,
@@ -40,7 +41,7 @@ from automatisierungsbote.packs.accounting.actions.parts import (
 )
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 from automatisierungsbote.records.conditions import ConditionRow, InvalidRows, to_conditions
-from automatisierungsbote.records.rules import InvalidFields, rule_from_fields
+from automatisierungsbote.records.rules import CROSS_CHECK, InvalidFields, rule_from_fields
 
 TRIGGER = "bank.transaction_submitted"
 
@@ -73,6 +74,7 @@ class StarterRule:
 	conditions: tuple[StarterCondition, ...]
 	checks: tuple[str, ...] = ()
 	trigger: str = TRIGGER
+	model_step: ModelStep | None = None
 
 
 @dataclass(frozen=True)
@@ -141,7 +143,19 @@ def starter_rules(
 			continue
 		given = _given(OPTIONAL[case], chosen[case]) if case in OPTIONAL else {}
 		parameters = {**(built.parameters or {}), **given, "remark": REMARKS[case]}
-		rules.append(StarterRule(case, key, TITLES[case], built.action, parameters, built.conditions))
+		if built.model_step is not None and built.model_step.cross_check:
+			parameters[CROSS_CHECK] = True
+		rules.append(
+			StarterRule(
+				case,
+				key,
+				TITLES[case],
+				built.action,
+				parameters,
+				built.conditions,
+				model_step=built.model_step,
+			)
+		)
 	return tuple(rules), tuple(missing)
 
 
@@ -164,12 +178,30 @@ class KnownVersion:
 	state: RuleState = RuleState.RELEASED
 
 
+def model_fields(rule: StarterRule) -> dict[str, object]:
+	"""The fields of a rule document that hold the model step of a starter rule; none for a rule without one. Whether
+	the step is a cross-check is a parameter of the rule (`records.rules.CROSS_CHECK`), not a field."""
+	if rule.model_step is None:
+		return {}
+	return {
+		"prompt_template": rule.model_step.template,
+		"template_version": rule.model_step.template_version,
+		"answer_as": rule.model_step.answer_as,
+	}
+
+
+def condition_types(rule: StarterRule, registry: Registry) -> Mapping[str, FactType]:
+	"""The facts the conditions of a starter rule may test: those of its trigger and those the answer of its model
+	step adds."""
+	return condition_fact_types(registry, rule.trigger, rule.model_step)
+
+
 def starter_hashes(
 	rule: StarterRule, fact_types: Mapping[str, FactType], remarks: Iterable[str]
 ) -> frozenset[str]:
 	"""The hashes of the content a starter rule has when it is loaded, one for each wording of its remark, read
 	the way the site reads a rule document: the parameters as the JSON text it stores, the conditions as its rows.
-	Empty for a rule that does not read as one."""
+	`fact_types` are those of `condition_types`. Empty for a rule that does not read as one."""
 	rows = [ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions]
 	try:
 		conditions = to_conditions(rows, fact_types)
@@ -186,6 +218,7 @@ def starter_hashes(
 				{**rule.parameters, "remark": remark}, ensure_ascii=False, sort_keys=True
 			),
 			"checks": "\n".join(rule.checks),
+			**model_fields(rule),
 		}
 		try:
 			found.add(rule_hash(rule_from_fields(fields, conditions)))

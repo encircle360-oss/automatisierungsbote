@@ -507,9 +507,14 @@ class DeclarationTest(TestCase):
 	def test_the_action_is_declared_with_the_others(self):
 		self.assertIn(CANDIDATE_CHOICE, ACTIONS)
 		self.assertEqual(ACTION.name, "bank.candidate_choice")
-		self.assertEqual([parameter.key for parameter in PARAMETERS[CANDIDATE_CHOICE]], ["remark"])
+		self.assertEqual(
+			[parameter.key for parameter in PARAMETERS[CANDIDATE_CHOICE]], ["proposal_only", "remark"]
+		)
 		self.assertFalse(ACTION.fallback)
-		self.assertFalse(ACTION.starter)
+		self.assertEqual(
+			[entry.case for entry in ACTION.starter],
+			["choice_confirms", "choice_number", "choice_internal", "choice_open"],
+		)
 		self.assertIsNotNone(ACTION.what)
 
 	def test_the_registry_has_the_action_and_its_checks(self):

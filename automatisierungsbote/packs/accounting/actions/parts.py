@@ -11,11 +11,13 @@ from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.registry import Parameter
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.results import Reason as CoreReason
+from automatisierungsbote.core.rules import ModelStep
 from automatisierungsbote.packs.accounting.plans import Context
 from automatisierungsbote.packs.accounting.results import Code
 from automatisierungsbote.packs.accounting.settings import BankPostingSettings
 
-EQUALS, ONE_OF, NOT_ONE_OF, PATTERN = "equals", "is one of", "is not one of", "matches pattern"
+EQUALS, NOT_EQUALS, ONE_OF, NOT_ONE_OF = "equals", "is not", "is one of", "is not one of"
+PATTERN = "matches pattern"
 IS_SET, IS_NOT_SET, GREATER_THAN = "is set", "is not set", "greater than"
 SOURCE = "Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
 """The end of the remark of every starter rule: the row and the rule it was posted for."""
@@ -34,11 +36,12 @@ class StarterCondition:
 @dataclass(frozen=True)
 class StarterContent:
 	"""The content of a starter rule the settings allow: its action, its conditions and its parameters besides the
-	remark."""
+	remark, and its model step where it has one; a cross-check says so in the model step."""
 
 	action: str
 	conditions: tuple[StarterCondition, ...]
 	parameters: Mapping[str, object] | None = None
+	model_step: ModelStep | None = None
 
 
 type Built = StarterContent | tuple[str, ...]
