@@ -1345,3 +1345,47 @@ The proposal was rejected.,Der Vorschlag wurde abgelehnt.
 A person handled the document by hand.,Eine Person hat den Beleg von Hand bearbeitet.
 The rule no longer proposes it.,Die Regel schlägt ihn nicht mehr vor.
 The draft stands as a person left it:,"Der Entwurf steht so da, wie eine Person ihn hinterlassen hat:"
+"Model Setup does not have the documented form; correct it as JSON, or choose Edit Model Setup.",Die Modell-Einrichtung hat nicht die dokumentierte Form: Korrigiere sie als JSON oder wähle „Modell-Einrichtung bearbeiten“.
+"The setup of {0} cannot be read: the text has at most 20000 characters, replacing the guidance needs a text, and a block is on or off.","Die Einrichtung von {0} lässt sich nicht lesen: Der Text hat höchstens 20000 Zeichen, das Ersetzen der Anleitung braucht einen Text, und ein Baustein ist an oder aus."
+"Ignored, because the app does not have it (any more): {0}","Ignoriert, weil die App es nicht (mehr) hat: {0}"
+{0} is no question whose setup you can change.,"{0} ist keine Frage, deren Einrichtung du ändern kannst."
+Choose the Model of the company before you try a setup on the latest cases.,"Wähle das Modell der Firma, bevor du eine Einrichtung an den letzten Fällen probierst."
+"This trial does not exist any more, or it is not yours: start it again.",Dieser Versuch existiert nicht mehr oder ist nicht deiner: Starte ihn neu.
+The model step was not asked: the setup of the question ({detail}) cannot be read. Correct it in the settings of the company.,Der Modellschritt wurde nicht gefragt: Die Einrichtung der Frage ({detail}) lässt sich nicht lesen. Korrigiere sie in den Einstellungen der Firma.
+Model Setup,Modell-Einrichtung
+"What each model question is asked with: your own instructions, which extend or replace the built-in guidance, and which blocks of context are sent. Edit it with Edit Model Setup.","Womit jede Modellfrage gestellt wird: deine eigenen Anweisungen, die die mitgelieferte Anleitung ergänzen oder ersetzen, und welche Bausteine des Kontexts gesendet werden. Bearbeite sie mit „Modell-Einrichtung bearbeiten“."
+Bank row,Bankzeile
+Open invoices and parties,Offene Rechnungen und Parteien
+Earlier bookings of the party,Frühere Buchungen der Partei
+Proposal of the rules,Vorschlag der Regeln
+Document reading,Lesung des Belegs
+Company master data,Stammdaten der Firma
+Document text,Text des Belegs
+Document pages,Seiten des Belegs
+Replace the built-in guidance,Ersetzt die mitgelieferte Anleitung
+Add to the built-in guidance,Ergänzt die mitgelieferte Anleitung
+No own instructions,Keine eigenen Anweisungen
+Version {0},Version {0}
+Every question is asked as the app ships it.,"Jede Frage wird so gestellt, wie die App sie mitliefert."
+Edit Model Setup,Modell-Einrichtung bearbeiten
+Built-in guidance,Mitgelieferte Anleitung
+Own Instructions,Eigene Anweisungen
+Mode,Modus
+Context,Kontext
+Required,Pflicht
+"Version {0}, changed {1}","Version {0}, geändert {1}"
+Cases,Fälle
+Try on the Latest Cases,An den letzten Fällen probieren
+"A trial asks the model {0} times ({1} cases, {2} readings, {3} models) and executes nothing. It uses the setup as shown here, saved or not.","Ein Versuch fragt das Modell {0}-mal ({1} Fälle, {2} Lesungen, {3} Modelle) und führt nichts aus. Er nimmt die Einrichtung so, wie sie hier steht, gespeichert oder nicht."
+The trial failed: {0},Der Versuch ist fehlgeschlagen: {0}
+Done.,Fertig.
+Running: {0} of {1} cases.,Läuft: {0} von {1} Fällen.
+not available,nicht vorhanden
+"{0} the same, {1} different, {2} without a new answer.","{0} gleich, {1} verschieden, {2} ohne neue Antwort."
+Old Answer,Alte Antwort
+New Answer,Neue Antwort
+Booked,Gebucht
+Queued.,In der Warteschlange.
+The app has no question whose setup you can change.,"Die App hat keine Frage, deren Einrichtung du ändern kannst."
+Save the settings to make the setup take effect.,"Speichere die Einstellungen, damit die Einrichtung wirkt."
+"The setup of {0} changed in {1}: version {2} since {3}, {4} decisions since.","Die Einrichtung von {0} hat sich in {1} geändert: Version {2} seit {3}, seitdem {4} Entscheidungen."

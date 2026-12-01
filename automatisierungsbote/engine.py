@@ -85,6 +85,7 @@ from automatisierungsbote.core.recheck import differs, rechecked
 from automatisierungsbote.core.registry import MAX_READINGS, Action, Kind, Registry, RegistryError, Trigger
 from automatisierungsbote.core.results import Comparison, Reason
 from automatisierungsbote.core.rules import RuleRef, condition_fact_types
+from automatisierungsbote.core.setups import parse as parse_setups
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 from automatisierungsbote.records.decisions import (
 	PERSON,
@@ -157,6 +158,7 @@ SETTINGS_FIELDS = (
 	"automatic_allowed",
 	"model_steps_allowed",
 	"second_model",
+	"model_setup",
 )
 
 # Savepoints of the steps of the job, the hook and the sweep.
@@ -487,6 +489,7 @@ def _evaluated(
 		second_model=flow_adapter.identity(second),
 		second_ask=partial(flow_adapter.ask, second, scope.user) if ask and second else None,
 		previous=previous,
+		setups=parse_setups(scope.settings.get("model_setup")),  # type: ignore[attr-defined]
 	)
 	key = _key(scope.subject_type, scope.subject)
 	return evaluate_case(

@@ -302,6 +302,28 @@ function readings_html(frm) {
 	);
 }
 
+// The setup the question was asked with, as the canonical form keeps it: the version of the operator's text and its SHA-256,
+// the mode, and the blocks that were sent. The text itself stays in the settings of the company.
+function setup_html(frm) {
+	let setup = null;
+	try {
+		setup = JSON.parse(frm.doc.canonical_json || "null").model_call.question.setup || null;
+	} catch (error) {
+		return "";
+	}
+	if (!setup) {
+		return "";
+	}
+	const mode = setup.mode === "replace" ? __("Replace the built-in guidance") : __("Add to the built-in guidance");
+	const blocks = (setup.blocks || []).map((name) => `<code>${e(name)}</code>`).join(", ");
+	return (
+		`<h6>${e(__("Model Setup"))}</h6>` +
+		`<p>${e(__("Version {0}", [setup.text_version]))} · ${e(mode)}<br>` +
+		`${e(__("Own Instructions"))}: <code>${e(setup.text_sha256 || "")}</code><br>` +
+		`${e(__("Context"))}: ${blocks || e(__("None"))}</p>`
+	);
+}
+
 function model_step_html(frm) {
 	if (!frm.doc.prompt_template) {
 		return "";
@@ -312,6 +334,7 @@ function model_step_html(frm) {
 		`<p>${e(frm.doc.prompt_template)} v${e(frm.doc.template_version || "")}, ${e(frm.doc.model || "")}: ${e(__(frm.doc.model_answer || ""))}</p>`,
 		`<h6>${e(__("Facts Sent"))}</h6>`,
 		facts_html,
+		setup_html(frm),
 		readings_html(frm),
 		`<h6>${e(__("Raw Answer"))}</h6>`,
 		`<pre>${e(frm.doc.raw_answer || "")}</pre>`,
