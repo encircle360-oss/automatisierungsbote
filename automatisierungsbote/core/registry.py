@@ -1261,12 +1261,12 @@ class Registry:
 			if then.template in taken:
 				found.append(f"{then.template!r} follows both {taken[then.template]!r} and {template.name!r}")
 			taken[then.template] = template.name
-			found += [
-				f"{owner} declares the fact {fact.key!r}, which the fact provider "
-				f"{self._facts[fact.key][1]!r} declares too"
-				for fact in then.facts
-				if fact.key in self._facts
-			]
+			for fact in then.facts:
+				if fact.key in self._facts:
+					declared_by = self._facts[fact.key][1]
+					found.append(
+						f"{owner} declares the fact {fact.key!r}, which the fact provider {declared_by!r} declares too"
+					)
 		return found
 
 	def comparer_for(self, trigger: str) -> Comparer | None:
