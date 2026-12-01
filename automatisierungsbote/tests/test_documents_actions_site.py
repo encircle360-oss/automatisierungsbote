@@ -493,6 +493,22 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 			((INVOICE, reference["name"]), intake.INTAKE),
 		)
 
+	def test_a_file_deleted_since_the_decision_is_refused_with_a_sentence_by_every_action(self):
+		file = make_file("weg.pdf")
+		preview = self.preview(file)
+		frappe.delete_doc(FILE, file, ignore_permissions=True, force=True)
+		for action, given in (
+			(actions_site.prepare, (preview, None)),
+			(
+				actions_site.attach_to_invoice,
+				({"kind": "duplicate", "target": "x", "files": preview["files"], "record": None},),
+			),
+			(actions_site.file_away, ({"files": preview["files"], "document_type": "reminder"},)),
+		):
+			with self.subTest(action=action.__name__), self.assertRaises(actions_site.Refused) as refused:
+				action(*given)
+			self.assertIn("was deleted", str(refused.exception))
+
 	def test_a_document_seen_before_is_added_to_the_invoice_that_exists_as_a_file_of_its_own(self):
 		first = make_file()
 		reference = actions_site.prepare(self.preview(first), None)

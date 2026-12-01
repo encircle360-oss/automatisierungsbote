@@ -642,3 +642,26 @@ class QueueTest(IntakeTestCase):
 		self.assertFalse(frappe.db.exists(QUEUE, entry))
 		self.assertFalse(frappe.db.exists(FILE, file))
 		self.assertTrue(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}))
+
+	def test_after_a_person_deletes_an_entry_the_rules_read_nothing_breaks_and_the_decision_says_so(self):
+		entry, file = make_entry()
+		engine.evaluate(FILE, file, 1)
+		(name,) = frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}, pluck="name")
+		frappe.delete_doc(QUEUE, entry)
+		said = frappe.get_all(
+			"Comment", {"reference_doctype": DECISION, "reference_name": name}, pluck="content"
+		)
+		self.assertTrue(
+			any("The uploaded file was deleted on" in text and "by" in text for text in said), said
+		)
+		registry = site_registry.registry()
+		with self.scheduled() as scheduled:
+			engine._sweep_company(registry, self.company)
+		self.assertEqual([item for item in scheduled if item[1] == file], [])
+		self.assertEqual(engine._recheck_company(registry, self.company), (0, 0))
+		row = SimpleNamespace(subject_type=FILE, subject=file, name=name, rule=None, company=self.company)
+		self.assertFalse(engine._compare(registry, row))
+		with self.assertRaises(frappe.ValidationError) as refused:
+			engine.reevaluate(FILE, file)
+		self.assertIn("does not exist", str(refused.exception))
+		self.assertEqual(len(frappe.get_all(DECISION, {"subject_type": FILE, "subject": file})), 1)
