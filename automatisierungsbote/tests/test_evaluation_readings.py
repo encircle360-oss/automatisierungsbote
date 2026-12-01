@@ -5,6 +5,7 @@ earlier call of the case is reused without asking a model again."""
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core import evaluation
 from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.decision import ModelCall, ReadingRecord, StoredCall
 from automatisierungsbote.core.evaluation import Case, ReleasedRule, evaluate_case
@@ -500,6 +501,37 @@ class ReuseTest(TestCase):
 		evaluate_case(case, registry, [released(rule(model_step=STEP))])
 		self.assertEqual(len(other.questions), 2)
 		self.assertEqual(third.questions, [])
+
+
+class CompanyFactsTest(TestCase):
+	def test_a_reading_is_used_again_in_another_company_where_only_the_facts_of_the_company_differ(self):
+		before = asking(
+			classification(readings=READINGS),
+			STEP,
+			Script(FIRST, SUPPLIER, SUPPLIER),
+			Script(SECOND, SUPPLIER, SUPPLIER),
+		)
+		previous = StoredCall(
+			before.model_call.template,
+			before.model_call.template_version,
+			'{"party.name":"Changed"}',
+			before.model_call.readings,
+		)
+		template = classification(readings=READINGS, company_facts=("party.name",))
+		script, second = Script(FIRST, SUPPLIER, SUPPLIER), Script(SECOND, SUPPLIER, SUPPLIER)
+		again = asking(template, STEP, script, second, previous=previous)
+		self.assertEqual((script.questions, second.questions), ([], []))
+		self.assertEqual(again.model_call.readings, before.model_call.readings)
+
+	def test_the_comparison_ignores_the_facts_of_the_company_and_nothing_else(self):
+		same = evaluation._same_facts
+		stored = '{"a":"1","company":"x"}'
+		self.assertTrue(same(stored, {"a": "1", "company": "y"}, ("company",)))
+		self.assertFalse(same(stored, {"a": "2", "company": "x"}, ("company",)))
+		self.assertTrue(same('{"a":"1"}', {"a": "1"}, ()))
+		self.assertFalse(same('{"a":"1"}', {"a": "2"}, ()))
+		self.assertFalse(same("not json", {"a": "1"}, ("company",)))
+		self.assertFalse(same("[1]", {"a": "1"}, ("company",)))
 
 
 class UnprovenModelsTest(TestCase):

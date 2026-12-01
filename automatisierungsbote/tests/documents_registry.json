@@ -18,7 +18,8 @@
 				"pending_fields": [],
 				"company_of": "company_of",
 				"date_of": "date_of",
-				"missed": "missed"
+				"missed": "missed",
+				"reroute": "routed_company"
 			}
 		},
 		{
@@ -84,6 +85,14 @@
 						"type": "text",
 						"key": "company_master_data",
 						"label": "Master data of the company",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "routed_from",
+						"label": "The company the upload was meant for, when the document is addressed to another",
 						"choices": [],
 						"document_type": null,
 						"observed": false
@@ -662,7 +671,8 @@
 				"derives": [],
 				"derive": null,
 				"then": null,
-				"skip": null
+				"skip": null,
+				"company_facts": []
 			}
 		},
 		{
@@ -2560,6 +2570,22 @@
 						},
 						{
 							"type": "text",
+							"key": "routed_company",
+							"label": "The company the document is addressed to, which is not the company it started in",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "routing_candidates",
+							"label": "The companies the document may be addressed to",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
 							"key": "supplier",
 							"label": "The supplier of the master data the seller is",
 							"choices": [],
@@ -2812,7 +2838,10 @@
 					"prepare": "then.<locals>.prepare",
 					"conclude": "then.<locals>.finish"
 				},
-				"skip": "einvoice_alone"
+				"skip": "einvoice_alone",
+				"company_facts": [
+					"company_master_data"
+				]
 			}
 		},
 		{

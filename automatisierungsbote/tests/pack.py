@@ -271,6 +271,7 @@ def register_transactions(
 	company_of=None,
 	date_of=None,
 	missed=None,
+	reroute=None,
 ) -> None:
 	"""The trigger on submitted bank transactions, their facts and the comparer, beside the declarations of
 	`register`; `company_of` and `date_of` make the trigger compute the company and the date of a document, and then `missed` names the query of the sweep."""
@@ -285,6 +286,7 @@ def register_transactions(
 			company_of=company_of,
 			date_of=date_of,
 			missed=missed,
+			reroute=reroute,
 		),
 		pack=NAME,
 	)

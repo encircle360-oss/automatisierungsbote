@@ -1261,7 +1261,7 @@ Suggest IBANs of the Tax Office,IBANs des Finanzamts vorschlagen
 No row of the company reads as a text of the tax office from an IBAN that the payee of the wage tax does not have yet. Add an IBAN from which no row has come yet with Edit.,"Keine Zeile des Unternehmens liest sich als Text des Finanzamts und kommt von einer IBAN, die der Empfänger der Lohnsteuer noch nicht hat. Eine IBAN, von der noch keine Zeile kam, tragen Sie mit Bearbeiten ein."
 "The IBANs of rows whose text the rule of the tax office reads completely, such as a refund, and that the payee of the wage tax does not have yet. Tick those that belong to the tax office; Apply adds them to that payee, and saving the settings keeps them.","Die IBANs von Zeilen, deren Text die Regel des Finanzamts vollständig liest, etwa einer Erstattung, und die der Empfänger der Lohnsteuer noch nicht hat. Haken Sie die an, die zum Finanzamt gehören; Übernehmen fügt sie diesem Empfänger hinzu, und Speichern der Einstellungen behält sie."
 IBANs of the Tax Office,IBANs des Finanzamts
-"Add a payee of the wage tax with the IBAN of the tax office to the liabilities first; the other IBANs of the tax office are added to that payee.","Legen Sie zuerst in den Verbindlichkeiten einen Empfänger der Lohnsteuer mit der IBAN des Finanzamts an; die weiteren IBANs des Finanzamts werden diesem Empfänger hinzugefügt."
+Add a payee of the wage tax with the IBAN of the tax office to the liabilities first; the other IBANs of the tax office are added to that payee.,Legen Sie zuerst in den Verbindlichkeiten einen Empfänger der Lohnsteuer mit der IBAN des Finanzamts an; die weiteren IBANs des Finanzamts werden diesem Empfänger hinzugefügt.
 "Tick at least one IBAN, or close the list to add none.","Haken Sie mindestens eine IBAN an, oder schließen Sie die Liste, um keine hinzuzufügen."
 "Suggested and pre-selected, check it: {0}","Vorgeschlagen und vorausgewählt, bitte prüfen: {0}"
 Suggestion: {0},Vorschlag: {0}
@@ -1298,7 +1298,6 @@ The model chose candidate {n}.,Das Modell hat Kandidat {n} gewählt.
 Incoming Documents,Belegeingang
 To Clarify,Zu klären
 Documents,Belege
-The company of this file is not clear: several companies allow model steps. Put the file in the folder of its company.,Das Unternehmen dieser Datei ist nicht eindeutig: Mehrere Unternehmen erlauben Modellschritte. Legen Sie die Datei in den Ordner ihres Unternehmens.
 "No company allows model steps, so no company can take this file.","Kein Unternehmen erlaubt Modellschritte, daher kann kein Unternehmen diese Datei übernehmen."
 Choose at least one file.,Wählen Sie mindestens eine Datei.
 Choose the company the documents belong to.,"Wählen Sie das Unternehmen, zu dem die Belege gehören."
@@ -1341,7 +1340,7 @@ Cross-Check,Gegenprobe
 "The draft could not be made, so a person decides ({detail}).","Der Entwurf konnte nicht angelegt werden, deshalb entscheidet eine Person ({detail})."
 "The draft was deleted instead of submitted, which counts as a rejection.","Der Entwurf wurde gelöscht statt eingereicht, das gilt als Ablehnung."
 "The draft was cancelled after it was submitted, which counts as a rejection.","Der Entwurf wurde nach dem Einreichen storniert, das gilt als Ablehnung."
-"A draft was made for a person to correct and submit:","Für eine Person wurde ein Entwurf angelegt, den sie korrigieren und einreichen kann:"
+A draft was made for a person to correct and submit:,"Für eine Person wurde ein Entwurf angelegt, den sie korrigieren und einreichen kann:"
 Submitted as proposed by {person} on {moment}.,Von {person} am {moment} wie vorgeschlagen eingereicht.
 Submitted with changes by {person} on {moment}.,Von {person} am {moment} mit Änderungen eingereicht.
 "The draft was submitted as proposed, so the decision agrees.","Der Entwurf wurde wie vorgeschlagen eingereicht, die Entscheidung stimmt also überein."
@@ -1627,7 +1626,15 @@ Entry of the upload queue,Eintrag der Upload-Warteschlange
 Not an invoice: the document is a {0}. The upload stays in the queue for a person.,Keine Rechnung: Der Beleg ist ein {0}. Der Upload bleibt für eine Person in der Warteschlange.
 The draft {0} made from this upload was deleted. The upload waits for a person; the rules read it again only when a person asks.,"Der aus diesem Upload gemachte Entwurf {0} wurde gelöscht. Der Upload wartet auf eine Person; die Regeln lesen ihn nur wieder, wenn eine Person darum bittet."
 The rules read this upload and hold it for a person: {0}.,Die Regeln haben diesen Upload gelesen und halten ihn für eine Person: {0}.
-"The company of this upload is not clear: several companies allow model steps, and the upload queue has no company. The rules do not read it; a person files it, or it is uploaded again into the folder of its company.","Das Unternehmen dieses Uploads ist nicht klar: Mehrere Unternehmen erlauben Modellschritte, und die Upload-Warteschlange hat kein Unternehmen. Die Regeln lesen ihn nicht; eine Person legt ihn ab, oder er wird erneut in den Ordner seines Unternehmens hochgeladen."
 "Supplier, number and date were filled in from what the rules read of the file. Check them against the file.","Lieferant, Nummer und Datum wurden aus dem eingetragen, was die Regeln in der Datei gelesen haben. Prüfen Sie sie anhand der Datei."
 The uploaded file was deleted on {0} by {1}.,Die hochgeladene Datei wurde am {0} von {1} gelöscht.
 "A file of the document was deleted, so nothing is made of it: {0}.","Eine Datei des Belegs wurde gelöscht, deshalb wird nichts daraus gemacht: {0}."
+"The company of this file is not clear: several companies allow model steps, and the default company of the person who uploaded it is none of them. Put the file in the folder of its company.","Das Unternehmen dieser Datei ist nicht klar: Mehrere Unternehmen erlauben Modellschritte, und das Standardunternehmen der Person, die sie hochgeladen hat, ist keines davon. Legen Sie die Datei in den Ordner ihres Unternehmens."
+"The company of this upload is not clear: several companies allow model steps, and the default company of the person who uploaded it is none of them. The rules do not read it; a person files it, or it is uploaded again into the folder of its company.","Das Unternehmen dieses Uploads ist nicht klar: Mehrere Unternehmen erlauben Modellschritte, und das Standardunternehmen der Person, die ihn hochgeladen hat, ist keines davon. Die Regeln lesen ihn nicht; eine Person legt ihn ab, oder er wird erneut in den Ordner seines Unternehmens hochgeladen."
+"The company the document is addressed to, which is not the company it started in","Das Unternehmen, an das der Beleg gerichtet ist und in dem er nicht begonnen hat"
+The companies the document may be addressed to,"Die Unternehmen, an die der Beleg gerichtet sein kann"
+"The company the upload was meant for, when the document is addressed to another","Das Unternehmen, für das der Upload gedacht war, wenn der Beleg an ein anderes gerichtet ist"
+Company of the document,Unternehmen des Belegs
+Companies the document may be addressed to,"Unternehmen, an die der Beleg gerichtet sein kann"
+"Uploaded for {start}, addressed to {company}.","Hochgeladen für {start}, gerichtet an {company}."
+"Addressed to {company}, which cannot evaluate it, so it stays with {start}.","Gerichtet an {company}, das ihn nicht auswerten kann, deshalb bleibt er bei {start}."

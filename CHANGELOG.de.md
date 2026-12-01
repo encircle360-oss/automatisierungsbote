@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
+<!-- translated from CHANGELOG.md sha256 9f3514290d3178f180fd9a31b5977a47bf1f408e2defbb14eb7c1b7d81e00f5c -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
@@ -11,6 +11,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Hinzugefügt
 
+- Zu welchem Unternehmen ein Beleg gehört, wo mehrere Unternehmen Modellschritte erlauben: Ein Beleg beginnt im Unternehmen seines Ordners (ein Unterordner des Eingangsordners, der genau so heißt wie das Unternehmen) oder im Standardunternehmen der Person, die ihn hochgeladen hat, und nach der Lesung entscheidet der Empfänger unter den Kandidaten: Er bleibt, wo er hingerichtet ist, zieht zu dem einen anderen Kandidaten um, an den er gerichtet ist, wird gehalten mit den genannten Kandidaten, wo eine gemeinsame USt-IdNr. ihn mehrdeutig macht, und wird wie bisher gehalten, wo er an keinen gerichtet ist. Die Entscheidung sagt, welches Unternehmen gemeint war und welches gewählt wurde, die Lesung wird nicht noch einmal gefragt, wo die Modelle gleich sind, und der Durchlauf eines Unternehmens nimmt nur die Belege, die in ihm beginnen. Die Zeile „Eintrag der Upload-Warteschlange“ einer Entscheidung ist einfacher Text, sobald der Eintrag gelöscht ist ([Unternehmen und Tag](docs/de/documents.md#unternehmen-und-tag)).
 - Ein wartender Eintrag der Upload-Warteschlange von Frappe (Attachment Queue) für eine Eingangsrechnung ist ein eingehender Beleg des Pakets Belege, ein Fall wie eine Datei im Eingang mit denselben Lesern, Regeln, Modi und Entscheidungen; sein Unternehmen wird gewählt wie bei einer Datei im Eingang selbst, und er ist nur dort aktiv, wo der Eingang es ist. Ein Entwurf oder ein Anhängen legt den Eintrag über das eigene `link_to_document` des Frameworks ab, mit einer Kopie der Datei an der Rechnung und der Datei, die am Eintrag bleibt; ein gehaltener Beleg, ein Beleg, der keine Rechnung ist, und ein gelöschter Entwurf lassen den Eintrag mit einem Kommentar warten, der sagt, warum, und nichts vom Upload einer Person wird gelöscht. Die Prüfung des Frameworks füllt Lieferant, Nummer und Datum aus der Lesung des Pakets ([Paket Belege](docs/de/documents.md#die-upload-warteschlange-des-frameworks)).
 
 ## [0.8.0] - 2026-12-01

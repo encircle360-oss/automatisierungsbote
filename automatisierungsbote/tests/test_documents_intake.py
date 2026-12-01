@@ -121,6 +121,21 @@ class CompanyTest(TestCase):
 		folder = f"{intake.INTAKE}/Upload x"
 		self.assertEqual(self.choose(folder, (OTHER,)), intake.CompanyChoice(OTHER, ""))
 
+	def test_where_several_companies_allow_model_steps_the_default_company_of_the_uploader_is_it_if_it_is_one_of_them(
+		self,
+	):
+		def default(folder, name):
+			return intake.choose_company(intake.placement(folder, COMPANIES), (ACME, OTHER), name)
+
+		self.assertEqual(default(intake.INTAKE, OTHER), intake.CompanyChoice(OTHER, ""))
+		self.assertEqual(default(intake.INTAKE, "Elsewhere GmbH").company, None)
+		self.assertEqual(default(intake.INTAKE, None).reason, intake.COMPANY_UNKNOWN)
+		self.assertEqual(default(f"{intake.INTAKE}/{ACME}", OTHER), intake.CompanyChoice(ACME, ""))
+		single = intake.choose_company(intake.placement(intake.INTAKE, COMPANIES), (ACME,), OTHER)
+		self.assertEqual(single, intake.CompanyChoice(ACME, ""))
+		none = intake.choose_company(intake.placement(intake.INTAKE, COMPANIES), (), OTHER)
+		self.assertEqual(none, intake.CompanyChoice(None, intake.COMPANY_NONE))
+
 	def test_several_companies_with_model_steps_leave_the_company_unknown(self):
 		self.assertEqual(
 			self.choose(intake.INTAKE, (ACME, OTHER)), intake.CompanyChoice(None, intake.COMPANY_UNKNOWN)

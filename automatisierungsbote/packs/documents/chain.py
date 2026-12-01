@@ -80,6 +80,12 @@ _ASSIGNMENTS = ((line_accounts.State.ASSIGNED.value, "Assigned"), (line_accounts
 STAGE_FACTS = (
 	Fact("document_route", FactType.CODE, "What becomes of the document", choices=ROUTES),
 	Fact("hold_reason", FactType.CODE, "Why the document is held for a person"),
+	Fact(
+		"routed_company",
+		FactType.TEXT,
+		"The company the document is addressed to, which is not the company it started in",
+	),
+	Fact("routing_candidates", FactType.TEXT, "The companies the document may be addressed to"),
 	Fact("supplier", FactType.TEXT, "The supplier of the master data the seller is"),
 	Fact("supplier_match", FactType.CODE, "How the supplier was found, or why it was not", choices=_MATCHES),
 	Fact("duplicate_of", FactType.TEXT, "The document this one has been seen as before"),
@@ -118,6 +124,10 @@ class Reads(Protocol):
 
 	def master_data(self, company: str) -> CompanyMasterData | None: ...
 
+	def candidates(self) -> Mapping[str, CompanyMasterData | None]:
+		"""The master data of each company that allows model steps, by company."""
+		...
+
 	def chart(self, company: str) -> Sequence[line_accounts.ChartAccount]: ...
 
 	def suppliers(self) -> Sequence[SupplierRecord]: ...
@@ -131,6 +141,32 @@ class Reads(Protocol):
 	def item_tax_templates(self, company: str) -> Sequence[site_values.ItemTaxTemplate]: ...
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]: ...
+
+
+MOVED = "company_moved"
+AMBIGUOUS = "addressee_ambiguous"
+
+
+def addressee_company(
+	structure: Mapping[str, object] | None,
+	company: str,
+	kind: str,
+	candidates: Mapping[str, CompanyMasterData | None],
+) -> tuple[str | None, tuple[str, ...]]:
+	"""The company a document is addressed to, among the companies that allow model steps, where it is not the company
+	it started in: `(company, ())` for exactly one other, `(None, names)` for several of them that the document is
+	addressed to by one VAT ID (the starting company is not among them, or it would be kept), and `(None, ())` for none
+	or where the addressee is the starting company. The comparison is that of the fixed rules (`master_kind`)."""
+	if structure is None or kind == fixed_rules.COMPANY:
+		return None, ()
+	hits = tuple(
+		sorted(
+			name
+			for name, master in candidates.items()
+			if name != company and master_kind(structure, master) == fixed_rules.COMPANY
+		)
+	)
+	return (hits[0], ()) if len(hits) == 1 else (None, hits)
 
 
 def master_kind(structure: Mapping[str, object], master: CompanyMasterData | None) -> str:
@@ -283,7 +319,14 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 		match = supplier.match_supplier(schema.supplier_reading(structure), reads.suppliers())
 		seen = duplicates.find_duplicate(structure, reads.seen(company), match.supplier or "")
 	routed = route_of(result, prepared, seen)
+	target, ambiguous = addressee_company(structure, company, kind, reads.candidates() if structure else {})
+	if target:
+		routed = Routed(Route.HOLD, MOVED)
+	elif ambiguous:
+		routed = Routed(Route.HOLD, AMBIGUOUS)
 	made |= {
+		"routed_company": target,
+		"routing_candidates": ", ".join(ambiguous) or None,
 		"document_route": routed.route.value,
 		"hold_reason": routed.hold,
 		"supplier": match.supplier,

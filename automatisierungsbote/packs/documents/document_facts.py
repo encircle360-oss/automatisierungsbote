@@ -31,6 +31,11 @@ FACTS = (
 	Fact("page_count", FactType.NUMBER, "Pages that are sent as images"),
 	Fact("page_total", FactType.NUMBER, "Pages of the document"),
 	Fact(MASTER_FACT, FactType.TEXT, "Master data of the company"),
+	Fact(
+		"routed_from",
+		FactType.TEXT,
+		"The company the upload was meant for, when the document is addressed to another",
+	),
 	Fact(CURRENCY_FACT, FactType.CODE, "Currency of the company"),
 	Fact(CLOSED_FACT, FactType.DATE, "Day the books of the company are closed through"),
 	Fact(EINVOICE_FACT, FactType.BOOLEAN, "The document is an e-invoice and nothing else"),
@@ -102,6 +107,7 @@ def facts(
 		MASTER_FACT: structure_templates.company_block(master) or None,
 		CURRENCY_FACT: currency or None,
 		CLOSED_FACT: day_of(closed_through),
+		"routed_from": None,
 	}
 	member = read_member(members)
 	if member is None or content is None:

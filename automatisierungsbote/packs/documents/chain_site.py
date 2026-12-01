@@ -145,7 +145,7 @@ def provide(document: Any) -> dict[str, object]:
 	bundle = intake_site.bundle_of(document)
 	member = document_facts.read_member(bundle.members)
 	company = intake_site.company_of(document)
-	return document_facts.facts(
+	found = document_facts.facts(
 		company or "",
 		intake_site.date_of(document),
 		bundle.members,
@@ -155,6 +155,7 @@ def provide(document: Any) -> dict[str, object]:
 		books_closed_through(company) if company else None,
 		_xml_number(bundle.members),
 	)
+	return found | {"routed_from": document.flags.get(intake_site.ROUTED_FROM_FLAG) or None}
 
 
 def _xml_number(members: Sequence[intake.Member]) -> object:
@@ -190,6 +191,10 @@ class SiteReads:
 
 	def master_data(self, company: str) -> CompanyMasterData | None:
 		return master_data(company)
+
+	def candidates(self) -> Mapping[str, CompanyMasterData | None]:
+		"""The master data of each company that allows model steps."""
+		return {company: master_data(company) for company in intake_site.model_companies()}
 
 	def chart(self, company: str) -> Sequence[line_accounts.ChartAccount]:
 		import frappe

@@ -40,6 +40,7 @@ def intake_declarations() -> tuple[object, ...]:
 			company_of=intake_site.company_of,
 			date_of=intake_site.date_of,
 			missed=intake_site.missed,
+			reroute=intake_site.routed_company,
 			describe=views.describe_document,
 		),
 		FactProvider(INTAKE_PROVIDER, (TRIGGER,), intake.FACTS, intake_site.provide),
