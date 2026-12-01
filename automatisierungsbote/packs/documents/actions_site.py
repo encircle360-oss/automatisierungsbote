@@ -104,6 +104,7 @@ def _items(preview: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def _values(preview: Mapping[str, Any]) -> dict[str, Any]:
 	from frappe import _
+	from frappe.utils import flt
 
 	values: dict[str, Any] = {
 		"company": preview["company"],
@@ -122,7 +123,7 @@ def _values(preview: Mapping[str, Any]) -> dict[str, Any]:
 		"items": _items(preview),
 	}
 	if preview.get("discount_amount"):
-		values |= {"apply_discount_on": "Net Total", "discount_amount": preview["discount_amount"]}
+		values |= {"apply_discount_on": "Net Total", "discount_amount": flt(preview["discount_amount"])}
 	return values
 
 
