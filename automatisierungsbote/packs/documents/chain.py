@@ -1,0 +1,352 @@
+"""The two questions of a document as one chain, without Frappe: the structure of the document (`documents.structure`),
+then the account of each line (`documents.line_accounts`).
+
+The engine asks a model step once per case, so the second question is the follow-up of the first (`registry.Then`):
+once the readings of the structure are settled it hands the stage (`prepare`) what each reading gave, and the stage
+makes everything the second question and the rules need that the readings alone do not hold:
+
+- the **consensus** of the readings (`consensus.settle_document`), with the e-invoice of the bundle where it has one;
+- the **supplier** the master data know for the seller, and whether the document has been seen before;
+- the **route** the document takes: it is booked (`book`), attached to the document that exists (`attach`), proposed as
+  a change to the invoice it refunds the tax of (`propose_tax_change`), filed away because it is no invoice
+  (`file_away`) or held for a person (`hold`, with `hold_reason`);
+- for a document that is booked, the request of the second question (`line_accounts.request_facts`) from the chart, the
+  earlier lines of the supplier and of the company and the tax template of each tax case.
+
+The second question is asked only for a document that is booked. After its answer (`conclude`) the fixed rules are
+applied again (`line_accounts.apply_answer`) and the lines it assigns are one fact (`booked_lines`) beside the settled
+record of the document (`document_record`), which is all the action that drafts the invoice reads: the facts of a
+decision are the whole input of its action.
+
+What the site gives the chain is `Reads`, so that everything here runs without a site."""
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+from typing import Any, Protocol
+
+from automatisierungsbote.core.fact_types import FactType
+from automatisierungsbote.core.readings import Given
+from automatisierungsbote.core.registry import Fact, Stage, Then
+from automatisierungsbote.packs.documents import (
+	consensus,
+	credit_notes,
+	duplicates,
+	fixed_rules,
+	line_accounts,
+	record,
+	schema,
+	site_values,
+	supplier,
+)
+from automatisierungsbote.packs.documents import facts as consensus_facts
+from automatisierungsbote.packs.documents.history import HistoryLine
+from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData, Entity
+from automatisierungsbote.packs.documents.supplier import SupplierMatch, SupplierRecord
+
+BOOK_TYPES = ("invoice", "receipt", "credit_note")
+"""The types of document that are booked as a purchase invoice."""
+FILE_AWAY_TYPES = ("proforma", "order_confirmation", "reminder", "other")
+"""The types of document that are no invoice: they are filed away with their reason and nothing is booked."""
+
+
+class Route(StrEnum):
+	"""What becomes of a document: the action that follows."""
+
+	BOOK = "book"
+	ATTACH = "attach"
+	PROPOSE_TAX_CHANGE = "propose_tax_change"
+	FILE_AWAY = "file_away"
+	HOLD = "hold"
+
+
+ROUTES = (
+	(Route.BOOK.value, "Book as a purchase invoice"),
+	(Route.ATTACH.value, "Attach to the document that exists"),
+	(Route.PROPOSE_TAX_CHANGE.value, "Propose the tax case at the invoice it refunds the tax of"),
+	(Route.FILE_AWAY.value, "File away: it is no invoice"),
+	(Route.HOLD.value, "Hold for a person"),
+)
+_MATCHES = tuple(
+	(reason.value, reason.value.replace("_", " ").capitalize()) for reason in supplier.MatchReason
+)
+_ASSIGNMENTS = ((line_accounts.State.ASSIGNED.value, "Assigned"), (line_accounts.State.HELD.value, "Held"))
+
+STAGE_FACTS = (
+	Fact("document_route", FactType.CODE, "What becomes of the document", choices=ROUTES),
+	Fact("hold_reason", FactType.CODE, "Why the document is held for a person"),
+	Fact("supplier", FactType.TEXT, "The supplier of the master data the seller is"),
+	Fact("supplier_match", FactType.CODE, "How the supplier was found, or why it was not", choices=_MATCHES),
+	Fact("duplicate_of", FactType.TEXT, "The document this one has been seen as before"),
+	Fact(
+		"refunded_invoice", FactType.TEXT, "The number of the invoice a credit note of the tax alone refunds"
+	),
+	Fact("document_record", FactType.TEXT, "The settled record of the document"),
+	Fact("booked_lines", FactType.TEXT, "The lines as they are assigned to accounts"),
+	Fact("tax_case", FactType.CODE, "The tax case of the document"),
+	Fact("tax_template", FactType.TEXT, "The tax template of the tax case"),
+	Fact("assignment_state", FactType.CODE, "Whether the lines are assigned or held", choices=_ASSIGNMENTS),
+	Fact("assignment_reason", FactType.CODE, "Why the lines are held"),
+)
+"""What the stage makes besides the facts of the consensus and of the request."""
+GATE_KEYS = (*(fact.key for fact in line_accounts.GATE_FACTS), "lines_settled")
+"""The facts of the assignment the conclusion hands on: its gates, and whether the lines are settled, which a line that
+does not add up makes false."""
+FACTS = (*consensus_facts.FACTS, *STAGE_FACTS, *line_accounts.REQUEST_FACTS, *line_accounts.GATE_FACTS)
+"""Every fact the chain declares: those of the consensus, of the stage, of the second request and of its gates."""
+
+COMPANY_FACT = "document_company"
+RECEIVED_FACT = "document_received"
+BUNDLE_FILES_FACT = "bundle_files"
+BUNDLE_HOLD_FACT = "bundle_hold"
+NEITHER = "neither"
+
+
+class Reads(Protocol):
+	"""What the chain reads of the site. Everything is a read; nothing is written."""
+
+	def einvoice(self, bundle_files: str) -> Mapping[str, object] | None:
+		"""The structure of the e-invoice of the bundle the intake described, or None where it has none."""
+
+	def master_data(self, company: str) -> CompanyMasterData | None: ...
+
+	def chart(self, company: str) -> Sequence[line_accounts.ChartAccount]: ...
+
+	def suppliers(self) -> Sequence[SupplierRecord]: ...
+
+	def supplier_lines(self, supplier_name: str, company: str) -> Sequence[HistoryLine]: ...
+
+	def company_lines(self, company: str) -> Sequence[HistoryLine]: ...
+
+	def tax_templates(self, company: str) -> Sequence[site_values.TaxTemplate]: ...
+
+	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]: ...
+
+
+def master_kind(structure: Mapping[str, object], master: CompanyMasterData | None) -> str:
+	"""What the master data say the addressee is: `company` when the buyer printed is the company (by its VAT ID or its
+	name, legal form aside), `other_group_entity` when it is another entity of the group, the kind the reading gives
+	for a person or no addressee, and `neither` otherwise and without master data."""
+	buyer = structure.get("buyer")
+	buyer = buyer if isinstance(buyer, Mapping) else {}
+	name = supplier.normalise_name(buyer.get("name"))
+	vat_id = supplier.normalise_vat_id(buyer.get("vat_id"))
+
+	def same(entity: Entity) -> bool:
+		return bool(
+			(vat_id and vat_id == supplier.normalise_vat_id(entity.vat_id))
+			or (name and name == supplier.normalise_name(entity.name))
+		)
+
+	if master is not None:
+		if same(master.company):
+			return fixed_rules.COMPANY
+		if any(same(entity) for entity in master.group):
+			return "other_group_entity"
+	addressee = structure.get("addressee")
+	kind = addressee.get("kind") if isinstance(addressee, Mapping) else None
+	return kind if kind in ("person", "not_printed") else NEITHER
+
+
+@dataclass(frozen=True)
+class Routed:
+	"""The route of a document and why: the hold reason for a hold, the existing document for an attach, the invoice
+	named for a proposal."""
+
+	route: Route
+	hold: str | None = None
+	duplicate_of: str | None = None
+	refunded: str | None = None
+
+
+def route_of(
+	result: consensus.Consensus, prepared: line_accounts.Prepared, seen: fixed_rules.Decision | None
+) -> Routed:
+	"""What becomes of the document, in this order: not settled is held; the type decides the rest. A document that
+	is no invoice is filed away; an invoice or credit note seen before is attached; a credit note of the tax alone is
+	a proposal at the invoice it names; anything else that is booked is booked unless the fixed rules hold it."""
+	if not result.settled or result.structure is None:
+		return Routed(Route.HOLD, result.reason.code if result.reason else consensus.NO_READING)
+	kind = schema_type(result.structure)
+	if kind in FILE_AWAY_TYPES:
+		return Routed(Route.FILE_AWAY)
+	if kind not in BOOK_TYPES:
+		return Routed(Route.HOLD, "document_type_not_booked")
+	if seen is not None and seen.effect is fixed_rules.Effect.ATTACH:
+		return Routed(Route.ATTACH, duplicate_of=seen.detail["attach_to"])
+	if seen is not None and seen.effect is fixed_rules.Effect.HOLD:
+		return Routed(Route.HOLD, seen.code.value)
+	refund = credit_notes.vat_only_credit_note(result.structure)
+	if refund is not None and refund.effect is fixed_rules.Effect.HOLD:
+		return Routed(Route.HOLD, refund.code.value)
+	if refund is not None:
+		return Routed(Route.PROPOSE_TAX_CHANGE, refunded=refund.detail["invoice"])
+	if prepared.rules.held:
+		first = next(item for item in prepared.rules.decisions if item.effect is fixed_rules.Effect.HOLD)
+		return Routed(Route.HOLD, first.code.value)
+	return Routed(Route.BOOK)
+
+
+def schema_type(structure: Mapping[str, object]) -> str:
+	document = structure.get("document")
+	return str(document.get("type") or "") if isinstance(document, Mapping) else ""
+
+
+def _dump(value: object) -> str:
+	return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def _amount(value: Decimal | None) -> str | None:
+	return None if value is None else format(value, "f")
+
+
+def lines_json(assignment: line_accounts.Assignment) -> str:
+	"""The lines an assignment holds as JSON: what each prints apart, its account and why it is held; amounts as text."""
+	return _dump(
+		[
+			{
+				"number": line.number,
+				"name": line.name,
+				"description": line.description,
+				"unit": line.unit,
+				"quantity": _amount(line.quantity),
+				"price_list_rate": _amount(line.price_list_rate),
+				"allowance": _amount(line.allowance),
+				"charge": _amount(line.charge),
+				"net": _amount(line.net),
+				"vat_rate": _amount(line.vat_rate),
+				"account": line.account,
+				"treatment": line.treatment.value if line.treatment else None,
+				"held": line.held or None,
+				"settled": line.settled,
+			}
+			for line in assignment.lines
+		]
+	)
+
+
+@dataclass(frozen=True)
+class _State:
+	"""What the stage hands back to the conclusion: the consensus, what the fixed rules decided, the context of the
+	second question and the route."""
+
+	result: consensus.Consensus
+	prepared: line_accounts.Prepared
+	context: line_accounts.Context
+	routed: Routed
+	template_of: Mapping[str, str]
+
+
+def _bundle_files(facts: Mapping[str, object]) -> list[dict[str, object]]:
+	try:
+		listed = json.loads(str(facts.get(BUNDLE_FILES_FACT) or "[]"))
+	except ValueError:
+		return []
+	return [item for item in listed if isinstance(item, dict)] if isinstance(listed, list) else []
+
+
+def _rates(structure: Mapping[str, object]) -> list[Decimal]:
+	"""The VAT rates the document prints in its VAT breakdown, those that are numbers."""
+	found = []
+	for row in structure.get("vat_breakdown") or ():  # type: ignore[attr-defined]
+		try:
+			rate = fixed_rules.decimal(row.get("rate")) if isinstance(row, Mapping) else None
+		except fixed_rules.Unreadable:
+			continue
+		if rate is not None:
+			found.append(rate)
+	return found
+
+
+def _day(value: object) -> date:
+	if not isinstance(value, date):
+		raise ValueError("the day the document arrived is a fact the chain needs")
+	return value
+
+
+def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> Stage:
+	"""The stage between the two questions (see the module)."""
+	company = str(facts[COMPANY_FACT])
+	hold = facts.get(BUNDLE_HOLD_FACT)
+	bundle = str(facts.get(BUNDLE_FILES_FACT) or "[]")
+	result = consensus.settle_document(
+		given, _day(facts.get(RECEIVED_FACT)), reads.einvoice(bundle), str(hold) if hold else None
+	)
+	made: dict[str, object] = dict(consensus_facts.facts(result))
+	structure = result.structure
+	master = reads.master_data(company) if structure is not None else None
+	kind = master_kind(structure, master) if structure is not None else NEITHER
+	prepared = line_accounts.prepare(result, kind)
+	match = SupplierMatch(None, supplier.MatchReason.NOT_FOUND)
+	seen = None
+	if structure is not None:
+		match = supplier.match_supplier(schema.supplier_reading(structure), reads.suppliers())
+		seen = duplicates.find_duplicate(structure, reads.seen(company), match.supplier or "")
+	routed = route_of(result, prepared, seen)
+	made |= {
+		"document_route": routed.route.value,
+		"hold_reason": routed.hold,
+		"supplier": match.supplier,
+		"supplier_match": match.reason.value,
+		"duplicate_of": routed.duplicate_of,
+		"refunded_invoice": routed.refunded,
+		"document_record": record.dump(record.build(result, _bundle_files(facts))),
+	}
+	context = line_accounts.Context()
+	template_of: Mapping[str, str] = {}
+	ask = routed.route is Route.BOOK
+	if ask:
+		template_of = site_values.tax_template_map(reads.tax_templates(company), _rates(structure))
+		context = line_accounts.Context(
+			chart=reads.chart(company),
+			supplier_lines=reads.supplier_lines(match.supplier, company) if match.supplier else (),
+			company_lines=reads.company_lines(company),
+			tax_templates=template_of or line_accounts.Context().tax_templates,
+			supplier=match.supplier,
+		)
+		made |= line_accounts.request_facts(prepared, context)
+	return Stage(made, _State(result, prepared, context, routed, template_of), ask)
+
+
+def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str) -> dict[str, object]:
+	"""What the second answer concludes: the fixed rules applied to it again, the gate facts of the assignment, and, for
+	a document that is booked, the lines and the tax case. Without an answer the assignment is held; a document that
+	is not booked has no assignment, only gates that are false."""
+	assignment = line_accounts.apply_answer(
+		state.prepared,
+		line_accounts.answer_of(answer, answer_as) if answer is not None else None,
+		state.context,
+	)
+	found: dict[str, object] = {key: assignment.gate[key] for key in GATE_KEYS}
+	if state.routed.route is not Route.BOOK:
+		return found
+	return found | {
+		"assignment_state": assignment.state.value,
+		"assignment_reason": assignment.reasons[0].code if assignment.reasons else None,
+		"tax_case": assignment.tax_case,
+		"tax_template": state.template_of.get(assignment.tax_case) if assignment.tax_case else None,
+		"booked_lines": lines_json(assignment) if assignment.lines else None,
+	}
+
+
+def then(reads: Reads) -> Then:
+	"""The follow-up question of `documents.structure`: the account of each line, on the site `reads`."""
+	answer_as = line_accounts.ANSWER_AS
+
+	def prepare(facts: Mapping[str, object], given: Sequence[Given]) -> Stage:
+		return stage(reads, facts, given)
+
+	def finish(state: Any, answer: Mapping[str, object] | None) -> Mapping[str, object]:
+		return conclude(state, answer, answer_as)
+
+	return Then(
+		line_accounts.TEMPLATE_NAME,
+		answer_as,
+		line_accounts.TEMPLATE.version,
+		FACTS,
+		prepare,
+		finish,
+	)

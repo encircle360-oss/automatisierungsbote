@@ -309,6 +309,8 @@
 				],
 				"guidance": "How to decide:\n- The company's earlier bookings are the strongest guide: the same supplier and the same kind of purchase go to the same account. supplier_history lists the latest earlier lines of this supplier, company_history how the company booked before.\n- Some things are decided already and shown in the record as \"fixed\". Never contradict them. A tax case marked fixed is final; where the record says choose among, those are the only tax cases you may answer. A line marked \"hardware\" is a fixed asset with a one-year useful life whatever its amount: you only choose its asset account from the offered list.\n- The tax cases are domestic, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods for a person.\n- For every other line, `asset` says only whether the line is a durable movable good (yes) or a service, consumable or licence (no), or unknown. The limit of the amount is applied afterwards by a rule, not by you.\n- A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge = line net. A line marked \"not_settled\" does not add up: leave its account empty.\n- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. If the record does not let you decide a line with confidence, answer account \"\" for that line: a wrong account is worse than none. Answer the tax case unknown where the rule sheet says so or where you cannot tell.\n- reason: one short sentence for the tax case and for each line.",
 				"compose": "compose",
+				"derives": [],
+				"derive": null,
 				"then": null
 			}
 		},
@@ -1847,6 +1849,8 @@
 				],
 				"guidance": "- seller is the party that issued the document, buyer the party it is addressed to. payee and delivery stay empty unless the document names another payee or another delivery address.\n- totals: sum_of_line_net is the sum of the lines, total_net the amount without VAT after the allowances and charges of the whole document, total_vat the VAT, total_gross the amount with VAT, amount_due what is still to be paid after what was paid in advance.\n- vat_breakdown has one row for every VAT category and rate as the VAT summary of the document shows it; where the document has no summary, leave the list empty.\n- lines has every line of the document in order, and not its subtotals, carry-overs or the rows of the VAT summary.\n- payment.accounts has every bank account the document prints, each with its role. payment.debited_iban is the customer's account that is debited for a direct debit, where the document prints one.\n- addressee says who the document is addressed to, as printed; its kind follows from comparing it with the master data of the company, where they are given.",
 				"compose": "compose_text",
+				"derives": [],
+				"derive": null,
 				"then": {
 					"type": "Then",
 					"template": "documents.line_accounts",

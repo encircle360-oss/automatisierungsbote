@@ -30,7 +30,7 @@ from decimal import Decimal
 
 from automatisierungsbote.core.context import Block
 from automatisierungsbote.core.questions import Image
-from automatisierungsbote.core.registry import ContextBlock, Facts, PromptTemplate, Reading
+from automatisierungsbote.core.registry import ContextBlock, Facts, PromptTemplate, Reading, Then
 from automatisierungsbote.core.setups import Request
 from automatisierungsbote.packs.documents import consensus, pages, schema
 
@@ -302,11 +302,11 @@ def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
 	)
 
 
-def structure(load: Callable[[str], bytes]) -> PromptTemplate:
+def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptTemplate:
 	"""The one template of the pack that reads a document: a text reading and a reading of the page images of the same
 	question, which the engine asks of every model and settles on `consensus.ENGINE_FIELDS`; the consensus of the
 	pack (`consensus.py`) takes the rest from the stored readings. A file without a text layer has no text reading,
-	so it is not asked."""
+	so it is not asked. `then` is the question that follows, the account of each line (`chain.py`)."""
 	return PromptTemplate(
 		STRUCTURE_TEMPLATE,
 		1,
@@ -326,6 +326,7 @@ def structure(load: Callable[[str], bytes]) -> PromptTemplate:
 		blocks=("document_text", "document_pages", COMPANY_FACT),
 		guidance=GUIDANCE,
 		compose=compose_text,
+		then=then,
 	)
 
 

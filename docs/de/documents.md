@@ -1,11 +1,11 @@
-<!-- translated from docs/en/documents.md sha256 e92ef2529d0e7ad0ea7333244d198a844263d3a0ebe2d5323372de0056df7e6b -->
+<!-- translated from docs/en/documents.md sha256 19e88a39241186282afafafe6b52bfdf6b05bc3dae5a43af0fa25c05d8604bba -->
 # Paket Belege
 
 [English](../en/documents.md)
 
 Das Paket Belege (`automatisierungsbote/packs/documents/`) ist die Kette von einer Datei, die im Eingangsordner ankommt, bis zur Eingangsrechnung. Diese Seite beschreibt den Eingang (die Ordner, wie eine Datei zum Fall wird, zu welchem Unternehmen und welchem Tag sie gehört, wie Dateien, die zusammen ankommen, ein Fall sind, und was heute mit einer Datei geschieht) und wie die Lesungen eines Belegs zu einem Datensatz gesichert werden. Die Teile, die die festen Regeln anwenden und buchen, werden dort beschrieben, wo sie gebaut sind.
 
-Das Paket heißt „Documents“ („Belege“ auf Deutsch). Es ist in `packs/documents/__init__.py` registriert, das in einer Funktion je Teil der Kette nennt, was der Teil erklärt (`intake_declarations` für den Eingang), sodass ein Teil hinzukommt, indem seine Funktion in `declarations` genannt wird. Heute erklärt es den Auslöser `documents.file_received` und die Faktenquelle `documents.intake`; eine Vorlage, Aktion, Prüfung oder Regel erklärt es noch nicht.
+Das Paket heißt „Documents“ („Belege“ auf Deutsch). Es ist in `packs/documents/__init__.py` registriert, das in einer Funktion je Teil der Kette nennt, was der Teil erklärt (`intake_declarations` für den Eingang), sodass ein Teil hinzukommt, indem seine Funktion in `declarations` genannt wird. Es erklärt den Auslöser `documents.file_received`, die Faktenquellen `documents.intake` und `documents.document`, die Prompt-Vorlagen `documents.structure` und `documents.line_accounts` und die Kontextbausteine beider (`question_declarations`); eine Aktion, Prüfung oder Regel erklärt es noch nicht.
 
 ## Die Ordner
 
@@ -224,4 +224,46 @@ Das Blatt ist der Baustein `rule_sheet` (`SHEET_BLOCK`), standardmäßig an, dam
 
 ### Was noch fehlt
 
-Das Pack registriert weder die Vorlage noch ihre Bausteine noch die Fakten: Eine Vorlage zu registrieren braucht den Faktenlieferanten, der die Fakten erklärt, die sie nennt, und dieser braucht die Lesezugriffe der Site. Was eine Aktion des nächsten Pakets bereitstellt: den Faktenlieferanten mit `FACTS`; das firmenweite Lesen früherer Zeilen (`documents_site.booked_lines` liest einen Lieferanten); den Kontenplan mit den Kontoarten; die Steuervorlage, mit der jeder Steuerfall gebucht wird; den Lieferanten der Stammdaten; die deutschen Texte der Fakten und die Sätze der Gründe; und die Funktion, die die Bytes einer Datei lädt. Die Aktion baut die Fakten mit `request_facts`, liest die Antwort mit `answer_of` und entscheidet mit `apply_answer`.
+Die Vorlage ist mit der folgenden Kette registriert. Was das nächste Paket liefert: die Aktionen, die die Rechnung entwerfen, ein Duplikat anhängen und einen Beleg ablegen, die Prüfungen, den Vergleicher und die Starterregeln, die deutschen Texte der Grundcodes und das Feld, das die Rechnung mit ihrer Entscheidung verknüpft.
+
+## Die zwei Fragen als eine Kette
+
+Ein Modellschritt stellt je Fall eine Frage, und ein Beleg braucht zwei: seine Struktur, dann das Konto jeder Zeile. Die zweite Frage ist die Folgefrage der ersten ([Modellschritte](model-steps.md#eine-frage-die-einer-frage-folgt)): `documents.structure` nennt `documents.line_accounts` als sein `then`, und `chain.py` liegt dazwischen. Eine Regel nimmt `documents.structure` als Modellschritt, mit der Antwort namens `reading`, und prüft die Fakten beider Antworten.
+
+### Fakten des Belegs
+
+Die Faktenquelle `documents.document` (`document_facts.py`, `chain_site.py`) gibt, was die erste Frage sendet und die Stufe braucht:
+
+| Fakt | Bedeutung |
+|---|---|
+| `document_company` | Das Unternehmen, zu dem die Datei gehört. |
+| `document_received` | Der Tag des Eingangs, der Tag, an dem die Lesungen beurteilt werden. |
+| `document_file` | Die File, die gelesen wird: die erste Datei des Bündels, die ein PDF oder ein Bild ist. |
+| `document_text` | Ihre Textebene, wenn sie ein Text ist und nicht der Rest eines Scans. |
+| `page_total`, `page_count` | Die Seiten des Belegs und wie viele davon als Bilder gesendet werden (höchstens 8). |
+| `company_master_data` | Die Stammdaten des Unternehmens, die dem Modell gesagt werden: Name, USt-IdNr., Anschriften und eigene Bankkonten, dazu die anderen Unternehmen der Site als Gruppe. |
+
+Ein Bündel nur aus einer XML-Datei hat keine Datei zum Lesen; die Fragen werden ihm nicht gestellt, und es bleibt bei einer Person. Dasselbe gilt für ein PDF ohne Textebene. `chain_site.file_bytes` gibt die Bytes einer File für die Vorlage zurück, die die Seiten liest, und nur einem Benutzer, der die File lesen darf.
+
+### Die Stufe zwischen den Fragen
+
+Sind die Lesungen der Struktur gesichert, übergibt die Maschine der Stufe (`chain.stage`), was jede Lesung gab. Sie macht:
+
+- den Konsens der Lesungen, mit der E-Rechnung des Bündels, wo es eine gibt ([oben](#lesungen-und-konsens)), und seine Fakten;
+- den Lieferanten, der der Verkäufer ist (`supplier`, `supplier_match`; der Lieferant wird nur gelesen, nie angelegt oder geändert), und ob der Beleg schon gesehen wurde (`duplicate_of`);
+- die Route des Belegs, `document_route`: `book` für Rechnung, Quittung oder Gutschrift, `attach` für einen schon gesehenen, `propose_tax_change` für eine reine Steuer-Gutschrift, die eine Rechnung nennt, `file_away` für alles, was keine Rechnung ist (Proforma-Rechnung, Auftragsbestätigung, Mahnung, alles andere) und `hold` für den Rest, mit `hold_reason`: ein Konsens, der nicht gesichert ist, eine Rechnung und eine Gutschrift unter einer Nummer, ein Beleg, den die festen Regeln halten (der Adressat ist nicht die Firma, der Sitz des Ausstellers ist unklar, die Umsatzsteuer ist unlesbar), eine reine Steuer-Gutschrift ohne Rechnung und eine Art, die keine Route bucht, etwa eine Korrektur. Die Art entscheidet vor der Dublette, sodass eine Mahnung, die die Nummer einer Rechnung druckt, abgelegt und nicht angehängt wird;
+- für einen Beleg, der gebucht wird, die Anfrage der zweiten Frage, mit dem Kontenplan des Unternehmens, den früheren Zeilen des Lieferanten und des Unternehmens und der Steuervorlage jedes Steuerfalls.
+
+Die zweite Frage wird nur für einen Beleg gestellt, der gebucht wird. Der Adressat eines Belegs ist das Unternehmen, wenn der gedruckte Käufer die USt-IdNr. oder den Namen des Unternehmens hat (Rechtsform beiseite); auch die Lesung des Modells von der Art des Adressaten muss das sagen.
+
+### Was die Antwort schließt
+
+Nach der zweiten Antwort gelten die festen Regeln wieder für sie (`line_accounts.apply_answer`), und der Schluss fügt die Tor-Fakten hinzu (`account_is_majority`, `tax_case_is_latest`, `fixed_rules_respected`, `lines_held`, `supplier_new` und `lines_settled`, das eine Zeile, die nicht aufgeht, falsch macht), den Steuerfall (`tax_case`) mit seiner Vorlage (`tax_template`) und den Stand der Zuordnung (`assignment_state`, `assignment_reason`). Ein Beleg, der nicht gebucht wird, hat nur die Tore, alle falsch. Der gesicherte Datensatz des Belegs (`document_record`) und die Zeilen, wie sie zugeordnet sind (`booked_lines`, jede mit dem, was sie getrennt druckt, ihrem Konto und warum sie gehalten wird), sind ebenfalls Fakten: Die Fakten einer Entscheidung sind die ganze Eingabe der Aktion, die die Rechnung entwirft.
+
+### Die Steuervorlage
+
+Eine Steuervorlage wird nach ihren Zeilen eingeordnet, nie nach ihrem Namen (`site_values.py`). Eine Vorlage ohne Zeilen bucht keine Steuer; eine Vorlage mit einer Zeile, die einen Satz auf die Nettosumme addiert, ist inländische Vorsteuer zu diesem Satz; ein Reverse Charge addiert und zieht denselben Satz ab, aber seine Zeilen sagen nicht, welches Reverse Charge es ist, sodass er nicht eingeordnet bleibt. Ein Beleg wird mit der inländischen Vorlage des einen Satzes gebucht, den er druckt, wenn genau eine Vorlage diesen Satz hat; passen zwei oder druckt der Beleg zwei Sätze, wird keine Vorlage gewählt, und der Fall wird verglichen, wie er ist, sodass `tax_case_is_latest` falsch ist.
+
+### Zeit und Gegenprobe
+
+Der Job einer Auswertung darf so lange dauern wie die Aufrufe beider Fragen zusammen: die Grenze jeder Vorlage für jede ihrer Lesungen und jedes der Modelle des Unternehmens, also bis zu 2 400 + 1 200 Sekunden mit den Grenzen, die die beiden Vorlagen mitbringen (`engine._longest_call`). Eine Gegenprobe an `documents.structure` stellt beide Fragen.

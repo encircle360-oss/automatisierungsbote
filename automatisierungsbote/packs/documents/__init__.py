@@ -3,16 +3,27 @@
 The modules of the pack are values and functions without Frappe, except the adapters to the site (`intake_site`,
 `documents_site`), which import Frappe inside their functions only. What the pack registers is declared in one
 function per part of the chain and gathered in `declarations`, so that a part is added by naming its function there.
-Today that is the intake (`intake`, `intake_site`): the trigger on a File that is inserted into the incoming folder
-and the facts of the file and its bundle."""
+That is the intake (`intake`, `intake_site`): the trigger on a File that is inserted into the incoming folder and
+the facts of the file and its bundle, and the questions about the document (`chain`, `chain_site`): its facts, the
+template that reads its structure, which is followed by the template that assigns an account to each line, and the
+blocks of both."""
 
 from automatisierungsbote.core.registry import FactProvider, Registry, Trigger
-from automatisierungsbote.packs.documents import intake, intake_site
+from automatisierungsbote.packs.documents import (
+	chain,
+	chain_site,
+	document_facts,
+	intake,
+	intake_site,
+	line_accounts,
+	structure_templates,
+)
 
 NAME = "documents"
 TITLE = intake.TITLE
 TRIGGER = "documents.file_received"
 INTAKE_PROVIDER = "documents.intake"
+DOCUMENT_PROVIDER = "documents.document"
 
 
 def intake_declarations() -> tuple[object, ...]:
@@ -32,8 +43,21 @@ def intake_declarations() -> tuple[object, ...]:
 	)
 
 
+def question_declarations() -> tuple[object, ...]:
+	"""The facts of the document, the template that reads its structure with the template that follows it, and the
+	context blocks of both, so that the dialog of the model setup shows the questions about a document."""
+	structure = structure_templates.structure(chain_site.file_bytes, chain.then(chain_site.SiteReads()))
+	return (
+		FactProvider(DOCUMENT_PROVIDER, (TRIGGER,), document_facts.FACTS, chain_site.provide),
+		structure,
+		line_accounts.TEMPLATE,
+		*structure_templates.CONTEXT_BLOCKS,
+		*line_accounts.CONTEXT_BLOCKS,
+	)
+
+
 def declarations() -> tuple[object, ...]:
-	return (*intake_declarations(),)
+	return (*intake_declarations(), *question_declarations())
 
 
 def register(registry: Registry) -> None:
