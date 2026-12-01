@@ -2,7 +2,7 @@
 
 [Deutsch](../de/documents.md)
 
-The documents pack (`automatisierungsbote/packs/documents/`) is the chain from a file that arrives in the incoming folder to a purchase invoice. This page describes the first part of it, the intake: the folders, how a file becomes a case, which company and which day it belongs to, how files that arrive together are one case, and what happens to a file today. The parts that read a document, apply the fixed rules and book are described where they are built.
+The documents pack (`automatisierungsbote/packs/documents/`) is the chain from a file that arrives in the incoming folder to a purchase invoice. This page describes the intake (the folders, how a file becomes a case, which company and which day it belongs to, how files that arrive together are one case, and what happens to a file today) and how the readings of a document are settled into a record. The parts that apply the fixed rules and book are described where they are built.
 
 The pack is called "Documents" ("Belege" in German). It is registered in `packs/documents/__init__.py`, which names what each part of the chain declares in one function (`intake_declarations` for the intake), so that a part is added by naming its function in `declarations`. Today it declares the trigger `documents.file_received` and the fact provider `documents.intake`; it declares no template, action, check or rule yet.
 
@@ -86,3 +86,70 @@ The list of Purchase Invoices has the action **Upload Documents**. Its dialog as
 ## The e-mail path
 
 An e-mail account for documents is not named or approved yet, and the app does not read mail. The seam it leaves is the bundle: the attachments of one e-mail are one bundle, so whatever collects them stores them in one sub-folder of the folder of the company, in one transaction, exactly as the upload does (`documents_upload.upload_documents` shows how), and the rest of the chain needs no change. The lead of such a bundle is its first attachment.
+
+## Readings and the consensus
+
+A document is read twice, from its text layer and from its page images, and the two readings are settled into one record. The pack asks the question once: `structure(load)` in `structure_templates.py` is the template `documents.structure` (version 1) with a text reading and a reading of the page images, `core_fields` from the structure definition, and the answer of `schema.record()`. The engine asks every reading of the model of the company and, where the company names a second one, of the second as well ([Model steps](model-steps.md#readings-and-a-second-model)). A file without a text layer has no text reading, so the template is not asked and the file stays with a person. The two single-reading templates, `documents.structure_text` and `documents.structure_pages`, stay as the parts the readings are made of; the pack declares `documents.structure`.
+
+### What the engine does and what the consensus does
+
+The engine settles the answers of one template, field by field: silence does not contradict a value, lists are compared entry by entry, and the settled answer takes the first value any reading gives. It compares what it is given exactly. So the template names to the engine only the fields whose text the instruction fixes (`consensus.ENGINE_FIELDS`: the document type, the issue date, the currency and the kind of the addressee); a reading that disagrees there is `readings_disagree` before anything else.
+
+The rest is `consensus.py`, a module without Frappe that calls the engine's own function, `readings.settle`, so that the comparison is not written twice. What it adds is what a booking needs and a single question does not know. It first brings each reading to a canonical form: amounts to the cent without sign, rates without trailing zeros, identifiers and IBANs without blanks and punctuation, units to their group (`H87`, `EA` and `Stk` are one), names without case, accents and punctuation, the rows of the VAT breakdown in the order of their rates. The names of one party that contain each other (or are at least 92 % alike) are made one. Then `settle` compares the canonical readings in `CORE_FIELDS`: type, number, date, currency, the number of the preceding invoice, seller and buyer (name, VAT ID, tax number), the kind of the addressee, the debited account and mandate, the four totals and the VAT breakdown. A street, a reference, a note or an exemption wording never unsettles a document.
+
+`settle_document(readings, reference, einvoice=None, bundle_hold=None)` takes the valid answers of the readings as the engine records them (`Given(label, facts)` with the labels `text`, `pages`, and `text#2`, `pages#2` for a second model; `given_of` makes one from a structure and `structure_of` turns facts back into one), the day the document is judged on, the structure of the e-invoice where the bundle has one and the `bundle_hold` of the intake. The result is a `Consensus` in one of four states.
+
+| State | Meaning |
+|---|---|
+| `settled` | Core and lines are settled. `structure` is the record of the document. |
+| `settled_without_lines` | Core, totals and VAT breakdown are settled, the lines are not ([below](#settled-without-lines)). |
+| `held` | The document is held for a reason that is no question of agreement. |
+| `not_settled` | The readings do not settle the document. |
+
+### The rules
+
+- **A reading that fails its checks is not usable** (`reading_checks`: the amounts are numbers, the lines add up, base times rate is the tax, net plus VAT is the gross total, the IBANs and VAT IDs are well formed, the dates are plausible, the further documents are counted). A reading that fails only the checks of its lines is used without them and the observation `reading_lines_dropped` says so.
+- **Rule A.** At least one usable text reading and one usable reading of the page images, none of which contradicts another in a core field. Otherwise `no_reading`, `readings_unusable` (with the codes of the failed checks per reading), `reading_kind_missing` (which kind) or `readings_disagree` (which readings differ in which field, as the engine words it). With a second model all four readings must agree.
+- **Confirmed values.** A money or identity value (number, date, the seller's VAT ID or else tax number, the four totals, the debited account, the kind of the addressee, the VAT breakdown) that only one kind of reading gives is not confirmed: `core_field_weak` with the field. Another core value needs two readings. A value a booking cannot do without (number, date, net and gross total, seller name) that no reading gives is `core_field_missing`. A value no reading gives and a booking does without is silent. The settled document must itself pass its checks, or it is `settled_checks_failed`.
+- **The e-invoice is the data where there is one**, standalone or embedded in a PDF. Its own checks must pass, or the bundle is held with `xml_unreadable` and the codes of the failed checks; an XML is never treated as absent. Readings are then not needed. What the page says differently is an observation (`page_differs_from_xml`, the field and the reading), not an error, with one exception: when the page readings agree with each other (a text and an image reading, none contradicting) and contradict the e-invoice in the number, the date or one of the totals, the document is held with `xml_differs_from_page` and the fields.
+- **The payment method.** A printed direct-debit statement wins over the code of the e-invoice, and over a reading without one. A reading counts as printing it when it says `direct_debit` and prints the statement, the debited account or the mandate. The result is `direct_debit` and the record names the override (`overrides`, `payment_means_from_statement`).
+- **Accounts.** An account only one kind of reading prints is dropped, with the observation `account_unconfirmed`; it never blocks.
+- **Several documents in one file** hold the document with `several_documents_in_file`; the count is the largest any reading gives, and the reading that lists the most gives their kind, pages, number and total. Readings that are not usable count as well. A **bundle hold** of the intake (`xml_unreadable`, `bundle_too_large`) is the reason, before any other.
+
+### Representation differences
+
+The same fact written differently is no contradiction. Values are compared in the canonical form above. Lines are compared by quantity, unit price, net amount and VAT rate only; a quantity and a price whose product is the net amount stand aside for the net amount, so that a price per hundred and a price per piece are one fact; the unit, the position, the names and the descriptions are not compared. A line that one reading prints and another prints as a charge in the totals block (the net amount equals `totals.charges` and takes the readings to the same number of lines) is taken out of the reading that prints it as a line, and the observation `charge_printed_in_totals` says so; where the charge fits more than one line, nothing is guessed. The same pairing applies between the page and an e-invoice.
+
+### Settled without lines
+
+A document is not stuck only because of its lines. When the core, the totals and the VAT breakdown are settled and the lines are not (`lines_missing`: no reading has lines; `lines_not_confirmed`: only one kind has them; `lines_disagree`: the readings contradict each other in a line; `lines_checks_failed`: the settled lines do not add up to the totals), the state is `settled_without_lines`: the record has no lines, `reason` is the reason of the lines, and `rate_lines` holds one `RateLine(category, rate, net, tax)` per row of the VAT breakdown (for a document without VAT and with equal net and gross total, one line at rate 0). A later draft can book one line per tax rate and mark it as made from the totals. Where even that is impossible, the document is `not_settled` with `no_rate_lines`.
+
+## The record
+
+`record.py` makes the settled document and how it came about a JSON attachment of the case. `build(consensus, bundle_files)` makes the record as plain values, `dump` writes it as canonical JSON (sorted keys, no blanks), `load` reads one back and refuses a text that is no record of this layout, and `write(consensus, store, bundle_files)` hands the name `document-record.json` and the bytes to the `store(name, content)` of the caller, which attaches them as a private file. A record holds:
+
+- `format` (the layout, 1), `state`, `settled`, `lines_settled` and `reason` (`code`, `detail`);
+- `document`: the settled structure of `schema.py`, or none;
+- `data_source` (`einvoice` or `readings`), `einvoice_fields` (the fields that came from the e-invoice) and `overrides` (the fields that came from elsewhere, such as `payment.means`);
+- `readings`: for each reading its label, whether it was usable, the codes of the core checks it failed and whether its lines were left out, never its values;
+- `observations`, `rate_lines`, `further_documents` and `further`, and `bundle_files` as the intake recorded them.
+
+No reason and no observation carries a value of the document, only codes, fields and reading labels.
+
+## Facts of a consensus
+
+`facts.py` declares the scalar facts of a consensus for conditions (`FACTS`) and gives their values (`facts(consensus)`). A value the document does not give is empty, and so is every value of a document that is not settled.
+
+| Fact | Meaning |
+|---|---|
+| `reading_settled`, `lines_settled` | Whether the document is settled, and whether its lines are. |
+| `reading_state`, `reading_reason` | The state and the reason code. |
+| `document_type`, `document_number`, `document_date`, `document_currency` | The type, number, issue date and currency. |
+| `total_net`, `total_vat`, `total_gross` | The totals. |
+| `seller_name`, `seller_vat_id`, `seller_tax_number` | The identity of the seller. |
+| `addressee_kind`, `payment_means` | Who the document is addressed to and how it is paid. |
+| `further_documents` | How many further documents the file holds. |
+| `einvoice_present` | Whether the data are an e-invoice. |
+| `observation_count` | How many observations the consensus recorded. |
+
+The pack registers no provider for these facts. A consensus is made from the readings a decision has recorded, which no provider sees before the evaluation, so an action that settles the readings and writes the record calls `facts` and adds the result to the facts of the case.
