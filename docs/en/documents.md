@@ -153,3 +153,74 @@ No reason and no observation carries a value of the document, only codes, fields
 | `observation_count` | How many observations the consensus recorded. |
 
 The pack registers no provider for these facts. A consensus is made from the readings a decision has recorded, which no provider sees before the evaluation, so an action that settles the readings and writes the record calls `facts` and adds the result to the facts of the case.
+
+## Account per line
+
+`line_accounts.py` is the model step that assigns an account to each line of a settled document and names the tax case of the document: the prompt template `documents.line_accounts` (version 1). It books nothing. Its result is a structure of lines, `Assignment`, that a later action turns into a draft invoice. The template reads text only (one text reading, no images) and is declared as a value; the pack does not register it yet (see [What is still missing](#what-is-still-missing)).
+
+### What is decided before the model is asked
+
+The fixed rules of `fixed_rules.py` run first: who the addressee is, the seat of the issuer and with it the tax case or the tax cases the model may choose among (including `third_country_goods`), the lines that are devices of the ministry list (fixed assets with a useful life of one year whatever the amount) and the limit of 800 EUR net per piece for any other durable good. A document they hold (the addressee is not the company, the seat is unclear, the VAT is unreadable) is not asked and is held with the reason of the rule. A document that is not settled is not asked either.
+
+### The request
+
+The request is the fixed task, the guidance, the rule sheet and one marked data block. The template declares its pieces as context blocks (`CONTEXT_BLOCKS`), each made by one function: the rule sheet, which an operator can switch off, the lines, the fixed decisions and the chart, which cannot be switched off, and the rest, on by default. An operator's text extends or replaces the guidance, never the task. A test holds the request of the default setup to a golden text. Whatever a third party wrote is only ever a JSON string inside the block.
+
+| Block | What it holds |
+|---|---|
+| `document_summary` | Type, number, date, currency, whether the lines are settled, the totals, the VAT rows and the first four notes. |
+| `seller_party` | The seller as printed, whether the master data know it (`new seller` if not), and the kind of addressee. |
+| `line_items` (required) | Each line with its name, description, quantity, unit, list price (`unit_net_price`), allowance, charge, net amount and VAT rate apart, marked `fixed` for a device and `not_settled` for a line that does not add up. |
+| `supplier_history` | The latest 14 earlier lines of the supplier strictly before the date of the document, each as `date \| text \| account \| tax case \| net`. |
+| `company_history` | How the company booked before: the 30 most used groups of account and tax case, with the count and the latest texts as examples. |
+| `tax_decision` (required) | The tax case when it is fixed, or the cases to choose among, why, and what each case means. |
+| `account_chart` (required) | The accounts the model may choose from, with the names the company gave them. |
+
+By default the chart is limited to the postable expense accounts of the classes 3 and 4 and the fixed asset accounts 0010 to 0499, the numbering of the German standard chart SKR03. `ChartLimits` makes both a parameter, so that another chart offers its own range, or all of its postable expense accounts.
+
+The request has the limits 32000 output tokens and 600 seconds: a model that reasons first needs far more than its answer.
+
+### The answer
+
+The answer is a tolerant record: the tax case (one of the values the rules allow, or `unknown`), a reason, and one entry per line with `line`, `account` (the key of an offered account: its number, or its name where it has none; empty holds the line), `asset` (`yes`, `no` or `unknown`: whether the line is a durable movable good; only the asset rule needs it) and a reason. A number given for a text and a word outside a closed list are repaired and recorded; every other deviation is no valid answer.
+
+### Fixed rules after the answer
+
+`apply_answer` applies the fixed rules to the answer again. An answer that contradicts them is held with the reason of the rule and nothing is booked from it:
+
+- a tax case the rules do not allow, `unknown` or no tax case (`tax_case_contradicts_rule`, `answer_unknown`);
+- goods of a foreign seller that prints domestic VAT, unless the answer is the domestic case and the invoice names a domestic tax number or VAT ID (`foreign_goods_domestic_vat`);
+- an asset account on a line that is an expense, or an expense account on a line that is a fixed asset, by the asset rule with the flag of the answer (`asset_rule_contradicted`); a durable good without a price to apply the limit to is held (`asset_value_unknown`). The line that contradicts is held with the same code.
+
+A line is held, without holding the document, when its entry names no account (`line_no_account`), names one that was not offered (`line_account_not_offered`), is missing (`line_not_answered`), is given twice with different accounts (`line_answered_twice`) or does not add up (`line_not_settled`). The codes are part of the public contract.
+
+### Line discounts
+
+A line keeps what it prints apart: the list price (`price_list_rate`), the allowance, the charge and the net amount are separate values of `BookedLine`, and no allowance is folded into an amount. `line_check` tests quantity times price, less the allowance and plus the charge, against the net amount within two cents. A line that fails it is not settled: its account is held and `lines_settled` is false. Nothing is guessed: where the reading gives no allowance although quantity times price differs from the net amount, the line fails and a person decides. A line without a price or a net amount cannot be checked and is not marked. The instruction tells the model that a line that prints a list price and a discount shows both.
+
+### A document settled without lines
+
+For a document that is settled without lines (the totals and the VAT breakdown are settled, the lines are not) the question has one line per tax rate, named `Total at VAT rate <rate> %`, with the net amount of the rate; the request says that the lines are not settled. These lines are not devices, carry no quantity and cannot be checked; a durable good among them is held because the limit needs a price per piece. Their `lines_settled` is false, so a rule that asks for settled lines never lets such a document pass.
+
+### The rule sheet
+
+`rule_sheet.py` holds the guidance of the template: sixteen rules of tax and accounting, each marked `FIXED` (the program decided it and checks the answer) or `MODEL` (the model decides using the rule), with the statutes and guidance they rest on (UStG, UStAE, UStDV, VersStG, EStG, HGB and the letter of the Federal Ministry of Finance of 22 February 2022 on computer hardware). A rule of law names its statute or guidance; the two rules that rest on practice (the usual account of a supplier, conversion differences) say "practice of the company's books". The sheet states the seat of the issuer as the fixed rules decide it (the printed address; a VAT ID of another region than the address holds the document) and names both values for goods and services of a seller outside the EU that prints German VAT (`third_country_rc` and `third_country_goods`); a test derives every tax case the fixed rules can offer and asserts that the sheet or the instruction explains each. The sheet has a version, `sheet-2026-12-02-c`; a change of its text is a new version, and a test pins the version together with the SHA-256 of the text. The request names the version as the fact `rule_sheet_version`.
+
+The sheet is the block `rule_sheet` (`SHEET_BLOCK`), on by default, so that an operator can tick it off for the question.
+
+### Gate facts
+
+`apply_answer` returns the facts a rule may test. A starter rule that expresses the production gate asks for the majority account, the tax case of the latest earlier lines and a settled reading: `account_is_majority` and `tax_case_is_latest` and `reading_settled`.
+
+| Fact | Meaning |
+|---|---|
+| `account_is_majority` | Every chosen account is the supplier's majority account (`history.majority_account`: at least two thirds of at least two earlier lines). False with a held line, with a tied history and for a supplier split over accounts that has no majority. |
+| `tax_case_is_latest` | The tax case is the tax case of the supplier's latest earlier day (`history.latest_tax_case`), compared through the tax template of each case. False where that day has two cases, and without history. |
+| `fixed_rules_respected` | Neither the rules before nor the check after held the document. |
+| `lines_held` | The number of lines that are held. |
+| `supplier_new` | The supplier has fewer than two earlier lines before the date of the document. |
+| `reading_settled`, `lines_settled` | From the consensus (see above); `lines_settled` is false too when a line does not add up. |
+
+### What is still missing
+
+The pack does not register the template, its blocks or the facts: registering a template needs the fact provider that declares the facts it names, and that provider needs the reads of the site. What an action of the next package provides: the fact provider with `FACTS`; the company-wide read of earlier lines (`documents_site.booked_lines` reads one supplier); the chart with the root types of the accounts; the tax template each tax case is booked with; the supplier of the master data; the German texts of the facts and the sentences of the reason codes; and the function that loads the bytes of a file. The action builds the facts with `request_facts`, reads the answer with `answer_of` and decides with `apply_answer`.
