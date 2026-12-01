@@ -148,7 +148,7 @@ The effective mode is the mode of the matching rule. The master switch caps auto
 
 ## Decision record
 
-A decision is the immutable value of one evaluation of one case. It holds the subject (document type and name), the generation of the evaluation, the outcome, the effective mode and whether it is executed, the rules it rests on with key, version and hash, the facts used, the check results with their reasons, the preview of the action, and for a model step the call as it happened: template and version, model, facts sent, raw answer, whether the answer was valid, the duration, the kind of the question with its allowed answers and the limits of the call, and the facts a valid answer added.
+A decision is the immutable value of one evaluation of one case. It holds the subject (document type and name), the generation of the evaluation, the outcome, the effective mode and whether it is executed, the rules it rests on with key, version and hash, the facts used, the check results with their reasons, the preview of the action, and for a model step the call as it happened: template and version, model, facts sent, raw answer, the readings, whether the answer was valid, the duration, the kind of the question with its allowed answers and the limits of the call, and the facts a valid answer added.
 
 - Its canonical JSON is what is stored, and its SHA-256 identifies it.
 - Its duplicate key `<document type>:<name>:<generation>` allows one decision per subject and generation.
@@ -156,7 +156,7 @@ A decision is the immutable value of one evaluation of one case. It holds the su
 
 ## Hit-rate gate
 
-The gate decides whether a rule version may go from shadow to automatic. It reads plain records of shadow decisions: the subject they belong to (the rule key and hash, and for a model step the template, its version and the model), the time of the decision, whether the checks passed, and whether what the rule would have done agreed with what a person finally did. It counts only records of exactly that subject whose checks passed, apart from the checks that only decide whether a person confirms, and which a person has handled; a change of the rule, the template or the model is another subject and starts from zero. Two rules with the same content, such as the same rule under two keys or in two companies, share the hash but not the key, so each needs its own evidence.
+The gate decides whether a rule version may go from shadow to automatic. It reads plain records of shadow decisions: the subject they belong to (the rule key and hash, and for a model step the template, its version and the set of models, each by title and model id), the time of the decision, whether the checks passed, and whether what the rule would have done agreed with what a person finally did. It counts only records of exactly that subject whose checks passed, apart from the checks that only decide whether a person confirms, and which a person has handled; a change of the rule, the template or the model is another subject and starts from zero. Two rules with the same content, such as the same rule under two keys or in two companies, share the hash but not the key, so each needs its own evidence.
 
 | Parameter | Deterministic rule | Rule with a model step |
 |---|---|---|

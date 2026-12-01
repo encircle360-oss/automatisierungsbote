@@ -74,11 +74,29 @@ The decision keeps the text that came back in either case, as the raw answer.
 In the evaluation job, after the conditions of every released rule:
 
 - A rule with a model step yields to every rule without one whose conditions match: it takes no part in the case, and the decision names it with the reason `model_step_yields`. So a rule with a model step is a fallback for what no deterministic rule takes.
-- The model is asked for exactly one rule with a model step: the one whose conditions match on known facts, or, when none matches, the one whose conditions are unknown only because they test the facts its answer adds. It is never asked for a rule that does not match, when several rules match, or more than once for one decision. A job for an evaluation that has a decision already records nothing and asks nothing.
+- The model is asked for exactly one rule with a model step: the one whose conditions match on known facts, or, when none matches, the one whose conditions are unknown only because they test the facts its answer adds. It is never asked for a rule that does not match, when several rules match, or again for one decision: it is asked once for each reading and each model ([Readings and a second model](#readings-and-a-second-model)). A job for an evaluation that has a decision already records nothing and asks nothing.
 - It is not asked when the settings of the company do not allow model steps, nor while a fact the template requires is unknown or empty.
 - It is asked in the mode Shadow too, because shadow decisions measure what a rule with its model step would do.
 
 With a valid answer the conditions of a rule that test the answer are evaluated again; then the action builds its preview and the checks run. Without a valid answer the case is at most a proposal with the reason, or a candidate when the conditions test the answer.
+
+## Readings and a second model
+
+A template declares its readings: named variants of its request, at most four. The question of a bank row has one, a text reading, which is what a template without a declaration has; a question about a document has a text reading and a reading of the page images. The engine asks every reading of the first model and, when the settings of the company name a Second Model, of the second as well, one call after the other. The readings are independent: no answer enters the request of another, and all of them send the same facts.
+
+A template declares them with `readings=(Reading("text"), Reading("image", render_pages, images=True))`: a plain name, optionally its own `render(facts)` for the request, and `images=True` for a reading whose request carries the images of the template (`images=` of the template); a text reading carries none. A template with images and no declared readings sends them in its one reading. A change of the readings is a change of what is asked, so it is a new version of the template. `core_fields=(...)` names, for an extraction or a record, the fields that count for the agreement below; a difference in another field does not unsettle the answer.
+
+An answer is **settled** when every reading of every model gave a valid answer and no two of them contradict each other:
+
+| Models | Readings | Settled when |
+|---|---|---|
+| one | one | the answer is valid (and, for a choice with evidence, the quote is found) |
+| one | several | the readings do not contradict each other in a field that counts |
+| two | one or several | the same, across all readings of both models: two models choosing among candidates must choose the same one |
+
+How two answers are compared is a property of the kind of the answer: a choice and a classification agree when they give the same value; an extraction and a record are compared by field, and a field one reading leaves empty does not contradict a value another gives, while two different values do. Lists are compared entry by entry in the order given, and two lists of different lengths contradict each other unless one of them is empty. The settled answer takes for each field the first value any reading gives.
+
+Otherwise the case is at most a proposal. A reading that is no answer gives its own reason (`model_answer_invalid`, `model_timeout` and so on, with the name of the reading as the detail where there are several), and the asking stops there. Readings that contradict each other give `readings_disagree`; its detail names the readings, such as `text vs image`, or with two models `text#1 vs text#2`, and the fields where they differ.
 
 ## What is sent
 
@@ -93,23 +111,25 @@ Every call is recorded with the decision, in its fields and in its canonical for
 | Field | What it holds |
 |---|---|
 | Prompt Template, Template Version | the template and its version |
-| Model | the Flow Model as `<title> (<model id>)` |
+| Model | the Flow Model as `<title> (<model id>)`; with a second model both, in alphabetical order, joined by ` + ` |
 | Facts Sent | exactly the facts that were sent, as canonical JSON |
-| Raw Answer | the text the model answered, verbatim, also when it holds markup and also when it was cut at the length limit or came too late; the form shows it escaped |
+| Raw Answer | the text the model answered, verbatim, also when it holds markup and also when it was cut at the length limit or came too late; the form shows it escaped. With several readings, that of the first |
 | Model Answer | Valid or No Answer |
-| Duration in Milliseconds | the duration of the call |
+| Duration in Milliseconds | the duration of the call; with several, the sum |
 
 The canonical form of the decision also holds the kind of the question with its allowed values or fields and the limits of the call, and the facts a valid answer added; the facts used of the decision hold those facts too. Verify checks all of it against the digest.
 
-The stored answer is authoritative and is never asked again or read again. Confirm runs the checks again on the stored facts with the stored answer; Change builds the action anew from the stored facts with the person's own values; neither asks the model. A new answer needs a new evaluation, which is a new decision.
+The canonical form holds every reading that was asked as a list, `readings`, in the order they were asked: the name of the reading, the model by title and model id, the duration, whether it was a valid answer or the reason it was none, the raw answer, and for a tolerant record the repairs. There is no child table; the form of the decision shows the list as a table. A reading that was asked and failed is recorded too, and a reading that was not asked, because an earlier one failed, is not.
+
+The stored answer is authoritative and is never asked again. An evaluation of the same document that follows a decision, such as Evaluate Again, the evaluation after a change of mode and the second look of the sweep, uses a reading of that decision again, reading its stored text, instead of asking, when the template, its version, the facts sent, the model and the name of the reading are the same and the reading was a valid answer or was read as none; a reading that failed for a reason that may pass, such as a timeout, is asked again, and the sweep, which never asks, leaves such a case to a person. Confirm runs the checks again on the stored facts with the stored answer; Change builds the action anew from the stored facts with the person's own values; neither asks the model. A new answer needs a new evaluation, which is a new decision.
 
 ## Automatic execution
 
-A rule with a model step is executed without a person only in the mode Automatic, which it reaches only from Shadow through the hit-rate gate with the defaults of a model step: at least 50 shadow decisions whose checks passed and which a person has handled, over at least one calendar month, at least 98 % of them agreeing, and none of the last 50 disagreeing ([Rule model](rules.md#hit-rate-gate)). The gate counts the decisions of exactly the rule version, the template version and the model as it is recorded, by title and model id: another rule version, another template version, another Flow Model or another model id behind the same Flow Model starts from zero. A shadow decision without a valid answer is not counted, because such a case is never executed. In Automatic too, a case without a valid answer stays a proposal.
+A rule with a model step is executed without a person only in the mode Automatic, which it reaches only from Shadow through the hit-rate gate with the defaults of a model step: at least 50 shadow decisions whose checks passed and which a person has handled, over at least one calendar month, at least 98 % of them agreeing, and none of the last 50 disagreeing ([Rule model](rules.md#hit-rate-gate)). The gate counts the decisions of exactly the rule version, the template version and the set of models as it is recorded, each by title and model id: another rule version, another template version, another Flow Model, another model id behind the same Flow Model, a second model or none any more starts from zero. A company with one model is counted exactly as it was before it could name a second, so a rule that reached Automatic keeps its evidence; and a rule that is already Automatic keeps running when the set of models changes, because the gate is asked when the mode changes, not on each evaluation. A shadow decision without a valid answer is not counted, because such a case is never executed. In Automatic too, a case without a valid answer stays a proposal.
 
 ## Configuration
 
-Models are configured in Frappe's Flow module, with its DocTypes Flow Provider and Flow Model; the app adds no DocType for them. In Automation Company Settings, Allow Model Steps turns model steps on for the company and Model names the Flow Model they use ([Operation](operation.md#the-settings-of-a-company)).
+Models are configured in Frappe's Flow module, with its DocTypes Flow Provider and Flow Model; the app adds no DocType for them. In Automation Company Settings, Allow Model Steps turns model steps on for the company and Model names the Flow Model they use, and Second Model, which is optional, a second one that is asked every reading as well: an answer then counts only when both agree ([Operation](operation.md#the-settings-of-a-company)). The second model must be another enabled Flow Model than the first.
 
 When the model is asked, the adapter checks the Flow Model again: it must exist, be enabled and not be meant for embeddings, and when it names roles, the acting user of the company must hold one of them; unlike in Flow itself, the role System Manager opens no model. It takes the key and the base URL of the model, or of its provider, as Flow resolves them, and calls the model in-process with the library Frappe calls models with, as Frappe's own test of a model's connection does. Flow's daemon is not needed, so the call runs inside the background job of the engine. The call has the limits of its template ([Limits of a call](#limits-of-a-call)) and no retry; it asks for a structured output, as a JSON schema where the model takes one and otherwise as a JSON object, and the library drops what a model does not take. It sets no temperature, so the model's own default applies unless the Flow Model's extra params set one: some models take no temperature but their default, or none at all. A temperature set in the extra params is sent only where the library lists the temperature among the parameters of the model; where the library lists the parameters of the model without it, the temperature is left out, and where the library does not know the model, it is sent as set. A record is asked as a JSON object, never as a schema. An operator who wants a fixed temperature sets it in the extra params of a Flow Model whose model takes it; a model that refuses the temperature set there gives no answer, with the reason `model_provider_error`. The extra params of the Flow Model are passed on, but never the model, the messages, the token limit, the timeout, the retries, the key, the base URL or the output format.
 
@@ -137,6 +157,7 @@ A decision without a valid answer names the reason `model_no_answer` and one of 
 | `model_provider_error` | the call failed, or the model answered without text |
 | `model_call_failed` | the adapter itself failed |
 | `model_answer_invalid` | the answer is no valid answer; the detail names the problem |
+| `readings_disagree` | the readings do not settle the answer; the detail names the readings and the fields that differ |
 
 ## How a pack adds a template
 

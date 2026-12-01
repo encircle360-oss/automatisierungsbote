@@ -81,7 +81,7 @@ A decision is the log of one evaluation of one document, as the core decides it 
 | Rule, Rule Key, Version, Content Hash | the rule version the decision rests on, when it rests on exactly one |
 | Result Type, Result Document | the document the executed action created |
 | Facts Used, Check Results, Preview, Reasons | the facts, the result of each check with its reason code and detail, what the action would do, and the reasons of the outcome |
-| Prompt Template, Template Version, Model, Model Answer, Duration in Milliseconds, Facts Sent, Raw Answer | the model call, for a rule with a model step: the template and its version, the model by title and model id, whether the answer was valid, the duration, the facts sent and the raw answer as it came ([Model steps](model-steps.md#what-is-recorded)) |
+| Prompt Template, Template Version, Model, Model Answer, Duration in Milliseconds, Facts Sent, Raw Answer | the model call, for a rule with a model step: the template and its version, the model by title and model id (both, joined by ` + `, with a second model), whether the answer was valid, the duration, the facts sent and the raw answer as it came ([Model steps](model-steps.md#what-is-recorded)). The canonical form also lists every reading with its model, duration, validity or reason, raw answer and repairs, and the form shows them as a table |
 | Handling, Reviewed By, Reviewed At, Own Values, Reason for the Review | whether a person confirmed, changed or rejected the decision, who and when, the values the person chose, and the reason of a rejection; for a confirmation or a change, what the person confirmed despite and what the confirmation created, as JSON: `{"despite": [{"check", "code", "detail", "text"}], "remedied": [{"check", "doctype", "name"}]}`, the text being the sentence the person read |
 | Undone By, Undone At, Reason for the Undo | who took an executed decision back, when and why; for a decision by hand, who undid its voucher where it was posted |
 | Shadow Agreement, Compared At, Basis of the Comparison, Compared Document Type, Compared Document | for a decision in shadow, whether what the rule would have done agreed with what was done, when that was found, on what basis and against which document |
@@ -135,10 +135,11 @@ One document per company, named by the company.
 | Allow Automatic Execution | the master switch: while it is off, every rule of the company goes at most as far as a proposal |
 | Acting User | the user under whose name the app creates documents; the field offers only the users who may act |
 | Allow Model Steps, Model | whether rules with a model step may be released, and the Flow Model they use, picked from the list of the site's models |
+| Second Model | optional: a second Flow Model that is asked every reading as well, so that an answer counts only when both models agree; empty means one model ([Model steps](model-steps.md#readings-and-a-second-model)) |
 
 Evaluating documents needs an acting user and the day from which documents are evaluated. The acting user is an enabled system user with the role Automatisierungsbote; the Administrator and the Guest are refused. The acting user is checked again each time the app acts, so a user who was disabled or lost the role since the settings were saved no longer acts.
 
-The model is a Flow Model of Frappe's Flow module that is enabled and not meant for embeddings. The field Model lists these as soon as it is shown, on a new document as well; when the site has none, its description says so. On a site whose Frappe has no Flow module, the app installs and works as before, but model steps cannot be allowed and no model can be chosen.
+The model, and the second model, is a Flow Model of Frappe's Flow module that is enabled and not meant for embeddings; the second must be another one than the first, and needs the first. The fields Model and Second Model list these as soon as it is shown, on a new document as well; when the site has none, its description says so. On a site whose Frappe has no Flow module, the app installs and works as before, but model steps cannot be allowed and no model can be chosen.
 
 ## Who may do what
 

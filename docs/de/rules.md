@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 05d8df4103e1d237a14e00e7870c1e191d54627ec252efeeca2eb9cd51cbdb05 -->
+<!-- translated from docs/en/rules.md sha256 310b0cbe0c8a296b019f3a9e2671e1e06811e61ca5462a9d95b57dfd9f5170d5 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -149,7 +149,7 @@ Der wirksame Modus ist der Modus der zutreffenden Regel. Der Hauptschalter begre
 
 ## Entscheidungsdatensatz
 
-Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Sie enthält den Gegenstand (Dokumenttyp und Name), die Generation der Auswertung, das Ergebnis, den wirksamen Modus und ob ausgeführt wird, die Regeln, auf denen sie beruht, mit Schlüssel, Version und Hash, die verwendeten Fakten, die Prüfergebnisse mit ihren Gründen, die Vorschau der Aktion und für einen Modellschritt den Aufruf, wie er geschah: Vorlage und Version, Modell, gesendete Fakten, Rohantwort, ob die Antwort gültig war, die Dauer, die Art der Frage mit ihren erlaubten Antworten und den Grenzen des Aufrufs und die Fakten, die eine gültige Antwort hinzugefügt hat.
+Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Sie enthält den Gegenstand (Dokumenttyp und Name), die Generation der Auswertung, das Ergebnis, den wirksamen Modus und ob ausgeführt wird, die Regeln, auf denen sie beruht, mit Schlüssel, Version und Hash, die verwendeten Fakten, die Prüfergebnisse mit ihren Gründen, die Vorschau der Aktion und für einen Modellschritt den Aufruf, wie er geschah: Vorlage und Version, Modell, gesendete Fakten, Rohantwort, die Lesungen, ob die Antwort gültig war, die Dauer, die Art der Frage mit ihren erlaubten Antworten und den Grenzen des Aufrufs und die Fakten, die eine gültige Antwort hinzugefügt hat.
 
 - Ihr kanonisches JSON wird gespeichert, und ihr SHA-256 kennzeichnet sie.
 - Ihr Duplikatschlüssel `<Dokumenttyp>:<Name>:<Generation>` erlaubt eine Entscheidung je Gegenstand und Generation.
@@ -157,7 +157,7 @@ Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Si
 
 ## Trefferquoten-Schwelle
 
-Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (Schlüssel und Hash der Regel und für einen Modellschritt die Vorlage, deren Version und das Modell), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt, und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage oder des Modells ist ein anderer Gegenstand und beginnt bei null. Zwei Regeln mit demselben Inhalt, etwa dieselbe Regel unter zwei Schlüsseln oder in zwei Unternehmen, teilen den Hash, nicht aber den Schlüssel, so dass jede ihre eigenen Belege braucht.
+Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (Schlüssel und Hash der Regel und für einen Modellschritt die Vorlage, deren Version und die Menge der Modelle, jedes nach Titel und Modellkennung), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt, und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage oder des Modells ist ein anderer Gegenstand und beginnt bei null. Zwei Regeln mit demselben Inhalt, etwa dieselbe Regel unter zwei Schlüsseln oder in zwei Unternehmen, teilen den Hash, nicht aber den Schlüssel, so dass jede ihre eigenen Belege braucht.
 
 | Parameter | Deterministische Regel | Regel mit Modellschritt |
 |---|---|---|

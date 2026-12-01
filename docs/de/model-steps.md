@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 bd851e1f61769e0f6da2dd0b12ddf4279e3b6e75672d29282e80a4f0b8c95593 -->
+<!-- translated from docs/en/model-steps.md sha256 d921266cda0c4004f9122a6f8bf6a6f7d53c4311a9e9ed36901eab780a92ab0a -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -75,11 +75,29 @@ Die Entscheidung behält in beiden Fällen den Text, der zurückkam, als Rohantw
 Im Auftrag der Auswertung, nach den Bedingungen jeder freigegebenen Regel:
 
 - Eine Regel mit Modellschritt tritt hinter jede Regel ohne Modellschritt zurück, deren Bedingungen zutreffen: Sie nimmt an dem Fall nicht teil, und die Entscheidung nennt sie mit dem Grund `model_step_yields`. Eine Regel mit Modellschritt ist also ein Rückfall für das, was keine deterministische Regel nimmt.
-- Das Modell wird für genau eine Regel mit Modellschritt gefragt: die, deren Bedingungen auf bekannten Fakten zutreffen, oder, wenn keine zutrifft, die, deren Bedingungen nur deshalb unbekannt sind, weil sie die Fakten prüfen, die ihre Antwort hinzufügt. Es wird nie für eine Regel gefragt, die nicht zutrifft, nicht, wenn mehrere Regeln zutreffen, und nicht mehr als einmal für eine Entscheidung. Ein Auftrag für eine Auswertung, die schon eine Entscheidung hat, hält nichts fest und fragt nichts.
+- Das Modell wird für genau eine Regel mit Modellschritt gefragt: die, deren Bedingungen auf bekannten Fakten zutreffen, oder, wenn keine zutrifft, die, deren Bedingungen nur deshalb unbekannt sind, weil sie die Fakten prüfen, die ihre Antwort hinzufügt. Es wird nie für eine Regel gefragt, die nicht zutrifft, nicht, wenn mehrere Regeln zutreffen, und nicht noch einmal für eine Entscheidung: Es wird einmal je Lesung und je Modell gefragt ([Lesungen und ein zweites Modell](#lesungen-und-ein-zweites-modell)). Ein Auftrag für eine Auswertung, die schon eine Entscheidung hat, hält nichts fest und fragt nichts.
 - Es wird nicht gefragt, wenn die Einstellungen des Unternehmens keine Modellschritte erlauben, und nicht, solange ein Fakt, den die Vorlage verlangt, unbekannt oder leer ist.
 - Es wird auch im Modus Schatten gefragt, weil Schattenentscheidungen messen, was eine Regel mit ihrem Modellschritt tun würde.
 
 Mit einer gültigen Antwort werden die Bedingungen einer Regel, die die Antwort prüfen, noch einmal ausgewertet; dann baut die Aktion ihre Vorschau, und die Prüfungen laufen. Ohne gültige Antwort ist der Fall höchstens ein Vorschlag mit dem Grund, oder ein Kandidat, wenn die Bedingungen die Antwort prüfen.
+
+## Lesungen und ein zweites Modell
+
+Eine Vorlage erklärt ihre Lesungen: benannte Varianten ihrer Anfrage, höchstens vier. Die Frage zu einer Bankzeile hat eine, eine Textlesung, und das ist es, was eine Vorlage ohne Erklärung hat; eine Frage zu einem Beleg hat eine Textlesung und eine Lesung der Seitenbilder. Die Maschine fragt jede Lesung beim ersten Modell und, wenn die Einstellungen des Unternehmens ein Zweites Modell nennen, auch beim zweiten, einen Aufruf nach dem anderen. Die Lesungen sind unabhängig: Keine Antwort geht in die Anfrage einer anderen ein, und alle senden dieselben Fakten.
+
+Eine Vorlage erklärt sie mit `readings=(Reading("text"), Reading("image", render_pages, images=True))`: ein schlichter Name, wahlweise eine eigene `render(facts)` für die Anfrage, und `images=True` für eine Lesung, deren Anfrage die Bilder der Vorlage trägt (`images=` der Vorlage); eine Textlesung trägt keine. Eine Vorlage mit Bildern und ohne erklärte Lesungen sendet sie in ihrer einen Lesung. Eine Änderung der Lesungen ist eine Änderung dessen, was gefragt wird, also eine neue Version der Vorlage. `core_fields=(...)` nennt bei einer Extraktion oder einem Datensatz die Felder, die für die Übereinstimmung unten zählen; ein Unterschied in einem anderen Feld macht die Antwort nicht ungesichert.
+
+Eine Antwort ist **gesichert**, wenn jede Lesung jedes Modells eine gültige Antwort gab und keine zwei einander widersprechen:
+
+| Modelle | Lesungen | Gesichert, wenn |
+|---|---|---|
+| eines | eine | die Antwort gültig ist (und bei einer Auswahl mit Belegstelle das Zitat gefunden wird) |
+| eines | mehrere | die Lesungen einander in keinem Feld widersprechen, das zählt |
+| zwei | eine oder mehrere | dasselbe über alle Lesungen beider Modelle: Zwei Modelle, die unter Kandidaten wählen, müssen denselben wählen |
+
+Wie zwei Antworten verglichen werden, ist eine Eigenschaft der Art der Antwort: Eine Auswahl und eine Klassifikation stimmen überein, wenn sie denselben Wert geben; eine Extraktion und ein Datensatz werden je Feld verglichen, und ein Feld, das eine Lesung leer lässt, widerspricht keinem Wert, den eine andere gibt, während zwei verschiedene Werte widersprechen. Listen werden Eintrag für Eintrag in der gegebenen Reihenfolge verglichen, und zwei Listen verschiedener Länge widersprechen einander, außer eine ist leer. Die gesicherte Antwort nimmt für jedes Feld den ersten Wert, den eine Lesung gibt.
+
+Sonst ist der Fall höchstens ein Vorschlag. Eine Lesung, die keine Antwort ist, gibt ihren eigenen Grund (`model_answer_invalid`, `model_timeout` und so weiter, bei mehreren mit dem Namen der Lesung als Detail), und das Fragen endet dort. Lesungen, die einander widersprechen, geben `readings_disagree`; sein Detail nennt die Lesungen, etwa `text vs image`, bei zwei Modellen `text#1 vs text#2`, und die Felder, in denen sie sich unterscheiden.
 
 ## Was gesendet wird
 
@@ -94,23 +112,25 @@ Jeder Aufruf wird mit der Entscheidung festgehalten, in ihren Feldern und in ihr
 | Feld | Was es enthält |
 |---|---|
 | Prompt-Vorlage, Version der Vorlage | die Vorlage und ihre Version |
-| Modell | das Flow Model als `<Titel> (<Modellkennung>)` |
+| Modell | das Flow Model als `<Titel> (<Modellkennung>)`; mit einem zweiten Modell beide, alphabetisch geordnet und mit ` + ` verbunden |
 | Gesendete Fakten | genau die Fakten, die gesendet wurden, als kanonisches JSON |
-| Rohantwort | der Text, den das Modell geantwortet hat, wörtlich, auch wenn er Markup enthält und auch wenn er an der Längengrenze abgeschnitten wurde oder zu spät kam; das Formular zeigt ihn maskiert |
+| Rohantwort | der Text, den das Modell geantwortet hat, wörtlich, auch wenn er Markup enthält und auch wenn er an der Längengrenze abgeschnitten wurde oder zu spät kam; das Formular zeigt ihn maskiert. Bei mehreren Lesungen die der ersten |
 | Antwort des Modells | Gültig oder Keine Antwort |
-| Dauer in Millisekunden | die Dauer des Aufrufs |
+| Dauer in Millisekunden | die Dauer des Aufrufs; bei mehreren die Summe |
 
 Die kanonische Form der Entscheidung enthält außerdem die Art der Frage mit ihren erlaubten Werten oder Feldern und den Grenzen des Aufrufs und die Fakten, die eine gültige Antwort hinzugefügt hat; auch die verwendeten Fakten der Entscheidung enthalten diese Fakten. Überprüfen prüft all das gegen die Prüfsumme.
 
-Die gespeicherte Antwort ist maßgeblich und wird nie noch einmal erfragt oder gelesen. Bestätigen führt die Prüfungen noch einmal auf den gespeicherten Fakten mit der gespeicherten Antwort aus; Ändern baut die Aktion neu aus den gespeicherten Fakten mit den eigenen Werten der Person; keines von beiden fragt das Modell. Eine neue Antwort braucht eine neue Auswertung, also eine neue Entscheidung.
+Die kanonische Form enthält jede Lesung, die gefragt wurde, als Liste, `readings`, in der Reihenfolge, in der gefragt wurde: den Namen der Lesung, das Modell nach Titel und Modellkennung, die Dauer, ob sie eine gültige Antwort war oder den Grund, warum sie keine war, die Rohantwort und bei einem toleranten Datensatz die Reparaturen. Es gibt keine Kindtabelle; das Formular der Entscheidung zeigt die Liste als Tabelle. Eine Lesung, die gefragt wurde und scheiterte, wird auch festgehalten, eine, die nicht gefragt wurde, weil eine frühere scheiterte, nicht.
+
+Die gespeicherte Antwort ist maßgeblich und wird nie noch einmal erfragt. Eine Auswertung desselben Dokuments, die auf eine Entscheidung folgt, etwa Erneut auswerten, die Auswertung nach einem Wechsel des Modus und der zweite Blick des Durchlaufs, nimmt eine Lesung dieser Entscheidung noch einmal, liest ihren gespeicherten Text, statt zu fragen, wenn die Vorlage, ihre Version, die gesendeten Fakten, das Modell und der Name der Lesung dieselben sind und die Lesung eine gültige Antwort war oder als keine gelesen wurde; eine Lesung, die aus einem Grund scheiterte, der vergehen kann, etwa einer Zeitüberschreitung, wird noch einmal gefragt, und der Durchlauf, der nie fragt, überlässt einen solchen Fall einer Person. Bestätigen führt die Prüfungen noch einmal auf den gespeicherten Fakten mit der gespeicherten Antwort aus; Ändern baut die Aktion neu aus den gespeicherten Fakten mit den eigenen Werten der Person; keines von beiden fragt das Modell. Eine neue Antwort braucht eine neue Auswertung, also eine neue Entscheidung.
 
 ## Automatische Ausführung
 
-Eine Regel mit Modellschritt wird ohne Menschen nur im Modus Automatisch ausgeführt, den sie nur aus dem Schatten über die Trefferquoten-Schwelle mit den Vorgaben eines Modellschritts erreicht: mindestens 50 Schattenentscheidungen, deren Prüfungen bestanden sind und die ein Mensch bearbeitet hat, über mindestens einen Kalendermonat, von denen mindestens 98 % übereinstimmen und keine der letzten 50 abweicht ([Regelmodell](rules.md#trefferquoten-schwelle)). Die Schwelle zählt die Entscheidungen genau der Regelversion, der Version der Vorlage und des Modells, wie es festgehalten wird, nach Titel und Modellkennung: eine andere Regelversion, eine andere Version der Vorlage, ein anderes Flow Model oder eine andere Modellkennung hinter demselben Flow Model beginnt bei null. Eine Schattenentscheidung ohne gültige Antwort wird nicht gezählt, weil ein solcher Fall nie ausgeführt wird. Auch im Modus Automatisch bleibt ein Fall ohne gültige Antwort ein Vorschlag.
+Eine Regel mit Modellschritt wird ohne Menschen nur im Modus Automatisch ausgeführt, den sie nur aus dem Schatten über die Trefferquoten-Schwelle mit den Vorgaben eines Modellschritts erreicht: mindestens 50 Schattenentscheidungen, deren Prüfungen bestanden sind und die ein Mensch bearbeitet hat, über mindestens einen Kalendermonat, von denen mindestens 98 % übereinstimmen und keine der letzten 50 abweicht ([Regelmodell](rules.md#trefferquoten-schwelle)). Die Schwelle zählt die Entscheidungen genau der Regelversion, der Version der Vorlage und der Menge der Modelle, wie sie festgehalten wird, jedes nach Titel und Modellkennung: eine andere Regelversion, eine andere Version der Vorlage, ein anderes Flow Model, eine andere Modellkennung hinter demselben Flow Model, ein zweites Modell oder keines mehr beginnt bei null. Ein Unternehmen mit einem Modell wird genau so gezählt wie vorher, bevor es ein zweites nennen konnte; eine Regel, die Automatisch erreicht hat, behält also ihren Nachweis, und eine Regel, die schon Automatisch ist, läuft weiter, wenn sich die Menge der Modelle ändert, weil die Schwelle beim Wechsel des Modus gefragt wird, nicht bei jeder Auswertung. Eine Schattenentscheidung ohne gültige Antwort wird nicht gezählt, weil ein solcher Fall nie ausgeführt wird. Auch im Modus Automatisch bleibt ein Fall ohne gültige Antwort ein Vorschlag.
 
 ## Einrichtung
 
-Modelle werden im Flow-Modul von Frappe eingerichtet, mit dessen DocTypes Flow Provider und Flow Model; die App fügt dafür keinen DocType hinzu. In den Automatisierungs-Einstellungen schaltet Modellschritte erlauben die Modellschritte für das Unternehmen ein, und Modell nennt das Flow Model, das sie verwenden ([Betrieb](operation.md#die-einstellungen-eines-unternehmens)).
+Modelle werden im Flow-Modul von Frappe eingerichtet, mit dessen DocTypes Flow Provider und Flow Model; die App fügt dafür keinen DocType hinzu. In den Automatisierungs-Einstellungen schaltet Modellschritte erlauben die Modellschritte für das Unternehmen ein, und Modell nennt das Flow Model, das sie verwenden, und Zweites Modell, das optional ist, ein zweites, dem jede Lesung ebenfalls gestellt wird: Eine Antwort zählt dann nur, wenn beide übereinstimmen ([Betrieb](operation.md#die-einstellungen-eines-unternehmens)). Das zweite Modell muss ein anderes aktives Flow Model sein als das erste.
 
 Wenn das Modell gefragt wird, prüft der Adapter das Flow Model noch einmal: Es muss existieren, aktiv und nicht für Embeddings gedacht sein, und wenn es Rollen nennt, muss der handelnde Benutzer des Unternehmens eine davon haben; anders als in Flow selbst öffnet die Rolle System Manager kein Modell. Er nimmt den Schlüssel und die Basis-URL des Modells oder seines Anbieters, so wie Flow sie auflöst, und ruft das Modell im Prozess mit der Bibliothek auf, mit der Frappe Modelle aufruft, so wie Frappes eigener Test der Verbindung eines Modells. Der Daemon von Flow wird nicht gebraucht, also läuft der Aufruf im Hintergrundauftrag der Engine. Der Aufruf hat die Grenzen seiner Vorlage ([Grenzen eines Aufrufs](#grenzen-eines-aufrufs)) und keine Wiederholung; er verlangt eine strukturierte Ausgabe, als JSON-Schema, wo das Modell eines nimmt, sonst als JSON-Objekt, und die Bibliothek lässt weg, was ein Modell nicht nimmt. Er setzt keine Temperatur, also gilt die eigene Vorgabe des Modells, sofern die zusätzlichen Parameter des Flow Models keine setzen: Manche Modelle nehmen keine Temperatur außer ihrer Vorgabe oder gar keine. Eine in den zusätzlichen Parametern gesetzte Temperatur wird nur gesendet, wo die Bibliothek die Temperatur unter den Parametern des Modells führt; wo die Bibliothek die Parameter des Modells ohne sie führt, entfällt die Temperatur, und wo die Bibliothek das Modell nicht kennt, wird sie wie gesetzt gesendet. Ein Datensatz wird als JSON-Objekt gefragt, nie als Schema. Wer eine feste Temperatur will, setzt sie in den zusätzlichen Parametern eines Flow Models, dessen Modell sie nimmt; ein Modell, das die dort gesetzte Temperatur ablehnt, gibt keine Antwort, mit dem Grund `model_provider_error`. Die zusätzlichen Parameter des Flow Models werden weitergegeben, nie aber das Modell, die Nachrichten, die Grenze der Tokens, die Zeitgrenze, die Wiederholungen, der Schlüssel, die Basis-URL oder das Format der Ausgabe.
 
@@ -138,6 +158,7 @@ Eine Entscheidung ohne gültige Antwort nennt den Grund `model_no_answer` und ei
 | `model_provider_error` | der Aufruf ist fehlgeschlagen, oder das Modell hat ohne Text geantwortet |
 | `model_call_failed` | der Adapter selbst ist fehlgeschlagen |
 | `model_answer_invalid` | die Antwort ist keine gültige Antwort; das Detail nennt das Problem |
+| `readings_disagree` | die Lesungen sichern die Antwort nicht; das Detail nennt die Lesungen und die Felder, in denen sie sich unterscheiden |
 
 ## Wie ein Paket eine Vorlage hinzufügt
 
