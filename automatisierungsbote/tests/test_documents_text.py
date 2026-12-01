@@ -87,3 +87,7 @@ class TestLayout(TestCase):
 	def test_a_file_encrypted_with_an_owner_password_only_is_read(self):
 		layer = text.read(files.owner_locked(files.pdf([LONG])))
 		self.assertEqual((layer.pages, layer.reason), ((LONG,), ""))
+
+	def test_a_page_that_cannot_be_read_makes_the_file_unreadable(self):
+		with mock.patch.object(text, "_page_text", side_effect=text.pypdfium2.PdfiumError("bad page")):
+			self.assertEqual(text.read(files.pdf([LONG])), ((), text.UNREADABLE_PDF))

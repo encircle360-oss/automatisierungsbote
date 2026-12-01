@@ -17,7 +17,7 @@ def _escape(text: str) -> str:
 Cell = tuple[int, int, str] | tuple[int, int, str, int]
 
 
-def _content(page: "str | list[Cell]") -> bytes:
+def _content(page: str | list[Cell]) -> bytes:
 	"""The content stream of a page: one text, or cells placed at (x, y) and rotated by an angle in degrees."""
 	if isinstance(page, str):
 		return f"BT /F1 12 Tf 72 700 Td ({_escape(page)}) Tj ET".encode() if page else b""
@@ -29,7 +29,7 @@ def _content(page: "str | list[Cell]") -> bytes:
 	return "\n".join(parts).encode()
 
 
-def pdf(pages: "list[str | list[Cell]]", size: tuple[int, int] = (595, 842)) -> bytes:
+def pdf(pages: list[str | list[Cell]], size: tuple[int, int] = (595, 842)) -> bytes:
 	"""A PDF with one page per text or per list of cells; an empty text is a page without a text layer."""
 	objects: list[bytes] = [b"<< /Type /Catalog /Pages 2 0 R >>", b""]
 	kids = []
