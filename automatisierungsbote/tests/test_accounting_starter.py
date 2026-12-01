@@ -1178,3 +1178,16 @@ class OptionalStarterRulesTest(TestCase):
 		rules, _missing = starter_rules(FULL, "ext", {"third_party_money": "not a mapping"})
 		(rule,) = [rule for rule in rules if rule.case == "third_party_money"]
 		self.assertNotIn("account", rule.parameters)
+
+
+class RemarkTest(TestCase):
+	def test_the_remark_of_a_voucher_names_the_row_and_the_app_but_no_key_of_a_rule(self):
+		"""A bookkeeper reads the remark in the books; the voucher links the decision, which names the rule."""
+		from automatisierungsbote.packs.accounting import plans
+
+		for remark in (*starter.REMARKS.values(), plans.DEFAULT_REMARK):
+			with self.subTest(remark=remark):
+				self.assertNotIn("{rule_key}", remark)
+				self.assertNotIn("{rule_version}", remark)
+				self.assertIn("{bank_transaction}", remark)
+				self.assertIn("Automatisierungsbote", remark)

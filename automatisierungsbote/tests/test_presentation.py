@@ -155,7 +155,7 @@ class FeeProposalTest(TestCase):
 			[("Booking date", "2027-01-11"), ("Amount", "7.50 EUR (outgoing)"), ("Bank Account", "giro")],
 		)
 		self.assertEqual(document["rows"][2]["value"]["link"], {"doctype": "Bank Account", "name": "giro"})
-		self.assertEqual(document["unknown"], "Not known: Reference")
+		self.assertEqual(document["unknown"], "Not given in the document: Reference")
 
 	def test_the_voucher_as_a_bookkeeper_writes_it(self):
 		voucher = self.view["proposal"]["voucher"]
@@ -648,7 +648,7 @@ class GenericTest(TestCase):
 			[(item["label"], item["value"]["text"]) for item in view["document"]["rows"]],
 			[("Title", "Invoice RE-1001"), ("Public", "No"), ("Length", "3"), ("answer", "fee")],
 		)
-		self.assertEqual(view["document"]["unknown"], "Not known: Day")
+		self.assertEqual(view["document"]["unknown"], "Not given in the document: Day")
 		voucher = view["proposal"]["voucher"]
 		self.assertEqual(voucher["title"], "Proposed action")
 		self.assertEqual(
