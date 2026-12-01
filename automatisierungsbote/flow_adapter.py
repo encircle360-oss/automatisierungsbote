@@ -15,6 +15,10 @@ the operator set one in the model's extra params, and that one is sent only wher
 a temperature (and where it does not know, as the operator set it). The library drops what else a model does not
 take; the answer is read strictly by the core either way.
 
+A question with images sends them in the user message after the prompt, as the library takes images; a model the
+library knows to take none is not called and gives the reason `model_images_unsupported`, and one it does not know is
+tried.
+
 An answer the service reports as cut at the length limit (the finish reason `length` of its choice, to which the
 library maps each service's own name for it) is no answer with the reason `model_answer_truncated`, and one that
 comes after the timeout is no answer with the reason `model_timeout`; both keep the text that came back for the
@@ -182,8 +186,21 @@ def _temperature_accepted(route: str) -> bool:
 	return supported is None or "temperature" in supported
 
 
+def _vision_accepted(route: str) -> bool:
+	"""Whether the model takes images: no only where the library knows the model and says it does not; a model it
+	does not know is tried, as the operator who set it up expects it to take what the question sends."""
+	import litellm
+
+	try:
+		return bool(litellm.supports_vision(model=route))
+	except Exception:
+		return True
+
+
 def request(resolved: _Resolved, question: Question) -> dict[str, object]:
 	"""The keyword arguments of the call: the extra params of the Flow Model, then what bounds the call."""
+	if question.images and not _vision_accepted(resolved.route):
+		raise _Unavailable("model_images_unsupported", resolved.identity)
 	kwargs: dict[str, object] = {key: value for key, value in resolved.params.items() if key not in FIXED}
 	if "temperature" in kwargs and not _temperature_accepted(resolved.route):
 		del kwargs["temperature"]

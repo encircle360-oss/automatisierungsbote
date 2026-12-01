@@ -57,6 +57,7 @@ from automatisierungsbote.core.questions import (
 	Question,
 	RawAnswer,
 	allowed_values,
+	images_of,
 	read_answer,
 )
 from automatisierungsbote.core.registry import PromptTemplate, Registry, Trigger
@@ -313,6 +314,9 @@ def _question(
 	ok, prompt = _attempt(guard, "prompt", partial(template.render, sent))
 	if not ok or not isinstance(prompt, str) or not prompt.strip():
 		return Reason("model_prompt_failed", "render")
+	images = images_of(template.images, sent)  # type: ignore[arg-type]
+	if images is None:
+		return Reason("model_prompt_failed", "images")
 	return Question(
 		template=template.name,
 		template_version=template.version,
@@ -323,6 +327,8 @@ def _question(
 		fields=fields,
 		max_tokens=template.max_tokens,
 		timeout_seconds=template.timeout_seconds,
+		evidence=answer.evidence if isinstance(answer, Choice) else None,
+		images=images,
 	)
 
 

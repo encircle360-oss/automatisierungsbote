@@ -15,7 +15,7 @@ from frappe.tests import IntegrationTestCase
 
 from automatisierungsbote import flow_adapter
 from automatisierungsbote.core.fact_types import FactType
-from automatisierungsbote.core.questions import Field, Many, Question, QuestionKind, RawAnswer
+from automatisierungsbote.core.questions import Field, Image, Many, Question, QuestionKind, RawAnswer
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import make_flow_model, user
 
@@ -175,6 +175,7 @@ class ContractTest(IntegrationTestCase):
 		self.assertIn("drop_params", inspect.getsource(litellm.completion))
 		self.assertIsInstance(litellm.supports_response_schema(model="custom/example-model-1"), bool)
 		self.assertIsInstance(flow_adapter._temperature_accepted("custom/example-model-1"), bool)
+		self.assertIn("model", inspect.signature(litellm.supports_vision).parameters)
 		self.assertEqual(flow_adapter.CUT, "length")
 
 	def test_the_call_reads_the_text_of_an_answer_without_reaching_a_model(self):
@@ -348,6 +349,43 @@ class AdapterTest(IntegrationTestCase):
 				return_value=unknown if not isinstance(unknown, Exception) else None,
 			):
 				self.assertTrue(flow_adapter._temperature_accepted("example/unknown-model"))
+
+	def test_images_go_into_the_message_of_a_model_that_takes_them(self):
+		name = make_flow_model()
+		page = Image(1, "image/png", b"\x89PNG invented page")
+		asked = question(images=(page,))
+		with mock.patch.object(flow_adapter, "_vision_accepted", return_value=True):
+			raw = self.ask(name, asked)
+		self.assertEqual(raw.failure, "")
+		(request,) = self.transport.requests
+		self.assertEqual(request["messages"], asked.messages())
+		self.assertEqual(request["messages"][1]["content"][1]["image_url"]["url"], page.data_url())
+
+	def test_a_model_that_cannot_take_images_gives_a_reason_and_is_not_called(self):
+		name = make_flow_model()
+		asked = question(images=(Image(1, "image/png", b"\x89PNG invented page"),))
+		with mock.patch.object(flow_adapter, "_vision_accepted", return_value=False):
+			raw = self.ask(name, asked)
+		self.assertEqual((raw.text, raw.failure), ("", "model_images_unsupported"))
+		self.assertEqual(raw.model, f"{name} (custom/example-model-1)")
+		self.assertEqual(self.transport.requests, [])
+		self.assertIn("reason=model_images_unsupported", self.log.lines[0])
+		self.assertNotIn("invented", self.log.lines[0])
+
+	def test_a_question_without_images_never_asks_whether_the_model_takes_them(self):
+		name = make_flow_model()
+		with mock.patch.object(flow_adapter, "_vision_accepted", side_effect=AssertionError):
+			self.assertEqual(self.ask(name).failure, "")
+
+	def test_the_library_decides_what_takes_images_and_an_unknown_model_is_tried(self):
+		import litellm
+
+		with mock.patch.object(litellm, "supports_vision", return_value=True):
+			self.assertTrue(flow_adapter._vision_accepted("example/vision-model"))
+		with mock.patch.object(litellm, "supports_vision", return_value=False):
+			self.assertFalse(flow_adapter._vision_accepted("example/text-model"))
+		with mock.patch.object(litellm, "supports_vision", side_effect=RuntimeError("unknown model")):
+			self.assertTrue(flow_adapter._vision_accepted("example/unknown-model"))
 
 	def test_the_extra_params_of_a_model_apply_but_never_to_what_bounds_the_call(self):
 		name = make_flow_model(
