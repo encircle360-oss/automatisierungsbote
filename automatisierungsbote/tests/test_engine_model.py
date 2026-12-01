@@ -380,7 +380,7 @@ class ByModel:
 		self.requests.append(dict(kwargs))
 		for part, text in self.answers.items():
 			if part in str(kwargs["model"]):
-				return text
+				return flow_adapter.Completion(text)
 		raise AssertionError(f"no answer for {kwargs['model']}")
 
 
