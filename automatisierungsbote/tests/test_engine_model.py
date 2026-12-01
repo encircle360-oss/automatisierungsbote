@@ -9,6 +9,7 @@ A local stub transport stands in for the model: no test reaches a model or any o
 import json
 import logging
 import os
+from datetime import timedelta
 from unittest import mock
 
 import frappe
@@ -144,13 +145,13 @@ class AskTest(ModelStepTestCase):
 	def test_a_timeout_or_an_error_of_the_provider_is_no_answer_with_the_reason(self):
 		self.model_rule("Proposal")
 		for error, failure in (
-			(flow_adapter.ModelTimeout(), "model_timeout"),
-			(RuntimeError(INVENTED_DESCRIPTION), "model_provider_error"),
+			(flow_adapter.ModelTimeout(), ["model_timeout", "model_provider_waiting"]),
+			(RuntimeError(INVENTED_DESCRIPTION), ["model_provider_error"]),
 		):
 			with self.subTest(failure=failure):
 				self.stub(StubTransport(error=error))
 				doc = self.decision(self.evaluate(transaction()))
-				self.assertEqual(codes(doc), ["model_no_answer", failure])
+				self.assertEqual(codes(doc), ["model_no_answer", *failure])
 				self.assertEqual(
 					(doc.model_answer, doc.raw_answer or "", doc.model), ("No Answer", "", self.identity)
 				)
@@ -529,3 +530,101 @@ class UnprovenModelsTest(ModelStepTestCase):
 			self.evaluate(transaction())
 		statistics = reports._statistics(COMPANY, [made.name])
 		self.assertEqual(statistics[made.name]["held"], 2)
+
+
+class Unreachable(Exception):
+	"""What a provider that cannot be reached raises, by the status of its answer: unavailable, rate limited."""
+
+	def __init__(self, status_code: int = 503):
+		super().__init__("no available accounts")
+		self.status_code = status_code
+
+
+class Flaky:
+	"""A provider that fails the first `failures` calls with `error` and answers every later one."""
+
+	def __init__(self, failures: int, error: Exception | None = None, text: str = '{"answer": "fee"}'):
+		self.failures, self.error, self.text = failures, error or Unreachable(), text
+		self.requests: list[dict] = []
+
+	def __call__(self, kwargs):
+		self.requests.append(dict(kwargs))
+		if len(self.requests) <= self.failures:
+			raise self.error
+		return flow_adapter.Completion(self.text)
+
+
+class ProviderOutageTest(ModelStepTestCase):
+	"""A provider that cannot be reached for a while: the case waits and the sweep tries it again, with a growing
+	wait and a bounded number of attempts, and once they are spent it is a hold a person sees, which one action tries
+	again for every such case."""
+
+	def setUp(self):
+		super().setUp()
+		self.model_rule("Proposal")
+
+	def later(self, minutes: int):
+		return frappe.utils.now_datetime() + timedelta(minutes=minutes)
+
+	def retried(self, minutes: int) -> list[tuple]:
+		with self.scheduled() as scheduled:
+			engine._retry_provider(COMPANY, now=self.later(minutes))
+		return scheduled
+
+	def test_a_case_waits_for_the_provider_and_is_answered_when_it_is_back(self):
+		transport = self.stub(Flaky(2))
+		name = transaction()
+		first = self.decision(self.evaluate(name))
+		self.assertEqual(
+			codes(first), ["model_no_answer", "model_provider_unavailable", "model_provider_waiting"]
+		)
+		waiting = json.loads(first.reasons)[-1]["detail"]
+		self.assertTrue(waiting.startswith("attempt 1 of 6, next at "))
+		self.assertEqual(self.retried(5), [])
+		self.assertEqual(self.retried(16), [("Bank Transaction", name, 2)])
+		second = self.decision(self.evaluate(name, 2))
+		self.assertTrue(json.loads(second.reasons)[-1]["detail"].startswith("attempt 2 of 6"))
+		self.assertEqual(self.retried(16), [])
+		self.assertEqual(self.retried(31), [("Bank Transaction", name, 3)])
+		third = self.decision(self.evaluate(name, 3))
+		self.assertEqual((third.model_answer, codes(third)), ("Valid", ["mode_proposal"]))
+		self.assertEqual(len(transport.requests), 3)
+		self.assertEqual(self.retried(600), [])
+
+	def test_a_provider_that_never_answers_ends_in_a_hold_that_one_action_tries_again(self):
+		self.stub(Flaky(99, Unreachable(429)))
+		name = transaction()
+		for generation in range(1, 7):
+			doc = self.decision(self.evaluate(name, generation))
+		self.assertEqual(codes(doc)[-1], "model_provider_exhausted")
+		self.assertTrue(json.loads(doc.reasons)[-1]["detail"].startswith("6 attempts, the last at "))
+		self.assertEqual(self.retried(24 * 60), [])
+		with as_user(user("manager")):
+			health = engine.health(COMPANY)
+		self.assertEqual((health["waiting_for_provider"], health["provider_given_up"]), (0, 1))
+		self.assertEqual(health["last_provider_error"]["code"], "model_provider_unavailable")
+		with as_user(user("manager")), self.scheduled() as scheduled:
+			self.assertEqual(engine.retry_model_provider(COMPANY), {"scheduled": 1})
+		self.assertEqual(scheduled, [("Bank Transaction", name, 7)])
+		self.stub(Flaky(0))
+		again = self.decision(self.evaluate(name, 7))
+		self.assertEqual(again.model_answer, "Valid")
+		with as_user(user("reviewer")), self.assertRaises(frappe.PermissionError):
+			engine.retry_model_provider(COMPANY)
+
+	def test_in_a_mixed_batch_only_the_cases_the_provider_failed_wait(self):
+		answered, unreachable, refused = transaction(), transaction(), transaction()
+		self.stub(Flaky(0))
+		self.evaluate(answered)
+		self.stub(Flaky(1))
+		self.evaluate(unreachable)
+		self.stub(StubTransport(error=RuntimeError("refused")))
+		self.evaluate(refused)
+		self.assertEqual(self.retried(16), [("Bank Transaction", unreachable, 2)])
+		with as_user(user("manager")):
+			health = engine.health(COMPANY)
+		self.assertEqual((health["waiting_for_provider"], health["provider_given_up"]), (1, 0))
+		self.assertEqual(health["last_provider_error"]["code"], "model_provider_error")
+		with as_user(user("manager")):
+			swept = engine.run_sweep(COMPANY)
+		self.assertIn("retried", swept)

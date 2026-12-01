@@ -569,6 +569,43 @@ class ServiceTest(IntegrationTestCase):
 		self.assertEqual(service.requests[-1]["temperature"], 0)
 
 
+class TransientTest(IntegrationTestCase):
+	"""Which failures of a provider pass by themselves: it cannot be reached, it is busy or rate limited, it timed out;
+	not a refusal of the request."""
+
+	def test_the_provider_cannot_be_reached_or_is_busy(self):
+		import litellm
+
+		class Status(Exception):
+			def __init__(self, status_code):
+				super().__init__("status")
+				self.status_code = status_code
+
+		for error in (
+			Status(503),
+			Status(502),
+			Status(500),
+			Status(429),
+			Status(408),
+			TimeoutError(),
+			ConnectionError(),
+		):
+			with self.subTest(error=error):
+				self.assertTrue(flow_adapter.transient(error))
+		connection = litellm.APIConnectionError(message="x", llm_provider="custom", model="example-model-1")
+		self.assertTrue(flow_adapter.transient(connection))
+		for error in (
+			Status(400),
+			Status(401),
+			Status(404),
+			RuntimeError("refused"),
+			ValueError(),
+			Status("503"),
+		):
+			with self.subTest(error=error):
+				self.assertFalse(flow_adapter.transient(error))
+
+
 class LogWrittenTest(IntegrationTestCase):
 	"""The lines of the engine and the adapter are information, and the logger of the app writes them whatever the
 	level Frappe gives its loggers by default."""
