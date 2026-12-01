@@ -233,8 +233,8 @@ def _applying(registry: Registry, doc, events, *, check) -> tuple[Trigger, ...]:
 
 def _scope_of(doc, trigger: Trigger) -> tuple[str | None, object]:
 	"""The company and the date of a document as the first trigger that applies names them."""
-	company = doc.get(trigger.company_field)
-	value = doc.get(trigger.date_field)
+	company = trigger.company_in(doc)
+	value = trigger.date_in(doc)
 	try:
 		day = getdate(value) if value else None
 	except Exception:
@@ -598,9 +598,10 @@ def _missed(registry: Registry, company: str, limit: int) -> list[tuple[str, str
 		if query is None:
 			continue
 		table = frappe.qb.DocType(trigger.document_type)
+		if trigger.missed is None:
+			query = query.orderby(table[trigger.date_field])
 		names = (
 			query.select(table.name)
-			.orderby(table[trigger.date_field])
 			.orderby(table.creation)
 			.orderby(table.name)
 			.limit(limit * SCAN_FACTOR)
@@ -666,14 +667,27 @@ def _handed_back(subject_type: str):
 def _missed_query(trigger: Trigger, company: str, start):
 	"""The query of the documents of a trigger and company dated from `start` without a decision, or handed back to
 	the engine by the undo of a decision by hand, and without a failed evaluation in the last day, without its select;
-	None when the document type lacks the fields."""
+	None when the document type lacks the fields. A trigger that names the query of its sweep (`Trigger.missed`)
+	supplies the documents of the company dated from `start` itself; None when that query fails."""
 	if not frappe.db.exists("DocType", trigger.document_type):
 		return None
-	meta = frappe.get_meta(trigger.document_type)
-	if not (meta.has_field(trigger.company_field) and meta.has_field(trigger.date_field)):
-		_log("trigger_fields_missing", trigger=trigger.name)
-		return None
 	table = frappe.qb.DocType(trigger.document_type)
+	if trigger.missed is not None:
+		try:
+			scoped = trigger.missed(company, start)
+		except Exception as error:
+			_log("sweep_failed", company=company, trigger=trigger.name, error=type(error).__name__)
+			return None
+	else:
+		meta = frappe.get_meta(trigger.document_type)
+		if not (meta.has_field(trigger.company_field) and meta.has_field(trigger.date_field)):
+			_log("trigger_fields_missing", trigger=trigger.name)
+			return None
+		scoped = (
+			frappe.qb.from_(table)
+			.where(table[trigger.company_field] == company)
+			.where(table[trigger.date_field] >= start)
+		)
 	decision = frappe.qb.DocType(DECISION)
 	errors = frappe.qb.DocType("Error Log")
 	decided = (
@@ -690,13 +704,9 @@ def _missed_query(trigger: Trigger, company: str, start):
 		.where(errors.reference_name.isnotnull())
 		.where(errors.creation > add_to_date(now_datetime(), days=-1))
 	)
-	query = (
-		frappe.qb.from_(table)
-		.where(table[trigger.company_field] == company)
-		.where(table[trigger.date_field] >= start)
-		.where(table.name.notin(decided) | table.name.isin(_handed_back(trigger.document_type)))
-		.where(table.name.notin(failed))
-	)
+	query = scoped.where(
+		table.name.notin(decided) | table.name.isin(_handed_back(trigger.document_type))
+	).where(table.name.notin(failed))
 	if trigger.event in SUBMITTED:
 		query = query.where(table.docstatus == SUBMITTED[trigger.event])
 	return query

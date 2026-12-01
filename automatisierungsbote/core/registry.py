@@ -246,6 +246,14 @@ class Trigger:
 	fields of the document type that hold its company and its date: the engine evaluates a document only for a
 	company that evaluates documents and only from the day the company's settings name.
 
+	A document type without such fields, such as a File, has its company and its date computed: `company_of(document)`
+	returns the company and `date_of(document)` the date, each instead of reading the field the trigger names. The
+	sweep cannot query what is computed, so such a trigger names `missed(company, start)` too: it returns the query
+	of the pack, built from `frappe.qb.from_(frappe.qb.DocType(document_type))` without a select, for the documents
+	of the company dated from `start`; the engine adds to it the exclusion of the documents that have a decision or
+	failed lately, and the filter and the scope are asked again for every document it finds. `missed` may also stand
+	alone, to replace the query the sweep builds from the two fields.
+
 	`describe(facts)`, when given, returns the `display.DocumentView` of a document from the facts its decision
 	stored: how a person reads it in the form and the list of decisions. Without it the document is shown as the
 	table of its facts with their labels.
@@ -267,6 +275,17 @@ class Trigger:
 	identity: Identity | None = None
 	pending: Callable[[Mapping[str, object]], bool] | None = None
 	pending_fields: tuple[str, ...] = ()
+	company_of: Callable[[Any], Any] | None = None
+	date_of: Callable[[Any], Any] | None = None
+	missed: Callable[[str, Any], Any] | None = None
+
+	def company_in(self, document: Any) -> Any:
+		"""The company of a document: computed, or read from the field the trigger names."""
+		return self.company_of(document) if self.company_of else document.get(self.company_field)
+
+	def date_in(self, document: Any) -> Any:
+		"""The date of a document: computed, or read from the field the trigger names."""
+		return self.date_of(document) if self.date_of else document.get(self.date_field)
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.TRIGGER, self.name)
@@ -299,6 +318,13 @@ class Trigger:
 				f"the trigger {self.name!r} names the fields of its test of a waiting document with it"
 			)
 		object.__setattr__(self, "pending_fields", fields)
+		_check_optional_callable(Kind.TRIGGER, self.name, "computation of the company", self.company_of)
+		_check_optional_callable(Kind.TRIGGER, self.name, "computation of the date", self.date_of)
+		_check_optional_callable(Kind.TRIGGER, self.name, "query of the sweep", self.missed)
+		if (self.company_of or self.date_of) and self.missed is None:
+			raise InvalidEntry(
+				f"the trigger {self.name!r} computes its company or its date and names no query of its sweep"
+			)
 
 
 @dataclass(frozen=True)
