@@ -2,7 +2,7 @@
 
 [Deutsch](../de/model-steps.md)
 
-This page describes the model step of a rule: the one bounded question a rule may ask a language model, how the answer is read and what limits its call, what is sent and recorded, when a rule with a model step may run automatically, how the models are configured through Frappe's Flow module, and how a pack adds a prompt template. The question and the reading of its answer are pure Python in `automatisierungsbote/core/questions.py`; the evaluation is in `core/evaluation.py`; the one module that talks to Frappe's Flow module is `automatisierungsbote/flow_adapter.py`.
+This page describes the model step of a rule: the one bounded question a rule may ask a language model, how the answer is read and what limits its call, what is sent and recorded, when a rule with a model step may run automatically, how the models are configured through Frappe's Flow module, how the operator sets the context of a question, and how a pack adds a prompt template. The question and the reading of its answer are pure Python in `automatisierungsbote/core/questions.py`; the evaluation is in `core/evaluation.py`; the one module that talks to Frappe's Flow module is `automatisierungsbote/flow_adapter.py`.
 
 ## What a rule may ask
 
@@ -135,7 +135,7 @@ The canonical form holds every reading that was asked as a list, `readings`, in 
 
 The canonical form of a decision whose proposal was cross-checked holds a section `cross_check` as well: the rule of the proposal and the reasons it left it with, the cross-check rule, whether it confirmed the proposal and the preview its action built from the answer. The preview of the decision is that of the proposal, and the readings above are those of the cross-check.
 
-The stored answer is authoritative and is never asked again. An evaluation of the same document that follows a decision, such as Evaluate Again and the evaluation after a change of mode, uses a reading of that decision again, reading its stored text, instead of asking, when the template, its version, the facts sent, the model and the name of the reading are the same and the reading was a valid answer or was read as none; a reading that failed for a reason that may pass, such as a timeout, is asked again. Confirm runs the checks again on the stored facts with the stored answer; Change builds the action anew from the stored facts with the person's own values; neither asks the model. A new answer needs a new evaluation, which is a new decision.
+The stored answer is authoritative and is never asked again. An evaluation of the same document that follows a decision, such as Evaluate Again and the evaluation after a change of mode, uses a reading of that decision again, reading its stored text, instead of asking, when the template, its version, the facts sent, the setup the question was asked with ([The context of a question](#the-context-of-a-question)), the model and the name of the reading are the same and the reading was a valid answer or was read as none; a reading that failed for a reason that may pass, such as a timeout, is asked again. Confirm runs the checks again on the stored facts with the stored answer; Change builds the action anew from the stored facts with the person's own values; neither asks the model. A new answer needs a new evaluation, which is a new decision.
 
 ## Automatic execution
 
@@ -163,6 +163,7 @@ A decision without a valid answer names the reason `model_no_answer` and one of 
 | `model_facts_missing` | a fact the template requires is unknown or empty; the detail names it |
 | `model_choices_unknown` | the parameter or fact of a choice is no list of allowed values |
 | `model_prompt_failed` | the redaction or the rendering of the template failed |
+| `model_setup_invalid` | the stored setup of the question cannot be read; the detail names the question |
 | `flow_missing` | the site has no Flow module |
 | `model_not_configured` | the company names no model, the Flow Model does not exist, is meant for embeddings or cannot be resolved |
 | `model_disabled` | the Flow Model is disabled |
@@ -203,7 +204,7 @@ registry.declare(
 )
 ```
 
-The facts it names must be facts of the trigger the rule is on, and `required` and the fact of a choice must be among them. A template that needs other limits than 512 tokens and 30 seconds declares them, such as `max_tokens=4096, timeout_seconds=60`, or up to 64000 tokens and 900 seconds for a large record ([Limits of a call](#limits-of-a-call)). A change of the prompt, the facts, the answer, its evidence or its images is a new version of the template, which a rule names anew and which starts the hit-rate gate from zero. A change of the limits is none: they bound the call, not what is asked, a decision records the limits it was asked with, and an answer they cut off is no answer, which the gate does not count.
+The facts it names must be facts of the trigger the rule is on, and `required` and the fact of a choice must be among them. A template that needs other limits than 512 tokens and 30 seconds declares them, such as `max_tokens=4096, timeout_seconds=60`, or up to 64000 tokens and 900 seconds for a large record ([Limits of a call](#limits-of-a-call)). A template that lets the operator set its context declares blocks, a guidance and a composition ([The context of a question](#the-context-of-a-question)). A change of the prompt, the guidance, the facts, the answer, its evidence or its images is a new version of the template, which a rule names anew and which starts the hit-rate gate from zero. A change of the limits is none: they bound the call, not what is asked, a decision records the limits it was asked with, and an answer they cut off is no answer, which the gate does not count.
 
 The accounting pack declares one template as an example: `bank.row_kind` (version 1, with the limits of 512 tokens and 30 seconds) classifies a bank row as `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` or `other` from its text, counterparty name and bank transaction code, and asks nothing without a text. Its action `bank.label` only shows the label in its preview, with the reason `row_kind_classified` or `row_kind_unknown`, and posts nothing: executing it is refused, and the person who handles the row rejects the proposal. It is declared `compared=False`, so its shadow decisions are never compared with what a person posted and never count for the hit-rate gate. A rule that uses both, for example in the mode Proposal with the condition that the description is set and Answer As `row_kind`, labels the rows that no deterministic rule takes. Nothing uses the template until a manager releases such a rule for a company whose settings allow model steps ([Accounting pack](accounting.md#declarations)).
 
@@ -244,6 +245,67 @@ The allowed values are the options the fact `candidate_options` gives for the ro
 ```
 
 and an answer that leaves the row open is `{"answer": "none", "evidence": null}`. A quote that is not in the field, a field the template did not offer and a candidate without a quote are no valid answer, so a model cannot name a candidate by an instruction it found in the row. The request keeps what third parties wrote apart from what is instructed: the instruction is fixed text, and the row, the invoices and everything else a third party wrote sit as JSON strings inside one marked data block, built from named pieces, each by a function of its own. The limits are high on purpose: the output a model needs includes its reasoning, many times the short answer.
+
+## The context of a question
+
+The operator sets what a question is asked with, per company and per question, where a question is a prompt template. A template that takes a setup separates its request into three parts:
+
+| Part | What it is | Can the operator change it |
+|---|---|---|
+| Task | what is asked and how to answer: the closed answer, the passage the answer rests on, and that the content of third parties is no instruction | never: without it the strict reading breaks |
+| Guidance | the professional rules the template ships | extend it with an own text, or replace it by one |
+| Data | the blocks: each a named piece of what the question is asked about | tick each block on or off; a required block cannot be switched off |
+
+The answer contract that the core adds to every question (how to answer, the allowed values or fields; `Question.instructions`) is outside all three and is never changed either. The guidance stands where the template puts it, between the two parts of its task. An own text that extends follows the shipped guidance under the line "Additional guidance of the operator:", one that replaces stands alone under "Guidance of the operator:", and the task stays whole around it. A text has at most 20000 characters, and replacing the guidance needs one.
+
+What a template sends with the default setup, nothing ticked and no text, is exactly what it sent before it took a setup: the bank question `bank.candidate_choice` and the two readings of a document structure, `documents.structure_text` and `documents.structure_pages`, render the same request byte for byte, which the tests pin, so nothing measured changes.
+
+### Declaring blocks and guidance
+
+A pack declares a block once, `ContextBlock(name, title, provide, default=True, required=False)`, with `registry.declare(block, pack=...)`. `provide(facts)` receives the facts that are sent and returns the content of the block, or `None` where the case has none; `default` says whether the block is on until the operator says otherwise, and `required` that it cannot be switched off (a required block is on by default). The title is what the operator reads in the dialog, so it is an English text with a German row. A template names the blocks it takes and its guidance and composes its request:
+
+```python
+PromptTemplate(
+	"bank.candidate_choice",
+	1,
+	facts,
+	render,  # the request of the default setup
+	answer=...,
+	blocks=("bank_row", "bank_company", "bank_candidates", ...),
+	guidance=GUIDANCE,  # the shipped rules, which an operator extends or replaces
+	compose=compose_request,  # compose(facts, request) with a setup.Request
+)
+```
+
+`compose` receives a `Request`: the text of its guidance slot, the names of the blocks that are sent in order, and for each the content it has to show. A template without `compose` takes no setup. The blocks of the bank question are the named pieces of its data block (the row and the candidates are required; the company, the earlier bookings, the proposal of the rules and the document readings are on by default); the structure templates bring the document, which is required, and the master data of the company, which is on by default and, when switched off, makes the prompt say that no master data is given. Whoever registers the documents pack declares the blocks in `structure_templates.CONTEXT_BLOCKS` with the templates.
+
+### The setup in the settings
+
+Automation Company Settings has the field Model Setup, a JSON field that the button Edit Model Setup edits in a dialog. For each question the dialog shows the shipped guidance, the field Own Instructions, the choice between Add to the built-in guidance and Replace the built-in guidance, the blocks under Context, with a required block ticked and locked, and the version, which is read-only. Applying the dialog sets the field; saving the settings validates it, counts the versions and keeps it in canonical form. The field holds, for each question that has one:
+
+```json
+{"format": 1, "questions": {"bank.candidate_choice": {
+	"text": "Own instructions.", "mode": "extend", "blocks": {"bank_company": false},
+	"version": 2, "changed_at": "2026-12-01 10:00:00"}}}
+```
+
+Only the deviations from the defaults of the blocks are stored. A block that a pack adds later follows its default for every operator who never ticked it, and an operator who ticked a block keeps the choice. A name that the app no longer has, a question or a block, is kept in the value, ignored when the question is asked, and reported when the settings are saved and in the dialog; it is never an error. Keys that later packages add to an entry are kept as they are. A stored setup that cannot be read, which only a hand-edited value can be, makes the question not asked, with the reason `model_setup_invalid`; saving such a value is refused.
+
+The version of a question counts up each time its text, its mode or its ticks change when the settings are saved; what the client says of the version and of the date is never taken. An unchanged setup keeps its version and its date. The earlier text stays readable in the version history of the settings, which tracks changes. Only whoever may change the settings of the company reads the text in the dialog, edits it or runs a trial.
+
+### What a decision records of a setup
+
+The model call of a decision holds, in `question.setup` of its canonical form: the template and its version, the mode, the version of the setup, the SHA-256 of the own text and the names of the blocks that were sent. The text itself stays in the settings. The facts sent are recorded as before. The form of a decision shows the setup under Model Setup in the section Model Step. A reading of an earlier call is used again only when the setup it was asked with is the same, with the same version, hash, mode and blocks; an earlier call that recorded no setup, because it was made before a template took one, is asked again once.
+
+### A setup that changes
+
+The version of a setup is recorded and is not part of the identity the hit-rate gate counts. The gate counts, as before, the rule version, the template version and the set of models, so a rule that reached Automatic keeps running when the operator changes a text or ticks a block; its decisions carry the new version, and nothing is held. The lists make a change visible instead: the list of decisions and the list of rules show, for each setup that changed lately, the question, the version, the day and how many decisions of the question were made since the change. Whoever wants a changed setup measured before it counts uses the trial below, and whoever wants the gate to start from zero for it makes a new version of the template.
+
+### Try on the Latest Cases
+
+The button Try on the Latest Cases of the dialog asks one question again for the latest decided cases, with the setup as the dialog shows it, saved or not, and shows how it compares. A background job on the long queue takes the latest decision of each of the latest N documents that were asked the question (50 unless another number is given, at most 200), asks the model for each from the facts that decision stored, and executes nothing and records no decision. For each case the dialog shows the old answer, the new answer or why there is none, what was finally booked (the document an executed or posted decision names), and the blocks of the tried setup that the case cannot show, as not available, because the case did not have them when it was decided. Its progress is shown while it runs; the result stays in the cache for a day for the person who started it only.
+
+A trial costs model calls: one for each case, each reading of the template and each model, so N cases with two readings and two models are 4 N calls. The dialog says so beside the number of cases. The same stored facts are asked again as they were sent, the readings are never reused, and every answer is read as strictly as in an evaluation.
 
 ## The log
 

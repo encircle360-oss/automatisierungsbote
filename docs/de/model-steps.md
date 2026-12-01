@@ -1,9 +1,9 @@
-<!-- translated from docs/en/model-steps.md sha256 22cdec4983788ee759cc0fb380f00c1a773ef9cb7a2480680d6721688192dc07 -->
+<!-- translated from docs/en/model-steps.md sha256 6fdbc44c521d0e19a89cc5c6f84d2da49e3cbf058146c52141c23e6b983d1097 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
 
-Diese Seite beschreibt den Modellschritt einer Regel: die eine begrenzte Frage, die eine Regel einem Sprachmodell stellen darf, wie die Antwort gelesen wird und was ihren Aufruf begrenzt, was gesendet und festgehalten wird, wann eine Regel mit Modellschritt automatisch laufen darf, wie die Modelle über das Flow-Modul von Frappe eingerichtet werden und wie ein Paket eine Prompt-Vorlage hinzufügt. Die Frage und das Lesen ihrer Antwort sind reines Python in `automatisierungsbote/core/questions.py`; die Auswertung steht in `core/evaluation.py`; das eine Modul, das mit dem Flow-Modul von Frappe spricht, ist `automatisierungsbote/flow_adapter.py`.
+Diese Seite beschreibt den Modellschritt einer Regel: die eine begrenzte Frage, die eine Regel einem Sprachmodell stellen darf, wie die Antwort gelesen wird und was ihren Aufruf begrenzt, was gesendet und festgehalten wird, wann eine Regel mit Modellschritt automatisch laufen darf, wie die Modelle über das Flow-Modul von Frappe eingerichtet werden, wie der Betreiber den Kontext einer Frage einstellt und wie ein Paket eine Prompt-Vorlage hinzufügt. Die Frage und das Lesen ihrer Antwort sind reines Python in `automatisierungsbote/core/questions.py`; die Auswertung steht in `core/evaluation.py`; das eine Modul, das mit dem Flow-Modul von Frappe spricht, ist `automatisierungsbote/flow_adapter.py`.
 
 ## Was eine Regel fragen darf
 
@@ -136,7 +136,7 @@ Die kanonische Form enthält jede Lesung, die gefragt wurde, als Liste, `reading
 
 Die kanonische Form einer Entscheidung, deren Vorschlag gegengeprüft wurde, enthält außerdem einen Abschnitt `cross_check`: die Regel des Vorschlags und die Gründe, mit denen sie ihn hinterließ, die Gegenprobe-Regel, ob sie den Vorschlag bestätigt hat, und die Vorschau, die ihre Aktion aus der Antwort baute. Die Vorschau der Entscheidung ist die des Vorschlags, und die Lesungen oben sind die der Gegenprobe.
 
-Die gespeicherte Antwort ist maßgeblich und wird nie noch einmal erfragt. Eine Auswertung desselben Dokuments, die auf eine Entscheidung folgt, etwa Erneut auswerten und die Auswertung nach einem Wechsel des Modus, nimmt eine Lesung dieser Entscheidung noch einmal, liest ihren gespeicherten Text, statt zu fragen, wenn die Vorlage, ihre Version, die gesendeten Fakten, das Modell und der Name der Lesung dieselben sind und die Lesung eine gültige Antwort war oder als keine gelesen wurde; eine Lesung, die aus einem Grund scheiterte, der vergehen kann, etwa einer Zeitüberschreitung, wird noch einmal gefragt. Bestätigen führt die Prüfungen noch einmal auf den gespeicherten Fakten mit der gespeicherten Antwort aus; Ändern baut die Aktion neu aus den gespeicherten Fakten mit den eigenen Werten der Person; keines von beiden fragt das Modell. Eine neue Antwort braucht eine neue Auswertung, also eine neue Entscheidung.
+Die gespeicherte Antwort ist maßgeblich und wird nie noch einmal erfragt. Eine Auswertung desselben Dokuments, die auf eine Entscheidung folgt, etwa Erneut auswerten und die Auswertung nach einem Wechsel des Modus, nimmt eine Lesung dieser Entscheidung noch einmal, liest ihren gespeicherten Text, statt zu fragen, wenn die Vorlage, ihre Version, die gesendeten Fakten, die Einrichtung, mit der die Frage gestellt wurde ([Der Kontext einer Frage](#der-kontext-einer-frage)), das Modell und der Name der Lesung dieselben sind und die Lesung eine gültige Antwort war oder als keine gelesen wurde; eine Lesung, die aus einem Grund scheiterte, der vergehen kann, etwa einer Zeitüberschreitung, wird noch einmal gefragt. Bestätigen führt die Prüfungen noch einmal auf den gespeicherten Fakten mit der gespeicherten Antwort aus; Ändern baut die Aktion neu aus den gespeicherten Fakten mit den eigenen Werten der Person; keines von beiden fragt das Modell. Eine neue Antwort braucht eine neue Auswertung, also eine neue Entscheidung.
 
 ## Automatische Ausführung
 
@@ -164,6 +164,7 @@ Eine Entscheidung ohne gültige Antwort nennt den Grund `model_no_answer` und ei
 | `model_facts_missing` | ein Fakt, den die Vorlage verlangt, ist unbekannt oder leer; das Detail nennt ihn |
 | `model_choices_unknown` | der Parameter oder Fakt einer Auswahl ist keine Liste erlaubter Werte |
 | `model_prompt_failed` | die Schwärzung oder das Erzeugen des Prompts der Vorlage ist fehlgeschlagen |
+| `model_setup_invalid` | die gespeicherte Einrichtung der Frage lässt sich nicht lesen; das Detail nennt die Frage |
 | `flow_missing` | die Site hat kein Flow-Modul |
 | `model_not_configured` | das Unternehmen nennt kein Modell, das Flow Model existiert nicht, ist für Embeddings gedacht oder lässt sich nicht auflösen |
 | `model_disabled` | das Flow Model ist deaktiviert |
@@ -204,7 +205,7 @@ registry.declare(
 )
 ```
 
-Die Fakten, die sie nennt, müssen Fakten des Auslösers sein, auf dem die Regel steht, und `required` und der Fakt einer Auswahl müssen darunter sein. Eine Vorlage, die andere Grenzen als 512 Tokens und 30 Sekunden braucht, erklärt sie, etwa `max_tokens=4096, timeout_seconds=60`, oder bis zu 64000 Tokens und 900 Sekunden für einen großen Datensatz ([Grenzen eines Aufrufs](#grenzen-eines-aufrufs)). Eine Änderung des Prompts, der Fakten, der Antwort, ihrer Belegstelle oder ihrer Bilder ist eine neue Version der Vorlage, die eine Regel neu nennt und mit der die Trefferquoten-Schwelle bei null beginnt. Eine Änderung der Grenzen ist keine: Sie begrenzen den Aufruf, nicht das Gefragte, eine Entscheidung hält die Grenzen fest, mit denen gefragt wurde, und eine Antwort, die sie abschneiden, ist keine Antwort, die die Schwelle nicht zählt.
+Die Fakten, die sie nennt, müssen Fakten des Auslösers sein, auf dem die Regel steht, und `required` und der Fakt einer Auswahl müssen darunter sein. Eine Vorlage, die andere Grenzen als 512 Tokens und 30 Sekunden braucht, erklärt sie, etwa `max_tokens=4096, timeout_seconds=60`, oder bis zu 64000 Tokens und 900 Sekunden für einen großen Datensatz ([Grenzen eines Aufrufs](#grenzen-eines-aufrufs)). Eine Vorlage, die den Kontext vom Betreiber einstellen lässt, erklärt Bausteine, eine Anleitung und eine Zusammensetzung ([Der Kontext einer Frage](#der-kontext-einer-frage)). Eine Änderung des Prompts, der Anleitung, der Fakten, der Antwort, ihrer Belegstelle oder ihrer Bilder ist eine neue Version der Vorlage, die eine Regel neu nennt und mit der die Trefferquoten-Schwelle bei null beginnt. Eine Änderung der Grenzen ist keine: Sie begrenzen den Aufruf, nicht das Gefragte, eine Entscheidung hält die Grenzen fest, mit denen gefragt wurde, und eine Antwort, die sie abschneiden, ist keine Antwort, die die Schwelle nicht zählt.
 
 Das Paket Buchhaltung erklärt eine Vorlage als Beispiel: `bank.row_kind` (Version 1, mit den Grenzen von 512 Tokens und 30 Sekunden) ordnet eine Bankzeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode als `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` oder `other` ein und fragt ohne Text nichts. Ihre Aktion `bank.label` zeigt die Einordnung nur in ihrer Vorschau, mit dem Grund `row_kind_classified` oder `row_kind_unknown`, und bucht nichts: Ihr Ausführen wird verweigert, und wer die Zeile bearbeitet, lehnt den Vorschlag ab. Sie ist mit `compared=False` erklärt, so dass ihre Schattenentscheidungen nie mit dem verglichen werden, was ein Mensch gebucht hat, und nie für die Trefferquoten-Schwelle zählen. Eine Regel, die beides verwendet, etwa im Modus Vorschlag mit der Bedingung, dass die Beschreibung gesetzt ist, und Antwort als `row_kind`, ordnet die Zeilen ein, die keine deterministische Regel nimmt. Nichts verwendet die Vorlage, bis ein Manager eine solche Regel für ein Unternehmen freigibt, dessen Einstellungen Modellschritte erlauben ([Paket Buchhaltung](accounting.md#deklarationen)).
 
@@ -245,6 +246,67 @@ Die erlaubten Werte sind die Optionen, die der Fakt `candidate_options` für die
 ```
 
 und eine Antwort, die die Zeile offen lässt, ist `{"answer": "none", "evidence": null}`. Ein Zitat, das nicht im Feld steht, ein Feld, das die Vorlage nicht angeboten hat, und ein Kandidat ohne Zitat sind keine gültige Antwort, sodass ein Modell keinen Kandidaten wegen einer Anweisung nennen kann, die es in der Zeile fand. Die Anfrage hält, was Dritte schrieben, von dem getrennt, was angewiesen wird: Die Anweisung ist fester Text, und die Zeile, die Rechnungen und alles andere, was ein Dritter schrieb, stehen als JSON-Zeichenketten in einem markierten Datenblock, aus benannten Teilen gebaut, jedes von einer eigenen Funktion. Die Grenzen sind absichtlich hoch: Die Ausgabe, die ein Modell braucht, umfasst sein Nachdenken, ein Vielfaches der kurzen Antwort.
+
+## Der Kontext einer Frage
+
+Der Betreiber stellt ein, womit eine Frage gestellt wird, je Unternehmen und je Frage, wobei eine Frage eine Prompt-Vorlage ist. Eine Vorlage, die eine Einrichtung annimmt, trennt ihre Anfrage in drei Teile:
+
+| Teil | Was es ist | Kann der Betreiber es ändern |
+|---|---|---|
+| Auftrag | was gefragt wird und wie zu antworten ist: die geschlossene Antwort, die Stelle, auf der die Antwort beruht, und dass der Inhalt Dritter keine Anweisung ist | nie: ohne ihn bricht das strenge Lesen |
+| Anleitung | die fachlichen Regeln, die die Vorlage mitliefert | mit einem eigenen Text ergänzen oder durch einen ersetzen |
+| Daten | die Bausteine: je ein benanntes Stück dessen, wonach gefragt wird | jeden Baustein an- oder abhaken; ein Pflichtbaustein lässt sich nicht abschalten |
+
+Den Antwortvertrag, den der Kern jeder Frage hinzufügt (wie zu antworten ist, die erlaubten Werte oder Felder; `Question.instructions`), liegt außerhalb aller drei und wird ebenfalls nie geändert. Die Anleitung steht dort, wo die Vorlage sie hinsetzt, zwischen den beiden Teilen ihres Auftrags. Ein eigener Text, der ergänzt, folgt der mitgelieferten Anleitung unter der Zeile „Additional guidance of the operator:“, einer, der ersetzt, steht allein unter „Guidance of the operator:“, und der Auftrag bleibt ringsum ganz. Ein Text hat höchstens 20000 Zeichen, und das Ersetzen der Anleitung braucht einen.
+
+Was eine Vorlage mit der Standard-Einrichtung sendet, ohne Haken und ohne Text, ist genau das, was sie sendete, bevor sie eine Einrichtung annahm: Die Bankfrage `bank.candidate_choice` und die zwei Lesungen einer Belegstruktur, `documents.structure_text` und `documents.structure_pages`, erzeugen dieselbe Anfrage Byte für Byte, was die Tests festhalten, so dass sich nichts Gemessenes ändert.
+
+### Bausteine und Anleitung erklären
+
+Ein Paket erklärt einen Baustein einmal, `ContextBlock(name, title, provide, default=True, required=False)`, mit `registry.declare(block, pack=...)`. `provide(facts)` bekommt die Fakten, die gesendet werden, und gibt den Inhalt des Bausteins zurück oder `None`, wo der Fall keinen hat; `default` sagt, ob der Baustein an ist, bis der Betreiber etwas anderes sagt, und `required`, dass er sich nicht abschalten lässt (ein Pflichtbaustein ist standardmäßig an). Der Titel ist das, was der Betreiber im Dialog liest, also ein englischer Text mit einer deutschen Zeile. Eine Vorlage nennt die Bausteine, die sie aufnimmt, und ihre Anleitung und setzt ihre Anfrage zusammen:
+
+```python
+PromptTemplate(
+	"bank.candidate_choice",
+	1,
+	facts,
+	render,  # die Anfrage der Standard-Einrichtung
+	answer=...,
+	blocks=("bank_row", "bank_company", "bank_candidates", ...),
+	guidance=GUIDANCE,  # die mitgelieferten Regeln, die ein Betreiber ergänzt oder ersetzt
+	compose=compose_request,  # compose(facts, request) mit einem setup.Request
+)
+```
+
+`compose` bekommt einen `Request`: den Text ihres Anleitungsplatzes, die Namen der gesendeten Bausteine in Reihenfolge und für jeden den Inhalt, den er zeigen soll. Eine Vorlage ohne `compose` nimmt keine Einrichtung an. Die Bausteine der Bankfrage sind die benannten Stücke ihres Datenblocks (die Zeile und die Kandidaten sind Pflicht; die Firma, die früheren Buchungen, der Vorschlag der Regeln und die Beleglesungen sind standardmäßig an); die Strukturvorlagen bringen den Beleg, der Pflicht ist, und die Stammdaten der Firma, die standardmäßig an sind und, abgeschaltet, den Prompt sagen lassen, dass keine Stammdaten gegeben sind. Wer das Belege-Paket registriert, erklärt die Bausteine in `structure_templates.CONTEXT_BLOCKS` mit den Vorlagen.
+
+### Die Einrichtung in den Einstellungen
+
+Die Automatisierungs-Einstellungen haben das Feld Modell-Einrichtung, ein JSON-Feld, das die Schaltfläche Modell-Einrichtung bearbeiten in einem Dialog bearbeitet. Je Frage zeigt der Dialog die mitgelieferte Anleitung, das Feld Eigene Anweisungen, die Wahl zwischen Ergänzt die mitgelieferte Anleitung und Ersetzt die mitgelieferte Anleitung, die Bausteine unter Kontext, einen Pflichtbaustein angehakt und gesperrt, und die Version, die nur lesbar ist. Der Dialog setzt beim Übernehmen das Feld; das Speichern der Einstellungen prüft es, zählt die Versionen und hält es in kanonischer Form. Das Feld hält für jede Frage, die eine hat:
+
+```json
+{"format": 1, "questions": {"bank.candidate_choice": {
+	"text": "Own instructions.", "mode": "extend", "blocks": {"bank_company": false},
+	"version": 2, "changed_at": "2026-12-01 10:00:00"}}}
+```
+
+Gespeichert werden nur die Abweichungen von den Standardwerten der Bausteine. Ein Baustein, den ein Paket später ergänzt, folgt seinem Standard für jeden Betreiber, der ihn nie angehakt hat, und ein Betreiber, der einen Baustein angehakt hat, behält seine Wahl. Ein Name, den die App nicht mehr hat, eine Frage oder ein Baustein, bleibt im Wert, wird beim Fragen übergangen und beim Speichern der Einstellungen und im Dialog gemeldet; er ist nie ein Fehler. Schlüssel, die spätere Pakete an einem Eintrag ergänzen, bleiben, wie sie sind. Eine gespeicherte Einrichtung, die sich nicht lesen lässt, was nur ein von Hand bearbeiteter Wert sein kann, lässt die Frage ungefragt, mit dem Grund `model_setup_invalid`; einen solchen Wert zu speichern wird abgelehnt.
+
+Die Version einer Frage zählt jedes Mal hoch, wenn sich beim Speichern der Einstellungen ihr Text, ihr Modus oder ihre Haken ändern; was der Client von Version und Datum sagt, wird nie übernommen. Eine unveränderte Einrichtung behält ihre Version und ihr Datum. Der frühere Text bleibt im Versionsverlauf der Einstellungen lesbar, der Änderungen verfolgt. Nur wer die Einstellungen des Unternehmens ändern darf, liest den Text im Dialog, bearbeitet ihn oder führt einen Versuch aus.
+
+### Was eine Entscheidung von einer Einrichtung festhält
+
+Der Modellaufruf einer Entscheidung hält in `question.setup` seiner kanonischen Form fest: die Vorlage und ihre Version, den Modus, die Version der Einrichtung, den SHA-256 des eigenen Textes und die Namen der gesendeten Bausteine. Der Text selbst bleibt in den Einstellungen. Die gesendeten Fakten werden wie zuvor festgehalten. Das Formular einer Entscheidung zeigt die Einrichtung unter Modell-Einrichtung im Abschnitt Modellschritt. Eine Lesung eines früheren Aufrufs wird nur wieder verwendet, wenn die Einrichtung, mit der sie gefragt wurde, dieselbe ist, mit derselben Version, demselben Hash, demselben Modus und denselben Bausteinen; ein früherer Aufruf, der keine Einrichtung festhielt, weil er gemacht wurde, bevor eine Vorlage eine annahm, wird einmal neu gefragt.
+
+### Eine Einrichtung, die sich ändert
+
+Die Version einer Einrichtung wird festgehalten und ist nicht Teil der Identität, die die Trefferquoten-Schwelle zählt. Die Schwelle zählt wie zuvor die Regelversion, die Vorlagenversion und den Modellsatz, so dass eine Regel, die Automatisch erreicht hat, weiterläuft, wenn der Betreiber einen Text ändert oder einen Baustein anhakt; ihre Entscheidungen tragen die neue Version, und nichts wird angehalten. Stattdessen machen die Listen die Änderung sichtbar: Die Liste der Entscheidungen und die Liste der Regeln zeigen für jede Einrichtung, die sich kürzlich geändert hat, die Frage, die Version, den Tag und wie viele Entscheidungen der Frage seit der Änderung getroffen wurden. Wer eine geänderte Einrichtung messen will, bevor sie zählt, nimmt den Versuch unten, und wer will, dass die Schwelle dafür bei null beginnt, macht eine neue Version der Vorlage.
+
+### An den letzten Fällen probieren
+
+Die Schaltfläche An den letzten Fällen probieren des Dialogs stellt eine Frage für die letzten entschiedenen Fälle noch einmal, mit der Einrichtung, wie der Dialog sie zeigt, gespeichert oder nicht, und zeigt, wie sie sich vergleicht. Ein Hintergrundjob auf der langen Warteschlange nimmt die letzte Entscheidung jedes der letzten N Dokumente, denen die Frage gestellt wurde (50, wenn keine andere Zahl genannt wird, höchstens 200), fragt das Modell für jedes aus den Fakten, die diese Entscheidung gespeichert hat, und führt nichts aus und hält keine Entscheidung fest. Je Fall zeigt der Dialog die alte Antwort, die neue Antwort oder warum es keine gibt, was zuletzt gebucht wurde (das Dokument, das eine ausgeführte oder gebuchte Entscheidung nennt), und die Bausteine der probierten Einrichtung, die der Fall nicht zeigen kann, als nicht vorhanden, weil der Fall sie nicht hatte, als er entschieden wurde. Sein Fortschritt wird gezeigt, solange er läuft; das Ergebnis bleibt einen Tag im Cache, nur für die Person, die ihn gestartet hat.
+
+Ein Versuch kostet Modellaufrufe: einen je Fall, je Lesung der Vorlage und je Modell, also sind N Fälle mit zwei Lesungen und zwei Modellen 4 N Aufrufe. Der Dialog sagt das neben der Zahl der Fälle. Dieselben gespeicherten Fakten werden so gefragt, wie sie gesendet wurden, die Lesungen werden nie wieder verwendet, und jede Antwort wird so streng gelesen wie in einer Auswertung.
 
 ## Das Protokoll
 

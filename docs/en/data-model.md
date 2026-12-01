@@ -148,6 +148,7 @@ One document per company, named by the company.
 | Acting User | the user under whose name the app creates documents; the field offers only the users who may act |
 | Allow Model Steps, Model | whether rules with a model step may be released, and the Flow Model they use, picked from the list of the site's models |
 | Second Model | optional: a second Flow Model that is asked every reading as well, so that an answer counts only when both models agree; empty means one model ([Model steps](model-steps.md#readings-and-a-second-model)) |
+| Model Setup | optional, JSON: per model question the own instructions of the operator and whether they add to or replace the built-in guidance, the deviations from the defaults of its blocks, and a version that the server counts when the setup changes; edited with Edit Model Setup, which only whoever may change the settings can use ([Model steps](model-steps.md#the-context-of-a-question)) |
 
 Evaluating documents needs an acting user and the day from which documents are evaluated. The acting user is an enabled system user with the role Automatisierungsbote; the Administrator and the Guest are refused. The acting user is checked again each time the app acts, so a user who was disabled or lost the role since the settings were saved no longer acts.
 

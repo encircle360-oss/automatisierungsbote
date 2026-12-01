@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 de67c5e51f32c6d1c7c7509e4e06129b083e65555d25bbc25c363d9beb0cc137 -->
+<!-- translated from docs/en/data-model.md sha256 3d934522fbba4572f7b0f175b3d66fbfbbc720c6fab6f97f682f264fa30cd07d -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -149,6 +149,7 @@ Ein Dokument je Unternehmen, benannt nach dem Unternehmen.
 | Handelnder Benutzer | der Benutzer, in dessen Namen die App Dokumente erzeugt; das Feld bietet nur die Benutzer an, die handeln dürfen |
 | Modellschritte erlauben, Modell | ob Regeln mit Modellschritt freigegeben werden dürfen und welches Flow Model sie verwenden, gewählt aus der Liste der Modelle der Site |
 | Zweites Modell | optional: ein zweites Flow Model, dem jede Lesung ebenfalls gestellt wird, so dass eine Antwort nur zählt, wenn beide Modelle übereinstimmen; leer heißt ein Modell ([Modellschritte](model-steps.md#lesungen-und-ein-zweites-modell)) |
+| Modell-Einrichtung | optional, JSON: je Modellfrage die eigenen Anweisungen des Betreibers und ob sie die mitgelieferte Anleitung ergänzen oder ersetzen, die Abweichungen von den Standardwerten ihrer Bausteine und eine Version, die der Server beim Ändern der Einrichtung zählt; bearbeitet mit Modell-Einrichtung bearbeiten, was nur kann, wer die Einstellungen ändern darf ([Modellschritte](model-steps.md#der-kontext-einer-frage)) |
 
 Um Dokumente auszuwerten, braucht es einen handelnden Benutzer und den Tag, ab dem ausgewertet wird. Der handelnde Benutzer ist ein aktiver Systembenutzer mit der Rolle Automatisierungsbote; der Administrator und der Gast werden zurückgewiesen. Der handelnde Benutzer wird jedes Mal neu geprüft, wenn die App handelt, so dass ein Benutzer, der seit dem Speichern der Einstellungen deaktiviert wurde oder die Rolle verloren hat, nicht mehr handelt.
 
