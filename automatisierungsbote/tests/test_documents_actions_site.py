@@ -11,15 +11,27 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from automatisierungsbote.packs.documents import actions_site, intake, intake_site, record
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.test_accounting_site import COMPANY, DAY, AccountingSiteTestCase, make_account
-from automatisierungsbote.tests.test_documents_site import SUPPLIES, TEMPLATE, supplier, tax_template
+from automatisierungsbote.tests.test_documents_site import TEMPLATE, supplier, tax_template
 
 FILE = "File"
 INVOICE = "Purchase Invoice"
 RECORD = json.dumps({"format": 1})
+SUPPLIES = "Example Actions Supplies GmbH"
+FOLDER = f"{intake.INTAKE}/{COMPANY}"
+
+
+def clean_folder() -> None:
+	"""Gives the files of the tests to the Attachments folder and removes the folder of the company, so that no test of
+	another class finds a file in the intake."""
+	for name in frappe.get_all(FILE, {"folder": FOLDER}, pluck="name"):
+		frappe.db.set_value(FILE, name, "folder", actions_site.FILED, update_modified=False)
+	if frappe.db.exists(FILE, FOLDER):
+		frappe.delete_doc(FILE, FOLDER, ignore_permissions=True, force=True)
 
 
 def make_file(name: str = "rechnung.pdf") -> str:
 	intake_site.ensure_folders()
+	intake_site.ensure_folder(FOLDER)
 	return (
 		frappe.get_doc(
 			{
@@ -27,7 +39,7 @@ def make_file(name: str = "rechnung.pdf") -> str:
 				"file_name": name,
 				"content": invented.pdf([f"Rechnung {name} {frappe.generate_hash(length=8)}"]),
 				"is_private": 1,
-				"folder": intake.INTAKE,
+				"folder": FOLDER,
 			}
 		)
 		.insert(ignore_permissions=True)
@@ -50,7 +62,8 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		cls.office = make_account(
 			"Documents office supplies", "Indirect Expenses", "Expense", "Expense Account"
 		)
-		supplier(SUPPLIES, tax_id="DE811111111")
+		supplier(SUPPLIES, tax_id="DE822222229")
+		cls.addClassCleanup(clean_folder)
 		tax_template()
 		actions_site.make_custom_fields()
 		if cls.protected:
@@ -205,13 +218,13 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 			self.assertTrue(
 				frappe.db.exists(FILE, {"file_name": "copy.pdf", "attached_to_name": reference["name"]})
 			)
-			self.assertFalse(frappe.db.exists(FILE, {"file_name": "copy.pdf", "folder": intake.INTAKE}))
+			self.assertFalse(frappe.db.exists(FILE, {"file_name": "copy.pdf", "folder": FOLDER}))
 		else:
 			actions_site.undo_attachment(done, "test")
 			self.assertFalse(
 				frappe.db.exists(FILE, {"file_name": "copy.pdf", "attached_to_name": reference["name"]})
 			)
-			self.assertTrue(frappe.db.exists(FILE, {"file_name": "copy.pdf", "folder": intake.INTAKE}))
+			self.assertTrue(frappe.db.exists(FILE, {"file_name": "copy.pdf", "folder": FOLDER}))
 
 	def test_the_files_of_a_draft_a_person_submitted_stay_attached_for_good(self):
 		file = make_file()
@@ -255,7 +268,7 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		done = actions_site.file_away(preview)
 		self.assertEqual(frappe.db.get_value(FILE, file, "folder"), actions_site.FILED)
 		actions_site.undo_filing(done, "test")
-		self.assertEqual(frappe.db.get_value(FILE, file, "folder"), intake.INTAKE)
+		self.assertEqual(frappe.db.get_value(FILE, file, "folder"), FOLDER)
 
 	def test_an_invoice_is_linked_to_the_decision_that_names_its_draft_unless_the_decision_is_a_shadow_decision(
 		self,
