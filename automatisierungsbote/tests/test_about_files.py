@@ -53,8 +53,9 @@ ENGLISH_LINKS = [
 
 
 def translations() -> dict[str, str]:
+	"""The rows without a context; a row with one translates the label of a field of a DocType."""
 	with TRANSLATIONS.open(encoding="utf-8", newline="") as file:
-		return dict(csv.reader(file))
+		return {row[0]: row[1] for row in csv.reader(file) if len(row) == 2}
 
 
 def german(text: str) -> str:

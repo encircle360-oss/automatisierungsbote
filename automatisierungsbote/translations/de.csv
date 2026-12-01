@@ -1647,3 +1647,112 @@ Try the Model Provider Again,Modellanbieter erneut versuchen
 "Waiting for the provider of the model: the case is tried again by itself ({detail}).","Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail})."
 "The provider of the model could not be reached in every attempt ({detail}), so a person decides; Try the Model Provider Again in the settings of the company tries every such case again.","Der Anbieter des Modells war bei keinem Versuch erreichbar ({detail}), daher entscheidet eine Person; Modellanbieter erneut versuchen in den Einstellungen des Unternehmens versucht jeden solchen Fall erneut."
 payable account of the supplier,Verbindlichkeitenkonto des Lieferanten
+Acting User,Handelnder Benutzer,Automation Company Settings
+Allow Automatic Execution,Automatische Ausführung erlauben,Automation Company Settings
+Allow Model Steps,Modellschritte erlauben,Automation Company Settings
+Company,Unternehmen,Automation Company Settings
+Evaluate Documents,Dokumente auswerten,Automation Company Settings
+Evaluate From,Auswerten ab,Automation Company Settings
+Model,Modell,Automation Company Settings
+Model Setup,Modell-Einrichtung,Automation Company Settings
+Model Steps,Modellschritte,Automation Company Settings
+Second Model,Zweites Modell,Automation Company Settings
+Basis of the Comparison,Grundlage des Vergleichs,Automation Decision
+Canonical Form,Kanonische Form,Automation Decision
+Check Results,Prüfergebnisse,Automation Decision
+Company,Unternehmen,Automation Decision
+Compared At,Verglichen am,Automation Decision
+Compared Document,Verglichenes Dokument,Automation Decision
+Compared Document Type,Typ des verglichenen Dokuments,Automation Decision
+Content Hash,Inhalts-Hash,Automation Decision
+Digest,Prüfsumme,Automation Decision
+Document,Dokument,Automation Decision
+Document Type,Dokumententyp,Automation Decision
+Duration in Milliseconds,Dauer in Millisekunden,Automation Decision
+Effective Mode,Wirksamer Modus,Automation Decision
+Evaluation,Auswertung,Automation Decision
+Executed,Ausgeführt,Automation Decision
+Facts Sent,Gesendete Fakten,Automation Decision
+Facts Used,Verwendete Fakten,Automation Decision
+Facts and Checks,Fakten und Prüfungen,Automation Decision
+Handling,Bearbeitung,Automation Decision
+Integrity,Unversehrtheit,Automation Decision
+Model,Modell,Automation Decision
+Model Answer,Antwort des Modells,Automation Decision
+Model Step,Modellschritt,Automation Decision
+Origin,Herkunft,Automation Decision
+Outcome,Ergebnisklasse,Automation Decision
+Own Values,Eigene Werte,Automation Decision
+Preview,Vorschau,Automation Decision
+Prompt Template,Prompt-Vorlage,Automation Decision
+Proposed Action,Vorgeschlagene Aktion,Automation Decision
+Raw Answer,Rohantwort,Automation Decision
+Reason for the Review,Begründung der Prüfung,Automation Decision
+Reason for the Undo,Begründung der Rücknahme,Automation Decision
+Reasons,Begründungen,Automation Decision
+Result,Ergebnis,Automation Decision
+Result Document,Erzeugtes Dokument,Automation Decision
+Result Type,Typ des erzeugten Dokuments,Automation Decision
+Reviewed At,Bearbeitet am,Automation Decision
+Reviewed By,Bearbeitet von,Automation Decision
+Rule,Regel,Automation Decision
+Rule Key,Regelschlüssel,Automation Decision
+Shadow Agreement,Übereinstimmung im Schattenbetrieb,Automation Decision
+Shadow Comparison,Schattenvergleich,Automation Decision
+Template Version,Version der Vorlage,Automation Decision
+Undo,Rückgängig machen,Automation Decision
+Undone At,Rückgängig gemacht am,Automation Decision
+Undone By,Rückgängig gemacht von,Automation Decision
+Version,Version,Automation Decision
+Detail,Detail,Automation Decision Check
+Name of the Check,Name der Prüfung,Automation Decision Check
+Passed,Bestanden,Automation Decision Check
+Reason Code,Begründungscode,Automation Decision Check
+Action,Aktion,Automation Rule
+Additional Checks,Zusätzliche Prüfungen,Automation Rule
+Amended From,Berichtigung von,Automation Rule
+Answer As,Antwort als,Automation Rule
+Company,Unternehmen,Automation Rule
+Conditions,Bedingungen,Automation Rule
+Content Hash,Inhalts-Hash,Automation Rule
+Model Step,Modellschritt,Automation Rule
+Parameters,Parameter,Automation Rule
+Prompt Template,Prompt-Vorlage,Automation Rule
+Reason for the Last Change,Begründung der letzten Änderung,Automation Rule
+Rule Key,Regelschlüssel,Automation Rule
+Rule Mode,Regelmodus,Automation Rule
+Rule State,Regelzustand,Automation Rule
+Template Version,Version der Vorlage,Automation Rule
+Title,Titel,Automation Rule
+Trigger,Auslöser,Automation Rule
+Version,Version,Automation Rule
+What It Does,Was sie tut,Automation Rule
+What Starts It,Was sie auslöst,Automation Rule
+Comparison,Vergleich,Automation Rule Condition
+Condition Group,Bedingungsgruppe,Automation Rule Condition
+Fact,Fakt,Automation Rule Condition
+Second Value,Zweiter Wert,Automation Rule Condition
+Value,Wert,Automation Rule Condition
+Advanced: Patterns of Invoice Numbers,Erweitert: Muster der Rechnungsnummern,Bank Posting Settings
+Bank Account of the Payment Service,Bankkonto des Zahlungsdienstes,Bank Posting Settings
+Company,Unternehmen,Bank Posting Settings
+Event Codes of Transfers,Ereigniscodes der Umbuchungen,Bank Posting Settings
+Fee Expense Account,Aufwandskonto für Gebühren,Bank Posting Settings
+Fees and Interest,Gebühren und Zinsen,Bank Posting Settings
+IBANs of the Payment Service,IBANs des Zahlungsdienstes,Bank Posting Settings
+Interest Income Account,Ertragskonto für Zinsen,Bank Posting Settings
+Liabilities,Verbindlichkeiten,Bank Posting Settings
+Liability Accounts and Payees,Verbindlichkeitskonten und Zahlungsempfänger,Bank Posting Settings
+Maximum Amount for Automatic Execution,Höchstbetrag für die automatische Ausführung,Bank Posting Settings
+Own Banks of the Bank Accounts,Eigene Banken der Bankkonten,Bank Posting Settings
+Pattern of Purchase Invoice Numbers,Muster der Eingangsrechnungsnummern,Bank Posting Settings
+Pattern of Sales Invoice Numbers,Muster der Ausgangsrechnungsnummern,Bank Posting Settings
+Payment Service,Zahlungsdienst,Bank Posting Settings
+Start Date,Startdatum,Bank Posting Settings
+Stop List,Sperrliste,Bank Posting Settings
+Stopped Counterparties,Gesperrte Gegenseiten,Bank Posting Settings
+Transit Account,Geldtransitkonto,Bank Posting Settings
+Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen,Bank Posting Settings
+IBAN,IBAN,Bank Posting Stop Counterparty
+Note,Anmerkung,Bank Posting Stop Counterparty
+Reason,Grund,Bank Posting Stop Counterparty
