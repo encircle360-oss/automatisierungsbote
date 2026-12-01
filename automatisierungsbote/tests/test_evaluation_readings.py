@@ -550,7 +550,8 @@ class CompanyFactsTest(TestCase):
 		again = asking(template, STEP, script, second, previous=previous)
 		self.assertEqual((script.questions, second.questions), ([], []))
 		self.assertEqual(
-			again.model_call.readings, tuple(replace(item, reused=True) for item in before.model_call.readings)
+			again.model_call.readings,
+			tuple(replace(item, reused=True) for item in before.model_call.readings),
 		)
 
 	def test_the_comparison_ignores_the_facts_of_the_company_and_nothing_else(self):

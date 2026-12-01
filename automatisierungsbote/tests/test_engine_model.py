@@ -17,7 +17,7 @@ import frappe
 from automatisierungsbote import decisions, engine, flow_adapter, reports, rules, site_registry
 from automatisierungsbote.core.gate import GateVerdict
 from automatisierungsbote.tests import pack
-from automatisierungsbote.tests.helpers import COMPANY, as_user, make_flow_model, user
+from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, make_flow_model, user
 from automatisierungsbote.tests.test_engine import (
 	DECISION,
 	MARKER,
@@ -532,6 +532,10 @@ class UnprovenModelsTest(ModelStepTestCase):
 		self.assertEqual(statistics[made.name]["held"], 2)
 
 
+def missed(company, start):
+	return frappe.qb.from_(frappe.qb.DocType("Bank Transaction"))
+
+
 class Unreachable(Exception):
 	"""What a provider that cannot be reached raises, by the status of its answer: unavailable, rate limited."""
 
@@ -628,3 +632,44 @@ class ProviderOutageTest(ModelStepTestCase):
 		with as_user(user("manager")):
 			swept = engine.run_sweep(COMPANY)
 		self.assertIn("retried", swept)
+
+	def test_a_case_moved_to_another_company_waits_there_and_only_that_company_tries_it_again(self):
+		self.use_registry(
+			pack.engine_registry(
+				company_of=lambda document: document.flags.get("rerouted_to") or document.company,
+				missed=missed,
+				reroute=lambda facts: OTHER_COMPANY,
+			)
+		)
+		values = {
+			"evaluation_enabled": 1,
+			"evaluate_from": "2020-01-01",
+			"model_steps_allowed": 1,
+			"model": self.model,
+		}
+		if frappe.db.exists("Automation Company Settings", OTHER_COMPANY):
+			self.settings(OTHER_COMPANY, **values)
+		else:
+			frappe.get_doc(
+				{
+					"doctype": "Automation Company Settings",
+					"company": OTHER_COMPANY,
+					"acting_user": user("acting"),
+				}
+				| values
+			).insert(ignore_permissions=True)
+		self.model_rule("Proposal", company=OTHER_COMPANY)
+		self.stub(Flaky(9))
+		name = transaction()
+		doc = self.decision(self.evaluate(name))
+		self.assertEqual((doc.company, codes(doc)[-1]), (OTHER_COMPANY, "model_provider_waiting"))
+		with self.scheduled() as scheduled:
+			engine._retry_provider(COMPANY, now=self.later(16))
+		self.assertEqual(scheduled, [])
+		with self.scheduled() as scheduled:
+			engine._retry_provider(OTHER_COMPANY, now=self.later(16))
+		self.assertEqual(scheduled, [("Bank Transaction", name, 2)])
+		again = self.decision(self.evaluate(name, 2))
+		self.assertEqual(
+			(again.company, json.loads(again.reasons)[-1]["detail"][:12]), (OTHER_COMPANY, "attempt 2 of")
+		)
