@@ -476,6 +476,7 @@ class UnprovenModelsTest(ModelStepTestCase):
 		self.assertTrue(decisions.verify(record)["valid"])
 
 	def test_a_rule_whose_models_meet_the_gate_executes(self):
+		self.settings(automatic_allowed=1)
 		self.model_rule("Automatic")
 		with self.gate(True):
 			doc = self.decision(self.evaluate(transaction()))
@@ -490,16 +491,18 @@ class UnprovenModelsTest(ModelStepTestCase):
 		self.assertIn("gate_not_met_for_models", codes(doc))
 
 	def test_the_gate_is_read_once_for_a_set_of_models_and_again_when_the_set_changes(self):
-		self.model_rule("Automatic")
+		made = self.model_rule("Automatic")
 		with self.gate(True) as read:
-			self.evaluate(transaction())
-			self.evaluate(transaction())
+			self.assertTrue(engine._proven(made))
+			self.assertTrue(engine._proven(made))
 			self.assertEqual(read.call_count, 1)
 			self.settings(second_model=make_flow_model(model_id="custom/example-model-2"))
-			self.evaluate(transaction())
+			self.assertTrue(engine._proven(made))
+			self.assertTrue(engine._proven(made))
 			self.assertEqual(read.call_count, 2)
 
 	def test_replacing_the_model_holds_a_rule_that_was_proven_for_the_old_one(self):
+		self.settings(automatic_allowed=1)
 		self.model_rule("Automatic")
 		first = rules.gate_subject
 		with mock.patch.object(
@@ -512,6 +515,7 @@ class UnprovenModelsTest(ModelStepTestCase):
 		self.assertIn("gate_not_met_for_models", codes(doc))
 
 	def test_a_rule_without_a_model_step_is_not_held(self):
+		self.settings(automatic_allowed=1)
 		transaction_rule("Automatic")
 		with self.gate(False) as read:
 			doc = self.decision(self.evaluate(transaction()))
