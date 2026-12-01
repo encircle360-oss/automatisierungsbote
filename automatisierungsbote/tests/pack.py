@@ -175,6 +175,12 @@ def described(facts, preview) -> CheckResult:
 	return CheckResult(CHECK, False, Reason("description_missing"))
 
 
+def described_draft(facts, preview) -> CheckResult:
+	"""The check of the draft action: the same test under its own name."""
+	result = described(facts, preview)
+	return CheckResult(DRAFT_CHECK, result.passed, result.reason)
+
+
 def render(facts) -> str:
 	return f"Summarise the note {facts.get(TITLE, '')}"
 
@@ -317,7 +323,7 @@ def register_drafts(
 	registry.declare(
 		Action(DRAFT_ACTION, build, execute, undo, draft=Draft(prepare, submit, discard)), pack=NAME
 	)
-	registry.declare(Check(DRAFT_CHECK, described, (DRAFT_ACTION,)), pack=NAME)
+	registry.declare(Check(DRAFT_CHECK, described_draft, (DRAFT_ACTION,)), pack=NAME)
 
 
 def register_links(registry: Registry) -> None:
