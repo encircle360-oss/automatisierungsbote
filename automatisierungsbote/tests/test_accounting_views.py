@@ -255,7 +255,7 @@ class RowTest(TestCase):
 		self.assertTrue(said(view.headline).endswith("…"))
 		self.assertEqual({item.label: item.value for item in view.rows}["Description"], long.strip())
 
-	def test_the_table_shows_what_is_known_and_masks_the_iban(self):
+	def test_the_table_shows_what_is_known_with_the_iban_in_full(self):
 		view = views.describe_row(row_facts(reference="RF-1"))
 		rows = {item.label: said(item.value) for item in view.rows}
 		self.assertEqual(
@@ -271,8 +271,7 @@ class RowTest(TestCase):
 			],
 		)
 		self.assertEqual(rows["Amount"], "12.90 EUR (outgoing)")
-		self.assertEqual(rows["Counterparty IBAN"], "DE22…0008")
-		self.assertNotIn(BANK_IBAN, rows.values())
+		self.assertEqual(rows["Counterparty IBAN"], BANK_IBAN)
 		self.assertEqual(
 			{item.label: item.value for item in view.rows}["Bank Account"],
 			Link("Bank Account", "Giro - EX"),
@@ -306,9 +305,6 @@ class RowTest(TestCase):
 		self.assertEqual(
 			views.describe_row(row_facts(direction=None)).summary.amount, Money(Decimal("12.9"), "EUR")
 		)
-
-	def test_a_short_iban_is_not_masked(self):
-		self.assertEqual(views.mask_iban("DE12"), "DE12")
 
 
 class ProposalTest(TestCase):
