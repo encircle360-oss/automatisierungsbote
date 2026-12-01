@@ -31,11 +31,13 @@ def _model_companies(companies: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def ensure_folder(path: str) -> None:
-	"""The private folder of the file manager at `path`, made when it is missing; its parent must exist."""
+	"""The private folder of the file manager at `path`, made when it is missing, with the folders above it."""
 	import frappe
 
 	if frappe.db.exists(FILE, path):
 		return
+	if intake.parent_of(path) != intake.HOME:
+		ensure_folder(intake.parent_of(path))
 	frappe.get_doc(
 		{
 			"doctype": FILE,
@@ -131,7 +133,10 @@ def missed(company: str, start: Any) -> Any:
 	companies = _companies()
 	own = f"{intake.INTAKE}/{company}"
 	scope = (table.folder == own) | table.folder.like(f"{_like(own)}/%")
-	if intake.choose_company(intake.Placement(None, None, False), _model_companies(companies)).company == company:
+	if (
+		intake.choose_company(intake.Placement(None, None, False), _model_companies(companies)).company
+		== company
+	):
 		loose = (table.folder == intake.INTAKE) | (
 			table.folder.like(f"{_like(intake.INTAKE)}/%")
 			& (table.folder != intake.CLARIFY)
@@ -208,5 +213,8 @@ def provide(document: Any) -> dict[str, object]:
 			.limit(intake.MAX_FILES + 1)
 			.run()
 		)
-	entries = [intake.Entry(name, file_name, _content(name, size)) for name, file_name, size in rows[: intake.MAX_FILES]]
+	entries = [
+		intake.Entry(name, file_name, _content(name, size))
+		for name, file_name, size in rows[: intake.MAX_FILES]
+	]
 	return intake.facts(document.file_name, intake.read_bundle(entries, len(rows)))

@@ -14,6 +14,7 @@ Automatisierungsbote is a Frappe app for ERPNext 16 that is meant to automate bu
 - [Operation](operation.md): the roles, the settings of a company, the work with rules, and what a person does with a decision.
 - [First steps for bookkeeping](first-steps.md): from the settings and the starter rules through shadow and the comparison to automatic posting and its undo.
 - [Accounting pack](accounting.md): the decisions on bank data and their reason codes, what the pack reads on a site, its settings, the vouchers its actions post and undo, the shadow comparison and the starter rules.
+- [Documents pack](documents.md): the intake of files in the incoming folder, how files that arrive together are one bundle, which company and day a file belongs to, the upload from the list of Purchase Invoices and what happens to a file.
 - [Reports](reports.md): the automatic postings by month and their list, the money open in transit, the shadow comparison, the rule register and the rule sheet, with what each figure means and what a company files for the documentation of its procedure.
 - [Interface for the Bankbote reconciliation workbench](bankbote-interface.md): how the reconciliation workbench of Bankbote finds this app, shows its proposals, confirms and rejects them, records what a person posted by hand and makes a rule from it; interface version 1 with every argument, result, reason code and right.
 - [Development](development.md): how to run the tests and linters, how the translations are kept in step, and how a change reaches `main`.

@@ -74,7 +74,14 @@ class PlacementTest(TestCase):
 		self.assertEqual(self.place(folder), intake.Placement(None, folder, False))
 
 	def test_a_folder_elsewhere_or_none_is_no_placement(self):
-		for folder in (None, "", "Home", "Home/Attachments", f"{intake.INTAKE} copy", "Home/Incoming Documentsx/a"):
+		for folder in (
+			None,
+			"",
+			"Home",
+			"Home/Attachments",
+			f"{intake.INTAKE} copy",
+			"Home/Incoming Documentsx/a",
+		):
 			with self.subTest(folder=folder):
 				self.assertIsNone(self.place(folder))
 
@@ -302,4 +309,6 @@ class FactsTest(TestCase):
 
 	def test_the_hold_codes_are_the_choices_of_the_fact(self):
 		fact = next(fact for fact in intake.FACTS if fact.key == "bundle_hold")
-		self.assertEqual({value for value, _label in fact.choices}, {intake.XML_UNREADABLE, intake.BUNDLE_TOO_LARGE})
+		self.assertEqual(
+			{value for value, _label in fact.choices}, {intake.XML_UNREADABLE, intake.BUNDLE_TOO_LARGE}
+		)

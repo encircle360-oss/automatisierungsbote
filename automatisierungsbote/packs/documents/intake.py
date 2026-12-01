@@ -99,9 +99,8 @@ class Placement(NamedTuple):
 
 def placement(folder: str | None, companies: Sequence[str]) -> Placement | None:
 	"""The placement of a folder, or None for a folder outside the intake."""
-	if not _below(folder, INTAKE):
+	if not isinstance(folder, str) or not _below(folder, INTAKE):
 		return None
-	assert folder is not None
 	if _below(folder, CLARIFY):
 		return Placement(None, None, True)
 	parts = folder.removeprefix(INTAKE).strip("/").split("/") if folder != INTAKE else []
@@ -231,9 +230,7 @@ def read_bundle(entries: Sequence[Entry], total: int | None = None) -> Bundle:
 		hold = XML_UNREADABLE
 	elif size > len(members):
 		hold = BUNDLE_TOO_LARGE
-	return Bundle(
-		tuple(members), size, sum(member.role in CARRYING for member in members), hold
-	)
+	return Bundle(tuple(members), size, sum(member.role in CARRYING for member in members), hold)
 
 
 FACTS = (
@@ -257,7 +254,13 @@ def facts(file_name: str, bundle: Bundle) -> dict[str, object]:
 	"""What the decision records about the file and its bundle; `bundle_files` lists each file with its role and
 	the hash of its content, as JSON."""
 	listed = [
-		{"file": member.file, "name": member.name, "role": member.role, "hash": member.hash, "reason": member.reason}
+		{
+			"file": member.file,
+			"name": member.name,
+			"role": member.role,
+			"hash": member.hash,
+			"reason": member.reason,
+		}
 		for member in bundle.members
 	]
 	return {
