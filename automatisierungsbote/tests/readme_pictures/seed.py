@@ -172,22 +172,26 @@ READING: dict[str, object] = {}
 """The reading of the document the engine is evaluating, as the structure question answers it."""
 
 
-def recorded_answer(kwargs) -> str:
+def recorded_answer(kwargs):
 	"""The answer recorded for each question: for the account of each line, an account for each line by the line's
 	name; for the structure of a document, the reading of the document being evaluated."""
+	from automatisierungsbote.flow_adapter import Completion
+
 	text = json.dumps(kwargs.get("messages"), ensure_ascii=False)
 	if "account_chart" not in text:
-		return json.dumps(READING)
+		return Completion(json.dumps(READING))
 	lines = []
 	for position, (name, (account, reason)) in enumerate(LINE_ACCOUNTS.items(), start=1):
 		if name in text:
 			lines.append({"line": str(position), "account": account, "asset": "no", "reason": reason})
-	return json.dumps(
-		{
-			"tax_case": "domestic",
-			"tax_reason": "Ein inländischer Lieferant berechnet 19 % Umsatzsteuer.",
-			"lines": lines,
-		}
+	return Completion(
+		json.dumps(
+			{
+				"tax_case": "domestic",
+				"tax_reason": "Ein inländischer Lieferant berechnet 19 % Umsatzsteuer.",
+				"lines": lines,
+			}
+		)
 	)
 
 
@@ -1000,7 +1004,7 @@ def file_in_intake(queue: Queue, file_name: str, content: bytes) -> str:
 	intake_site.ensure_folders()
 	folder = f"{intake.INTAKE}/{COMPANY}"
 	intake_site.ensure_folder(folder)
-	with as_user(ACTOR):
+	with as_user(VIEWER):
 		name = (
 			frappe.get_doc(
 				{
