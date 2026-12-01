@@ -321,7 +321,7 @@ class DecisionDefinitionTest(TestCase):
 			[field["fieldname"] for field in fields if field.get("in_list_view")], ["subject", "mode"]
 		)
 		widths = {field["fieldname"]: field.get("width") for field in fields if field.get("in_list_view")}
-		self.assertEqual(widths["mode"], "220px")
+		self.assertEqual(widths["mode"], "340px")
 		script = (DOCTYPES / "automation_decision" / "automation_decision_list.js").read_text(
 			encoding="utf-8"
 		)

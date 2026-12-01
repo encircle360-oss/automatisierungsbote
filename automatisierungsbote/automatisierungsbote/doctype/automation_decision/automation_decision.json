@@ -80,7 +80,8 @@
    "label": "Document",
    "options": "subject_type",
    "read_only": 1,
-   "search_index": 1
+   "search_index": 1,
+   "width": "400px"
   },
   {
    "fieldname": "company",
@@ -127,7 +128,7 @@
    "label": "Effective Mode",
    "options": "Off\nShadow\nProposal\nAutomatic",
    "read_only": 1,
-   "width": "220px"
+   "width": "340px"
   },
   {
    "fieldname": "executed",
@@ -441,7 +442,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-01 12:00:00.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Decision",
