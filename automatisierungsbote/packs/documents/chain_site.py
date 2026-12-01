@@ -1,6 +1,6 @@
 """The chain of the documents pack on an ERPNext site: what the facts of a document and the stage between the two
 questions read. Everything here reads, as the acting user of the company the engine runs as; the bytes of a file are
-read only where the user may read the File. Frappe is imported inside the functions only.
+read only where the user may read the File or the file is a case in the intake of the company the user acts for. Frappe is imported inside the functions only.
 
 `file_bytes` is the function that returns the bytes of a File for the template that reads the page images, `provide`
 is the fact provider of a document, and `SiteReads` is what the stage reads. What a row means is decided by
@@ -27,6 +27,7 @@ from automatisierungsbote.packs.documents.structure_templates import BankAccount
 from automatisierungsbote.packs.documents.supplier import SupplierRecord
 
 FILE = "File"
+SETTINGS = "Automation Company Settings"
 COMPANY = "Company"
 ACCOUNT = "Account"
 BANK_ACCOUNT = "Bank Account"
@@ -39,16 +40,30 @@ COMPANY_LINES = 5000
 
 
 def file_bytes(name: str) -> bytes:
-	"""The bytes of a File, for a user who may read it; a File too large to read or that cannot be read is an error."""
+	"""The bytes of a File, for a user who may read it, or for the acting user of the company whose intake holds it
+	(`engine_reads`); a File too large to read or that cannot be read is an error."""
 	import frappe
 
 	document = frappe.get_doc(FILE, name)
-	document.check_permission("read")
+	if not engine_reads(document):
+		document.check_permission("read")
 	size = document.file_size
 	if isinstance(size, int) and size > pages.MAX_BYTES:
 		raise ValueError("the file is too large to read")
 	content = document.get_content()
 	return content.encode() if isinstance(content, str) else content
+
+
+def engine_reads(document: Any) -> bool:
+	"""Whether the user is the acting user of the company whose intake holds the File: a file of the intake that is a
+	case or a file of its bundle. Such a file is private and belongs to whoever put it there, while the engine acts as
+	the acting user of the company; it reads the cases of that company and nothing else through this."""
+	import frappe
+
+	if not intake.is_candidate(document):
+		return False
+	company = intake_site.company_of(document)
+	return bool(company) and frappe.db.get_value(SETTINGS, company, "acting_user") == frappe.session.user
 
 
 def _address_line(row: Any) -> str:
