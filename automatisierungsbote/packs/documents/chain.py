@@ -44,7 +44,7 @@ from automatisierungsbote.packs.documents import (
 	supplier,
 )
 from automatisierungsbote.packs.documents import facts as consensus_facts
-from automatisierungsbote.packs.documents.history import HistoryLine
+from automatisierungsbote.packs.documents.history import NO_TAX, HistoryLine
 from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData, Entity
 from automatisierungsbote.packs.documents.supplier import SupplierMatch, SupplierRecord
 
@@ -89,6 +89,7 @@ STAGE_FACTS = (
 	Fact("booked_lines", FactType.TEXT, "The lines as they are assigned to accounts"),
 	Fact("tax_case", FactType.CODE, "The tax case of the document"),
 	Fact("tax_template", FactType.TEXT, "The tax template of the tax case"),
+	Fact("tax_template_rate", FactType.NUMBER, "What the tax template adds to the net total, in percent"),
 	Fact("assignment_state", FactType.CODE, "Whether the lines are assigned or held", choices=_ASSIGNMENTS),
 	Fact("assignment_reason", FactType.CODE, "Why the lines are held"),
 )
@@ -239,6 +240,7 @@ class _State:
 	context: line_accounts.Context
 	routed: Routed
 	template_of: Mapping[str, str]
+	rate_of: Mapping[str, Decimal]
 
 
 def _bundle_files(facts: Mapping[str, object]) -> list[dict[str, object]]:
@@ -300,9 +302,16 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	}
 	context = line_accounts.Context()
 	template_of: Mapping[str, str] = {}
+	rate_of: dict[str, Decimal] = {NO_TAX: Decimal(0)}
 	ask = routed.route is Route.BOOK
 	if ask:
-		template_of = site_values.tax_template_map(reads.tax_templates(company), _rates(structure))
+		templates = reads.tax_templates(company)
+		template_of = site_values.tax_template_map(templates, _rates(structure))
+		rate_of |= {
+			template.name: rate
+			for template in templates
+			if (rate := site_values.net_rate(template)) is not None
+		}
 		context = line_accounts.Context(
 			chart=reads.chart(company),
 			supplier_lines=reads.supplier_lines(match.supplier, company) if match.supplier else (),
@@ -311,7 +320,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 			supplier=match.supplier,
 		)
 		made |= line_accounts.request_facts(prepared, context)
-	return Stage(made, _State(result, prepared, context, routed, template_of), ask)
+	return Stage(made, _State(result, prepared, context, routed, template_of, rate_of), ask)
 
 
 def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str) -> dict[str, object]:
@@ -326,11 +335,13 @@ def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str)
 	found: dict[str, object] = {key: assignment.gate[key] for key in GATE_KEYS}
 	if state.routed.route is not Route.BOOK:
 		return found
+	template = state.template_of.get(assignment.tax_case) if assignment.tax_case else None
 	return found | {
 		"assignment_state": assignment.state.value,
 		"assignment_reason": assignment.reasons[0].code if assignment.reasons else None,
 		"tax_case": assignment.tax_case,
-		"tax_template": state.template_of.get(assignment.tax_case) if assignment.tax_case else None,
+		"tax_template": template,
+		"tax_template_rate": state.rate_of.get(template) if template else None,
 		"booked_lines": lines_json(assignment) if assignment.lines else None,
 	}
 

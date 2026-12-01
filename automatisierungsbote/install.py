@@ -5,7 +5,7 @@ releases rules, changes their modes, keeps the settings and handles proposals; A
 handles proposals and decisions without managing rules or settings; and Automatisierungsbote, the role of the acting
 user. A site that had only the first and the last gets the reviewer at its next migrate. Frappe also makes them while it syncs the DocTypes that name them; an existing role is left as it
 is, so a second migrate changes nothing. They also make the custom field `automation_decision` of the accounting
-pack on Journal Entry and Payment Entry, and the indexes on the IBAN and the account number of Bank Account that the
+pack on Journal Entry and Payment Entry and that of the documents pack on Purchase Invoice, and the indexes on the IBAN and the account number of Bank Account that the
 pack looks the party of a counterparty up by. Installing also makes the folders Incoming Documents and To Clarify of the
 file manager (a patch makes them on a site that had the app before), and removing the app takes them away when nothing
 lies in them.
@@ -21,7 +21,7 @@ import frappe
 from automatisierungsbote.about import BLOCK
 from automatisierungsbote.core.lifecycle import ENGINE, MANAGER, REVIEWER
 from automatisierungsbote.packs.accounting import site as accounting_site
-from automatisierungsbote.packs.documents import intake_site
+from automatisierungsbote.packs.documents import actions_site, intake_site
 
 APP = "automatisierungsbote"
 SIDEBAR = "Automatisierungsbote"
@@ -44,6 +44,7 @@ DOCTYPES = (
 def after_install():
 	ensure_roles()
 	accounting_site.make_custom_fields()
+	actions_site.make_custom_fields()
 	accounting_site.make_indexes()
 	intake_site.ensure_folders()
 
@@ -51,6 +52,7 @@ def after_install():
 def after_migrate():
 	ensure_roles()
 	accounting_site.make_custom_fields()
+	actions_site.make_custom_fields()
 	accounting_site.make_indexes()
 
 
@@ -69,6 +71,7 @@ def after_uninstall():
 
 	remove_sidebar_rows(SIDEBAR)
 	accounting_site.remove_custom_fields()
+	actions_site.remove_custom_fields()
 	accounting_site.remove_indexes()
 	intake_site.remove_folders()
 	for dock in frappe.get_all("Dock", filters={"app": APP}, pluck="name"):

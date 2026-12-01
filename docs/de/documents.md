@@ -1,9 +1,9 @@
-<!-- translated from docs/en/documents.md sha256 19e88a39241186282afafafe6b52bfdf6b05bc3dae5a43af0fa25c05d8604bba -->
+<!-- translated from docs/en/documents.md sha256 65ebb001840bb3efb23480f645db26d4dd84d8cd168e3cd4266bd9140a0d4999 -->
 # Paket Belege
 
 [English](../en/documents.md)
 
-Das Paket Belege (`automatisierungsbote/packs/documents/`) ist die Kette von einer Datei, die im Eingangsordner ankommt, bis zur Eingangsrechnung. Diese Seite beschreibt den Eingang (die Ordner, wie eine Datei zum Fall wird, zu welchem Unternehmen und welchem Tag sie gehört, wie Dateien, die zusammen ankommen, ein Fall sind, und was heute mit einer Datei geschieht) und wie die Lesungen eines Belegs zu einem Datensatz gesichert werden. Die Teile, die die festen Regeln anwenden und buchen, werden dort beschrieben, wo sie gebaut sind.
+Das Paket Belege (`automatisierungsbote/packs/documents/`) ist die Kette von einer Datei, die im Eingangsordner ankommt, bis zur Eingangsrechnung. Diese Seite beschreibt die ganze Kette: den Eingang (die Ordner, wie eine Datei zum Fall wird, zu welchem Unternehmen und welchem Tag sie gehört, wie Dateien, die zusammen ankommen, ein Fall sind), wie die Lesungen eines Belegs zu einem Datensatz gesichert werden, das Konto jeder Zeile, die zwei Fragen als eine Kette und was die Aktionen, die Prüfungen, der Vergleicher und die Starterregeln daraus machen, mit dem, was eine Person bei jedem Ausgang sieht.
 
 Das Paket heißt „Documents“ („Belege“ auf Deutsch). Es ist in `packs/documents/__init__.py` registriert, das in einer Funktion je Teil der Kette nennt, was der Teil erklärt (`intake_declarations` für den Eingang), sodass ein Teil hinzukommt, indem seine Funktion in `declarations` genannt wird. Es erklärt den Auslöser `documents.file_received`, die Faktenquellen `documents.intake` und `documents.document`, die Prompt-Vorlagen `documents.structure` und `documents.line_accounts` und die Kontextbausteine beider (`question_declarations`); eine Aktion, Prüfung oder Regel erklärt es noch nicht.
 
@@ -157,7 +157,7 @@ Das Paket registriert keine Faktenquelle für diese Fakten. Ein Konsens wird aus
 
 ## Konto je Zeile
 
-`line_accounts.py` ist der Modellschritt, der jeder Zeile eines gesicherten Belegs ein Konto zuordnet und den Steuerfall des Belegs nennt: die Prompt-Vorlage `documents.line_accounts` (Version 1). Er bucht nichts. Sein Ergebnis ist eine Struktur aus Zeilen, `Assignment`, aus der eine spätere Aktion einen Rechnungsentwurf macht. Die Vorlage liest nur Text (eine Textlesung, keine Bilder) und ist als Wert erklärt; das Pack registriert sie noch nicht (siehe [Was noch fehlt](#was-noch-fehlt)).
+`line_accounts.py` ist der Modellschritt, der jeder Zeile eines gesicherten Belegs ein Konto zuordnet und den Steuerfall des Belegs nennt: die Prompt-Vorlage `documents.line_accounts` (Version 1). Er bucht nichts. Sein Ergebnis ist eine Struktur aus Zeilen, `Assignment`, aus der die Aktion `documents.draft_invoice` einen Rechnungsentwurf macht. Die Vorlage liest nur Text (eine Textlesung, keine Bilder); das Pack registriert sie als Folgefrage der Struktur ([unten](#die-zwei-fragen-als-eine-kette)).
 
 ### Was vor der Frage an das Modell feststeht
 
@@ -224,7 +224,7 @@ Das Blatt ist der Baustein `rule_sheet` (`SHEET_BLOCK`), standardmäßig an, dam
 
 ### Was noch fehlt
 
-Die Vorlage ist mit der folgenden Kette registriert. Was das nächste Paket liefert: die Aktionen, die die Rechnung entwerfen, ein Duplikat anhängen und einen Beleg ablegen, die Prüfungen, den Vergleicher und die Starterregeln, die deutschen Texte der Grundcodes und das Feld, das die Rechnung mit ihrer Entscheidung verknüpft.
+Das Pack liest ein Bündel aus einer XML-Datei allein nicht (es wird keine Datei gelesen, also werden die Fragen nicht gestellt), bucht nicht in Fremdwährung und legt keinen Lieferanten an ([Aktionen](#aktionen)).
 
 ## Die zwei Fragen als eine Kette
 
@@ -267,3 +267,87 @@ Eine Steuervorlage wird nach ihren Zeilen eingeordnet, nie nach ihrem Namen (`si
 ### Zeit und Gegenprobe
 
 Der Job einer Auswertung darf so lange dauern wie die Aufrufe beider Fragen zusammen: die Grenze jeder Vorlage für jede ihrer Lesungen und jedes der Modelle des Unternehmens, also bis zu 2 400 + 1 200 Sekunden mit den Grenzen, die die beiden Vorlagen mitbringen (`engine._longest_call`). Eine Gegenprobe an `documents.structure` stellt beide Fragen.
+
+## Aktionen
+
+Die drei Aktionen (`actions.py` erklärt sie, `plans.py` macht ihre Vorschauen ohne Frappe, `actions_site.py` führt sie auf einer Site aus) nehmen ihre ganze Eingabe aus den Fakten der Entscheidung. Alle drei laufen als handelnder Benutzer des Unternehmens.
+
+**`documents.draft_invoice`** macht eine Eingangsrechnung mit dem Dokumentstatus 0 und sonst nichts:
+
+- der Lieferant, den die Stammdaten nennen (ein Lieferant wird nie angelegt oder geändert), Nummer und Datum des Lieferanten, die Währung, das Buchungsdatum nach der Regel (der Parameter *Am Tag des Belegeingangs buchen*; sonst das Datum des Belegs), die Fälligkeit, die der Beleg nennt (sonst das Buchungsdatum), und seine Zahlungsbedingungen in den Bemerkungen;
+- eine Position je Zeile, mit ihrem Konto, und was die Zeile getrennt druckt: der Listenpreis (`price_list_rate`), der Rabatt je Einheit (`discount_amount`) und der Nettopreis (`rate`), nie ein Rabatt, der in einem Betrag versteckt ist. Ergeben Menge, Preis und Rabatt nicht genau den Nettobetrag in der Genauigkeit eines Preises, ist die Zeile ein Stück zu ihrem Nettobetrag, und ihre Beschreibung sagt, was gedruckt war. Ein Zuschlag auf einer Zeile steht in ihrer Beschreibung. Ein Rabatt des ganzen Belegs ist der Rabatt der Rechnung (auf die Nettosumme angewandt); ein Zuschlag des ganzen Belegs und ein Rabatt auf einer Gutschrift werden nicht übernommen und verhindern, dass die Rechnung gemacht wird;
+- die Steuervorlage des Steuerfalls, mit ihren Zeilen;
+- eine Gutschrift ist eine Rücksendung: ihre Mengen sind negativ, das Vorzeichen kommt aus der Art des Belegs und nie aus dem Gedruckten;
+- ein Beleg, gesichert ohne Zeilen, hat eine Position je Steuersatz und Konto und die Bemerkung „Die Zeilen des Belegs wurden nicht übernommen: eine Zeile je Steuersatz.“;
+- die Originaldateien des Bündels werden an die Rechnung gehängt (sie verlassen den Eingang als angehängte Dateien) und der Datensatz des Belegs als `document-record.json`;
+- das Feld `automation_decision` wird auf die Entscheidung gesetzt ([unten](#das-feld-an-der-eingangsrechnung)).
+
+ERPNext muss genau die Summen ausrechnen, die der Beleg druckt: Nettosumme, Steuer und Bruttosumme. Die Vorschau rechnet sie vorab aus (`expected`, das Netto der Positionen abzüglich des Rabatts, die Steuer der Vorlage darauf, je auf den Cent gerundet), und die Prüfung `documents.totals_reproduce` schlägt mit beiden Beträgen fehl, wo sie sich unterscheiden; nach dem Entwurf werden die Summen, die ERPNext ausgerechnet hat, zurückgelesen, und wo sie abweichen, wird der Entwurf nicht gemacht und der Grund nennt beide Beträge. Eine Rundungszeile wird nie gemacht. Eingereicht wird der Entwurf nur im Modus Automatisch, wenn jede Prüfung bestanden ist (der Entwurfsmechanismus [der Maschine](engine.md#entwurfs-aktionen)).
+
+**`documents.attach_to_invoice`** hängt einen schon gesehenen Beleg (die Kopie einer Rechnung, dieselbe Rechnung in anderer Form, den Erstattungsbeleg, der die Nummer seiner Gutschrift druckt) mit dem Datensatz des Belegs an die vorhandene Rechnung, statt ihn zu buchen. Eine reine Steuer-Gutschrift, die die Rechnung davor nennt, wird an diese Rechnung gehängt (die Rechnung desselben Lieferanten mit dieser Nummer), und ein Kommentar sagt, dass ihr Steuerfall Reverse Charge nach dem Sitz des Ausstellers ist: ein Vorschlag an der Rechnung, nie eine Änderung. Die Aktion ändert keine Rechnung, eine gebuchte erst recht nicht. Rückgängig gibt sie die Dateien zurück.
+
+**`documents.file_away`** verschiebt, was keine Rechnung ist (Proforma-Rechnung, Auftragsbestätigung, Mahnung, alles andere), in den Ordner Attachments mit einem Kommentar, der den Grund nennt, und bucht nichts. Rückgängig verschiebt sie die Dateien zurück.
+
+Parameter von `documents.draft_invoice`: *Am Tag des Belegeingangs buchen*, *Nur vorschlagen* (die Regel handelt nie von selbst, welchen Modus sie auch hat) und *Mengeneinheit* (Nos, wenn leer).
+
+## Prüfungen
+
+Jede Prüfung hat einen Grund, mit dem eine Person etwas anfangen kann, und eine Prüfung, deren Eingabe fehlt, schlägt fehl. Eine Prüfung, die **die Bücher schützt**, verweigert auch die Bestätigung einer Person; eine Prüfung, die **nur die Automatik sperrt**, macht aus einem sicheren Ergebnis einen Vorschlag.
+
+| Prüfung | Schlägt fehl mit | Klasse |
+|---|---|---|
+| `documents.addressee_is_company` | `addressee_not_company` | Bücher |
+| `documents.supplier_matched` | `supplier_not_found`, `supplier_ambiguous`, `supplier_conflict` | Bücher |
+| `documents.not_a_duplicate` | `duplicate_document` | Bücher |
+| `documents.fixed_rules_respected` | `fixed_rules_not_respected` (mit dem Code der Regel) | Bücher |
+| `documents.lines_assigned` | `lines_not_assigned` (mit `no_lines`, `lines_held`, `document_charge`, `return_discount` oder `record_missing`) | Bücher |
+| `documents.totals_reproduce` | `totals_differ` (der gedruckte und der ausgerechnete Betrag) | Bücher |
+| `documents.period_open` | `period_closed` (der Tag, bis zu dem die Bücher geschlossen sind) | Bücher |
+| `documents.currency_is_company_currency` | `currency_differs` | Bücher |
+| `documents.bundle_not_held` (alle drei Aktionen) | `bundle_held` (mit dem Code des Haltens) | Bücher |
+| `documents.attach_target_known` (Anhängen) | `attach_target_missing` | Bücher |
+| `documents.tax_template_known` | `tax_template_unknown` | nur Automatik |
+| `documents.automatic_allowed` | `proposal_only_rule` | nur Automatik |
+
+Der Zeitraum ist geschlossen bis zum späteren aus dem Tag, der in den Konteneinstellungen gesperrt ist, und dem Ende des letzten eingereichten Periodenabschlusses des Unternehmens. Ein Beleg in Fremdwährung wird in diesem Paket gehalten. Die Codes der Gründe sind Teil des öffentlichen Vertrags.
+
+## Der Vergleicher
+
+Der Vergleicher des Auslösers sagt der Maschine, was eine Person getan hat. Für einen Entwurf, den eine Person eingereicht hat, stimmt `compare_draft` zu, wo die Rechnung der Vorschlag ist, und widerspricht, wo nicht, mit den Feldern, die sich unterscheiden, und je beiden Werten: Lieferant, Nummer und Daten des Belegs, Währung, Steuervorlage, Nettosumme, Steuer und Bruttosumme, Zahl der Positionen und je Position ihr Konto und ihr Betrag. Die Entscheidung hält fest, was die Person genau geändert hat. Für eine Schattenentscheidung sieht er auf die Datei: Eine Rechnung, an der die Datei hängt, wird ebenso verglichen; eine Datei an der vorgeschlagenen Rechnung stimmt für ein Anhängen zu, und eine Datei außerhalb des Eingangs ohne Buchung stimmt für einen abgelegten Beleg zu.
+
+## Die Starterregeln
+
+`documents_rules.load_starter_rules(company)` (POST, nur Manager; der Knopf **Belegregeln laden** der Automatisierungs-Einstellungen) lädt fünf Regeln als Entwürfe im Modus Schatten mit ihren Titeln in der Sprache des Managers; nichts wird freigegeben, und ein Schlüssel, der in irgendeiner Version besteht, bleibt, wie er ist. Jede Regel fragt `documents.structure` als Modellschritt (die Antwort heißt `reading`).
+
+| Regel | Bedingungen | Aktion |
+|---|---|---|
+| Belege: Eingangsrechnung aus Beleg | die Route ist `book`; die Lesung ist gesichert, mit ihren Zeilen; der Lieferant ist bekannt und hat frühere Zeilen; jedes gewählte Konto ist das Mehrheitskonto des Lieferanten; der Steuerfall ist der der letzten früheren Zeilen des Lieferanten; die festen Regeln sind eingehalten; keine Zeile wird gehalten | `documents.draft_invoice` |
+| Belege: Eingangsrechnung als Vorschlag aus Beleg | die Route ist `book`, die Lesung ist gesichert, und ein Teil des Tors oben schlägt fehl (ein neuer Lieferant, ein Konto, das nicht das Mehrheitskonto ist, ein anderer Steuerfall, Zeilen, die nicht gesichert sind, etwa ein Beleg, gesichert ohne Zeilen, eine feste Regel, die hält, eine gehaltene Zeile) | `documents.draft_invoice`, *Nur vorschlagen* |
+| Belege: Schon gesehenen Beleg anhängen | die Route ist `attach` | `documents.attach_to_invoice` |
+| Belege: Reine Steuer-Gutschrift | die Route ist `propose_tax_change` | `documents.attach_to_invoice` |
+| Belege: Ablegen, was keine Rechnung ist | die Route ist `file_away` | `documents.file_away` |
+
+Die zwei Rechnungsregeln schließen sich bei jedem Beleg aus. Die zweite macht einen Entwurf, den eine Person bestätigt: einen vorbefüllten Entwurf statt nichts und nie eine Handlung von selbst (die Prüfung `documents.automatic_allowed` schlägt fehl). Ein Lieferant, den die Stammdaten nicht kennen, gehört zu den Belegen, die sie nimmt, und ist ein Halten: Die Prüfung `documents.supplier_matched` schlägt fehl, es wird kein Entwurf gemacht, und der Vorschlag hält die einzutragenden Werte (Name, USt-IdNr. und Konten, die der Beleg druckt, stehen in seinen Fakten und in seinem Datensatz). Was die Regeln sonst übrig lassen, etwa ein Beleg, der gehalten wird, ist eine Entscheidung ohne Regel und mit ihrem Grund (`hold_reason`), was die Liste der Entscheidungen mit Grund zeigt.
+
+Die Regeln werden im Modus Schatten geliefert. Eine Regel im Schatten macht nichts und ändert nichts, was eine Person sieht; ihr Ergebnis wird festgehalten und zählt für ihr Tor. Eine Regel befördert ein Manager: auf Vorschlag für die Entwürfe und auf Automatisch erst, wenn das Trefferquoten-Tor ([Modellschritte](model-steps.md#automatische-ausführung)) den Nachweis ihrer Vorlage und ihres Modellsatzes hat.
+
+## Was eine Person bei jedem Ausgang sieht
+
+| Die Datei | Was geschieht |
+|---|---|
+| Eine Rechnung eines Lieferanten, den die Bücher kennen, jeder Teil des Tors hält | Ein Rechnungsentwurf mit Original und Datensatz; von der Maschine nur im Modus Automatisch eingereicht. |
+| Eine Rechnung eines neuen Lieferanten, mit anderem Konto oder Steuerfall oder gesichert ohne Zeilen | Ein Vorschlag mit einem vorbefüllten Entwurf, den die Person korrigiert und einreicht; der Vergleich hält fest, was die Person geändert hat. |
+| Eine Rechnung eines Lieferanten, den die Bücher nicht kennen | Ein Vorschlag ohne Entwurf, der den anzulegenden Lieferanten nennt; ist er angelegt, Erneut auswerten. |
+| Eine Rechnung, die die Prüfungen stoppen (Summen, die nicht aufgehen, ein geschlossener Zeitraum, eine andere Währung, ein gehaltenes Bündel) | Ein Vorschlag, der die fehlgeschlagene Prüfung und, wo er sie hat, beide Beträge nennt; kein Entwurf. |
+| Eine Kopie oder andere Form einer vorhandenen Rechnung | Datei und Datensatz werden an diese Rechnung gehängt; die Rechnung wird nicht geändert. |
+| Eine reine Steuer-Gutschrift | Die Datei wird an die Rechnung gehängt, die sie nennt, mit einem Kommentar, der den Steuerfall vorschlägt; die Rechnung wird nicht geändert. |
+| Ein Beleg, der keine Rechnung ist | Die Datei wird mit ihrem Grund aus dem Eingang verschoben; nichts wird gebucht. |
+| Alles andere, etwa mehrere Belege in einer Datei oder Lesungen, die sich widersprechen | Eine Entscheidung ohne Regel mit ihrem Grund; die Datei bleibt, wo sie ist. |
+
+## Das Feld an der Eingangsrechnung
+
+Die Eingangsrechnung hat das Feld `automation_decision` (Automation Decision), schreibgeschützt und nicht kopiert, das die App bei Installation und Migration mit den Feldern der Belege des Pakets Buchhaltung anlegt und mit der App entfernt. Eine Site, die die App schon hatte, bekommt es bei der nächsten Migration. Ein Hook am Entscheidungsprotokoll füllt es, wenn eine Entscheidung die Rechnung als ihren Entwurf oder ihr Ergebnis nennt; eine Entscheidung im Modus Schatten nennt die Rechnung, die eine Person gemacht hat, ist keine Entscheidung für sie und verknüpft nichts, und eine Rechnung, die schon eine Entscheidung nennt, behält sie.
+
+## Was noch bleibt
+
+Die Prüfansicht eines Entwurfs (die Felder gegen ihre Lesungen, die Seite des Belegs) und der Weg aus einem Postfach gehören nicht zu dieser Seite. Ein Bündel aus einer XML-Datei allein wird noch nicht gelesen; ein Beleg in Fremdwährung wird gehalten; eine Rechnung mit mehreren Steuersätzen und einer Steuervorlage geht in den Summen nicht auf und wird von der Prüfung gestoppt; eine Reverse-Charge-Vorlage wird nicht von selbst gewählt, weil ihre Zeilen nicht sagen, welches Reverse Charge sie ist.

@@ -1505,3 +1505,79 @@ Document: account per line,Beleg: Konto je Zeile
 "Structure of a document, read from its text and its page images","Struktur eines Belegs, gelesen aus Text und Seitenbildern"
 Lines,Zeilen
 Fixed decisions and tax cases,Feste Entscheidungen und Steuerfälle
+Currency of the company,Währung des Unternehmens
+Day the books of the company are closed through,"Tag, bis zu dem die Bücher des Unternehmens geschlossen sind"
+"What the tax template adds to the net total, in percent","Was die Steuervorlage zur Nettosumme addiert, in Prozent"
+Attach a document to an invoice that exists,Einen Beleg an eine vorhandene Rechnung anhängen
+Draft a purchase invoice from a document,Eine Eingangsrechnung aus einem Beleg entwerfen
+File a document away,Einen Beleg ablegen
+"A person always confirms what the rule makes: the rule never acts on its own, whatever its mode.","Eine Person bestätigt immer, was die Regel macht: Die Regel handelt nie von selbst, welchen Modus sie auch hat."
+Only propose,Nur vorschlagen
+Otherwise the posting date is the date of the document.,Sonst ist das Buchungsdatum das Datum des Belegs.
+Post on the day the document arrived,Am Tag des Belegeingangs buchen
+"The unit of measure of every item of the invoice, where the document gives none; Nos if empty.","Die Mengeneinheit jeder Position der Rechnung, wo der Beleg keine nennt; Nos, wenn leer."
+Unit of measure,Mengeneinheit
+Load Document Rules,Belegregeln laden
+"{0} rules for documents were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released.","{0} Regeln für Belege wurden als Entwürfe im Modus Schatten geladen, {1} waren schon da. Nichts wird freigegeben."
+A credit note of the tax alone refers to this invoice. Its tax case is reverse charge by the seat of the issuer. This is a proposal: nothing of the invoice was changed.,Eine reine Steuer-Gutschrift bezieht sich auf diese Rechnung. Ihr Steuerfall ist Reverse Charge nach dem Sitz des Ausstellers. Das ist ein Vorschlag: An der Rechnung wurde nichts geändert.
+A fixed rule holds the document: {detail}.,Eine feste Regel hält den Beleg: {detail}.
+A person attached the document to another invoice than the proposed one.,Eine Person hat den Beleg an eine andere Rechnung als die vorgeschlagene angehängt.
+A person attached the document to the invoice that was proposed.,Eine Person hat den Beleg an die vorgeschlagene Rechnung angehängt.
+A person booked the document although the rule proposed to file it away.,"Eine Person hat den Beleg gebucht, obwohl die Regel vorschlug, ihn abzulegen."
+A person moved the document out of the intake and booked nothing.,Eine Person hat den Beleg aus dem Eingang genommen und nichts gebucht.
+Due date,Fälligkeit
+ERPNext works out the totals of the document,ERPNext rechnet die Summen des Belegs aus
+ERPNext works out the totals the document prints.,"ERPNext rechnet die Summen aus, die der Beleg druckt."
+"ERPNext would work out other totals than the document prints: {detail}. Check the lines, the discount and the tax template.","ERPNext würde andere Summen ausrechnen, als der Beleg druckt: {detail}. Prüfen Sie die Zeilen, den Rabatt und die Steuervorlage."
+Every line has an account,Jede Zeile hat ein Konto
+Every line has an account.,Jede Zeile hat ein Konto.
+"Filed away by the rules: the document is a {0}, not an invoice.","Von den Regeln abgelegt: Der Beleg ist ein {0}, keine Rechnung."
+Grand total,Gesamtsumme
+Items,Positionen
+Net total,Nettosumme
+No document of this seller has this number.,Kein Beleg dieses Verkäufers hat diese Nummer.
+"No enabled supplier has the VAT ID, the account number or the name of the seller. Make the supplier, then evaluate the document again; the values to enter are in the proposal.","Kein aktiver Lieferant hat die USt-IdNr., die Kontonummer oder den Namen des Verkäufers. Legen Sie den Lieferanten an und werten Sie den Beleg erneut aus; die einzutragenden Werte stehen im Vorschlag."
+No invoice has been made for the document yet.,Für den Beleg wurde noch keine Rechnung gemacht.
+No single tax template fits the tax case. Choose the tax template in the draft.,Keine einzelne Steuervorlage passt zum Steuerfall. Wählen Sie die Steuervorlage im Entwurf.
+Several suppliers fit the seller: {detail}. Remove the duplicate or add the VAT ID to the right one.,Mehrere Lieferanten passen zum Verkäufer: {detail}. Entfernen Sie das Duplikat oder tragen Sie die USt-IdNr. beim richtigen ein.
+Supplier invoice date,Rechnungsdatum des Lieferanten
+Supplier invoice number,Rechnungsnummer des Lieferanten
+Tax template,Steuervorlage
+"The VAT ID, the account number and the name of the seller point to different suppliers: {detail}. Check which supplier the document belongs to.","USt-IdNr., Kontonummer und Name des Verkäufers weisen auf verschiedene Lieferanten: {detail}. Prüfen Sie, zu welchem Lieferanten der Beleg gehört."
+The bundle is held: {detail}. Check the file that cannot be read.,"Das Bündel wird gehalten: {detail}. Prüfen Sie die Datei, die nicht gelesen werden kann."
+The bundle is not held,Das Bündel wird nicht gehalten
+The document belongs to {detail}.,Der Beleg gehört zu {detail}.
+The document has not been seen before,Der Beleg wurde noch nicht gesehen
+The document is addressed to the company,Der Beleg ist an das Unternehmen gerichtet
+The document is addressed to the company.,Der Beleg ist an das Unternehmen gerichtet.
+"The document is addressed to {detail}, not to the company. Check the addressee on the document.","Der Beleg ist an {detail} gerichtet, nicht an das Unternehmen. Prüfen Sie den Adressaten auf dem Beleg."
+The document is in another currency than the company ({detail}); this is not booked automatically.,Der Beleg lautet auf eine andere Währung als die des Unternehmens ({detail}); er wird nicht automatisch gebucht.
+The document is in the currency of the company,Der Beleg lautet auf die Währung des Unternehmens
+The document is in the currency of the company.,Der Beleg lautet auf die Währung des Unternehmens.
+The document is still in the intake.,Der Beleg liegt noch im Eingang.
+The files that came together are all read.,"Alle Dateien, die zusammen kamen, sind gelesen."
+The fixed rules are respected,Die festen Regeln sind eingehalten
+The fixed rules of tax and accounting are respected.,Die festen Regeln der Steuer und Buchhaltung sind eingehalten.
+The invoice a person submitted differs from the proposal.,"Die Rechnung, die eine Person eingereicht hat, weicht vom Vorschlag ab."
+The invoice a person submitted is the proposal.,"Die Rechnung, die eine Person eingereicht hat, ist der Vorschlag."
+The invoice cannot be made: {detail}.,Die Rechnung kann nicht gemacht werden: {detail}.
+The invoice the document belongs to is known,"Die Rechnung, zu der der Beleg gehört, ist bekannt"
+The invoice the document belongs to is not known.,"Die Rechnung, zu der der Beleg gehört, ist nicht bekannt."
+The lines of the document were not taken over: one line per tax rate.,Die Zeilen des Belegs wurden nicht übernommen: eine Zeile je Steuersatz.
+The period is not closed,Der Zeitraum ist nicht geschlossen
+The posting date lies in a closed period (closed through {detail}). Choose a later posting date.,Das Buchungsdatum liegt in einem geschlossenen Zeitraum (geschlossen bis {detail}). Wählen Sie ein späteres Buchungsdatum.
+The posting date lies in an open period.,Das Buchungsdatum liegt in einem offenen Zeitraum.
+The rule may act without a person,Die Regel darf ohne Person handeln
+The rule may act without a person.,Die Regel darf ohne Person handeln.
+The seller's number is already booked as {detail}. The document is attached to it instead.,Die Nummer des Verkäufers ist schon als {detail} gebucht. Der Beleg wird stattdessen daran angehängt.
+The supplier is found and enabled,Der Lieferant ist gefunden und aktiv
+The supplier is {detail}.,Der Lieferant ist {detail}.
+The tax template is {detail}.,Die Steuervorlage ist {detail}.
+The tax template of the tax case is known,Die Steuervorlage des Steuerfalls ist bekannt
+This rule only proposes: a person confirms what it makes.,"Diese Regel schlägt nur vor: Eine Person bestätigt, was sie macht."
+Total tax,Steuer gesamt
+Documents: attach a document seen before,Belege: Schon gesehenen Beleg anhängen
+Documents: credit note of the tax alone,Belege: Reine Steuer-Gutschrift
+Documents: file away what is no invoice,"Belege: Ablegen, was keine Rechnung ist"
+Documents: purchase invoice from a document,Belege: Eingangsrechnung aus Beleg
+Documents: purchase invoice proposed from a document,Belege: Eingangsrechnung als Vorschlag aus Beleg

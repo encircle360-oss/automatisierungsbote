@@ -33,8 +33,14 @@ doc_events = {
 	},
 	"File": {"after_insert": ["automatisierungsbote.packs.documents.intake_site.on_file_inserted"]},
 	"Automation Decision": {
-		"after_insert": ["automatisierungsbote.packs.accounting.site.link_decision"],
-		"on_update": ["automatisierungsbote.packs.accounting.site.link_decision"],
+		"after_insert": [
+			"automatisierungsbote.packs.accounting.site.link_decision",
+			"automatisierungsbote.packs.documents.actions_site.link_decision",
+		],
+		"on_update": [
+			"automatisierungsbote.packs.accounting.site.link_decision",
+			"automatisierungsbote.packs.documents.actions_site.link_decision",
+		],
 	},
 }
 # The list of Purchase Invoices gets the action Upload Documents (documents_upload.py), and a File inserted into the

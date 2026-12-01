@@ -24,6 +24,8 @@ from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.registry import Fact
 from automatisierungsbote.packs.documents import einvoice, pages
 
+TRIGGER = "documents.file_received"
+"""The trigger on a file that arrives in the incoming folder."""
 HOME = "Home"
 INTAKE_NAME = "Incoming Documents"
 CLARIFY_NAME = "To Clarify"

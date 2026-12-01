@@ -17,6 +17,8 @@ from automatisierungsbote.packs.documents.chain import COMPANY_FACT, RECEIVED_FA
 from automatisierungsbote.packs.documents.structure_templates import COMPANY_FACT as MASTER_FACT
 from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData
 
+CURRENCY_FACT = "company_currency"
+CLOSED_FACT = "books_closed_through"
 FILE_FACT = "document_file"
 TEXT_FACT = "document_text"
 
@@ -28,6 +30,8 @@ FACTS = (
 	Fact("page_count", FactType.NUMBER, "Pages that are sent as images"),
 	Fact("page_total", FactType.NUMBER, "Pages of the document"),
 	Fact(MASTER_FACT, FactType.TEXT, "Master data of the company"),
+	Fact(CURRENCY_FACT, FactType.CODE, "Currency of the company"),
+	Fact(CLOSED_FACT, FactType.DATE, "Day the books of the company are closed through"),
 )
 
 
@@ -64,13 +68,18 @@ def facts(
 	members: Sequence[intake.Member],
 	content: bytes | None,
 	master: CompanyMasterData | None,
+	currency: str | None = None,
+	closed_through: object = None,
 ) -> dict[str, object]:
 	"""The facts of the document: the company and the day, the master data of the company as the block the model is
-	given, and, where the bundle has a file to read and its bytes were read, the file, its text and its pages."""
+	given, the currency of the company and the day its books are closed through, and, where the bundle has a file to
+	read and its bytes were read, the file, its text and its pages."""
 	found: dict[str, object] = {
 		COMPANY_FACT: company,
 		RECEIVED_FACT: day_of(received),
 		MASTER_FACT: structure_templates.company_block(master) or None,
+		CURRENCY_FACT: currency or None,
+		CLOSED_FACT: day_of(closed_through),
 	}
 	member = read_member(members)
 	if member is None or content is None:

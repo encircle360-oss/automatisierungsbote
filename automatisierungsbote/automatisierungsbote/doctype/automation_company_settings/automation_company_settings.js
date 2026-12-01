@@ -379,6 +379,15 @@ frappe.ui.form.on("Automation Company Settings", {
 		}
 		offer_models(frm);
 		render_setup_area(frm);
+		if (!frm.is_new() && frm.doc.company) {
+			frm.add_custom_button(__("Load Document Rules"), () => {
+				frappe.call({
+					method: "automatisierungsbote.documents_rules.load_starter_rules",
+					args: { company: frm.doc.company },
+					freeze: true,
+				}).then(({ message }) => frappe.msgprint(message.message));
+			});
+		}
 	},
 	model_setup(frm) {
 		render_setup_area(frm);
