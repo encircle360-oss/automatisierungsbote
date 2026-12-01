@@ -268,7 +268,7 @@ class BeforeTheModelTest(TestCase):
 		self.assertTrue(result.held)
 
 	def test_the_prefix_of_the_vat_id_does_not_make_the_seat(self):
-		result = fixed_rules(reading(country="US", vat_id=OSS_NUMBER), "company")
+		result = fixed_rules(without_vat(reading(country="US", vat_id=OSS_NUMBER)), "company")
 		self.assertEqual(result.tax_case, "third_country_rc")
 		result = fixed_rules(reading(country="DE", vat_id=OSS_NUMBER), "company")
 		self.assertEqual(result.codes, (Code.DOMESTIC_ISSUER,))
@@ -306,9 +306,12 @@ class BeforeTheModelTest(TestCase):
 	def test_domestic_vat_of_a_third_country_issuer_is_never_input_tax(self):
 		result = fixed_rules(reading(country="US", vat_id=""), "company")
 		self.assertEqual(result.codes, (Code.FOREIGN_ISSUER_DOMESTIC_VAT,))
-		self.assertEqual(result.tax_case, "third_country_rc")
+		self.assertIsNone(result.tax_case)
+		self.assertEqual(result.tax_choices, ("third_country_rc", "third_country_goods"))
+		self.assertEqual(result.decisions[0].effect, Effect.ALLOWED)
 		self.assertEqual(result.input_tax_cases, frozenset())
 		self.assertTrue(result.foreign_vat)
+		self.assertEqual(result.seat_region, "third")
 
 	def test_a_domestic_tax_number_on_the_invoice_leaves_the_domestic_case_open(self):
 		result = fixed_rules(
@@ -319,7 +322,7 @@ class BeforeTheModelTest(TestCase):
 		self.assertTrue(result.domestic_tax_id)
 		result = fixed_rules(reading(country="US", vat_id="", tax_number=DOMESTIC_TAX_NUMBER), "company")
 		self.assertIsNone(result.tax_case)
-		self.assertEqual(result.tax_choices, ("third_country_rc", "domestic"))
+		self.assertEqual(result.tax_choices, ("third_country_rc", "third_country_goods", "domestic"))
 		self.assertEqual(result.decisions[0].effect, Effect.ALLOWED)
 		self.assertEqual(result.input_tax_cases, {"domestic"})
 
@@ -413,7 +416,7 @@ class AfterTheModelTest(TestCase):
 			with self.subTest(given=given):
 				result = self.check(value, answer(given))
 				self.assertEqual(codes(result), [Code.FOREIGN_GOODS_DOMESTIC_VAT])
-				self.assertEqual(result[0].detail, {"answered": given})
+				self.assertEqual(result[0].detail, {"answered": given, "origin": "eu"})
 		self.assertEqual(self.check(value, answer("eu_service_rc")), ())
 
 	def test_the_domestic_case_with_a_domestic_tax_number_is_not_held(self):
@@ -423,6 +426,25 @@ class AfterTheModelTest(TestCase):
 		value = reading(country="US", vat_id="", tax_number=DOMESTIC_TAX_NUMBER)
 		self.assertEqual(self.check(value, answer("domestic")), ())
 		self.assertEqual(self.check(value, answer("third_country_rc")), ())
+		self.assertEqual(codes(self.check(value, answer("third_country_goods"))), [Code.FOREIGN_GOODS_DOMESTIC_VAT])
+
+	def test_a_small_consignment_from_a_third_country_with_domestic_vat_is_held_as_goods(self):
+		value = reading(country="US", vat_id="", lines=[line("Phone case set", net="40.00")])
+		result = self.check(value, answer("third_country_goods"))
+		self.assertEqual(codes(result), [Code.FOREIGN_GOODS_DOMESTIC_VAT])
+		self.assertEqual(result[0].detail, {"answered": "third_country_goods", "origin": "third"})
+		self.assertEqual(codes(self.check(value, answer("domestic"))), [Code.TAX_CASE_CONTRADICTS_RULE])
+		self.assertEqual(fixed_rules(value, "company").input_tax_cases, frozenset())
+
+	def test_a_software_subscription_from_a_third_country_with_domestic_vat_is_reverse_charge(self):
+		value = reading(country="US", vat_id="", lines=[line("Software subscription 12 months", net="100.00")])
+		self.assertEqual(self.check(value, answer("third_country_rc")), ())
+		self.assertEqual(fixed_rules(value, "company").input_tax_cases, frozenset())
+
+	def test_a_third_country_document_with_domestic_vat_is_held_until_the_model_has_answered(self):
+		value = reading(country="US", vat_id="")
+		self.assertIsNone(fixed_rules(value, "company").tax_case)
+		self.assertEqual(codes(self.check(value, {})), [Code.ANSWER_UNKNOWN])
 
 	def test_a_device_needs_an_asset_account_and_an_expense_none(self):
 		value = reading(lines=[line("Notebook", net="999.00"), line("USB-Kabel", net="20.00")])
