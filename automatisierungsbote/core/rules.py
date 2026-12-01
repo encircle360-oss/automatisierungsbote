@@ -213,9 +213,10 @@ def confirms_key(answer_as: str) -> str:
 
 
 def answer_facts(step: ModelStep | None, registry: Registry, trigger: str) -> dict[str, FactType]:
-	"""The facts a valid answer of a model step adds, with their types; empty without a step, for a template that is
-	not declared or declares no answer, and when the answer would take the name of a fact the trigger declares. A
-	cross-check adds whether its answer confirms the proposal (`confirms_key`), a boolean."""
+	"""The facts a valid answer of a model step adds, with their types, those the template derives from it among them;
+	empty without a step, for a template that is not declared or declares no answer, and when one of them would take
+	the name of a fact the trigger declares. A cross-check adds whether its answer confirms the proposal
+	(`confirms_key`), a boolean."""
 	if step is None:
 		return {}
 	try:
@@ -224,7 +225,9 @@ def answer_facts(step: ModelStep | None, registry: Registry, trigger: str) -> di
 		return {}
 	if template.answer is None:
 		return {}
-	added = answer_fact_types(template.answer, step.answer_as)
+	added = answer_fact_types(template.answer, step.answer_as) | {
+		item.key: item.type for item in template.derives
+	}
 	if step.cross_check:
 		added = added | {confirms_key(step.answer_as): FactType.BOOLEAN}
 	return {} if added.keys() & registry.fact_types(trigger).keys() else added

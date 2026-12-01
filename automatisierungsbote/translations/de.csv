@@ -1182,6 +1182,7 @@ Counterparty known as,Gegenseite bekannt als
 Candidate options,Kandidatenoptionen
 Candidate context,Kandidatenkontext
 Number of candidates,Anzahl der Kandidaten
+Kinds of the accounts the candidates post to,"Arten der Konten, auf die die Kandidaten buchen"
 Own Bank Account,Eigenes Bankkonto
 Payment service,Zahlungsdienst
 Payee of liabilities,Empfänger von Verbindlichkeiten
@@ -1271,6 +1272,16 @@ Its number {0} is that of this tax in {1}.,Seine Nummer {0} ist die dieser Steue
 Its name names this tax.,Sein Name nennt diese Steuer.
 Bank row: choice among candidates,Bankzeile: Auswahl unter Kandidaten
 Booking of the chosen candidate,Buchung des gewählten Kandidaten
+Only Propose,Nur vorschlagen
+"The rule never executes a booking without a person, whatever its mode: every choice it takes is a proposal that a person confirms. A party on account and tax are proposals only for every rule.","Die Regel führt nie eine Buchung ohne eine Person aus, in welchem Modus sie auch steht: Jede Wahl, die sie trifft, ist ein Vorschlag, den eine Person bestätigt. Eine Partei auf Konto und Steuer sind für jede Regel nur Vorschläge."
+Bank: model confirms the proposal,Bank: Modell bestätigt den Vorschlag
+Bank: invoice number in the text,Bank: Rechnungsnummer im Text
+"Bank: transfer, payroll or account","Bank: Umbuchung, Lohn oder Konto"
+Bank: choice among candidates,Bank: Auswahl unter Kandidaten
+"Model confirms the proposal, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Modell bestätigt den Vorschlag, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Invoice number in the text, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Rechnungsnummer im Text, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Transfer, payroll or account, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Umbuchung, Lohn oder Konto, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Choice among candidates, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Auswahl unter Kandidaten, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
 "Candidate {n} is the proposal of the rules, which books nothing of its own: a person confirms it.","Kandidat {n} ist der Vorschlag der Regeln, der von sich aus nichts bucht: eine Person bestätigt ihn."
 Chosen party or account may be booked,Gewählte Partei oder gewähltes Konto darf gebucht werden
 IBAN of the chosen party in the master data,IBAN der gewählten Partei in den Stammdaten

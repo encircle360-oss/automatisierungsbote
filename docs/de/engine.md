@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 b4285eff7382221a48b1450ce21f6e5cb3214ec46f552e99bdb572b43cfd9c9d -->
+<!-- translated from docs/en/engine.md sha256 131b1e27b1e374a345cf8e574d23ae2102f153b33b211d8cd5d3d12e388b854c -->
 # Engine
 
 [English](../en/engine.md)
@@ -41,6 +41,12 @@ Eine Regel mit Modellschritt kann als **Gegenprobe** erklärt werden: Sie wird z
 6. Sonst bleibt der Vorschlag genau, wie er war, mit dem Grund `cross_check_not_confirmed` und seiner Einzelheit: `no_answer` (das Modell wurde nicht gefragt oder gab keine gesicherte Antwort; sein eigener Grund wird auch genannt), `differs` (die Antwort bucht etwas anderes, ist keine oder ihre Aktion baute keine brauchbare Vorschau) oder `conditions` (die Bedingungen der Gegenprobe-Regel gelten mit der Antwort nicht).
 
 Passt keine deterministische Regel, ist eine Gegenprobe eine Regel mit Modellschritt wie jede andere, und `<Antwort als>.confirms_proposal` ist falsch. Die Entscheidung hält beide Regeln fest (`cross_check` in ihrer kanonischen Form: die Regel des Vorschlags mit den Gründen, die sie hinterließ, die Gegenprobe-Regel, ob sie bestätigte, und die Vorschau, die ihre Aktion baute) und die Lesungen der Gegenprobe als ihren Modellaufruf.
+
+### Regeln, die auf dieselbe Antwort warten
+
+Mehrere Regeln mit Modellschritt können auf dieselbe Antwort warten, wie die Startregeln für die Klassen einer Wahl ([Klassen einer Wahl](accounting.md#klassen-einer-wahl)). Wo keine deterministische Regel zutrifft und jede Regel, die zutrifft oder zutreffen könnte, einen Modellschritt mit derselben Vorlage, derselben Vorlagenversion und demselben Namen für ihre Antwort hat und mindestens eine auf die Antwort wartet, stellt die Engine eine Frage: Die erste von ihnen in der Reihenfolge der Regeln (Schlüssel, dann Version) wird gefragt, und jede von ihnen wird auf den Fakten mit der Antwort erneut ausgewertet. Genau eine, die jetzt zutrifft, ist die Regel des Falls; trifft keine zu, bleibt der Fall ohne Regel, treffen mehrere zu, bleibt er bei einer Person (`several_rules_match`), wie bei allen Regeln. Eine Gegenprobe unter ihnen ist hier eine Regel wie die anderen: Es wurde nichts vorgeschlagen, ihre Antwort bestätigt also nichts (`<Antwort als>.confirms_proposal` ist falsch). Die Schwelle der Regel, die entscheidet, gilt, mit `gate_not_met_for_models`, wo sie nicht erfüllt ist. Regeln mit verschiedenen Schritten werden nicht gemeinsam gefragt, und ein Fall wird höchstens einmal gefragt.
+
+Eine Regel mit Modellschritt im Modus Schatten, die keine Gegenprobe ist, misst nur und ändert so nie, was die anderen Regeln entscheiden (`evaluate_case`): Der Fall wird zuerst ohne solche Regeln ausgewertet, und nur wenn das nichts ergibt (keine Regel trifft zu oder könnte zutreffen), werden sie ausgewertet, neben den Regeln ohne Modellschritt und ohne die anderen Regeln mit einem, mit einer Frage, die nicht noch einmal gestellt wird, wo eine Regel in einem anderen Modus sie schon gestellt hat. Ihre Entscheidung ist eine Schattenentscheidung. Wo eine andere Regel ein Ergebnis hat, werden die messenden Regeln nicht gefragt, und die Entscheidung ist genau die ohne sie. Eine Regel im Modus Schatten ohne Modellschritt und eine Gegenprobe im Modus Schatten nehmen weiter teil wie zuvor: Sie sind Treffer wie jede andere, und eine Gegenprobe im Schatten ersetzt einen Vorschlag, den sie bestätigt, durch ihre Schattenentscheidung.
 
 ### Was einen Auftrag begrenzt
 

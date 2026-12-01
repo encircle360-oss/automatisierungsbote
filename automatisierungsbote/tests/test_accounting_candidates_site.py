@@ -2,6 +2,8 @@
 counterparty and the invoices that are settled already, read from the database into the facts a model step takes.
 The facts are provided only for a row that waits and a company that allows model steps."""
 
+import json
+
 import frappe
 from frappe.utils import add_days
 
@@ -50,8 +52,22 @@ class CandidatesSiteTest(AccountingSiteTestCase):
 		provider = self.registry.fact_provider(PROVIDER)
 		self.assertEqual(
 			[fact.key for fact in provider.facts],
-			["candidate_options", "candidate_context", "candidate_count", "document_readings"],
+			[
+				"candidate_options",
+				"candidate_context",
+				"candidate_count",
+				"document_readings",
+				"candidate_account_kinds",
+			],
 		)
+
+	def test_the_kinds_of_the_accounts_the_company_names_are_provided_as_json(self):
+		supplier = "Example Candidate Kinds"
+		account = party_with_iban("Supplier", supplier, iban(7090))
+		name = transaction(GIRO, DAY, withdrawal=12.34, bank_party_iban=account, description="Kinds")
+		kinds = json.loads(self.provided(name)["candidate_account_kinds"])
+		self.assertIsInstance(kinds, dict)
+		self.assertLessEqual(set(kinds.values()), {"transfer", "payroll", "tax"})
 
 	def test_a_purchase_invoice_named_in_the_text_is_the_first_candidate_and_gives_its_document(self):
 		supplier = "Example Candidate Supplies"

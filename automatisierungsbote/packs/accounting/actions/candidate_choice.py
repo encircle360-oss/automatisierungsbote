@@ -22,7 +22,9 @@ left to the rule: its conditions on the answer and its mode."""
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
 
+from automatisierungsbote.core.registry import Parameter, ParameterType
 from automatisierungsbote.core.results import CheckResult
+from automatisierungsbote.core.rules import ModelStep, confirms_key
 from automatisierungsbote.packs.accounting import history
 from automatisierungsbote.packs.accounting.actions.history_proposal import (
 	decide_account,
@@ -38,8 +40,15 @@ from automatisierungsbote.packs.accounting.actions.invoice_payment import (
 	invoice_payment_entry,
 )
 from automatisierungsbote.packs.accounting.actions.parts import (
+	EQUALS,
+	NOT_EQUALS,
+	ONE_OF,
+	SOURCE,
 	ActionCheck,
 	PackAction,
+	StarterCondition,
+	StarterContent,
+	StarterEntry,
 	check_result,
 	check_unknown,
 	guard,
@@ -70,6 +79,10 @@ names: `{"answer": <option>|None, "entry": <entry>|None}`."""
 TARGET_ALLOWED = "bank.candidate_target_allowed"
 IBAN_KNOWN = "bank.candidate_iban_known"
 NOT_OTHER_PARTY = "bank.candidate_not_other_party"
+PROPOSAL_ONLY = "proposal_only"
+NEVER_AUTOMATIC = frozenset({"party", "tax"})
+"""The kinds of a choice (`choice_classes.KINDS`) that are never executed without a person: a party on account, which
+no invoice of the party bears out, and tax and the other duties."""
 
 INVOICE, PARTY, ACCOUNT, PROPOSAL_KIND = "invoice", "party", "account", "proposal"
 """What an entry books: a payment against its invoice, a payment to or from its party, a posting to its account, or
@@ -206,7 +219,11 @@ def build_candidate_choice(context: Context, parameters: Mapping[str, object]) -
 	preview = build_preview(CANDIDATE_CHOICE, context, parameters, decide)
 	if "target" in found:
 		preview["checks"] |= {TARGET_ALLOWED: guard_entry(found["target"])}  # type: ignore[arg-type,operator]
-	preview["proposal_only"] = bool(found.get("by_date"))
+	preview["proposal_only"] = (
+		bool(found.get("by_date"))
+		or given.get("kind") in NEVER_AUTOMATIC
+		or parameters.get(PROPOSAL_ONLY) is True
+	)
 	preview["candidate"] = (
 		{"n": str(entry["n"]), "type": str(entry["type"])}  # type: ignore[index]
 		if kind is not None and answer != NONE
@@ -264,10 +281,106 @@ def with_other_parties(
 	return {**preview, OTHER_PARTY_FIELD: [list(item) for item in sorted(set(parties))]}
 
 
+PARAMETERS = (
+	Parameter(
+		PROPOSAL_ONLY,
+		ParameterType.CHECK,
+		"Only Propose",
+		"The rule never executes a booking without a person, whatever its mode: every choice it takes is a proposal "
+		"that a person confirms. A party on account and tax are proposals only for every rule.",
+	),
+	REMARK,
+)
+
+ANSWER = "candidate"
+"""The name the starter rules give the answer of the model step."""
+KIND, NUMBER_IN_TEXT, NUMBERS_IN_TEXT, EXACT = (
+	"choice_kind",
+	"invoice_number_in_text",
+	"invoice_numbers_in_text",
+	"amount_exact",
+)
+INVOICE_KINDS = ("single_invoice", "several_invoices")
+OWN_KINDS = ("account", "transfer", "payroll")
+"""The kinds of a choice that the starter rules of the classes treat as an account without a party: the account is
+posted to as an earlier booking of the counterparty did, and the company names the transfers between its own accounts
+and payroll; a party on account and tax are in no class of automatic booking."""
+
+
+def _lines(*values: str) -> str:
+	return "\n".join(values)
+
+
+def _class(case: str, conditions: tuple[StarterCondition, ...], *, cross_check=False, parameters=None):
+	"""The starter rule of a class of choices: it needs no setting, asks the template `bank.candidate_choice` under
+	the name `ANSWER` and tests only facts of the answer."""
+
+	def build(settings) -> StarterContent:
+		return StarterContent(
+			CANDIDATE_CHOICE,
+			conditions,
+			dict(parameters) if parameters else None,
+			ModelStep(CANDIDATE_CHOICE, 1, ANSWER, cross_check),
+		)
+
+	return StarterEntry(
+		case,
+		CLASS_TITLES[case],
+		f"{CLASS_REMARKS[case]}, {SOURCE}",
+		build,
+	)
+
+
+CLASS_TITLES = {
+	"choice_confirms": "Bank: model confirms the proposal",
+	"choice_number": "Bank: invoice number in the text",
+	"choice_internal": "Bank: transfer, payroll or account",
+	"choice_open": "Bank: choice among candidates",
+}
+CLASS_REMARKS = {
+	"choice_confirms": "Model confirms the proposal",
+	"choice_number": "Invoice number in the text",
+	"choice_internal": "Transfer, payroll or account",
+	"choice_open": "Choice among candidates",
+}
+STARTER = (
+	_class(
+		"choice_confirms",
+		(
+			StarterCondition(confirms_key(ANSWER), EQUALS, "yes"),
+			StarterCondition(KIND, ONE_OF, _lines(*INVOICE_KINDS, *OWN_KINDS)),
+		),
+		cross_check=True,
+	),
+	_class(
+		"choice_number",
+		(
+			StarterCondition(KIND, EQUALS, "single_invoice"),
+			StarterCondition(NUMBER_IN_TEXT, EQUALS, "yes"),
+			StarterCondition(EXACT, EQUALS, "yes"),
+			StarterCondition(NUMBERS_IN_TEXT, EQUALS, "1"),
+		),
+	),
+	_class("choice_internal", (StarterCondition(KIND, ONE_OF, _lines(*OWN_KINDS)),)),
+	_class(
+		"choice_open",
+		(
+			StarterCondition(KIND, ONE_OF, _lines("party", "tax", "several_invoices"), 1),
+			StarterCondition(KIND, EQUALS, "single_invoice", 2),
+			StarterCondition(NUMBER_IN_TEXT, EQUALS, "no", 2),
+			StarterCondition(KIND, EQUALS, "single_invoice", 3),
+			StarterCondition(EXACT, EQUALS, "no", 3),
+			StarterCondition(KIND, EQUALS, "single_invoice", 4),
+			StarterCondition(NUMBERS_IN_TEXT, NOT_EQUALS, "1", 4),
+		),
+		parameters={PROPOSAL_ONLY: True},
+	),
+)
+
 ACTION = PackAction(
 	CANDIDATE_CHOICE,
 	build_candidate_choice,
-	(REMARK,),
+	PARAMETERS,
 	title="Booking of the chosen candidate",
 	summary="The booking of the candidate a model chose for the row from the list of open invoices, parties and "
 	"earlier bookings: the payment of that invoice, the payment to or from that party, or the posting to that "
@@ -278,4 +391,5 @@ ACTION = PackAction(
 		ActionCheck(IBAN_KNOWN, iban_known, "IBAN of the chosen party in the master data"),
 		ActionCheck(NOT_OTHER_PARTY, not_other_party, "Counterparty's IBAN belongs to no other party"),
 	),
+	starter=STARTER,
 )

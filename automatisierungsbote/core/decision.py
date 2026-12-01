@@ -176,6 +176,13 @@ class StoredCall:
 	setup: str = ""
 
 	@classmethod
+	def of(cls, call: ModelCall) -> StoredCall:
+		"""The stored form of a call that was just made, for an evaluation of the same case that follows at once."""
+		setup = call.question.get("setup")
+		kept = canonical_json(setup) if isinstance(setup, Mapping) else ""
+		return cls(call.template, call.template_version, canonical_json(call.facts_sent), call.readings, kept)
+
+	@classmethod
 	def from_json(cls, text: object) -> StoredCall | None:
 		"""The model call of a decision from its canonical JSON, or None when it has none or does not read as one. A
 		decision of the form before readings has its one valid answer as a reading named `text`."""

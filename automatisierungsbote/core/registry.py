@@ -798,7 +798,13 @@ class PromptTemplate:
 	`ContextBlock`s), each of which the operator ticks on or off. `compose(facts, request)` makes the request from a
 	`setup.Request`: the text of its guidance slot, the blocks that are sent and what each has to show. `render` is
 	then the request of the default setup, which is what the template sent before it had blocks. A template without
-	`compose` takes no setup."""
+	`compose` takes no setup.
+
+	`derives` declares facts that follow from a settled answer and the facts of the case, such as what the chosen
+	candidate of a bank row is; `derive(facts, answer_as)` receives the facts of the case with those of the answer,
+	whose name the rule gives, and returns the values of the facts it declares. The conditions of a rule with the
+	template's model step test them like the facts of the answer. A derived fact has the name of no fact the trigger
+	declares, and a function that fails or returns another fact leaves the declared facts unknown."""
 
 	name: str
 	version: int
@@ -816,6 +822,8 @@ class PromptTemplate:
 	blocks: tuple[str, ...] = ()
 	guidance: str = ""
 	compose: Callable[[Facts, Request], str] | None = None
+	derives: tuple[Fact, ...] = ()
+	derive: Callable[[Facts, str], Facts] | None = None
 
 	@property
 	def takes_setup(self) -> bool:
@@ -887,6 +895,7 @@ class PromptTemplate:
 			raise InvalidEntry(f"the title of {owner} is not a text")
 		self._check_readings(owner)
 		self._check_context(owner)
+		self._check_derived(owner)
 
 	def _check_context(self, owner: str) -> None:
 		object.__setattr__(self, "blocks", _names(owner, "blocks", self.blocks))
@@ -903,6 +912,20 @@ class PromptTemplate:
 			raise InvalidEntry(
 				f"{owner} composes its request, so a reading with a render function composes too"
 			)
+
+	def _check_derived(self, owner: str) -> None:
+		if isinstance(self.derives, str) or not isinstance(self.derives, Iterable):
+			raise InvalidEntry(f"the derived facts of {owner} are not a list of facts")
+		derives = tuple(self.derives)
+		if not all(isinstance(item, Fact) for item in derives):
+			raise InvalidEntry(f"the derived facts of {owner} are not facts")
+		if len({item.key for item in derives}) != len(derives):
+			raise InvalidEntry(f"{owner} derives each fact once")
+		if bool(derives) != (self.derive is not None):
+			raise InvalidEntry(f"{owner} declares derived facts and the function that derives them together")
+		if self.derive is not None:
+			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "derivation", self.derive)
+		object.__setattr__(self, "derives", derives)
 
 	def _check_readings(self, owner: str) -> None:
 		if isinstance(self.readings, str) or not isinstance(self.readings, Iterable):

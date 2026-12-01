@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from automatisierungsbote.packs.accounting import (
+	choice_classes,
 	comparison,
 	history,
 	pickers,
@@ -822,7 +823,7 @@ class Builder:
 		if not isinstance(name, str) or not name:
 			raise Refused("the facts name no Bank Transaction")
 		if self.action == candidate_choice.CANDIDATE_CHOICE:
-			parameters = candidate_choice.with_choice(facts, parameters)
+			parameters = choice_classes.with_kind(candidate_choice.with_choice(facts, parameters), facts)
 		context = load_context(name, self.action, parameters)
 		preview = BUILDERS[self.action](context, parameters)
 		if self.action == candidate_choice.CANDIDATE_CHOICE:

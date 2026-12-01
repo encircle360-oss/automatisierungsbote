@@ -20,7 +20,10 @@ the answer. The guidance (`GUIDANCE`) is the shipped professional rules, which a
 which stand between the two parts of the task. The data are the pieces, each of them a block (`CONTEXT_BLOCKS`) the
 operator ticks. The request of the default setup is the request the template made before it had blocks.
 
-A model that reasons before it answers needs far more output than its short answer, so the limits are generous."""
+A model that reasons before it answers needs far more output than its short answer, so the limits are generous.
+
+Once an answer is settled the template derives facts from it, the candidates and the text of the row
+(`choice_classes`), which the conditions of the starter rules for the classes of a choice test."""
 
 import json
 from collections.abc import Callable, Mapping, Sequence
@@ -32,6 +35,7 @@ from automatisierungsbote.core.questions import Choice, Evidence
 from automatisierungsbote.core.registry import ContextBlock, PromptTemplate
 from automatisierungsbote.core.setups import Request
 from automatisierungsbote.packs.accounting.candidates import NONE
+from automatisierungsbote.packs.accounting.choice_classes import FACTS, derive
 
 CANDIDATE_CHOICE = "bank.candidate_choice"
 TITLE = "Bank row: choice among candidates"
@@ -316,4 +320,6 @@ TEMPLATE = PromptTemplate(
 	title=TITLE,
 	max_tokens=MAX_TOKENS,
 	timeout_seconds=TIMEOUT_SECONDS,
+	derives=FACTS,
+	derive=derive,
 )

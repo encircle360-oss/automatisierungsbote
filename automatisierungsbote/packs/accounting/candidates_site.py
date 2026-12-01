@@ -10,7 +10,7 @@ The tests of this module run on a bench (`tests/test_accounting_candidates_site.
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
 
-from automatisierungsbote.packs.accounting import candidates, history, reading, site
+from automatisierungsbote.packs.accounting import candidates, choice_classes, history, reading, site
 from automatisierungsbote.packs.accounting.candidates import (
 	EarlierRow,
 	InvoiceRecord,
@@ -239,14 +239,37 @@ def load(name: str, proposal: Proposal | None = None) -> list[dict[str, object]]
 	)
 
 
+def _account_kinds(name: str, found: list[dict[str, object]]) -> str:
+	"""What the company calls the accounts the candidates post to and the accounts of its settings, as the JSON text of
+	the fact `candidate_account_kinds` (`choice_classes.account_kinds`)."""
+	values = site.transaction_values(name)
+	settings = site.load_settings(values.get("company"))
+	accounts = {
+		str(entry["shape"]["account"])  # type: ignore[index]
+		for entry in found
+		if isinstance(entry.get("shape"), dict) and entry["shape"].get("kind") == history.ACCOUNT  # type: ignore[union-attr]
+	}
+	if settings is not None:
+		accounts |= {item.account for item in settings.liability_accounts}
+		accounts |= {settings.transit_account} - {None}
+	return choice_classes.kinds_text(
+		choice_classes.account_kinds(settings, site.account_infos(accounts))  # type: ignore[arg-type]
+	)
+
+
+def _facts(name: str, found: list[dict[str, object]] | None) -> dict[str, object]:
+	if found is None:
+		return {}
+	return {**candidates.facts(found), choice_classes.ACCOUNT_KINDS_FACT: _account_kinds(name, found)}
+
+
 def provide(document) -> dict[str, object]:
 	"""The candidate facts of a Bank Transaction; none for a row that waits for nobody or a company that does not
 	allow model steps, which leaves them unknown."""
-	found = load(document.name)
-	return {} if found is None else candidates.facts(found)
+	return _facts(document.name, load(document.name))
 
 
 def provide_with_proposal(document, proposed) -> dict[str, object]:
 	"""The candidate facts of a Bank Transaction with the proposal the rules left for it among the candidates."""
 	found = load(document.name, candidates.proposal_of(proposed.rule.key, proposed.preview))
-	return {} if found is None else candidates.facts(found)
+	return _facts(document.name, found)

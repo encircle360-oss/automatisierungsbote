@@ -393,9 +393,13 @@ def registry(settings: BankPostingSettings) -> Registry:
 
 
 def released(settings: BankPostingSettings, fact_types) -> tuple[ReleasedRule, ...]:
+	"""The deterministic starter rules, released in the mode Shadow; the rules with a model step are tested apart
+	(`test_accounting_choice_starter.py`)."""
 	rules, _missing = starter_rules(settings, "ext")
 	found = []
 	for rule in rules:
+		if rule.model_step is not None:
+			continue
 		if rule.case == "tax_office":
 			rule = replace(rule, parameters={**rule.parameters, **TAX_OFFICE_ACCOUNTS})
 		rows = [ConditionRow(item.group, item.fact, item.operator, item.value) for item in rule.conditions]
