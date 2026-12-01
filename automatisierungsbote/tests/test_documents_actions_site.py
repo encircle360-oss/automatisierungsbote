@@ -190,7 +190,7 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		self.assertEqual(done["name"], reference["name"])
 		self.assertFalse(frappe.db.exists(FILE, second))
 		names = frappe.get_all(FILE, {"attached_to_name": reference["name"]}, pluck="file_name")
-		self.assertIn("copy.pdf", names)
+		self.assertIn(json.loads(done["files"])[0]["file_name"], names)
 		self.assertIn(record.FILE_NAME, names)
 		self.assertEqual(frappe.db.get_value(FILE, first, "attached_to_name"), reference["name"])
 		self.assertEqual(frappe.db.get_value(INVOICE, reference["name"], "docstatus"), 1)
@@ -212,19 +212,20 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 				"record": None,
 			}
 		)
+		name = json.loads(done["files"])[0]["file_name"]
 		if self.protected:
 			with self.assertRaises(actions_site.Refused):
 				actions_site.undo_attachment(done, "test")
 			self.assertTrue(
-				frappe.db.exists(FILE, {"file_name": "copy.pdf", "attached_to_name": reference["name"]})
+				frappe.db.exists(FILE, {"file_name": name, "attached_to_name": reference["name"]})
 			)
-			self.assertFalse(frappe.db.exists(FILE, {"file_name": "copy.pdf", "folder": FOLDER}))
+			self.assertFalse(frappe.db.exists(FILE, {"file_name": name, "folder": FOLDER}))
 		else:
 			actions_site.undo_attachment(done, "test")
 			self.assertFalse(
-				frappe.db.exists(FILE, {"file_name": "copy.pdf", "attached_to_name": reference["name"]})
+				frappe.db.exists(FILE, {"file_name": name, "attached_to_name": reference["name"]})
 			)
-			self.assertTrue(frappe.db.exists(FILE, {"file_name": "copy.pdf", "folder": FOLDER}))
+			self.assertTrue(frappe.db.exists(FILE, {"file_name": name, "folder": FOLDER}))
 
 	def test_the_files_of_a_draft_a_person_submitted_stay_attached_for_good(self):
 		file = make_file()
