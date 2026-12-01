@@ -6,6 +6,7 @@ import json
 from datetime import date, datetime
 from decimal import Decimal
 from types import MappingProxyType
+from typing import ClassVar
 from unittest import TestCase
 
 from automatisierungsbote.core.fact_types import FactType
@@ -814,7 +815,7 @@ def tolerant(value: object, **changes) -> Reading:
 
 
 class TolerantRecordTest(TestCase):
-	BASE = {"number": "7", "seller": {"name": "Quorvex"}, "lines": [{"net": 1}]}
+	BASE: ClassVar[dict] = {"number": "7", "seller": {"name": "Quorvex"}, "lines": [{"net": 1}]}
 
 	def test_the_option_is_off_by_default_and_is_part_of_the_question(self):
 		self.assertFalse(RECORD.fields.tolerant)
@@ -836,9 +837,8 @@ class TolerantRecordTest(TestCase):
 
 	def test_a_closed_field_names_its_values(self):
 		self.assertEqual(TOLERANT.fields[1].form()["values"], ["invoice", "credit_note"])
-		self.assertIn(
-			'one of ["invoice", "credit_note"]', tolerant("{}", fields=TOLERANT.fields).instructions()
-		)
+		asked = classification(kind=QuestionKind.RECORD, allowed=(), fields=TOLERANT.fields)
+		self.assertIn('one of ["invoice", "credit_note"]', asked.instructions())
 		for values in ("invoice", (), ("a", "a"), ("",), (" a",), ("x" * 201,), (1,)):
 			with self.subTest(values=values), self.assertRaises(InvalidQuestion):
 				Field("kind", FactType.CODE, values=values)

@@ -69,6 +69,11 @@ DEPTH_LIMIT = 4
 """The deepest nesting of objects and lists in a record."""
 MEMBERS_LIMIT = 400
 """The most fields, objects and lists a record declares in all."""
+PLACEHOLDERS = frozenset({"null", "n/a", "-", "--", "not given", "not printed", "nicht angegeben"})
+"""What a tolerant reading takes for "not stated" when a model writes it as a value, compared without regard to
+case. Words that can be a real value, such as "none", "unknown" or "na", are not among them."""
+REPAIRS_KEY = "repairs"
+REPAIRED_KEY = "repaired"
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 FENCED = re.compile(r"```(?:json)?[ \t]*\n(?P<body>.*)\n[ \t]*```", re.DOTALL)
 
@@ -164,6 +169,7 @@ class Field:
 	earliest: date | None = None
 	latest: date | None = None
 	description: str = ""
+	values: tuple[str, ...] | None = None
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.name, str) or FIELD_NAME.fullmatch(self.name) is None:
@@ -179,6 +185,12 @@ class Field:
 				f"the field {self.name!r} says whether it is required and how long it may be"
 			)
 		self._check_bounds()
+		if self.values is not None:
+			if self.type not in (FactType.TEXT, FactType.CODE) or allowed_values(self.values) is None:
+				raise InvalidQuestion(
+					f"only a text or code field has values, a list of distinct texts: {self.name!r}"
+				)
+			object.__setattr__(self, "values", tuple(self.values))
 
 	def _check_bounds(self) -> None:
 		numbers = (self.minimum, self.maximum)
@@ -214,6 +226,7 @@ class Field:
 		return (
 			{"name": self.name, "type": str(self.type), "required": self.required}
 			| {key: value for key, value in bounds.items() if value is not None}
+			| ({"values": list(self.values)} if self.values is not None else {})
 			| _described(self.description)
 		)
 
@@ -324,14 +337,27 @@ def _count(members: tuple[Member, ...]) -> int:
 	return sum(1 if isinstance(item, Field) else 1 + _count(item.fields) for item in members)
 
 
+class RecordFields(tuple):
+	"""The members of a record, which also say whether the record is read tolerantly, so that a question made of
+	`record.fields` knows."""
+
+	tolerant: bool = False
+
+
 @dataclass(frozen=True)
 class Record:
 	"""A tree of typed fields, nested objects (`Group`) and lists of objects (`Many`), at most `DEPTH_LIMIT` levels
 	deep and `MEMBERS_LIMIT` members in all. The provider refuses a large schema as a grammar, so a record is asked
 	by an example of its shape in the instructions and checked strictly after reading. A key that is absent or null
-	is empty; a field that is `required` must not be."""
+	is empty; a field that is `required` must not be.
+
+	`tolerant` reads the answer the way a model tends to give it, and records each repair (see `read_answer`): an
+	unknown key is dropped, a number given for a text or code is taken as its exact text, a value outside the
+	`values` of a closed field is empty, and a placeholder for a value is empty. Off, every one of these is no
+	valid answer. Everything else stays strict either way."""
 
 	fields: tuple[Member, ...]
+	tolerant: bool = False
 	kind: ClassVar[QuestionKind] = QuestionKind.RECORD
 
 	def __post_init__(self) -> None:
@@ -340,7 +366,15 @@ class Record:
 			raise InvalidQuestion(
 				f"a record has at most {DEPTH_LIMIT} levels and {MEMBERS_LIMIT} members, objects and lists"
 			)
-		object.__setattr__(self, "fields", fields)
+		if not isinstance(self.tolerant, bool):
+			raise InvalidQuestion("a record says whether it is read tolerantly")
+		if self.tolerant and {item.name for item in fields} & {REPAIRS_KEY, REPAIRED_KEY}:
+			raise InvalidQuestion(
+				f"a tolerant record keeps the names {REPAIRS_KEY} and {REPAIRED_KEY} for itself"
+			)
+		marked = RecordFields(fields)
+		marked.tolerant = self.tolerant
+		object.__setattr__(self, "fields", marked)
 
 
 type Answer = Choice | Classification | Extraction | Record
@@ -349,11 +383,13 @@ ANSWER_TYPES = (Choice, Classification, Extraction, Record)
 
 def answer_fact_types(answer: Answer, answer_as: str) -> dict[str, FactType]:
 	"""The facts a valid answer adds, by key, with their types. The lists of a record are facts too, but of no type
-	a condition can test, so they are not named here."""
+	a condition can test, so they are not named here; a tolerant record adds the number of its repairs, which
+	conditions can test."""
 	if isinstance(answer, Extraction):
 		return {f"{answer_as}.{item.name}": item.type for item in answer.fields}
 	if isinstance(answer, Record):
-		return _scalar_types(answer.fields, answer_as)
+		types = _scalar_types(answer.fields, answer_as)
+		return types | {f"{answer_as}.{REPAIRS_KEY}": FactType.NUMBER} if answer.tolerant else types
 	return {answer_as: FactType.CODE}
 
 
@@ -383,6 +419,7 @@ class Question:
 	fields: tuple[Member, ...] = ()
 	max_tokens: int = MAX_TOKENS
 	timeout_seconds: int = TIMEOUT_SECONDS
+	tolerant: bool = False
 
 	def __post_init__(self) -> None:
 		if not is_name(self.template) or not _is_count(self.template_version, 1):
@@ -400,6 +437,10 @@ class Question:
 			raise InvalidQuestion(f"the facts sent have no canonical form: {error}") from None
 		if self.kind in (QuestionKind.EXTRACTION, QuestionKind.RECORD):
 			(Extraction if self.kind == QuestionKind.EXTRACTION else Record)(self.fields)
+			if self.kind == QuestionKind.RECORD:
+				object.__setattr__(
+					self, "tolerant", bool(self.tolerant or getattr(self.fields, "tolerant", False))
+				)
 			if self.allowed:
 				raise InvalidQuestion("an extraction or a record allows fields, not values")
 		else:
@@ -415,7 +456,10 @@ class Question:
 		the question beside the template, its version and the facts sent."""
 		limits = {"max_tokens": self.max_tokens, "timeout_seconds": self.timeout_seconds}
 		if self.kind in (QuestionKind.EXTRACTION, QuestionKind.RECORD):
-			return {"kind": str(self.kind), "fields": [item.form() for item in self.fields]} | limits
+			tolerant = {"tolerant": True} if self.tolerant else {}
+			return (
+				{"kind": str(self.kind), "fields": [item.form() for item in self.fields]} | tolerant | limits
+			)
 		return {"kind": str(self.kind), "allowed": list(self.allowed)} | limits
 
 	@property
@@ -434,7 +478,14 @@ class Question:
 					*_describe_record(self.fields),
 					"Return the object in the shape below. Every key of the shape is present: write null for a value "
 					"the record does not state, and [] for a list without entries. Never guess a value. A list holds "
-					"one object for each entry, each with all the keys of the example entry:",
+					"one object for each entry, each with all the keys of the example entry."
+					+ (
+						" Unknown keys are dropped, and a value outside the values of a closed key, or a placeholder "
+						"for a value, counts as not stated."
+						if self.tolerant
+						else ""
+					)
+					+ " The shape:",
 					json.dumps(_shape(self.fields), ensure_ascii=False),
 				)
 			)
@@ -534,6 +585,8 @@ def _describe(item: Field, name: str | None = None) -> str:
 			parts.append(f", not after {item.latest.isoformat()}")
 	else:
 		parts.append(", true or false")
+	if item.values is not None:
+		parts.append(f", one of {json.dumps(list(item.values), ensure_ascii=False)}")
 	if item.description:
 		parts.append(f": {item.description}")
 	return "".join(parts)
@@ -628,7 +681,7 @@ def read_answer(question: Question, text: object, answer_as: str) -> Reading:
 	if question.kind in (QuestionKind.EXTRACTION, QuestionKind.RECORD):
 		try:
 			if question.kind == QuestionKind.RECORD:
-				return _read_record(question.fields, value, answer_as)
+				return _read_record(question.fields, value, answer_as, question.tolerant)
 			return _read_fields(question.fields, value, answer_as)  # type: ignore[arg-type]
 		except CanonicalError:
 			return _invalid("answer_not_exact")
@@ -668,7 +721,9 @@ def _read_field(item: Field, given: object, where: str = "") -> object:
 	if item.type in (FactType.TEXT, FactType.CODE):
 		if not isinstance(given, str) or not given.strip():
 			return invalid
-		return given if len(given) <= item.max_length else outside
+		if len(given) > item.max_length or (item.values is not None and given not in item.values):
+			return outside
+		return given
 	if item.type == FactType.NUMBER:
 		if isinstance(given, bool) or not isinstance(given, int | Decimal):
 			return invalid
@@ -701,17 +756,24 @@ class _Walk:
 	"""What reading a record collects: its facts and how many values or lists it gave."""
 
 	answer_as: str
+	tolerant: bool = False
 	facts: dict[str, object] = field(default_factory=dict)
 	given: int = 0
+	repairs: list[str] = field(default_factory=list)
 
 
-def _read_record(members: tuple[Member, ...], value: dict[str, object], answer_as: str) -> Reading:
-	walk = _Walk(answer_as)
+def _read_record(
+	members: tuple[Member, ...], value: dict[str, object], answer_as: str, tolerant: bool
+) -> Reading:
+	walk = _Walk(answer_as, tolerant)
 	read = _read_object(members, value, "", walk, False)
 	if isinstance(read, Reading):
 		return read
 	if not walk.given:
 		return _invalid("answer_empty")
+	if tolerant:
+		walk.facts[f"{answer_as}.{REPAIRS_KEY}"] = Decimal(len(walk.repairs))
+		walk.facts[f"{answer_as}.{REPAIRED_KEY}"] = walk.repairs
 	return Reading(freeze(walk.facts))  # type: ignore[arg-type]
 
 
@@ -719,8 +781,10 @@ def _read_object(
 	members: tuple[Member, ...], value: dict[str, object], path: str, walk: _Walk, listed: bool
 ) -> dict[str, object] | Reading:
 	"""The object with every key of its members, empty ones None, or the Reading that refuses it."""
-	if not set(value) <= {item.name for item in members}:
+	unknown = [key for key in value if key not in {item.name for item in members}]
+	if unknown and not walk.tolerant:
 		return _invalid(f"answer_keys.{path}" if path else "answer_keys")
+	walk.repairs += [f"dropped_key.{path}.{key}" if path else f"dropped_key.{key}" for key in unknown]
 	read: dict[str, object] = {}
 	for item in members:
 		where = f"{path}.{item.name}" if path else item.name
@@ -733,6 +797,8 @@ def _read_object(
 
 def _read_member(item: Member, given: object, where: str, walk: _Walk, listed: bool) -> object:
 	if isinstance(item, Field):
+		if walk.tolerant:
+			given = _repaired(item, given, where, walk)
 		if given is None or (isinstance(given, str) and not given.strip()):
 			return _invalid(f"field_missing.{where}") if item.required else None
 		found = _read_field(item, given, where)
@@ -770,3 +836,23 @@ def _read_list(item: Many, given: object, where: str, walk: _Walk, listed: bool)
 	if not listed:
 		walk.facts[f"{walk.answer_as}.{where}"] = entries
 	return entries
+
+
+def _repaired(item: Field, given: object, where: str, walk: _Walk) -> object:
+	"""What a tolerant reading makes of a value before it is checked, each repair recorded with its path."""
+	if item.type in (FactType.TEXT, FactType.CODE):
+		if isinstance(given, int | Decimal) and not isinstance(given, bool):
+			walk.repairs.append(f"number_as_text.{where}")
+			given = decimal_text(Decimal(given))
+		if isinstance(given, str):
+			given = given.strip()
+			if given.lower() in PLACEHOLDERS:
+				walk.repairs.append(f"placeholder.{where}")
+				return None
+			if item.values is not None:
+				match = {name.lower(): name for name in item.values}.get(given.lower())
+				if match is None:
+					walk.repairs.append(f"outside_list.{where}")
+					return None
+				return match
+	return given

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 e4ce6824eb6c1828bbb88bc0a4730c9c4e5e8f2d71920bd1e96ab2426200d771 -->
+<!-- translated from CHANGELOG.md sha256 5cf8256f702a85b848aac7677aab61429ec335d36b435ad12e95b9e469d69ab4 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -11,6 +11,8 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 - Die Einrichtung des Kontexts eines Modellschritts als reine Werte und Funktionen (`core/context.py`): Datenbausteine mit Name, Titel, Voreinstellung und Pflichtkennzeichen, die Auswahl der gesendeten Bausteine aus der Voreinstellung und den Haken eines Betreibers, die Anweisung aus der festen Aufgabe, der Anleitung der Vorlage, die der Text eines Betreibers ergänzt oder ersetzt, und den Datenbausteinen sowie Version und SHA-256 einer Einrichtung für die Aufzeichnung einer Entscheidung. Noch ist nichts daran angeschlossen ([Architektur](docs/de/architecture.md#regeln-ergebnisse-und-entscheidungen)).
 - Die Antwortart `Record(fields)` für einen Modellschritt: ein Baum aus typisierten Feldern, verschachtelten Objekten (`Group`) und Listen von Objekten (`Many`), für eine Antwort, die für ein Schema zu groß ist. Die Frage beschreibt jeden Schlüssel in ihrer Anweisung und zeigt die Form als Beispiel, der Adapter fragt sie als JSON-Objekt und nie als Schema, und die Antwort wird nach dem Lesen streng geprüft: kein Schlüssel, der nicht festgelegt ist, jeder Typ und jede Grenze, Pflichtwerte gegeben, und ein Schlüssel, der fehlt, `null` oder leer ist, gilt als leer. Eine gültige Antwort fügt die einzelnen Werte außerhalb der Listen als Fakten `<Antwort als>.<Pfad>` ihrer Typen hinzu und jede Liste als einen Fakt ohne Typ; ein Problem nennt seine Stelle, etwa `field_missing.seller.name` ([Modellschritte](docs/de/model-steps.md#was-eine-regel-fragen-darf)).
+
+- Die Option `Record(fields, tolerant=True)`, standardmäßig aus, die eine Antwort so liest, wie Modelle sie zu geben pflegen, und jede Ausbesserung mit ihrem Pfad festhält: Ein unbekannter Schlüssel wird weggelassen, eine JSON-Zahl für ein Text- oder Codefeld wird als ihr genauer Text genommen, ein Wert außerhalb der neuen `values` eines geschlossenen Text- oder Codefelds ist leer (eine Übereinstimmung ohne Rücksicht auf die Schreibung erhält die erklärte Schreibung), und ein Platzhalter für einen Wert (`null`, `n/a`, `-` und einige mehr; nie `none`, `unknown` oder `na`) ist leer. Alles andere bleibt streng. Die Fakten `<Antwort als>.repairs` (eine Zahl, die Bedingungen prüfen können) und `<Antwort als>.repaired` (die Pfade) sagen, was ausgebessert wurde ([Modellschritte](docs/de/model-steps.md#wie-eine-antwort-gelesen-wird)).
 
 ### Geändert
 
