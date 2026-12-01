@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 7b77ab433d50fb201e31685c002caf8fc7dfff45a681dcb82152216c3d4e0705 -->
+<!-- translated from docs/en/documents.md sha256 df589469823e4a873ea9bb2e28351059b5711208fb366cc9eba7270c90c2e45c -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -154,3 +154,74 @@ Kein Grund und keine Beobachtung trägt einen Wert des Belegs, nur Codes, Felder
 | `observation_count` | Wie viele Beobachtungen der Konsens festgehalten hat. |
 
 Das Paket registriert keine Faktenquelle für diese Fakten. Ein Konsens wird aus den Lesungen gemacht, die eine Entscheidung festgehalten hat, und keine Faktenquelle sieht sie vor der Auswertung; eine Aktion, die die Lesungen sichert und den Datensatz schreibt, ruft deshalb `facts` auf und fügt das Ergebnis den Fakten des Falls hinzu.
+
+## Konto je Zeile
+
+`line_accounts.py` ist der Modellschritt, der jeder Zeile eines gesicherten Belegs ein Konto zuordnet und den Steuerfall des Belegs nennt: die Prompt-Vorlage `documents.line_accounts` (Version 1). Er bucht nichts. Sein Ergebnis ist eine Struktur aus Zeilen, `Assignment`, aus der eine spätere Aktion einen Rechnungsentwurf macht. Die Vorlage liest nur Text (eine Textlesung, keine Bilder) und ist als Wert erklärt; das Pack registriert sie noch nicht (siehe [Was noch fehlt](#was-noch-fehlt)).
+
+### Was vor der Frage an das Modell feststeht
+
+Zuerst laufen die festen Regeln aus `fixed_rules.py`: wer der Adressat ist, der Sitz des Ausstellers und damit der Steuerfall oder die Steuerfälle, unter denen das Modell wählen darf (auch `third_country_goods`), die Zeilen, die Geräte der Ministeriumsliste sind (Anlagevermögen mit einem Jahr Nutzungsdauer, gleich welcher Betrag), und die Grenze von 800 EUR netto je Stück für jedes andere langlebige Gut. Ein Beleg, den sie halten (der Adressat ist nicht die Firma, der Sitz ist unklar, die Umsatzsteuer ist nicht lesbar), wird nicht gefragt, sondern mit dem Grund der Regel gehalten. Ein Beleg, der nicht gesichert ist, wird ebenfalls nicht gefragt.
+
+### Die Anfrage
+
+Die Anfrage besteht aus der festen Anweisung, dem Regelblatt und einem markierten Datenblock. Der Datenblock ist ein JSON-Objekt aus benannten Teilen, jedes von einer eigenen Funktion gemacht, damit eine Regel später wählen kann, welche Teile gesendet werden. Was Dritte geschrieben haben, steht immer nur als JSON-Text im Block.
+
+| Teil | Inhalt |
+|---|---|
+| `document_summary` | Art, Nummer, Datum, Währung, ob die Zeilen gesichert sind, die Summen, die Steuerzeilen und die ersten vier Hinweise. |
+| `seller_party` | Der Verkäufer wie gedruckt, ob die Stammdaten ihn kennen (sonst `new seller`) und die Art des Adressaten. |
+| `line_items` (Pflicht) | Jede Zeile mit Name, Beschreibung, Menge, Einheit, Listenpreis (`unit_net_price`), Rabatt, Zuschlag, Nettobetrag und Steuersatz getrennt, als `fixed` markiert für ein Gerät und als `not_settled` für eine Zeile, die nicht aufgeht. |
+| `supplier_history` | Die letzten 14 früheren Zeilen des Lieferanten strikt vor dem Belegdatum, je als `Datum \| Text \| Konto \| Steuerfall \| Netto`. |
+| `company_history` | Wie die Firma bisher gebucht hat: die 30 meistgenutzten Gruppen aus Konto und Steuerfall mit der Anzahl und den neuesten Texten als Beispiele. |
+| `tax_decision` (Pflicht) | Der Steuerfall, wenn er feststeht, oder die Fälle zur Wahl, warum, und was jeder Fall bedeutet. |
+| `account_chart` (Pflicht) | Die Konten, unter denen das Modell wählen darf, mit den Namen, die die Firma ihnen gegeben hat. |
+
+Der Kontenplan ist standardmäßig auf die buchbaren Aufwandskonten der Klassen 3 und 4 und die Anlagekonten 0010 bis 0499 beschränkt, die Nummerierung des deutschen Standardkontenrahmens SKR03. `ChartLimits` macht beides zu einem Parameter, damit ein anderer Kontenplan seinen eigenen Bereich oder alle buchbaren Aufwandskonten anbietet.
+
+Die Anfrage hat die Grenzen 32000 Ausgabe-Token und 600 Sekunden: Ein Modell, das erst nachdenkt, braucht weit mehr als seine Antwort.
+
+### Die Antwort
+
+Die Antwort ist ein toleranter Record: der Steuerfall (einer der Werte, die die Regeln erlauben, oder `unknown`), eine Begründung und je Zeile ein Eintrag mit `line`, `account` (der Schlüssel eines angebotenen Kontos: seine Nummer, oder sein Name, wo es keine hat; leer hält die Zeile), `asset` (`yes`, `no` oder `unknown`: ob die Zeile ein langlebiges bewegliches Gut ist; nur die Anlagenregel braucht es) und eine Begründung. Eine Zahl für einen Text und ein Wort außerhalb einer geschlossenen Liste werden repariert und festgehalten; jede andere Abweichung ist keine gültige Antwort.
+
+### Feste Regeln nach der Antwort
+
+`apply_answer` wendet die festen Regeln noch einmal auf die Antwort an. Eine Antwort, die ihnen widerspricht, wird mit dem Grund der Regel gehalten, und nichts wird daraus gebucht:
+
+- ein Steuerfall, den die Regeln nicht erlauben, `unknown` oder kein Steuerfall (`tax_case_contradicts_rule`, `answer_unknown`);
+- Waren eines ausländischen Verkäufers, der inländische Umsatzsteuer druckt, außer die Antwort ist der inländische Fall und die Rechnung nennt eine inländische Steuernummer oder USt-IdNr. (`foreign_goods_domestic_vat`);
+- ein Anlagekonto auf einer Zeile, die Aufwand ist, oder ein Aufwandskonto auf einer Zeile, die Anlagevermögen ist, nach der Anlagenregel mit dem Kennzeichen der Antwort (`asset_rule_contradicted`); ein langlebiges Gut ohne Preis, auf den die Grenze angewandt werden kann, wird gehalten (`asset_value_unknown`). Die widersprechende Zeile wird mit demselben Code gehalten.
+
+Eine Zeile wird gehalten, ohne den Beleg zu halten, wenn ihr Eintrag kein Konto nennt (`line_no_account`), eines nennt, das nicht angeboten war (`line_account_not_offered`), fehlt (`line_not_answered`), doppelt mit verschiedenen Konten vorkommt (`line_answered_twice`) oder nicht aufgeht (`line_not_settled`). Die Codes sind Teil des öffentlichen Vertrags.
+
+### Positionsrabatte
+
+Eine Zeile hält auseinander, was sie druckt: Listenpreis (`price_list_rate`), Rabatt, Zuschlag und Nettobetrag sind getrennte Werte von `BookedLine`, und kein Rabatt wird in einen Betrag eingerechnet. `line_check` prüft Menge mal Preis, abzüglich des Rabatts und zuzüglich des Zuschlags, gegen den Nettobetrag auf zwei Cent genau. Eine Zeile, die das nicht besteht, ist nicht gesichert: ihr Konto wird gehalten, und `lines_settled` ist falsch. Nichts wird erraten: Gibt die Lesung keinen Rabatt an, obwohl Menge mal Preis vom Nettobetrag abweicht, besteht die Zeile nicht, und eine Person entscheidet. Eine Zeile ohne Preis oder Nettobetrag lässt sich nicht prüfen und wird nicht markiert. Die Anweisung sagt dem Modell, dass eine Zeile, die einen Listenpreis und einen Rabatt druckt, beide zeigt.
+
+### Ein Beleg, gesichert ohne Zeilen
+
+Für einen Beleg, der ohne Zeilen gesichert ist (Summen und Steueraufteilung sind gesichert, die Zeilen nicht), hat die Frage eine Zeile je Steuersatz, genannt `Total at VAT rate <Satz> %`, mit dem Nettobetrag des Satzes; die Anfrage sagt, dass die Zeilen nicht gesichert sind. Diese Zeilen sind keine Geräte, haben keine Menge und lassen sich nicht prüfen; ein langlebiges Gut darunter wird gehalten, weil die Grenze einen Preis je Stück braucht. Ihr `lines_settled` ist falsch, sodass eine Regel, die gesicherte Zeilen verlangt, einen solchen Beleg nie durchlässt.
+
+### Das Regelblatt
+
+`rule_sheet.py` enthält die Anleitung der Vorlage: sechzehn Regeln zu Steuer und Buchhaltung, je als `FIXED` (das Programm hat entschieden und prüft die Antwort) oder `MODEL` (das Modell entscheidet mit der Regel) gekennzeichnet, mit den Gesetzen und Richtlinien, auf denen sie beruhen (UStG, UStAE, UStDV, VersStG, EStG, HGB und das Schreiben des Bundesfinanzministeriums vom 22. Februar 2022 zur Computerhardware). Vier der Regeln beruhen statt auf einem Gesetz auf einer anderen Regel oder auf der Praxis. Die Version ist `sheet-2026-12-01-b`; die Änderung eines Wortes ist eine neue Version, und ein Test hält die Version zusammen mit dem SHA-256 des Textes fest. Die Anfrage nennt die Version als Fakt `rule_sheet_version`.
+
+Das Blatt ist zugleich ein Baustein, `rule_sheet` (`BLOCK`), standardmäßig an, damit ein Betreiber ihn später für die Frage abwählen kann.
+
+### Bedingungs-Fakten
+
+`apply_answer` gibt die Fakten zurück, die eine Regel prüfen darf. Eine Starterregel, die das Produktionstor ausdrückt, verlangt das Mehrheitskonto, den Steuerfall der letzten früheren Zeilen und eine gesicherte Lesung: `account_is_majority` und `tax_case_is_latest` und `reading_settled`.
+
+| Fakt | Bedeutung |
+|---|---|
+| `account_is_majority` | Jedes gewählte Konto ist das Mehrheitskonto des Lieferanten (`history.majority_account`: mindestens zwei Drittel von mindestens zwei früheren Zeilen). Falsch bei einer gehaltenen Zeile, bei Gleichstand in der Historie und bei einem Lieferanten mit geteilten Konten ohne Mehrheit. |
+| `tax_case_is_latest` | Der Steuerfall ist der Steuerfall des letzten früheren Tages des Lieferanten (`history.latest_tax_case`), verglichen über die Steuervorlage jedes Falls. Falsch, wo dieser Tag zwei Fälle hat, und ohne Historie. |
+| `fixed_rules_respected` | Weder die Regeln vorher noch die Prüfung nachher haben den Beleg gehalten. |
+| `lines_held` | Die Zahl der gehaltenen Zeilen. |
+| `supplier_new` | Der Lieferant hat weniger als zwei frühere Zeilen vor dem Belegdatum. |
+| `reading_settled`, `lines_settled` | Aus dem Konsens (siehe oben); `lines_settled` ist auch falsch, wenn eine Zeile nicht aufgeht. |
+
+### Was noch fehlt
+
+Das Pack registriert weder die Vorlage noch die Fakten: Eine Vorlage zu registrieren braucht den Faktenlieferanten, der die Fakten erklärt, die sie nennt, und dieser braucht die Lesezugriffe der Site. Was eine Aktion des nächsten Pakets bereitstellt: den Faktenlieferanten mit `FACTS`; das firmenweite Lesen früherer Zeilen (`documents_site.booked_lines` liest einen Lieferanten); den Kontenplan mit den Kontoarten; die Steuervorlage, mit der jeder Steuerfall gebucht wird; den Lieferanten der Stammdaten; die deutschen Texte der Fakten und die Sätze der Gründe; und die Funktion, die die Bytes einer Datei lädt. Die Aktion baut die Fakten mit `request_facts`, liest die Antwort mit `answer_of` und entscheidet mit `apply_answer`.
