@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 bc6553f8c4c02e30650297e4953284a7a3d46630ebdff4960e76faceba385659 -->
+<!-- translated from docs/en/engine.md sha256 1f46bcfd2946f0fe21a6c01b817481c2c4136bd8685fcfa985ac0749aa7695d3 -->
 # Engine
 
 [English](../en/engine.md)
@@ -25,6 +25,12 @@ Der Auftrag `automatisierungsbote.engine.evaluate` läuft in der Warteschlange d
 6. Fragt für eine Regel mit Modellschritt das Modell ihre Frage ([Modellschritte](model-steps.md#wann-das-modell-gefragt-wird)). Baut für genau eine passende Regel die Vorschau ihrer Aktion und führt die Prüfungen aus, die das Register für die Aktion nennt, und die, die die Regel hinzufügt, jede in einem eigenen Sicherungspunkt. Eine Prüfung, die einen Fehler wirft oder mit etwas anderem als ihrem eigenen Ergebnis antwortet, ist nicht bestanden (`check_error`); eine Vorschau, die sich nicht bauen lässt, besteht die Prüfung `engine.preview` nicht.
 7. Leitet mit dem Kern das Urteil ab und hält die Entscheidung über das Entscheidungsprotokoll fest.
 8. Führt die Aktion aus, wenn und nur wenn das Urteil es sagt.
+
+### Was einen Auftrag begrenzt
+
+Ein Auftrag wird mit einem Timeout eingeplant, denn eine Warteschlange stoppt einen Auftrag nach seinem Timeout, auch mitten im Aufruf eines Modellschritts. Der Timeout ist das längste `timeout_seconds`, das eine registrierte Prompt-Vorlage erklärt, plus eine Reserve von 120 Sekunden für den Rest der Auswertung, mindestens aber 300 Sekunden. Eine Auswertung, deren Timeout bei 300 Sekunden bleibt, läuft wie bisher auf der Warteschlange `default`; eine längere läuft mit ihrem Timeout auf der Warteschlange `long`, damit sie die kurzen nicht aufhält. Lässt sich die Registry in diesem Augenblick nicht lesen, bekommt der Auftrag die längste Grenze, die ein Aufruf haben darf. Der Auftrag rechnet mit einem Modellaufruf je Auswertung; eine Änderung, die das Modell mehr als einmal je Auswertung fragt, erhöht die Reserve entsprechend.
+
+Stoppt die Warteschlange einen Auftrag, indem sie in ihm eine Ausnahme auslöst, hält der Auftrag den Fehler wie jeden anderen fest (`evaluation_failed` und ein Eintrag im Error Log), und der Durchlauf lässt das Dokument einen Tag in Ruhe. Wird der Worker hart beendet, hinterlässt der Auftrag weder eine Entscheidung noch einen Error-Log-Eintrag. Darum wird jeder Start eines Aufträge einen Tag lang im Cache unter `automatisierungsbote:attempts:<Dokumenttyp>:<Name>:<Generation>` gezählt, und der Zähler wird gelöscht, wenn der Auftrag endet. Der Durchlauf nimmt ein Dokument ohne Entscheidung wieder auf, aber nicht mehr, wenn sein Auftrag dreimal begonnen und nicht beendet wurde; nach dem Tag verfällt der Zähler und das Dokument wird wieder aufgenommen, so dass ein Fall weder ohne Weg zu einer Entscheidung bleibt noch in einer Schleife versucht wird.
 
 ### Transaktionen und Sicherungspunkte
 

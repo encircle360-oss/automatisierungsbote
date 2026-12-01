@@ -63,8 +63,10 @@ from automatisierungsbote.core.evaluation import (
 	log_line,
 	withheld,
 )
+from automatisierungsbote.core.jobs import exhausted, job_limits
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import Outcome
+from automatisierungsbote.core.questions import TIMEOUT_LIMIT
 from automatisierungsbote.core.recheck import differs, rechecked
 from automatisierungsbote.core.registry import Kind, Registry, Trigger
 from automatisierungsbote.core.results import Reason
@@ -124,6 +126,10 @@ scheduled right after the change; losing the key starts again from the oldest.""
 # What a second look at an open decision came to: skipped (locked, no longer open, out of scope, or it needs a
 # model step), the same result again, or a change that was recorded.
 SKIPPED, SAME, CHANGED = "skipped", "same", "changed"
+ATTEMPTS_KEY = "automatisierungsbote:attempts:{subject_type}:{subject}:{generation}"
+ATTEMPTS_SECONDS = 86400
+"""The cache key of how often the job of a generation of a document has started and not ended, and for how long the
+count is kept: after a day the sweep takes the document up again."""
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
 SETTINGS_FIELDS = ("evaluation_enabled", "evaluate_from", "automatic_allowed", "model_steps_allowed")
@@ -252,11 +258,35 @@ def _enqueue_after_commit(subject_type: str, subject: str, generation: int) -> N
 	frappe.db.after_commit.add(partial(_enqueue, subject_type, subject, generation))
 
 
+def _longest_call(registry: Registry) -> int:
+	"""The seconds of the longest call a prompt template of the registry may take; 0 without a template."""
+	return max(
+		(
+			entry.declaration.timeout_seconds
+			for entry in registry.entries(Kind.PROMPT_TEMPLATE)
+			if entry.declaration is not None
+		),
+		default=0,
+	)
+
+
+def _job_limits() -> tuple[str, int]:
+	"""The queue and the timeout of an evaluation job. A registry that cannot be read gives the longest limit a call
+	may have, so that the job is not stopped in the middle of a call."""
+	try:
+		longest = _longest_call(site_registry.registry())
+	except Exception:
+		longest = TIMEOUT_LIMIT
+	return job_limits(longest)
+
+
 def _enqueue(subject_type: str, subject: str, generation: int) -> None:
 	try:
+		queue, timeout = _job_limits()
 		frappe.enqueue(
 			JOB,
-			queue="default",
+			queue=queue,
+			timeout=timeout,
 			job_id=job_id(subject_type, subject, generation),
 			deduplicate=True,
 			subject_type=subject_type,
@@ -280,15 +310,50 @@ def evaluate(subject_type: str, subject: str, generation: int = 1) -> str | None
 	when it recorded nothing. Never raises, so that no retry of the queue repeats it blindly and no traceback with
 	the values of the case reaches the Error Log."""
 	before = frappe.session.user
+	_started(subject_type, subject, generation)
 	frappe.db.savepoint(JOB_STEP)
 	try:
-		return _evaluate(subject_type, subject, int(generation))
+		decision = _evaluate(subject_type, subject, int(generation))
 	except Exception as error:
 		rollback_to(JOB_STEP)
 		_failed(subject_type, subject, generation, error)
-		return None
+		decision = None
 	finally:
 		frappe.set_user(before)  # nosemgrep: frappe-setuser -- restores the user the job ran as
+	_ended(subject_type, subject, generation)
+	return decision
+
+
+def attempts_key(subject_type: str, subject: str, generation: object) -> str:
+	return ATTEMPTS_KEY.format(subject_type=subject_type, subject=subject, generation=generation)
+
+
+def _started(subject_type: str, subject: str, generation: object) -> None:
+	"""Counts a start of the job in the cache, where a job that the worker killed leaves it: only that count tells
+	the sweep that the job never ended. Never raises."""
+	key = attempts_key(subject_type, subject, generation)
+	with suppress(Exception):
+		count = int(frappe.cache.get_value(key, use_local_cache=False) or 0)
+		frappe.cache.set_value(key, count + 1, expires_in_sec=ATTEMPTS_SECONDS)
+
+
+def _ended(subject_type: str, subject: str, generation: object) -> None:
+	"""Clears the count of starts once the job has ended, with a decision, a failure it logged or nothing to do."""
+	with suppress(Exception):
+		frappe.cache.delete_value(attempts_key(subject_type, subject, generation))
+
+
+def _exhausted(subject_type: str, subject: str, generation: int) -> bool:
+	"""Whether the job of a document has started and not ended too often; a cache that cannot be read counts as no."""
+	try:
+		return exhausted(
+			int(
+				frappe.cache.get_value(attempts_key(subject_type, subject, generation), use_local_cache=False)
+				or 0
+			)
+		)
+	except Exception:
+		return False
 
 
 def _failed(subject_type: str, subject: str, generation: object, error: Exception) -> None:
@@ -607,15 +672,17 @@ def _missed(registry: Registry, company: str, limit: int) -> list[tuple[str, str
 			.limit(limit * SCAN_FACTOR)
 			.run(pluck=True)
 		)
+		highest = _highest_generations(trigger.document_type, names)
 		taken = []
 		for name in names:
 			if len(taken) == limit:
 				break
+			if _exhausted(trigger.document_type, name, highest.get(name, 0) + 1):
+				continue
 			if _applying(
 				registry, frappe.get_doc(trigger.document_type, name), (trigger.event,), check=isolated
 			):
 				taken.append(name)
-		highest = _highest_generations(trigger.document_type, taken)
 		found += [(trigger.document_type, name, highest.get(name, 0) + 1) for name in taken]
 	return found
 

@@ -25,6 +25,12 @@ The job `automatisierungsbote.engine.evaluate` runs in the default queue with th
 7. Derives the verdict with the core and records the decision through the decision log.
 8. Executes the action when, and only when, the verdict says so.
 
+### What bounds a job
+
+A job is enqueued with a timeout, because a queue stops a job after its timeout, also in the middle of the call of a model step. The timeout is the longest `timeout_seconds` that any registered prompt template declares plus a margin of 120 seconds for the rest of the evaluation, but at least 300 seconds. An evaluation whose timeout stays at 300 seconds runs on the `default` queue as before; a longer one runs on the `long` queue with its timeout, so that it does not hold up the short ones. A registry that cannot be read at that moment gives the job the longest limit a call may have. The job allows for one model call per evaluation; a change that asks the model more than once per evaluation raises the margin accordingly.
+
+When the queue stops a job by raising inside it, the job records the failure like any other (`evaluation_failed` and an Error Log entry), and the sweep leaves that document for a day. When the worker is killed outright, the job leaves neither a decision nor an Error Log entry. Therefore each start of a job is counted in the cache under `automatisierungsbote:attempts:<document type>:<name>:<generation>` for a day, and the count is cleared when the job ends. The sweep takes up a document without a decision again, but not once its job has started three times without ending; after the day the count lapses and the document is taken up again, so a case is never left without a way to a decision and never tried in a loop.
+
 ### Transactions and savepoints
 
 The job is one transaction, committed by Frappe when the job returns. Every call into a pack runs in a savepoint of its own and is rolled back to it when it fails, with the messages it left. The decision and the execution share one savepoint: when the execution fails, the decision and everything the action did are rolled back together, the commit callbacks the action registered are dropped, and the decision is recorded again, the same in every field but that it is a proposal in the mode Proposal, not executed, with the reason `execution_failed` and the error as its detail. So a failed execution leaves a proposal with the error for a person, and nothing half booked. Nothing is tried again.

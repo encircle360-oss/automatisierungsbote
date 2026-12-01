@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 2e0e420d05a717c33ea16b65252968dbff9509c3167d7250c20d0d57f3488275 -->
+<!-- translated from CHANGELOG.md sha256 80496136f644cacc25a7a362bb33ff01cad2007ddb85f8f4c8cc9dc4842d4197 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -9,6 +9,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Hinzugefügt
 
+- Der Auswertungsauftrag wird mit einem Timeout eingeplant, der dem längsten Aufruf einer Prompt-Vorlage plus einer Reserve von 120 Sekunden folgt, auf der Warteschlange `long`, wo er die 300 Sekunden von `default` übersteigt, so dass eine Warteschlange einen langen Aufruf nicht mehr stoppt. Ein Auftrag, der begann und nie endete, weil der Worker beendet wurde, wird gezählt, und der Durchlauf nimmt das Dokument höchstens dreimal am Tag wieder auf ([Engine](docs/de/engine.md#was-einen-auftrag-begrenzt)).
 - Die Einrichtung des Kontexts eines Modellschritts als reine Werte und Funktionen (`core/context.py`): Datenbausteine mit Name, Titel, Voreinstellung und Pflichtkennzeichen, die Auswahl der gesendeten Bausteine aus der Voreinstellung und den Haken eines Betreibers, die Anweisung aus der festen Aufgabe, der Anleitung der Vorlage, die der Text eines Betreibers ergänzt oder ersetzt, und den Datenbausteinen sowie Version und SHA-256 einer Einrichtung für die Aufzeichnung einer Entscheidung. Noch ist nichts daran angeschlossen ([Architektur](docs/de/architecture.md#regeln-ergebnisse-und-entscheidungen)).
 - Bausteine, um eine Belegdatei ohne Modell zu lesen: die Textebene eines PDF, die Seitenbilder eines PDF oder eines Bildes (lange Kante 2000 Pixel, höchstens 8 Seiten, die Kappung vermerkt) mit dem Hash der Datei und eine E-Rechnung nach EN 16931 (Cross Industry Invoice und UBL, allein oder in ein PDF eingebettet, ein DOCTYPE wird abgelehnt) in eine Struktur aus Abschnitten, Listen und Feldern. Noch nutzt sie nichts; sie stützen sich auf Bibliotheken, die Frappe installiert, die App hat also keine neue Abhängigkeit ([Architektur](docs/de/architecture.md#dokumente-lesen)).
 - Die Engine reagiert neben `on_submit` auch auf `after_insert` (`ENGINE_EVENTS`, der Hook mit Platzhalter in `hooks.py`), so dass ein Dokument, das angelegt und nie gebucht wird, etwa eine Datei (File), eine Auswertung starten kann. Ein Auslöser für einen Dokumenttyp ohne Unternehmens- oder Datumsfeld berechnet beides (`Trigger.company_of`, `Trigger.date_of`) und nennt die Abfrage seines Durchlaufs (`Trigger.missed`), die der Durchlauf nach den Dokumenten eines Unternehmens ohne Entscheidung fragt, mit denselben Ausschlüssen und Grenzen wie bei den anderen Auslösern ([Engine](docs/de/engine.md#der-hook)).
