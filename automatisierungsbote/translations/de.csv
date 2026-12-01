@@ -1360,8 +1360,8 @@ Earlier bookings of the party,Frühere Buchungen der Partei
 Proposal of the rules,Vorschlag der Regeln
 Document reading,Lesung des Belegs
 Company master data,Stammdaten der Firma
-Document text,Text des Belegs
-Document pages,Seiten des Belegs
+Document text,Belegtext
+Document pages,Belegseiten
 Replace the built-in guidance,Ersetzt die mitgelieferte Anleitung
 Add to the built-in guidance,Ergänzt die mitgelieferte Anleitung
 No own instructions,Keine eigenen Anweisungen
@@ -1389,3 +1389,6 @@ Queued.,In der Warteschlange.
 The app has no question whose setup you can change.,"Die App hat keine Frage, deren Einrichtung du ändern kannst."
 Save the settings to make the setup take effect.,"Speichere die Einstellungen, damit die Einrichtung wirkt."
 "The setup of {0} changed in {1}: version {2} since {3}, {4} decisions since.","Die Einrichtung von {0} hat sich in {1} geändert: Version {2} seit {3}, seitdem {4} Entscheidungen."
+Automatic rules asking this question: {0}. This version was tried on the latest cases.,"Automatische Regeln, die diese Frage stellen: {0}. Diese Version wurde an den letzten Fällen probiert."
+Automatic rules asking this question: {0}. A change applies to their next cases at once; this version has not been tried on the latest cases yet.,"Automatische Regeln, die diese Frage stellen: {0}. Eine Änderung gilt sofort für ihre nächsten Fälle; diese Version wurde noch nicht an den letzten Fällen probiert."
+Automatic rules asking the changed questions: {0}. The change applies to their next cases at once. Choose No to go back and try it on the latest cases; Yes applies it.,"Automatische Regeln, die die geänderten Fragen stellen: {0}. Die Änderung gilt sofort für ihre nächsten Fälle. Wähle Nein, um zurückzugehen und sie an den letzten Fällen zu probieren; Ja übernimmt sie."

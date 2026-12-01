@@ -29,6 +29,7 @@ from automatisierungsbote.core.setups import (
 	SetupError,
 	bump,
 	dump,
+	notice,
 	parse,
 	ticks,
 	unknown,
@@ -144,9 +145,32 @@ def _block_form(block: ContextBlock, on: bool) -> dict:
 	}
 
 
-def _question_form(template: PromptTemplate, blocks: Mapping[str, ContextBlock], entry: Entry) -> dict:
+def automatic_rules(company: str, template: str) -> int:
+	"""How many released rules of the company in the mode Automatic ask the question: a change of its setup applies
+	to their next cases at once."""
+	from automatisierungsbote.core.lifecycle import Mode, RuleState
+	from automatisierungsbote.records.values import MODES, STATES
+
+	return frappe.db.count(
+		RULE,
+		{
+			"company": company,
+			"prompt_template": template,
+			"docstatus": 1,
+			"state": STATES[RuleState.RELEASED],
+			"mode": MODES[Mode.AUTOMATIC],
+		},
+	)
+
+
+def _question_form(
+	template: PromptTemplate, blocks: Mapping[str, ContextBlock], entry: Entry, company: str
+) -> dict:
 	resolved = entry.resolve(blocks.values())
+	automatic = automatic_rules(company, template.name)
 	return {
+		"automatic": automatic,
+		"notice": str(notice(automatic, entry)),
 		"template": template.name,
 		"title": _(template.title or template.name),
 		"guidance": template.guidance,
@@ -176,7 +200,7 @@ def editor(company: str, model_setup: str | None = None) -> dict:
 			entry = parsed.entry(name)
 		except SetupError:
 			entry = Entry()
-		found.append(_question_form(template, blocks, entry))
+		found.append(_question_form(template, blocks, entry, company))
 	return {
 		"questions": found,
 		"problem": problem,
@@ -438,10 +462,30 @@ def run_trial(key: str, company: str, template: str, entry: str, cases: int, use
 			else:
 				state["rows"].append(_line(run_case(question, blocks, setup, old, models, answer_as)))
 			_keep(key, state)
+		_mark_tried(company, template, entry)
 		state["state"] = "done"
 	except Exception as error:
 		state.update(state="failed", error=type(error).__name__)
 	_keep(key, state)
+
+
+def _mark_tried(company: str, template: str, tried: str) -> None:
+	"""Notes that a trial ran for the saved version of the question when the setup that was tried is the saved one;
+	a trial of an edit that is not saved says nothing about the saved version. Written without touching the
+	modification of the settings, and without counting a version."""
+	stored = parse(_stored(company))
+	try:
+		saved = stored.entry(template)
+	except SetupError:
+		return
+	probe = parse(json.dumps({"format": FORMAT, "questions": {template: json.loads(tried)}})).entry(template)
+	if saved.version < 1 or not saved.same_content(probe):
+		return
+	entries = dict(stored.entries)
+	entries[template] = Entry(
+		saved.text, saved.mode, saved.blocks, saved.version, saved.changed_at, saved.extra, saved.version
+	)
+	frappe.db.set_value(SETTINGS, company, "model_setup", dump(entries), update_modified=False)
 
 
 def _line_skipped(name: str) -> dict:

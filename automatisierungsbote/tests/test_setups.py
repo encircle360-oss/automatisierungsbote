@@ -138,6 +138,7 @@ class EntryTest(TestCase):
 				"lookup_rounds": 2,
 				"mode": "extend",
 				"text": "t",
+				"tried": 0,
 				"version": 2,
 			},
 		)
@@ -373,9 +374,19 @@ class NoticeTest(TestCase):
 		with self.assertRaises(SetupError):
 			Entry(tried="1")
 		self.assertTrue(Entry(text="a", tried=1).same_content(Entry(text="a", tried=5)))
-		made = bump({TEMPLATE: Entry(text="a", version=2, tried=2, changed_at="e")}, {TEMPLATE: Entry(text="b")}, STAMP)
+		made = bump(
+			{TEMPLATE: Entry(text="a", version=2, tried=2, changed_at="e")},
+			{TEMPLATE: Entry(text="b")},
+			STAMP,
+		)
 		self.assertEqual((made[TEMPLATE].version, made[TEMPLATE].tried), (3, 2))
-		kept = bump({TEMPLATE: Entry(text="a", version=2, tried=2, changed_at="e")}, {TEMPLATE: Entry(text="a", tried=0)}, STAMP)
+		kept = bump(
+			{TEMPLATE: Entry(text="a", version=2, tried=2, changed_at="e")},
+			{TEMPLATE: Entry(text="a", tried=0)},
+			STAMP,
+		)
 		self.assertEqual(kept[TEMPLATE].tried, 2)
-		self.assertEqual(parse(dump({TEMPLATE: Entry(text="a", version=2, tried=2)})).entry(TEMPLATE).tried, 2)
+		self.assertEqual(
+			parse(dump({TEMPLATE: Entry(text="a", version=2, tried=2)})).entry(TEMPLATE).tried, 2
+		)
 		self.assertEqual(Entry(version=1, tried=1).form()["tried"], 1)

@@ -101,6 +101,7 @@ class DialogTest(ModelSetupTestCase):
 		self.assertEqual((bank["version"], bank["text"], bank["mode"]), (0, "", "extend"))
 		self.assertIn("A wrong choice costs", bank["guidance"])
 		self.assertEqual((data["models"], data["problem"]), (1, None))
+		self.assertEqual((bank["automatic"], bank["notice"]), (0, "none"))
 
 	def test_the_dialog_shows_the_value_of_the_form_as_it_stands(self):
 		with as_user(user("manager")):

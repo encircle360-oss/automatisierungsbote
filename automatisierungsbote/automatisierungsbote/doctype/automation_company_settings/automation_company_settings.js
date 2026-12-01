@@ -172,6 +172,21 @@ function question_fields(question, index, hooks) {
 				: __("Version {0}", [question.version])
 		)}</p>`,
 	});
+	if (question.notice !== "none") {
+		const text =
+			question.notice === "tried"
+				? __("Automatic rules asking this question: {0}. This version was tried on the latest cases.", [question.automatic])
+				: __(
+						"Automatic rules asking this question: {0}. A change applies to their next cases at once; this version has not been tried on the latest cases yet.",
+						[question.automatic]
+				  );
+		fields.push({
+			fieldtype: "HTML",
+			fieldname: field_name("notice", index),
+			depends_on: shown,
+			options: `<p class="${question.notice === "tried" ? "text-muted" : "text-warning"}">${html(text)}</p>`,
+		});
+	}
 	fields.push(
 		{ fieldtype: "Section Break", fieldname: field_name("trial", index), depends_on: shown },
 		{
@@ -310,6 +325,27 @@ function edit_setup(frm) {
 				primary_action_label: __("Apply"),
 				primary_action() {
 					const rows = data.questions.map((question, index) => question_row(dialog, question, index));
+					const warned = data.questions.filter(
+						(question, index) =>
+							question.automatic > 0 && JSON.stringify(rows[index]) !== JSON.stringify(initial[index])
+					);
+					if (warned.length) {
+						const count = warned.reduce((sum, question) => sum + question.automatic, 0);
+						frappe.confirm(
+							__(
+								"Automatic rules asking the changed questions: {0}. The change applies to their next cases at once. Choose No to go back and try it on the latest cases; Yes applies it.",
+								[count]
+							),
+							() => apply_rows(dialog, frm, rows)
+						);
+						return;
+					}
+					apply_rows(dialog, frm, rows);
+				},
+			});
+			const initial = data.questions.map((question, index) => question_row(dialog, question, index));
+			const apply_rows = (dialog, frm, rows) => {
+				{
 					dialog.hide();
 					frappe
 						.call({
@@ -321,8 +357,8 @@ function edit_setup(frm) {
 							frm.set_value("model_setup", applied.value || "");
 							frappe.show_alert({ message: __("Save the settings to make the setup take effect."), indicator: "orange" });
 						});
-				},
-			});
+				}
+			};
 			hooks.cost = (index) => show_cost(dialog, data.questions[index], index, data);
 			hooks.try = (index) => try_question(dialog, data.questions[index], index, data, frm);
 			data.questions.forEach((question, index) => hooks.cost(index));

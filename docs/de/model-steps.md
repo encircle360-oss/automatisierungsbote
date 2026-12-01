@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 6fdbc44c521d0e19a89cc5c6f84d2da49e3cbf058146c52141c23e6b983d1097 -->
+<!-- translated from docs/en/model-steps.md sha256 4b9ad1d843ba72e55e6fba061c4a2963c0acddb89ffcb8557d6b4593349e692a -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -300,7 +300,7 @@ Der Modellaufruf einer Entscheidung hält in `question.setup` seiner kanonischen
 
 ### Eine Einrichtung, die sich ändert
 
-Die Version einer Einrichtung wird festgehalten und ist nicht Teil der Identität, die die Trefferquoten-Schwelle zählt. Die Schwelle zählt wie zuvor die Regelversion, die Vorlagenversion und den Modellsatz, so dass eine Regel, die Automatisch erreicht hat, weiterläuft, wenn der Betreiber einen Text ändert oder einen Baustein anhakt; ihre Entscheidungen tragen die neue Version, und nichts wird angehalten. Stattdessen machen die Listen die Änderung sichtbar: Die Liste der Entscheidungen und die Liste der Regeln zeigen für jede Einrichtung, die sich kürzlich geändert hat, die Frage, die Version, den Tag und wie viele Entscheidungen der Frage seit der Änderung getroffen wurden. Wer eine geänderte Einrichtung messen will, bevor sie zählt, nimmt den Versuch unten, und wer will, dass die Schwelle dafür bei null beginnt, macht eine neue Version der Vorlage.
+Die Version einer Einrichtung wird festgehalten und ist nicht Teil der Identität, die die Trefferquoten-Schwelle zählt. Die Schwelle zählt wie zuvor die Regelversion, die Vorlagenversion und den Modellsatz, so dass eine Regel, die Automatisch erreicht hat, weiterläuft, wenn der Betreiber einen Text ändert oder einen Baustein anhakt; ihre Entscheidungen tragen die neue Version, und nichts wird angehalten. Stattdessen machen die Listen die Änderung sichtbar: Die Liste der Entscheidungen und die Liste der Regeln zeigen für jede Einrichtung, die sich kürzlich geändert hat, die Frage, die Version, den Tag und wie viele Entscheidungen der Frage seit der Änderung getroffen wurden. Eine geänderte Einrichtung gilt sofort, mit einer Warnung statt einer Schranke. Fragt mindestens eine freigegebene Regel des Unternehmens im Modus Automatisch die Frage, sagt der Dialog, wie viele es sind und dass die Änderung sofort für ihre nächsten Fälle gilt, neben der Schaltfläche An den letzten Fällen probieren; das Übernehmen der Änderung verlangt dann eine weitere Bestätigung, und nichts wird gesperrt. Nach dem Speichern bleibt derselbe Hinweis im Dialog, bis ein Versuch für die aktuelle Version gelaufen ist, was die Einrichtung als `tried` festhält; es zählt nicht als Änderung. Fragt keine automatische Regel die Frage, gibt es keinen Hinweis. Wer eine geänderte Einrichtung messen will, bevor sie zählt, nimmt den Versuch unten, und wer will, dass die Schwelle dafür bei null beginnt, macht eine neue Version der Vorlage.
 
 ### An den letzten Fällen probieren
 

@@ -17,6 +17,7 @@ its request from."""
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from automatisierungsbote.core import canonical
 from automatisierungsbote.core.context import MAX_TEXT, Mode, Offered, Setup, normalised, select
@@ -26,7 +27,7 @@ FORMAT = 1
 """The version of the stored form of the setups."""
 OPERATOR_HEAD = "Additional guidance of the operator:"
 REPLACED_HEAD = "Guidance of the operator:"
-KNOWN = frozenset({"text", "mode", "blocks", "version", "changed_at"})
+KNOWN = frozenset({"text", "mode", "blocks", "version", "changed_at", "tried"})
 """The keys of an entry that this module reads itself; any other key is kept."""
 
 
@@ -75,6 +76,7 @@ class Entry:
 	version: int = 0
 	changed_at: str = ""
 	extra: Mapping[str, object] = field(default_factory=dict)
+	tried: int = 0
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.text, str):
@@ -90,6 +92,8 @@ class Entry:
 			raise SetupError("replacing the guidance needs a text")
 		if isinstance(self.version, bool) or not isinstance(self.version, int) or self.version < 0:
 			raise SetupError("the version of a setup is a whole number from 0")
+		if isinstance(self.tried, bool) or not isinstance(self.tried, int) or self.tried < 0:
+			raise SetupError("the version a trial ran for is a whole number from 0")
 		if not isinstance(self.changed_at, str):
 			raise SetupError("the time of a change is a text")
 		if not isinstance(self.blocks, Mapping) or not isinstance(self.extra, Mapping):
@@ -129,6 +133,7 @@ class Entry:
 			"blocks": dict(self.blocks),
 			"version": self.version,
 			"changed_at": self.changed_at,
+			"tried": self.tried,
 		}
 
 	def same_content(self, other: Entry) -> bool:
@@ -213,6 +218,7 @@ def _entry(value: object) -> Entry:
 		blocks=value.get("blocks", {}),  # type: ignore[arg-type]
 		version=value.get("version", 0),  # type: ignore[arg-type]
 		changed_at=value.get("changed_at", ""),  # type: ignore[arg-type]
+		tried=value.get("tried", 0),  # type: ignore[arg-type]
 		extra={key: item for key, item in value.items() if key not in KNOWN},
 	)
 
@@ -266,16 +272,33 @@ def bump(before: Mapping[str, Entry], after: Mapping[str, Entry], stamp: str) ->
 		if old is None:
 			if new.same_content(Entry()):
 				continue
-			made[name] = _counted(new, 1, stamp)
+			made[name] = _counted(new, 1, stamp, 0)
 		elif old.same_content(new):
 			made[name] = old
 		else:
-			made[name] = _counted(new, old.version + 1, stamp)
+			made[name] = _counted(new, old.version + 1, stamp, old.tried)
 	return made
 
 
-def _counted(entry: Entry, version: int, stamp: str) -> Entry:
-	return Entry(entry.text, entry.mode, entry.blocks, version, stamp, entry.extra)
+def _counted(entry: Entry, version: int, stamp: str, tried: int) -> Entry:
+	return Entry(entry.text, entry.mode, entry.blocks, version, stamp, entry.extra, tried)
+
+
+class Notice(StrEnum):
+	"""What the dialog says of a question to the operator: nothing, that automatic rules ask it and the current
+	version was not tried on the latest cases, or that it was."""
+
+	NONE = "none"
+	UNTRIED = "untried"
+	TRIED = "tried"
+
+
+def notice(automatic_rules: int, entry: Entry) -> Notice:
+	"""The note for a question that `automatic_rules` released rules in the mode Automatic ask: a change applies to
+	their next cases at once, so the note stays until a trial has run for the current version. Informational only."""
+	if automatic_rules < 1:
+		return Notice.NONE
+	return Notice.TRIED if entry.version > 0 and entry.tried == entry.version else Notice.UNTRIED
 
 
 def unknown(entries: Mapping[str, Entry], known: Mapping[str, Sequence[Offered]]) -> tuple[str, ...]:
