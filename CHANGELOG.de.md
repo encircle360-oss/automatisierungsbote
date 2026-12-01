@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 0c62f6a1e113927a369db0281cd67e7cd2f32861f365fe33b89c7f2525ec04b6 -->
+<!-- translated from CHANGELOG.md sha256 2e0e420d05a717c33ea16b65252968dbff9509c3167d7250c20d0d57f3488275 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -11,6 +11,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 - Die Einrichtung des Kontexts eines Modellschritts als reine Werte und Funktionen (`core/context.py`): Datenbausteine mit Name, Titel, Voreinstellung und Pflichtkennzeichen, die Auswahl der gesendeten Bausteine aus der Voreinstellung und den Haken eines Betreibers, die Anweisung aus der festen Aufgabe, der Anleitung der Vorlage, die der Text eines Betreibers ergänzt oder ersetzt, und den Datenbausteinen sowie Version und SHA-256 einer Einrichtung für die Aufzeichnung einer Entscheidung. Noch ist nichts daran angeschlossen ([Architektur](docs/de/architecture.md#regeln-ergebnisse-und-entscheidungen)).
 - Bausteine, um eine Belegdatei ohne Modell zu lesen: die Textebene eines PDF, die Seitenbilder eines PDF oder eines Bildes (lange Kante 2000 Pixel, höchstens 8 Seiten, die Kappung vermerkt) mit dem Hash der Datei und eine E-Rechnung nach EN 16931 (Cross Industry Invoice und UBL, allein oder in ein PDF eingebettet, ein DOCTYPE wird abgelehnt) in eine Struktur aus Abschnitten, Listen und Feldern. Noch nutzt sie nichts; sie stützen sich auf Bibliotheken, die Frappe installiert, die App hat also keine neue Abhängigkeit ([Architektur](docs/de/architecture.md#dokumente-lesen)).
+- Die Engine reagiert neben `on_submit` auch auf `after_insert` (`ENGINE_EVENTS`, der Hook mit Platzhalter in `hooks.py`), so dass ein Dokument, das angelegt und nie gebucht wird, etwa eine Datei (File), eine Auswertung starten kann. Ein Auslöser für einen Dokumenttyp ohne Unternehmens- oder Datumsfeld berechnet beides (`Trigger.company_of`, `Trigger.date_of`) und nennt die Abfrage seines Durchlaufs (`Trigger.missed`), die der Durchlauf nach den Dokumenten eines Unternehmens ohne Entscheidung fragt, mit denselben Ausschlüssen und Grenzen wie bei den anderen Auslösern ([Engine](docs/de/engine.md#der-hook)).
 
 ## [0.7.0] - 2026-12-01
 
