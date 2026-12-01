@@ -194,11 +194,7 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		self.assertIn(record.FILE_NAME, names)
 		self.assertEqual(frappe.db.get_value(FILE, first, "attached_to_name"), reference["name"])
 		self.assertEqual(frappe.db.get_value(INVOICE, reference["name"], "docstatus"), 1)
-		self.assertTrue(
-			frappe.get_doc(
-				FILE, {"file_name": "copy.pdf", "attached_to_name": reference["name"]}
-			).get_content()
-		)
+		self.assertTrue(frappe.get_doc(FILE, json.loads(done["files"])[0]["new"]).get_content())
 
 	def test_the_files_of_a_submitted_invoice_come_back_only_where_the_invoice_lets_them_go(self):
 		reference = actions_site.prepare(self.preview(make_file()), None)
