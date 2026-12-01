@@ -489,3 +489,48 @@ class CrossCheckTest(TestCase):
 		self.assertEqual(codes(decision), ["mode_proposal", "proposal_confirmed"])
 		self.assertEqual(decision.model_call.then.template, FOLLOW)
 		self.assertEqual(decision.facts["second"], "yes")
+
+
+class ShadowTest(TestCase):
+	"""A document rule in the mode Shadow beside a rule that has a result: both questions are asked once, the shadow
+	result is recorded beside the visible decision with both calls, and its readings are used again."""
+
+	def run_beside(self, first, previous=None):
+		from automatisierungsbote.core.lifecycle import Mode
+
+		registry = chain_registry()
+		case = Case(
+			subject=SUBJECT,
+			generation=1,
+			triggers=(registry.trigger(TRIGGER),),
+			document=Document(),
+			automatic_allowed=True,
+			model=FIRST,
+			ask=first,
+			model_steps_allowed=True,
+			previous=previous,
+		)
+		visible = released(rule("bank.fixed"), Mode.PROPOSAL)
+		quiet = released(rule("bank.chain", rows=(Row(OK, "equals", True),), model_step=STEP), Mode.SHADOW)
+		return evaluate_case(case, registry, [visible, quiet]), evaluate_case(case, registry, [visible])
+
+	def test_both_questions_are_asked_once_and_the_result_is_recorded_beside_the_visible_decision(self):
+		script = Script(FIRST, SUPPLIER, YES)
+		evaluated, alone = self.run_beside(script)
+		self.assertEqual(len(script.questions), 2)
+		self.assertEqual(evaluated.decision, alone.decision)
+		(result,) = evaluated.shadows
+		self.assertEqual((result.mode.value, result.execute), ("shadow", False))
+		self.assertEqual((result.model_call.template, result.model_call.then.template), (LEAD, FOLLOW))
+		self.assertEqual(result.facts[OK], True)
+
+	def test_the_stored_call_carries_the_follow_up_and_the_readings_of_both_are_used_again(self):
+		first = Script(FIRST, SUPPLIER, YES)
+		evaluated, _alone = self.run_beside(first)
+		stored = StoredCall.of(evaluated.shadows[0].model_call)
+		self.assertEqual((stored.template, stored.then.template), (LEAD, FOLLOW))
+		self.assertEqual([item.name for item in stored.then.readings], ["text"])
+		again = Script(FIRST)
+		result, _alone = self.run_beside(again, previous=stored)
+		self.assertEqual(again.questions, [])
+		self.assertEqual(result.shadows[0].facts["second"], "yes")

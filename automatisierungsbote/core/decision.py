@@ -205,7 +205,10 @@ class StoredCall:
 		"""The stored form of a call that was just made, for an evaluation of the same case that follows at once."""
 		setup = call.question.get("setup")
 		kept = canonical_json(setup) if isinstance(setup, Mapping) else ""
-		return cls(call.template, call.template_version, canonical_json(call.facts_sent), call.readings, kept)
+		follow = cls.of(call.then) if call.then is not None else None
+		return cls(
+			call.template, call.template_version, canonical_json(call.facts_sent), call.readings, kept, follow
+		)
 
 	@classmethod
 	def from_json(cls, text: object) -> StoredCall | None:

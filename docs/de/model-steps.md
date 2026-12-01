@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 081623d3670f41da609ea3cb333e13ce7ec39e3f661380a5ff799811c43d8bbb -->
+<!-- translated from docs/en/model-steps.md sha256 50d66f47cbf21a66af1cc50a68c87c35dbddf364a8fe6cb2471cd9d2686c00de -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -127,6 +127,8 @@ Die Folgefrage wird gestellt wie jede Frage: jede Lesung von ihr an jedes Modell
 **Was festgehalten wird.** Der Modellaufruf der Entscheidung ist der der ersten Frage, mit dem Aufruf der Folgefrage daneben (`then` in der kanonischen Form des Modellaufrufs, nur wo es einen gibt; die Form eines Aufrufs ohne ihn ist wie sie war). Er hält Vorlage und Version der Folgefrage, die gesendeten Fakten, die Lesungen und die Fakten ihrer Antwort. Der Aufruf ist nur dann eine gültige Antwort, wenn es die Folgefrage auch ist oder sie nicht gestellt wurde; eine Folgefrage ohne Antwort lässt die Fakten der ersten Antwort und der Stufe stehen, fügt ihren Grund hinzu und macht den Aufruf zu keiner Antwort, sodass der Fall höchstens ein Vorschlag ist.
 
 **Wiederverwendung.** Eine erneute Auswertung liest eine Lesung der Folgefrage aus dem gespeicherten Text, wie bei der ersten, wenn Vorlage, Version, gesendete Fakten, Modell und Lesung dieselben sind; die Fakten der Folgefrage sind die, die die Stufe neu gemacht hat, sodass ein geänderter Kontenplan oder eine geänderte Historie neu fragt.
+
+**Schatten.** Eine Regel im Modus Schatten, deren Vorlage eine Folgefrage hat, wird mit beiden Fragen gemessen: Ihr Ergebnis wird mit beiden Aufrufen neben der sichtbaren Entscheidung festgehalten (`StoredCall.of` trägt die Folgefrage), und die Lesungen beider verwendet die nächste Auswertung des Falls oder die nächste Regel, die die Frage teilt, wieder ([Was Schatten bedeutet](engine.md#was-schatten-bedeutet)).
 
 **Das Tor.** Das Trefferquoten-Tor zählt je Regelversion, Vorlagenversion und Modellsatz der ersten Vorlage. Eine Änderung der Folgefrage ist eine neue Version der Vorlage, die sie nennt: `Then.version` ist die Version, für die die Frage gebaut wurde, und das Register lehnt das Paar ab, wenn sie sich unterscheiden, sodass das Tor von vorn beginnt.
 

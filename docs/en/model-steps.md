@@ -127,6 +127,8 @@ The follow-up is asked as every question is: every reading of it of every model 
 
 **Reuse.** An evaluation again reads a reading of the follow-up from the stored text, as for the first, when the template, its version, the facts it sent, the model and the reading are the same; the follow-up's facts are those the stage made again, so a changed chart or history asks again.
 
+**Shadow.** A rule in the mode Shadow whose template has a follow-up is measured with both questions: its result is recorded beside the visible decision with both calls (`StoredCall.of` carries the follow-up), and the readings of both are used again by the next evaluation of the case or the next rule that shares the question ([What Shadow means](engine.md#what-shadow-means)).
+
 **The gate.** The hit-rate gate counts per rule version, template version and model set of the first template. A change of the follow-up is a new version of the template that names it: `Then.version` is the version the question was built for, and the registry refuses the pair when they differ, so the gate starts again.
 
 **Time.** The evaluation job may take as long as the calls of both questions: for each the limit of its call for each of its readings and each model (`jobs.question_seconds`). A cross-check on a template with a follow-up asks both questions, with the proposal among the facts of the first.
