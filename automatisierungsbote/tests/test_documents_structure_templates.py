@@ -5,9 +5,9 @@ from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core import context
-from automatisierungsbote.core.questions import Question, QuestionKind, read_answer
+from automatisierungsbote.core.questions import Image, Question, QuestionKind, images_of, read_answer
 from automatisierungsbote.core.registry import Kind, PromptTemplate, Registry
-from automatisierungsbote.packs.documents import schema
+from automatisierungsbote.packs.documents import pages, schema
 from automatisierungsbote.packs.documents import structure_templates as templates
 from automatisierungsbote.packs.documents.structure_templates import (
 	BankAccount,
@@ -15,6 +15,19 @@ from automatisierungsbote.packs.documents.structure_templates import (
 	Entity,
 	Person,
 )
+from automatisierungsbote.tests import documents_files as files
+
+FILES = {
+	"file-1": files.pdf(["Invoice RE-1", "Page two"]),
+	"file-9": files.pdf([f"Page {n}" for n in range(1, 11)]),
+}
+
+
+def load(name: str) -> bytes:
+	return FILES[name]
+
+
+PAGES = templates.structure_pages(load)
 
 MASTER = CompanyMasterData(
 	company=Entity(
@@ -84,32 +97,36 @@ class TestDeclaration(TestCase):
 	def test_both_are_prompt_templates_in_version_one(self):
 		for template, name in (
 			(templates.STRUCTURE_TEXT, "documents.structure_text"),
-			(templates.STRUCTURE_PAGES, "documents.structure_pages"),
+			(PAGES, "documents.structure_pages"),
 		):
 			self.assertIsInstance(template, PromptTemplate)
 			self.assertEqual((template.name, template.version), (name, 1))
 			self.assertTrue(template.title)
-		self.assertEqual(templates.TEMPLATES, (templates.STRUCTURE_TEXT, templates.STRUCTURE_PAGES))
+		self.assertEqual(
+			[t.name for t in templates.templates(load)], [templates.TEXT_TEMPLATE, templates.PAGES_TEMPLATE]
+		)
 
 	def test_the_answer_is_the_tolerant_record_of_the_definition(self):
-		for template in templates.TEMPLATES:
+		for template in (templates.STRUCTURE_TEXT, PAGES):
 			self.assertTrue(template.answer.tolerant)
 			self.assertEqual(template.answer.fields, schema.record().fields)
 
 	def test_the_facts_they_send(self):
 		self.assertEqual(templates.STRUCTURE_TEXT.facts, ("document_text", "company_master_data"))
 		self.assertEqual(templates.STRUCTURE_TEXT.required, ("document_text",))
-		self.assertEqual(templates.STRUCTURE_PAGES.facts, ("page_count", "page_total", "company_master_data"))
-		self.assertEqual(templates.STRUCTURE_PAGES.required, ("page_count",))
+		self.assertEqual(PAGES.facts, ("document_file", "page_count", "page_total", "company_master_data"))
+		self.assertEqual(PAGES.required, ("document_file", "page_count"))
+		self.assertIsNone(templates.STRUCTURE_TEXT.images)
+		self.assertIsNotNone(PAGES.images)
 
 	def test_the_limits_allow_a_long_answer(self):
-		for template in templates.TEMPLATES:
+		for template in (templates.STRUCTURE_TEXT, PAGES):
 			self.assertEqual(template.max_tokens, 16000)
 			self.assertEqual(template.timeout_seconds, 600)
 
 	def test_a_pack_declares_them_into_the_registry_as_they_are(self):
 		registry = Registry()
-		for template in templates.TEMPLATES:
+		for template in templates.templates(load):
 			registry.declare(template, pack="documents")
 		self.assertEqual(
 			registry.names(Kind.PROMPT_TEMPLATE), ("documents.structure_pages", "documents.structure_text")
@@ -178,7 +195,7 @@ class TestTextPrompt(TestCase):
 
 class TestPagesPrompt(TestCase):
 	def prompt(self, **facts: object) -> str:
-		return templates.STRUCTURE_PAGES.render(facts)
+		return PAGES.render(facts)
 
 	def test_it_names_the_pages_the_images_show(self):
 		self.assertIn("The 3 images are all pages of one document, in order.", self.prompt(page_count=3))
@@ -201,3 +218,44 @@ class TestPagesPrompt(TestCase):
 				self.prompt(page_count=value)
 		with self.assertRaises(ValueError):
 			self.prompt(page_count=3, page_total="many")
+
+
+class TestPageImages(TestCase):
+	def test_the_images_are_the_rendered_pages_of_the_file_the_fact_names(self):
+		sent = {"document_file": "file-1", "page_count": 2}
+		images = PAGES.images(sent)
+		self.assertEqual([image.page for image in images], [1, 2])
+		self.assertTrue(all(isinstance(image, Image) for image in images))
+		self.assertTrue(all(image.media_type == pages.MEDIA_TYPE for image in images))
+		self.assertEqual([image.data for image in images], list(pages.render(FILES["file-1"]).images))
+
+	def test_a_long_document_sends_the_pages_up_to_the_cap(self):
+		images = images_of(PAGES.images, {"document_file": "file-9", "page_count": 8, "page_total": 10})
+		self.assertEqual(len(images), pages.PAGE_CAP)
+
+	def test_a_file_that_gives_no_pages_makes_the_question_impossible(self):
+		bad = templates.structure_pages(lambda name: b"not a document")
+		self.assertIsNone(images_of(bad.images, {"document_file": "x", "page_count": 1}))
+		with self.assertRaises(ValueError):
+			bad.images({"document_file": "x", "page_count": 1})
+
+	def test_a_file_that_is_not_named_makes_the_question_impossible(self):
+		self.assertIsNone(images_of(PAGES.images, {"page_count": 1}))
+		self.assertIsNone(images_of(PAGES.images, {"document_file": "", "page_count": 1}))
+
+	def test_a_loader_that_fails_makes_the_question_impossible(self):
+		self.assertIsNone(images_of(PAGES.images, {"document_file": "unknown", "page_count": 1}))
+
+	def test_the_question_sends_the_images_after_the_prompt_and_records_them(self):
+		sent = {"document_file": "file-1", "page_count": 2}
+		question = Question(
+			PAGES.name,
+			PAGES.version,
+			QuestionKind.RECORD,
+			sent,
+			PAGES.render(sent),
+			fields=PAGES.answer.fields,
+			images=images_of(PAGES.images, sent),
+		)
+		self.assertIn("2 images", question.instructions())
+		self.assertEqual([item["page"] for item in question.form()["images"]], [1, 2])
