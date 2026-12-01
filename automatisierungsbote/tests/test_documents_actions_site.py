@@ -284,6 +284,30 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 			actions_site.prepare(printed, None)
 		self.assertIn("19.01 printed, 19.00 worked out", str(caught.exception))
 
+	def test_a_discount_of_the_document_reduces_the_net_total_before_the_tax(self):
+		file = make_file()
+		rows = [
+			{
+				"account_head": account("Value added tax"),
+				"description": "Input tax",
+				"cost_center": None,
+				"add_deduct_tax": "Add",
+				"category": "Total",
+				"charge_type": "On Net Total",
+				"rate": "19",
+			}
+		]
+		totals = {"net": "95.00", "vat": "18.05", "gross": "113.05"}
+		reference = actions_site.prepare(
+			self.preview(file, tax_rows=rows, discount_amount="5.00", totals=totals, expected=totals), None
+		)
+		invoice = frappe.get_doc(INVOICE, reference["name"])
+		self.assertEqual(
+			(invoice.apply_discount_on, float(invoice.discount_amount), float(invoice.net_total)),
+			("Net Total", 5.0, 95.0),
+		)
+		self.assertEqual((float(invoice.total_taxes_and_charges), float(invoice.grand_total)), (18.05, 113.05))
+
 	def test_a_blocked_preview_makes_no_draft(self):
 		with self.assertRaises(actions_site.Refused):
 			actions_site.prepare(self.preview(make_file(), blockers=["lines_held"]), None)
