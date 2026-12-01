@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 de092cfe8f9bae2cfc5eed89bd313b04112ba808d36c423eece004034ec349fd -->
+<!-- translated from CHANGELOG.md sha256 c4aa49f78271c59324c9e689b051a1bab2e663a9aa0fc352b0d47e0b30cddb23 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,6 +10,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Hinzugefügt
 
 - Die Einrichtung des Kontexts eines Modellschritts als reine Werte und Funktionen (`core/context.py`): Datenbausteine mit Name, Titel, Voreinstellung und Pflichtkennzeichen, die Auswahl der gesendeten Bausteine aus der Voreinstellung und den Haken eines Betreibers, die Anweisung aus der festen Aufgabe, der Anleitung der Vorlage, die der Text eines Betreibers ergänzt oder ersetzt, und den Datenbausteinen sowie Version und SHA-256 einer Einrichtung für die Aufzeichnung einer Entscheidung. Noch ist nichts daran angeschlossen ([Architektur](docs/de/architecture.md#regeln-ergebnisse-und-entscheidungen)).
+- Die Fakten `candidate_options`, `candidate_context` und `candidate_count` von einem zweiten Faktenlieferanten, `bank.candidates`: für eine Banktransaktion, die noch wartet, eines Unternehmens, das Modellschritte erlaubt, die nummerierte Liste dessen, worauf die Zeile gebucht werden kann, vom Code berechnet und nach Stärke geordnet: die offenen Eingangs- oder Ausgangsrechnungen, die zur Richtung passen (mit Nummer, Partei, Daten, Beträgen, `days_before_payment` und den Gründen, aus denen sie aufgeführt sind; eine Rechnung, die schon bezahlt ist, auch eine Eröffnungsrechnung, deren ursprüngliche Nummer nur in ihrem Text steht, bleibt weg), die Parteien, die früheren Buchungen der Gegenseite mit ihren letzten Zahlungen und, wo ein Aufrufer ihn übergibt, der Vorschlag der Regeln ohne seine Zählwerte. `candidate_options` ist, was eine Frage der Art Wahl als erlaubte Antworten nimmt (die Nummern und `none`), `candidate_context` ist die Liste als JSON in den benannten Teilen `candidates`, `earlier_bookings` und `rule_proposal`, und `candidate_of` gibt den Eintrag hinter einer Option zurück. Noch benutzt keine Vorlage und keine Aktion sie ([Paket Buchhaltung](docs/de/accounting.md#kandidaten-für-einen-modellschritt)).
 
 ## [0.7.0] - 2026-12-01
 
