@@ -481,7 +481,7 @@
 				],
 				"title": "The tax template of the tax case is known",
 				"explain": "explain",
-				"confirmation_only": true,
+				"confirmation_only": false,
 				"remedy": null
 			}
 		},
@@ -2643,6 +2643,14 @@
 							"type": "text",
 							"key": "tax_template_rows",
 							"label": "The rows of the tax template of the tax case",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "tax_item_templates",
+							"label": "The item tax template of each rate of the tax template",
 							"choices": [],
 							"document_type": null,
 							"observed": false

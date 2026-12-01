@@ -52,6 +52,7 @@ class Reads:
 		suppliers=(SUPPLIER,),
 		seen=(),
 		templates=TEMPLATES,
+		item_templates=(),
 		lines=THREE,
 	):
 		self.values = {
@@ -60,6 +61,7 @@ class Reads:
 			"suppliers": suppliers,
 			"seen": seen,
 			"templates": templates,
+			"item_templates": item_templates,
 			"lines": lines,
 		}
 		self.asked = []
@@ -88,6 +90,9 @@ class Reads:
 
 	def tax_templates(self, company):
 		return self.values["templates"]
+
+	def item_tax_templates(self, company):
+		return self.values["item_templates"]
 
 	def seen(self, company):
 		return self.values["seen"]

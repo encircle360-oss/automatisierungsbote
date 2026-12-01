@@ -20,6 +20,50 @@ def kinds(templates):
 	return {item.name: values.kind_of(item) for item in templates}
 
 
+class ItemTaxTemplatesTest(TestCase):
+	def test_templates_are_identified_by_what_they_post_where_the_rates_lie_in_the_accounts(self):
+		self.assertEqual(
+			kinds(taxes.LOCALISED),
+			{
+				"Domestic Input Tax": "domestic",
+				"Intra-community Acquisition": "eu_goods",
+				"Reverse Charge 13b": "b13",
+			},
+		)
+		self.assertEqual(
+			values.identify(taxes.LOCALISED).templates.keys(),
+			values.identify(taxes.standard(taxes.SKR03)).templates.keys(),
+		)
+
+	def test_a_company_carries_its_rates_in_item_templates_where_no_row_has_a_rate(self):
+		self.assertTrue(all(values.rates_in_accounts(item) for item in taxes.LOCALISED))
+		self.assertFalse(any(values.rates_in_accounts(item) for item in taxes.standard(taxes.SKR03)))
+		self.assertFalse(values.rates_in_accounts(template("No tax")))
+
+	def test_each_rate_has_the_item_template_that_gives_exactly_that_rate_to_its_account(self):
+		domestic = taxes.LOCALISED[0]
+		found = values.item_templates(domestic, taxes.item_templates(taxes.LOCALISED))
+		self.assertEqual(found, {Decimal(19): "19 %", Decimal(7): "7 %"})
+
+	def test_a_rate_no_item_template_gives_has_none_and_a_renamed_template_is_found_by_what_it_maps(self):
+		domestic = taxes.LOCALISED[0]
+		everything = taxes.item_templates(taxes.LOCALISED)
+		renamed = tuple(values.ItemTaxTemplate(f"Satz {item.name}", item.rates) for item in everything[:2])
+		self.assertEqual(
+			values.item_templates(domestic, renamed), {Decimal(19): "Satz 19 %", Decimal(7): "Satz 7 %"}
+		)
+		self.assertEqual(values.item_templates(domestic, everything[1:]), {Decimal(7): "7 %"})
+		self.assertEqual(values.item_templates(domestic, ()), {})
+		wrong = (values.ItemTaxTemplate("Mixed", {row.account: Decimal(19) for row in domestic.rows}),)
+		self.assertEqual(values.item_templates(domestic, wrong), {})
+
+	def test_a_rate_is_named_without_the_zeros_it_was_written_with(self):
+		self.assertEqual(
+			[values.rate_key(Decimal(text)) for text in ("19", "19.0", "7.00", "5.50", "0")],
+			["19", "19", "7", "5.5", "0"],
+		)
+
+
 class KindTest(TestCase):
 	def test_a_template_is_known_by_what_it_posts_on_every_standard_chart(self):
 		for chart in (taxes.SKR03, taxes.SKR04, taxes.STANDARD):

@@ -79,6 +79,57 @@ def tax_template() -> str:
 	return TEMPLATE
 
 
+LOCALISED_TEMPLATE = f"Example Localised Input Tax - {ABBR}"
+
+
+def localised_company() -> dict[str, str]:
+	"""The setup of ERPNext's German localisation in the test company: a template whose rows name the tax accounts and
+	have no rate (the rate lies in the account), and an item tax template per rate. Returns the names by rate."""
+	accounts = {
+		19: make_account("Example Input Tax 19 Localised", "Duties and Taxes", "Liability", "Tax"),
+		7: make_account("Example Input Tax 7 Localised", "Duties and Taxes", "Liability", "Tax"),
+	}
+	for rate, name in accounts.items():
+		frappe.db.set_value("Account", name, "tax_rate", rate)
+	if not frappe.db.exists("Purchase Taxes and Charges Template", LOCALISED_TEMPLATE):
+		frappe.get_doc(
+			{
+				"doctype": "Purchase Taxes and Charges Template",
+				"title": "Example Localised Input Tax",
+				"company": COMPANY,
+				"taxes": [
+					{
+						"category": "Total",
+						"add_deduct_tax": "Add",
+						"charge_type": "On Net Total",
+						"account_head": name,
+						"description": "Input tax",
+						"rate": 0,
+					}
+					for name in accounts.values()
+				],
+			}
+		).insert()
+	found = {}
+	for rate in (19, 7, 0):
+		title = f"Example {rate} %"
+		name = f"{title} - {ABBR}"
+		if not frappe.db.exists("Item Tax Template", name):
+			frappe.get_doc(
+				{
+					"doctype": "Item Tax Template",
+					"title": title,
+					"company": COMPANY,
+					"taxes": [
+						{"tax_type": account_name, "tax_rate": rate if rate == account_rate else 0}
+						for account_rate, account_name in accounts.items()
+					],
+				}
+			).insert()
+		found[str(rate)] = name
+	return found
+
+
 def purchase_invoice(
 	party: str, bill_date, lines: list[tuple[str, int]], taxed: bool = False, **values
 ) -> str:
@@ -216,6 +267,25 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 		master = chain_site.master_data(COMPANY)
 		self.assertEqual(master.company.name, frappe.db.get_value("Company", COMPANY, "company_name"))
 		self.assertIsNone(chain_site.master_data("No such company"))
+
+	def test_a_company_that_carries_its_rates_in_item_tax_templates_is_read_as_one(self):
+		item_templates = localised_company()
+		reads = chain_site.SiteReads()
+		templates = {template.name: template for template in reads.tax_templates(COMPANY)}
+		localised = templates[LOCALISED_TEMPLATE]
+		self.assertEqual(
+			sorted((row.rate, row.account_rate) for row in localised.rows),
+			[(Decimal(0), Decimal(7)), (Decimal(0), Decimal(19))],
+		)
+		self.assertTrue(site_values.rates_in_accounts(localised))
+		self.assertFalse(site_values.rates_in_accounts(templates[TEMPLATE]))
+		candidates = [
+			item for item in reads.item_tax_templates(COMPANY) if item.name in item_templates.values()
+		]
+		self.assertEqual(
+			site_values.item_templates(localised, candidates),
+			{Decimal(19): item_templates["19"], Decimal(7): item_templates["7"]},
+		)
 
 	def test_the_templates_of_the_german_chart_of_the_site_are_identified_by_what_they_post(self):
 		found = site_values.identify(chain_site.SiteReads().tax_templates(COMPANY))

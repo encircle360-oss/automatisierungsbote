@@ -8,10 +8,10 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.packs.documents import chain, consensus, plans, record
+from automatisierungsbote.packs.documents import chain, consensus, plans, record, site_values
 from automatisierungsbote.tests import documents_data as data
 from automatisierungsbote.tests import documents_taxes as taxes
-from automatisierungsbote.tests.test_documents_chain import BUNDLE, COMPANY, answered, facts, run
+from automatisierungsbote.tests.test_documents_chain import BUNDLE, COMPANY, Reads, answered, facts, run
 from automatisierungsbote.tests.test_documents_consensus import document
 
 
@@ -288,6 +288,83 @@ class TaxRowsTest(TestCase):
 		)
 		_found, preview = made(value)
 		self.assertEqual(len(preview["tax_rows"]), 1)
+
+
+def localised(**more):
+	"""The reads of a company set up as ERPNext's German localisation does: templates without rates, and an item tax
+	template per rate."""
+	return Reads(templates=taxes.LOCALISED, item_templates=taxes.item_templates(taxes.LOCALISED), **more)
+
+
+class ItemTaxTemplateTest(TestCase):
+	def test_a_company_that_carries_its_rates_in_item_tax_templates_gets_the_rows_and_an_item_template_per_rate(
+		self,
+	):
+		_found, preview = made(two_rates(), reads=localised(), answer=two_accounts())
+		self.assertEqual(
+			[(row["account_head"], row["charge_type"], row["rate"]) for row in preview["tax_rows"]],
+			[
+				("1576 - Abziehbare Vorsteuer 19 % - EXT", "On Net Total", "0"),
+				("1571 - Abziehbare Vorsteuer 7 % - EXT", "On Net Total", "0"),
+			],
+		)
+		self.assertEqual([item["item_tax_template"] for item in preview["items"]], ["19 %", "7 %"])
+		self.assertEqual(preview["expected"], {"net": "150.00", "vat": "22.50", "gross": "172.50"})
+		self.assertEqual(
+			sorted(preview["tax_by_rate"], key=lambda entry: -Decimal(entry["rate"])),
+			[
+				{"rate": "19", "printed": "19.00", "worked": "19.00"},
+				{"rate": "7", "printed": "3.50", "worked": "3.50"},
+			],
+		)
+		self.assertEqual(preview["blockers"], [])
+
+	def test_a_company_that_carries_its_rates_on_the_rows_sets_no_item_template(self):
+		_found, preview = made(two_rates(), answer=two_accounts())
+		self.assertEqual({item["item_tax_template"] for item in preview["items"]}, {None})
+
+	def test_where_no_item_template_gives_a_rate_no_draft_with_tax_nil_is_made(self):
+		only_nineteen = taxes.item_templates(taxes.LOCALISED)[:1] + taxes.item_templates(taxes.LOCALISED)[2:]
+		reads = Reads(templates=taxes.LOCALISED, item_templates=only_nineteen)
+		_found, preview = made(two_rates(), reads=reads, answer=two_accounts())
+		self.assertEqual(preview["tax_problem"], {"code": "item_tax_template_unknown", "detail": "7"})
+		self.assertEqual(preview["tax_rows"], [])
+
+	def test_a_company_with_no_item_templates_at_all_holds_the_invoice_with_the_reason(self):
+		reads = Reads(templates=taxes.LOCALISED, item_templates=())
+		_found, preview = made(two_rates(), reads=reads, answer=two_accounts())
+		self.assertEqual(preview["tax_problem"]["code"], "item_tax_template_unknown")
+
+	def test_the_tax_of_each_rate_is_worked_out_and_a_difference_to_the_printed_tax_is_named(self):
+		found, preview = made(two_rates(), reads=localised(), answer=two_accounts())
+		structure = json.loads(found["document_record"])["document"]
+		for entry in structure["vat_breakdown"]:
+			if entry["rate"] == "7":
+				entry["tax_amount"] = "3.60"
+		tax = plans.taxes(found, {}, structure, preview["items"], 1, False)
+		by_rate = {entry["rate"]: entry for entry in tax.by_rate}
+		self.assertEqual(by_rate["7"], {"rate": "7", "printed": "3.60", "worked": "3.50"})
+		self.assertEqual(tax.vat, Decimal("22.50"))
+
+	def test_a_reverse_charge_of_such_a_company_gets_the_item_template_of_its_rate(self):
+		value = document(totals__total_vat="0.00", totals__total_gross="100.00")
+		value["vat_breakdown"] = [
+			{"category": "reverse_charge", "rate": "0", "taxable_amount": "100.00", "tax_amount": "0.00"}
+		]
+		found, _ = made(value, reads=localised())
+		template = site_values.identify(taxes.LOCALISED).templates["eu_service_rc"]
+		found |= {
+			"tax_case": "eu_service_rc",
+			"tax_template": template.name,
+			"tax_template_rows": chain._rows_json(template),
+			"tax_item_templates": chain._item_templates_json(template, taxes.item_templates(taxes.LOCALISED)),
+			"tax_template_missing": None,
+		}
+		preview = plans.invoice(found, {})
+		self.assertEqual({item["item_tax_template"] for item in preview["items"]}, {"19 %"})
+		self.assertEqual([row["rate"] for row in preview["tax_rows"]], ["0", "0", "0", "0"])
+		found["tax_item_templates"] = "{}"
+		self.assertEqual(plans.invoice(found, {})["tax_problem"]["code"], "item_tax_template_unknown")
 
 
 class BlockersTest(TestCase):

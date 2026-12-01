@@ -2,9 +2,10 @@
 the accounts and rates of SKR03, of SKR04 and of the chart "Standard with numbers", and a company that renamed its
 templates and numbered its accounts as it liked. Only the shape of what they post is the standard one."""
 
+from dataclasses import replace
 from decimal import Decimal
 
-from automatisierungsbote.packs.documents.site_values import TaxRow, TaxTemplate
+from automatisierungsbote.packs.documents.site_values import ItemTaxTemplate, TaxRow, TaxTemplate
 
 SUFFIX = "EXT"
 
@@ -13,7 +14,18 @@ def row(
 	add_deduct: str, rate: int, number: str, root: str, name: str, charge: str = "On Net Total"
 ) -> TaxRow:
 	account = f"{number} - {name} - {SUFFIX}" if number else f"{name} - {SUFFIX}"
-	return TaxRow(charge, add_deduct, Decimal(rate), account, number, root, name, name, f"Main - {SUFFIX}")
+	return TaxRow(
+		charge,
+		add_deduct,
+		Decimal(rate),
+		account,
+		number,
+		root,
+		name,
+		name,
+		f"Main - {SUFFIX}",
+		Decimal(rate),
+	)
 
 
 def standard(
@@ -114,3 +126,29 @@ UNNUMBERED = dict.fromkeys(SKR03, "")
 
 DOMESTIC, EU_GOODS, REVERSE = standard(SKR03)
 TEMPLATES = (DOMESTIC, EU_GOODS, REVERSE)
+
+
+def item_templates(templates: tuple[TaxTemplate, ...] | None = None) -> tuple[ItemTaxTemplate, ...]:
+	"""The item tax templates of the localisation for a set of templates: one for 19 %, one for 7 % and one for 0 %, each
+	giving every account of the templates its rate where it is the rate of the template, and 0 elsewhere."""
+	rows = [row for template in (templates or TEMPLATES) for row in template.rows]
+	return tuple(
+		ItemTaxTemplate(
+			name,
+			{row.account: (row.account_rate if row.account_rate == rate else Decimal(0)) for row in rows},
+		)
+		for name, rate in (("19 %", Decimal(19)), ("7 %", Decimal(7)), ("0 %", Decimal(0)))
+	)
+
+
+def localised(templates: tuple[TaxTemplate, ...]) -> tuple[TaxTemplate, ...]:
+	"""The templates as ERPNext's German localisation makes them: the rows name the tax accounts and carry no rate; the
+	rate lies in the account and in the item tax template of each item row."""
+	return tuple(
+		TaxTemplate(template.name, tuple(replace(row, rate=Decimal(0)) for row in template.rows))
+		for template in templates
+	)
+
+
+LOCALISED = localised(standard(SKR03))
+LOCALISED_DOMESTIC, LOCALISED_EU_GOODS, LOCALISED_REVERSE = LOCALISED

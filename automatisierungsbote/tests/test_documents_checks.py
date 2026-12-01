@@ -82,6 +82,20 @@ class FailTest(TestCase):
 		self.assertEqual(result(checks.LINES, preview={"blockers": None}).reason.detail, "no_lines")
 		self.assertTrue(result(checks.LINES, preview={"blockers": (), "items": ({"a": 1},)}).passed)
 
+	def test_the_tax_of_a_rate_that_differs_from_what_the_document_prints_fails_with_both_amounts(self):
+		preview = {
+			"totals": {"net": "150.00", "vat": "22.50", "gross": "172.50"},
+			"expected": {"net": "150.00", "vat": "22.50", "gross": "172.50"},
+			"tax_by_rate": [
+				{"rate": "19", "printed": "19.00", "worked": "19.00"},
+				{"rate": "7", "printed": "3.60", "worked": "3.50"},
+				"x",
+			],
+		}
+		found = result(checks.TOTALS, preview=preview)
+		self.assertEqual(found.reason.code, "totals_differ")
+		self.assertIn("tax at 7 % 3.60 printed, 3.50 worked out", found.reason.detail)
+
 	def test_totals_that_do_not_reproduce_fail_with_both_amounts(self):
 		found = result(
 			checks.TOTALS, preview={"totals": {"net": "100.00", "vat": "19.01", "gross": "119.01"}}
@@ -124,7 +138,7 @@ class FailTest(TestCase):
 			(found.passed, found.reason.code, found.reason.detail), (False, "bundle_held", "xml_unreadable")
 		)
 
-	def test_the_check_that_only_bars_automation(self):
+	def test_the_tax_template_check_refuses_the_draft_where_the_tax_is_not_known(self):
 		missing = {"code": "tax_template_unknown", "detail": "eu_goods"}
 		found = result(checks.TAX_TEMPLATE, preview={"tax_problem": missing})
 		self.assertEqual(
@@ -135,11 +149,17 @@ class FailTest(TestCase):
 		self.assertEqual(
 			code(checks.TAX_TEMPLATE, preview={"tax_problem": rate}), (False, "tax_rate_unknown")
 		)
+		item = {"code": "item_tax_template_unknown", "detail": "7"}
+		self.assertEqual(
+			code(checks.TAX_TEMPLATE, preview={"tax_problem": item}), (False, "item_tax_template_unknown")
+		)
 		unlisted = {"tax_template": None, "tax_case": "no_tax", "tax_problem": None}
 		self.assertEqual(code(checks.TAX_TEMPLATE, preview=unlisted), (True, "tax_template_known"))
 		self.assertEqual(
 			code(checks.TAX_TEMPLATE, preview={"tax_case": None}), (False, "tax_template_unknown")
 		)
+
+	def test_the_check_that_only_bars_automation(self):
 		self.assertEqual(
 			code(checks.AUTOMATIC, preview={"proposal_only": True}), (False, "proposal_only_rule")
 		)
@@ -166,7 +186,7 @@ class DeclarationTest(TestCase):
 		self.assertTrue(all(isinstance(item, Check) and item.title for item in declared.values()))
 		self.assertEqual(
 			sorted(name for name, item in declared.items() if item.confirmation_only),
-			[checks.AUTOMATIC, checks.TAX_TEMPLATE],
+			[checks.AUTOMATIC],
 		)
 		self.assertEqual(
 			declared[checks.BUNDLE].actions, (plans.DRAFT_INVOICE, plans.ATTACH_TO_INVOICE, plans.FILE_AWAY)
