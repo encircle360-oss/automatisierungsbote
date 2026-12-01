@@ -12,16 +12,19 @@ The company's master data are one block of their own, `COMPANY_BLOCK`, which say
 for: the model uses it to recognise who is who on the document and never to fill a value the document does not
 print. `company_block` renders it from the values passed in.
 
-The page images are not a fact. A request that carries them needs the images attached next to the prompt, which the
-model step does not offer yet; `STRUCTURE_PAGES` marks where that attachment belongs."""
+The page images are not facts, and the bytes of a file are never part of a decision. The pages template sends the
+name of the file as a fact and declares `images`, which renders the file's pages (`pages.render`: long edge 2000
+pixels, at most 8 pages) when the question is made. Reading a file is the site's, so `structure_pages` takes the
+function that returns the bytes of the file a name stands for; `templates` gives both templates with it."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
 from automatisierungsbote.core.context import Block
+from automatisierungsbote.core.questions import Image
 from automatisierungsbote.core.registry import Facts, PromptTemplate
-from automatisierungsbote.packs.documents import schema
+from automatisierungsbote.packs.documents import pages, schema
 
 TEXT_TEMPLATE = "documents.structure_text"
 PAGES_TEMPLATE = "documents.structure_pages"
@@ -208,18 +211,35 @@ STRUCTURE_TEXT = PromptTemplate(
 	max_tokens=MAX_TOKENS,
 	timeout_seconds=TIMEOUT_SECONDS,
 )
-# SEAM, images: they belong to the request next to this prompt, in the order of the pages. Until the model step can
-# attach them this template asks the question without them; the facts it sends say how many there are.
-STRUCTURE_PAGES = PromptTemplate(
-	PAGES_TEMPLATE,
-	1,
-	("page_count", "page_total", COMPANY_FACT),
-	render_pages,
-	answer=schema.record(),
-	required=("page_count",),
-	title="Structure of a document, read from its page images",
-	max_tokens=MAX_TOKENS,
-	timeout_seconds=TIMEOUT_SECONDS,
-)
-TEMPLATES = (STRUCTURE_TEXT, STRUCTURE_PAGES)
-"""What the pack declares into the registry."""
+
+
+def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
+	"""The template that reads a document from its page images; `load(name)` returns the bytes of the file the fact
+	`document_file` names."""
+
+	def images(facts: Facts) -> list[Image]:
+		name = facts.get("document_file")
+		if not isinstance(name, str) or not name:
+			raise ValueError("the file to read is named by the fact document_file")
+		rendered = pages.render(load(name))
+		if not rendered.images:
+			raise ValueError(rendered.reason)
+		return [Image(number, pages.MEDIA_TYPE, data) for number, data in enumerate(rendered.images, 1)]
+
+	return PromptTemplate(
+		PAGES_TEMPLATE,
+		1,
+		("document_file", "page_count", "page_total", COMPANY_FACT),
+		render_pages,
+		answer=schema.record(),
+		required=("document_file", "page_count"),
+		images=images,
+		title="Structure of a document, read from its page images",
+		max_tokens=MAX_TOKENS,
+		timeout_seconds=TIMEOUT_SECONDS,
+	)
+
+
+def templates(load: Callable[[str], bytes]) -> tuple[PromptTemplate, PromptTemplate]:
+	"""What the pack declares into the registry, with the function that reads a file."""
+	return STRUCTURE_TEXT, structure_pages(load)
