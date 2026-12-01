@@ -170,7 +170,7 @@ class IdentifyTest(TestCase):
 		]
 		found, missing = self.names(own)
 		self.assertEqual(found, {"domestic": "Domestic Input Tax"})
-		self.assertEqual(missing, ("eu_goods", "eu_service_rc", "third_country_rc"))
+		self.assertEqual(missing, ("eu_goods", "eu_service_rc", "third_country_rc", "domestic_rc"))
 
 	def test_templates_that_post_differently_for_one_case_identify_none_for_it(self):
 		twin = template("Domestic other", taxes.row("Add", 19, "1599", "Asset", "Other input tax"))

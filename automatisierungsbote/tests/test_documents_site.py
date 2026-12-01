@@ -289,28 +289,52 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 		item_templates = localised_company()
 		reads = chain_site.SiteReads()
 		templates = {template.name: template for template in reads.tax_templates(COMPANY)}
-		localised = templates[LOCALISED_TEMPLATE]
 		self.assertEqual(
-			sorted((row.rate, row.account_rate) for row in localised.rows),
+			sorted((row.rate, row.item_rate) for row in templates[LOCALISED_TEMPLATE].rows),
+			[(Decimal(0), Decimal(0)), (Decimal(0), Decimal(0))],
+		)
+		candidates = [
+			item for item in reads.item_tax_templates(COMPANY) if item.name in item_templates.values()
+		]
+		(localised,) = site_values.with_item_rates([templates[LOCALISED_TEMPLATE]], candidates)
+		self.assertEqual(
+			sorted((row.rate, row.effective) for row in localised.rows),
 			[(Decimal(0), Decimal(7)), (Decimal(0), Decimal(19))],
 		)
 		self.assertTrue(site_values.rates_in_accounts(localised))
 		self.assertFalse(site_values.rates_in_accounts(templates[TEMPLATE]))
-		candidates = [
-			item for item in reads.item_tax_templates(COMPANY) if item.name in item_templates.values()
-		]
 		self.assertEqual(
 			site_values.item_templates(localised, candidates),
 			{Decimal(19): item_templates["19"], Decimal(7): item_templates["7"]},
 		)
 
 	def test_the_templates_of_the_german_chart_of_the_site_are_identified_by_what_they_post(self):
-		found = site_values.identify(chain_site.SiteReads().tax_templates(COMPANY))
+		reads = chain_site.SiteReads()
+		found = site_values.identify(
+			site_values.with_item_rates(reads.tax_templates(COMPANY), reads.item_tax_templates(COMPANY))
+		)
 		self.assertEqual(found.missing, (), {case: item.name for case, item in found.templates.items()})
 		self.assertEqual(found.templates["eu_service_rc"].name, found.templates["third_country_rc"].name)
 		self.assertNotEqual(found.templates["eu_goods"].name, found.templates["eu_service_rc"].name)
 		for item in found.templates.values():
 			self.assertTrue(all(row.account and row.root_type for row in item.rows), item.name)
+
+	def test_the_template_of_a_tax_rule_of_erpnext_is_read_for_the_supplier(self):
+		reads = chain_site.SiteReads()
+		party = supplier("Example Ruled Supplies GmbH")
+		self.assertIsNone(reads.tax_rule_template(COMPANY, party, DAY))
+		rule = frappe.get_doc(
+			{
+				"doctype": "Tax Rule",
+				"tax_type": "Purchase",
+				"company": COMPANY,
+				"supplier": party,
+				"purchase_tax_template": tax_template(),
+			}
+		).insert()
+		self.addCleanup(frappe.delete_doc, "Tax Rule", rule.name, force=True)
+		self.assertEqual(reads.tax_rule_template(COMPANY, party, DAY), TEMPLATE)
+		self.assertIsNone(reads.tax_rule_template(COMPANY, PAPER, DAY))
 
 	def test_a_draft_a_return_and_the_invoices_of_another_supplier_are_not_history(self):
 		before = len(documents_site.booked_lines(PAPER, COMPANY))
