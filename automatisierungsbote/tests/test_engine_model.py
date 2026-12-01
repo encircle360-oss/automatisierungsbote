@@ -204,10 +204,10 @@ class AskTest(ModelStepTestCase):
 
 	def test_a_rule_with_a_model_step_yields_to_a_deterministic_rule(self):
 		self.model_rule("Proposal")
-		deterministic = transaction_rule("Shadow")
+		deterministic = transaction_rule("Proposal")
 		doc = self.decision(self.evaluate(transaction()))
-		self.assertEqual((doc.outcome, doc.rule), ("Certain", deterministic.name))
-		self.assertEqual(codes(doc), ["shadow", "model_step_yields"])
+		self.assertEqual((doc.outcome, doc.rule), ("Proposal", deterministic.name))
+		self.assertEqual(codes(doc), ["mode_proposal", "model_step_yields"])
 		self.assertFalse(doc.prompt_template)
 		self.assertEqual(self.transport.requests, [])
 

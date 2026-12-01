@@ -484,12 +484,25 @@ class JobTest(EngineTestCase):
 	def test_several_matching_rules_make_a_proposal(self):
 		self.settings(automatic_allowed=1)
 		transaction_rule("Automatic")
-		transaction_rule("Shadow")
+		transaction_rule("Proposal")
 		name = transaction()
 		self.evaluate(name)
 		(row,) = decisions_about(name)
 		self.assertEqual((row.outcome, row.mode, row.executed), ("Proposal", "Proposal", 0))
 		self.assertEqual(codes(row), ["several_rules_match"])
+
+	def test_a_rule_in_shadow_beside_a_rule_in_automatic_changes_nothing_and_has_its_result_beside_it(self):
+		self.settings(automatic_allowed=1)
+		transaction_rule("Automatic")
+		shadow = transaction_rule("Shadow")
+		name = transaction()
+		self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.outcome, row.mode, row.executed), ("Certain", "Automatic", 1))
+		(beside,) = frappe.get_all(
+			DECISION, filters={"subject_type": DECISION, "subject": row.name}, fields=["mode", "rule"]
+		)
+		self.assertEqual((beside.mode, beside.rule), ("Shadow", shadow.name))
 
 	def test_a_failing_check_makes_a_proposal_with_its_reason_and_the_preview(self):
 		self.settings(automatic_allowed=1)
@@ -1647,7 +1660,7 @@ class ShadowBesideTest(RecheckTestCase):
 
 	def test_nothing_asks_for_a_second_look_at_the_result_beside_it(self):
 		_visible, _shadow, name = self.evaluated()
-		self.assertEqual(self.recheck(), (0, 0))
+		self.assertEqual(self.recheck(), (1, 0))
 		self.assertEqual(len(decisions_about(name)), 1)
 
 	def test_the_result_is_compared_and_counted_by_the_gate_of_its_rule(self):
