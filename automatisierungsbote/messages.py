@@ -316,6 +316,16 @@ REVIEWER_ROLE = "Automatisierungsbote Reviewer"
 NOT_RECORDED_BY_HAND = "No decision by hand about the document records this voucher."
 INVOICE_KIND_UNKNOWN = "Patterns are derived from sales or purchase invoices only, not from {0}."
 
+# The setup of the model questions of a company (model_setup.py).
+MODEL_SETUP_UNREADABLE = (
+	"Model Setup does not have the documented form; correct it as JSON, or choose Edit Model Setup."
+)
+MODEL_SETUP_ENTRY_INVALID = "The setup of {0} cannot be read: the text has at most 20000 characters, replacing the guidance needs a text, and a block is on or off."
+MODEL_SETUP_GONE = "Ignored, because the app does not have it (any more): {0}"
+MODEL_SETUP_NO_QUESTION = "{0} is no question whose setup you can change."
+TRIAL_NO_MODEL = "Choose the Model of the company before you try a setup on the latest cases."
+TRIAL_NOT_FOUND = "This trial does not exist any more, or it is not yours: start it again."
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())

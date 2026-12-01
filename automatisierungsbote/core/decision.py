@@ -165,12 +165,15 @@ class ModelCall:
 @dataclass(frozen=True)
 class StoredCall:
 	"""What an earlier decision of a case recorded of its model call, as far as a later evaluation may use it again:
-	the template and its version, the facts it sent as canonical JSON, and the readings it kept."""
+	the template and its version, the facts it sent as canonical JSON, the readings it kept, and the setup it was asked
+	with as canonical JSON ("" for a call without one, such as a template that takes none or a call made before there
+	were setups)."""
 
 	template: str
 	template_version: int
 	facts_sent: str
 	readings: tuple[ReadingRecord, ...]
+	setup: str = ""
 
 	@classmethod
 	def from_json(cls, text: object) -> StoredCall | None:
@@ -196,7 +199,15 @@ class StoredCall:
 			stored = json.dumps(
 				facts_sent, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
 			)
-			return cls(call["template"], call["template_version"], stored, readings)
+			setup = call.get("question", {}).get("setup")
+			kept = (
+				""
+				if not isinstance(setup, dict)
+				else json.dumps(
+					setup, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+				)
+			)
+			return cls(call["template"], call["template_version"], stored, readings, kept)
 		except ValueError, TypeError, KeyError, InvalidDecision:
 			return None
 

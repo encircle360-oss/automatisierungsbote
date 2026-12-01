@@ -117,6 +117,7 @@ FIELDS = {
 		"model_steps_allowed": ("Check", None),
 		"model": ("Autocomplete", None),
 		"second_model": ("Autocomplete", None),
+		"model_setup": ("JSON", None),
 	},
 }
 

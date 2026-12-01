@@ -10,7 +10,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from automatisierungsbote import messages
+from automatisierungsbote import messages, model_setup
 from automatisierungsbote.core.lifecycle import ENGINE
 from automatisierungsbote.records.settings import NOT_ALLOWED, AccountOfUser, acting_user_problem
 
@@ -32,6 +32,7 @@ class AutomationCompanySettings(Document):
 		evaluate_from: DF.Date | None
 		evaluation_enabled: DF.Check
 		model: DF.Autocomplete | None
+		model_setup: DF.JSON | None
 		model_steps_allowed: DF.Check
 		second_model: DF.Autocomplete | None
 	# end: auto-generated types
@@ -42,6 +43,7 @@ class AutomationCompanySettings(Document):
 		if self.acting_user:
 			check_acting_user(self.acting_user)
 		self.check_model()
+		model_setup.prepare(self)
 
 	def check_model(self) -> None:
 		if not self.model_steps_allowed and not self.model and not self.second_model:

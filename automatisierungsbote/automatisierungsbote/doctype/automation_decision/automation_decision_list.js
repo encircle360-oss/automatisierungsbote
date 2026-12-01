@@ -35,6 +35,39 @@ function indicator(doc) {
 	return [__(doc.outcome === "None" ? "No rule applies" : doc.outcome), "gray", `outcome,=,${doc.outcome}`];
 }
 
+// A model question whose setup changed lately is noted above the list with its version, the day and how many decisions of
+// the question were made since, so that a change of the answers can be read against the change of the setup. The text of
+// the setup is not shown.
+function show_setup_changes(listview) {
+	if (listview.automation_setup_asked) {
+		return;
+	}
+	listview.automation_setup_asked = true;
+	frappe
+		.xcall("automatisierungsbote.model_setup.recent_changes", {}, "GET")
+		.then(
+			(changes) => {
+				const lines = (changes || []).map((change) =>
+					frappe.utils.escape_html(
+						__("The setup of {0} changed in {1}: version {2} since {3}, {4} decisions since.", [
+							change.title,
+							change.company,
+							change.version,
+							frappe.datetime.str_to_user(change.changed_at),
+							change.since,
+						])
+					)
+				);
+				if (lines.length && listview.$frappe_list) {
+					$(`<div class="text-muted" style="margin-bottom: var(--margin-sm);">${lines.map((line) => `<div>${line}</div>`).join("")}</div>`).insertBefore(
+						listview.$frappe_list
+					);
+				}
+			},
+			() => {}
+		);
+}
+
 frappe.listview_settings["Automation Decision"] = {
 	add_fields: ["outcome", "mode", "executed", "review", "undone_at", "rule", "shadow_agreement"],
 	hide_name_column: true,
@@ -54,6 +87,7 @@ frappe.listview_settings["Automation Decision"] = {
 		},
 	},
 	refresh(listview) {
+		show_setup_changes(listview);
 		const names = (listview.data || [])
 			.map((doc) => doc.name)
 			.filter((name) => !(name in summaries))

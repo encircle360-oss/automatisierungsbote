@@ -18,7 +18,7 @@ from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import pickers, starter, tax_accounts, transit
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
-from automatisierungsbote.packs.documents import intake
+from automatisierungsbote.packs.documents import intake, structure_templates
 from automatisierungsbote.records import drafts, presentation, reports, sheet
 
 APP = Path(__file__).resolve().parents[1]
@@ -71,6 +71,14 @@ def title_texts() -> set[str]:
 	titles = {registry.action(name).title for name in registry.names(Kind.ACTION)}
 	titles |= {registry.prompt_template(name).title for name in registry.names(Kind.PROMPT_TEMPLATE)}
 	return titles - {None}
+
+
+def block_titles() -> set[str]:
+	"""The titles of the context blocks the packs declare, which the dialog of Model Setup shows as the tick list, and
+	the titles of the blocks the templates of the documents pack bring, which a pack declares when it registers them."""
+	registry = build(PACKS)
+	titles = {registry.context_block(name).title for name in registry.names(Kind.CONTEXT_BLOCK)}
+	return titles | {block.title for block in structure_templates.CONTEXT_BLOCKS}
 
 
 def parameter_texts() -> set[str]:
@@ -182,6 +190,10 @@ class TranslationsTest(TestCase):
 					sorted(re.findall(r"\{[a-z_]+\}", english)),
 				)
 
+	def test_every_title_of_a_context_block_the_packs_declare(self):
+		self.assertTrue(block_titles())
+		self.assertEqual(sorted(block_titles() - self.german.keys()), [])
+
 	def test_every_label_and_help_of_a_parameter_the_packs_declare(self):
 		self.assertTrue(parameter_texts())
 		self.assertEqual(sorted(parameter_texts() - self.german.keys()), [])
@@ -242,6 +254,7 @@ class TranslationsTest(TestCase):
 			| {text.value for text in SETTINGS_TEXTS}
 			| fact_labels()
 			| title_texts()
+			| block_titles()
 			| parameter_texts()
 			| starter_texts()
 			| set(pickers.EVENT_CODE_MEANINGS.values())

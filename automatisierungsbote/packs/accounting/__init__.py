@@ -118,6 +118,8 @@ def register(registry: Registry) -> None:
 		pack=NAME,
 	)
 	registry.declare(labels.TEMPLATE, pack=NAME)
+	for block in choice_template.CONTEXT_BLOCKS:
+		registry.declare(block, pack=NAME)
 	registry.declare(choice_template.TEMPLATE, pack=NAME)
 	registry.declare(
 		Action(

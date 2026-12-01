@@ -16,7 +16,8 @@
   "model_section",
   "model_steps_allowed",
   "model",
-  "second_model"
+  "second_model",
+  "model_setup"
  ],
  "fields": [
   {
@@ -87,11 +88,18 @@
    "fieldname": "second_model",
    "fieldtype": "Autocomplete",
    "label": "Second Model"
+  },
+  {
+   "depends_on": "eval:doc.model_steps_allowed",
+   "description": "What each model question is asked with: your own instructions, which extend or replace the built-in guidance, and which blocks of context are sent. Edit it with Edit Model Setup.",
+   "fieldname": "model_setup",
+   "fieldtype": "JSON",
+   "label": "Model Setup"
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-01 12:00:00.000000",
+ "modified": "2026-12-01 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Company Settings",

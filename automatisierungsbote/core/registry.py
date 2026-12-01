@@ -5,7 +5,7 @@ what the packs register, under a name that is unique within its kind, and lists 
 sites with the same packs see the same entries in the same order.
 
 A pack declares an entry with `Registry.declare` and one of the declarations of this module (`Trigger`,
-`FactProvider`, `Action`, `Check`, `PromptTemplate`, `Comparer`); `Registry.register` is the lower level that holds a bare
+`FactProvider`, `Action`, `Check`, `PromptTemplate`, `Comparer`, `ContextBlock`); `Registry.register` is the lower level that holds a bare
 callable. `build` checks at the end that the declarations refer to each other correctly."""
 
 import re
@@ -15,6 +15,7 @@ from enum import StrEnum
 from types import ModuleType
 from typing import Any
 
+from automatisierungsbote.core.context import Setup, defaults
 from automatisierungsbote.core.display import Reference
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.names import NAME, is_name
@@ -32,6 +33,7 @@ from automatisierungsbote.core.questions import (
 	within_limits,
 )
 from automatisierungsbote.core.results import CheckResult, Comparison
+from automatisierungsbote.core.setups import Request, guidance_slot
 
 __all__ = [
 	"MAX_READINGS",
@@ -40,6 +42,7 @@ __all__ = [
 	"Action",
 	"Check",
 	"Comparer",
+	"ContextBlock",
 	"DuplicateName",
 	"Entry",
 	"Fact",
@@ -76,6 +79,7 @@ class Kind(StrEnum):
 	CHECK = "check"
 	PROMPT_TEMPLATE = "prompt template"
 	COMPARER = "comparer"
+	CONTEXT_BLOCK = "context block"
 
 
 class ParameterType(StrEnum):
@@ -745,14 +749,17 @@ class Reading:
 	`render(facts)` receives the facts that are sent, as the render function of the template does. Readings are asked
 	independently, so that no answer enters the request of another; the engine asks each of them of every model.
 	A reading whose request carries images (`images=True`) sends the images the template declares; a text reading
-	does not."""
+	does not. In a template that composes its request from a setup, a reading with a `render` of its own, which is
+	its request for the default setup, also has a `compose` of its own, which makes it from a `setup.Request`."""
 
 	name: str
 	render: Callable[[Facts], str] | None = None
 	images: bool = False
+	compose: Callable[[Facts, Request], str] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
+		_check_optional_callable(Kind.PROMPT_TEMPLATE, self.name, "composition of a reading", self.compose)
 		if not isinstance(self.images, bool):
 			raise InvalidEntry(f"the reading {self.name!r} says whether its request carries the images")
 		_check_optional_callable(Kind.PROMPT_TEMPLATE, self.name, "render function of a reading", self.render)
@@ -782,7 +789,16 @@ class PromptTemplate:
 	second too, and the answer is settled only when they do not contradict each other (`readings.py`). A change of the
 	readings is a change of what is asked, so a new version of the template. `core_fields` names the fields of an
 	extraction or a record that count for that agreement, each a field or an object or list with everything below it;
-	without it every field counts."""
+	without it every field counts.
+
+	A template that lets the operator set its context separates what it asks in three parts. Its **task** is fixed in
+	its code: the closed answer, the passage the answer rests on, and that the content of third parties is no
+	instruction; no setting reaches it. Its **guidance** (`guidance`) is the professional rules it ships; the text of
+	the operator extends it or replaces it. Its **data** are the blocks it can take (`blocks`, names of declared
+	`ContextBlock`s), each of which the operator ticks on or off. `compose(facts, request)` makes the request from a
+	`setup.Request`: the text of its guidance slot, the blocks that are sent and what each has to show. `render` is
+	then the request of the default setup, which is what the template sent before it had blocks. A template without
+	`compose` takes no setup."""
 
 	name: str
 	version: int
@@ -797,6 +813,35 @@ class PromptTemplate:
 	images: Callable[[Facts], Sequence[Image]] | None = None
 	readings: tuple[Reading, ...] = ()
 	core_fields: tuple[str, ...] | None = None
+	blocks: tuple[str, ...] = ()
+	guidance: str = ""
+	compose: Callable[[Facts, Request], str] | None = None
+
+	@property
+	def takes_setup(self) -> bool:
+		"""Whether the operator can set the context of this question."""
+		return self.compose is not None
+
+	def default_setup(self, declared: Mapping[str, ContextBlock]) -> Setup:
+		"""The setup of an operator who changed nothing: the defaults of the blocks the template takes."""
+		return Setup(blocks=defaults(self._declared(declared)))
+
+	def _declared(self, declared: Mapping[str, ContextBlock]) -> list[ContextBlock]:
+		if not set(self.blocks) <= set(declared):
+			raise InvalidEntry(f"the prompt template {self.name!r} takes blocks that are not declared")
+		return [declared[name] for name in self.blocks]
+
+	def request(
+		self, facts: Facts, setup: Setup, declared: Mapping[str, ContextBlock], reading: Reading | None = None
+	) -> str:
+		"""The request for the facts that are sent, made of the guidance slot of the setup and the content of each of
+		its blocks, which the template composes, or the reading when it composes itself. A block the template does not take
+		is refused."""
+		compose = (reading.compose if reading is not None else None) or self.compose
+		if compose is None or not set(setup.blocks) <= set(self.blocks) & set(declared):
+			raise InvalidEntry(f"the setup names blocks the prompt template {self.name!r} does not take")
+		content = {name: declared[name].piece(facts) for name in setup.blocks}
+		return compose(facts, Request(guidance_slot(self.guidance, setup), setup.blocks, content))
 
 	def effective_readings(self) -> tuple[Reading, ...]:
 		"""The readings the template is asked in: those it declares, or one reading named `text`, whose request carries
@@ -841,6 +886,23 @@ class PromptTemplate:
 		if self.title is not None and not _is_text(self.title):
 			raise InvalidEntry(f"the title of {owner} is not a text")
 		self._check_readings(owner)
+		self._check_context(owner)
+
+	def _check_context(self, owner: str) -> None:
+		object.__setattr__(self, "blocks", _names(owner, "blocks", self.blocks))
+		if self.compose is None:
+			if any(item.compose is not None for item in self.readings):
+				raise InvalidEntry(f"{owner} has a reading that composes but does not compose a request")
+			if self.blocks or self.guidance:
+				raise InvalidEntry(f"{owner} names blocks or a guidance but does not compose a request")
+			return
+		_check_callable(Kind.PROMPT_TEMPLATE, self.name, "composition", self.compose)
+		if not _is_text(self.guidance):
+			raise InvalidEntry(f"{owner} composes its request and so has a guidance")
+		if any(item.render is not None and item.compose is None for item in self.readings):
+			raise InvalidEntry(
+				f"{owner} composes its request, so a reading with a render function composes too"
+			)
 
 	def _check_readings(self, owner: str) -> None:
 		if isinstance(self.readings, str) or not isinstance(self.readings, Iterable):
@@ -924,7 +986,36 @@ class Comparer:
 		_check_optional_callable(Kind.COMPARER, self.name, "comparison of a draft", self.compare_draft)
 
 
-type Declaration = Trigger | FactProvider | Action | Check | PromptTemplate | Comparer
+@dataclass(frozen=True)
+class ContextBlock:
+	"""A block of data a question may hold, which an operator ticks on or off: its plain name, the title a person
+	reads, `provide(facts)`, which makes its content from the facts that are sent and returns None where there is
+	none, whether it is on until the operator says otherwise, and whether it cannot be switched off, as the row of
+	a question cannot. A required block is on by default. A block belongs to the registry, so that a pack declares it
+	once and several templates take it."""
+
+	name: str
+	title: str
+	provide: Callable[[Facts], object]
+	default: bool = True
+	required: bool = False
+
+	def __post_init__(self) -> None:
+		_check_name(Kind.CONTEXT_BLOCK, self.name)
+		if not _is_text(self.title) or self.title != self.title.strip():
+			raise InvalidEntry(f"the block {self.name!r} has no title")
+		_check_callable(Kind.CONTEXT_BLOCK, self.name, "provide function", self.provide)
+		if not isinstance(self.default, bool) or not isinstance(self.required, bool):
+			raise InvalidEntry(f"the block {self.name!r} says whether it is on and whether it is required")
+		if self.required and not self.default:
+			raise InvalidEntry(f"the block {self.name!r} is required, so it cannot be off by default")
+
+	def piece(self, facts: Facts) -> object:
+		"""The content of the block for the facts that are sent; None when it has none."""
+		return self.provide(facts)
+
+
+type Declaration = Trigger | FactProvider | Action | Check | PromptTemplate | Comparer | ContextBlock
 
 KINDS: Mapping[type, Kind] = {
 	Trigger: Kind.TRIGGER,
@@ -933,6 +1024,7 @@ KINDS: Mapping[type, Kind] = {
 	Check: Kind.CHECK,
 	PromptTemplate: Kind.PROMPT_TEMPLATE,
 	Comparer: Kind.COMPARER,
+	ContextBlock: Kind.CONTEXT_BLOCK,
 }
 TARGETS: Mapping[type, str] = {
 	Trigger: "applies",
@@ -941,6 +1033,7 @@ TARGETS: Mapping[type, str] = {
 	Check: "evaluate",
 	PromptTemplate: "render",
 	Comparer: "compare",
+	ContextBlock: "piece",
 }
 
 
@@ -1041,6 +1134,14 @@ class Registry:
 	def comparer(self, name: str) -> Comparer:
 		return self._declaration(Kind.COMPARER, name)
 
+	def context_block(self, name: str) -> ContextBlock:
+		return self._declaration(Kind.CONTEXT_BLOCK, name)
+
+	def blocks_of(self, template: str) -> dict[str, ContextBlock]:
+		"""The blocks a prompt template takes, by name and in the order the template names them; one that nobody
+		declared is refused."""
+		return {name: self.context_block(name) for name in self.prompt_template(template).blocks}
+
 	def comparer_for(self, trigger: str) -> Comparer | None:
 		"""The comparer of a trigger, or None; more than one is an error that `build` refuses."""
 		found = [comparer for comparer in self._declarations(Kind.COMPARER) if comparer.trigger == trigger]
@@ -1098,6 +1199,7 @@ class Registry:
 		triggers = set(self.names(Kind.TRIGGER))
 		actions = set(self.names(Kind.ACTION))
 		facts = set(self._facts)
+		blocks = set(self.names(Kind.CONTEXT_BLOCK))
 		for provider in self._declarations(Kind.FACT_PROVIDER):
 			found += [
 				f"the fact provider {provider.name!r} names the unknown trigger {name!r}"
@@ -1115,6 +1217,11 @@ class Registry:
 				f"the prompt template {template.name!r} names the unknown fact {name!r}"
 				for name in template.facts
 				if name not in facts
+			]
+			found += [
+				f"the prompt template {template.name!r} names the unknown context block {name!r}"
+				for name in template.blocks
+				if name not in blocks
 			]
 		for trigger in self._declarations(Kind.TRIGGER):
 			known = {fact.key for fact in self.facts(trigger.name)}
