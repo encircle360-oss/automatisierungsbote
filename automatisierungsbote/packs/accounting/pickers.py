@@ -6,16 +6,16 @@ Only the codes whose meaning the documentation of the starter rules gives have o
 
 `service_counterparty_ibans`: the IBANs of the rows of the company's other Bank Accounts that carry the bank
 reference of a row of the service, within the transfer window, the way a transfer of the service is paired
-(`transfers.carries`). An IBAN leaves the server only masked and behind a key that only the server reads back
-(`iban_key`), so the browser learns in full only the IBANs a person chooses for the field.
+(`transfers.carries`). Each IBAN is listed in full, and the browser sends back the IBANs a person chooses for the
+field.
 
 `tax_office_ibans`: the counterparty IBANs of the company's rows whose text reads completely as a text of the tax
 office (`reads_as_tax_office`), that are not yet IBANs of the payee of the wage tax, each with the number of its rows,
-deposits and withdrawals and the date of its latest row; they travel masked and under keys as above, and the chosen
-ones are added to that payee (`editors.add_payee_ibans`).
+deposits and withdrawals and the date of its latest row; they are listed in full as above, and the chosen ones are
+added to that payee (`editors.add_payee_ibans`).
 
 `observed_values`: what the latest rows of a company show of an observed fact, for "Choose from the rows" in the
-condition of a rule (`core.observed`); an IBAN travels from there under a key as from the settings' picker.
+condition of a rule (`core.observed`).
 
 Both fields keep their format, one entry per line (`settings.lines`): what the field holds and stays chosen keeps
 its place and spelling, a new entry follows, and an entry the picker cannot read stays as it was typed."""
@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from automatisierungsbote.core.observed import Seen, masked, ordered, value_key
+from automatisierungsbote.core.observed import Seen, ordered
 from automatisierungsbote.packs.accounting.normalise import (
 	is_unknown,
 	normalise_iban,
@@ -176,27 +176,19 @@ def paired_ibans(
 	return sorted(((iban, len(keys)) for iban, keys in paired.items()), key=lambda item: (-item[1], item[0]))
 
 
-def iban_key(secret: str | bytes, scope: str, iban: str) -> str:
-	"""The key under which an IBAN travels to the browser, as every observed value travels (`observed.value_key`)."""
-	return value_key(secret, scope, iban)
-
-
 def field_ibans(stored: object) -> list[str]:
 	"""Each valid IBAN of the field once, without blanks and in upper case."""
 	return list(_unique(lines(stored), normalise_iban))
 
 
-def iban_choices(
-	found: Sequence[tuple[str, int]], stored: object, key: Callable[[str], str]
-) -> list[dict[str, object]]:
-	"""The IBANs found, in their order, then those of the field the data lacks, each masked and under its key; an
-	IBAN of the field is chosen. An entry of the field that is no IBAN is not offered."""
+def iban_choices(found: Sequence[tuple[str, int]], stored: object) -> list[dict[str, object]]:
+	"""The IBANs found, in their order, then those of the field the data lacks, each in full; an IBAN of the field
+	is chosen. An entry of the field that is no IBAN is not offered."""
 	in_field = field_ibans(stored)
 	counts = dict(found)
 	return [
 		{
-			"key": key(iban),
-			"masked": masked(iban),
+			"iban": iban,
 			"rows": counts.get(iban, 0),
 			"seen": iban in counts,
 			"chosen": iban in in_field,
@@ -205,10 +197,10 @@ def iban_choices(
 	]
 
 
-def chosen_ibans(keys: object, offered: Iterable[str], key: Callable[[str], str]) -> list[str]:
-	"""The IBANs offered whose key is among the keys; a key of nothing offered names nothing."""
-	wanted = {item for item in keys if isinstance(item, str)} if isinstance(keys, list | tuple) else set()
-	return [iban for iban in offered if key(iban) in wanted]
+def chosen_ibans(ibans: object, offered: Iterable[str]) -> list[str]:
+	"""The IBANs offered that are among the IBANs sent; an IBAN of nothing offered names nothing."""
+	wanted = {item for item in ibans if isinstance(item, str)} if isinstance(ibans, list | tuple) else set()
+	return [iban for iban in offered if iban in wanted]
 
 
 def ibans_value(stored: object, chosen: Iterable[str]) -> str | None:
@@ -223,11 +215,11 @@ def ibans_value(stored: object, chosen: Iterable[str]) -> str | None:
 
 
 def ibans_summary(stored: object) -> list[str] | None:
-	"""Each IBAN of the field once, masked; None when an entry is no IBAN, so that the field is corrected as text."""
+	"""Each IBAN of the field once, in full; None when an entry is no IBAN, so that the field is corrected as text."""
 	entries = lines(stored)
 	if any(normalise_iban(entry) is None for entry in entries):
 		return None
-	return [masked(iban) for iban in field_ibans(stored)]
+	return field_ibans(stored)
 
 
 def reads_as_tax_office(text: object) -> bool:
@@ -271,12 +263,11 @@ def tax_office_ibans(rows: Iterable[BankRow], known: Iterable[str]) -> list[Seen
 	)
 
 
-def tax_office_iban_choices(found: Iterable[SeenIban], key: Callable[[str], str]) -> list[dict[str, object]]:
-	"""The IBANs found, in their order, each masked and under its key, with what its rows show."""
+def tax_office_iban_choices(found: Iterable[SeenIban]) -> list[dict[str, object]]:
+	"""The IBANs found, in their order, each in full, with what its rows show."""
 	return [
 		{
-			"key": key(item.iban),
-			"masked": masked(item.iban),
+			"iban": item.iban,
 			"rows": item.rows,
 			"deposits": item.deposits,
 			"withdrawals": item.withdrawals,

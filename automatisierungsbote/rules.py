@@ -17,8 +17,8 @@
 - `gate` shows the verdict of the hit-rate gate for the switch from shadow to automatic; `change_mode` asks the same
   gate and refuses the switch when it does not pass.
 - `observed_values` and `apply_observed` let the dialog of a condition choose the value of an observed fact from the
-  rows of the rule's company (`core.observed`): the values travel masked and under keys unless the fact is plain, and
-  the server writes the chosen ones into the value it returns; they save nothing either."""
+  rows of the rule's company (`core.observed`): the values are listed in full, and the server writes the chosen ones
+  into the value it returns; they save nothing either."""
 
 from datetime import date
 from functools import partial
@@ -26,7 +26,6 @@ from functools import partial
 import frappe
 from frappe import _
 from frappe.utils import escape_html, formatdate
-from frappe.utils.password import get_encryption_key
 
 from automatisierungsbote import access, flow_adapter, messages, parameter_links, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
@@ -458,7 +457,7 @@ def _templates() -> list[dict]:
 
 def _fact(fact, observes: bool = False) -> dict:
 	"""A fact for the form: its key, label and type, the values it offers or the document type of its values,
-	whether its values are chosen from the rows, masked or plain, and the comparisons the form offers for it."""
+	whether its values are chosen from the rows, and the comparisons the form offers for it."""
 	found = {"value": fact.key, "label": _(fact.label), "type": str(fact.type)}
 	if fact.choices:
 		found["choices"] = [{"value": value, "label": _(label)} for value, label in fact.choices]
@@ -466,7 +465,7 @@ def _fact(fact, observes: bool = False) -> dict:
 		found["document_type"] = fact.document_type
 	found["operators"] = list(offered(fact.type, chosen=bool(fact.choices or fact.document_type)))
 	if observes:
-		found["observed"] = "plain" if fact.plain else "masked"
+		found["observed"] = True
 	return found
 
 
@@ -691,12 +690,6 @@ def _observer(trigger: object, fact: object, company: str, operator: object):
 	return provider, next(item for item in provider.facts if item.key == fact)
 
 
-def _observed_key(company: str, trigger: str, fact: str):
-	secret = get_encryption_key()
-	scope = f"{frappe.session.user}\n{company}\n{trigger}\n{fact}"
-	return lambda value: observed.value_key(secret, scope, value)
-
-
 def _seen(provider, company: str, fact: str) -> list:
 	return list(provider.observe(company, fact, OBSERVED_ROWS))
 
@@ -707,35 +700,29 @@ def observed_values(
 ) -> dict:
 	"""The values of an observed fact on the latest submitted documents of the company that the trigger evaluates,
 	the most frequent first, each with the number of its rows, the kinds of document seen, the date of its latest
-	and the name a person recognises it by, and the values of the condition, which are chosen. Each travels under a
-	key, and only a plain fact's values are shown in full. For whoever may write or create the company's rules and
-	read its documents of the trigger."""
+	and the name a person recognises it by, and the values of the condition, which are chosen. Each is listed in
+	full. For whoever may write or create the company's rules and read its documents of the trigger."""
 	_require_rules_of(company)
-	provider, declared = _observer(trigger, fact, company, operator)
-	found, limited = observed.choices(
-		_seen(provider, company, fact),
-		condition_values(operator, value),
-		_observed_key(company, trigger, fact),
-		plain=declared.plain,
-	)
+	provider, _declared = _observer(trigger, fact, company, operator)
+	found, limited = observed.choices(_seen(provider, company, fact), condition_values(operator, value))
 	for item in found:
 		item["kinds"] = [_(kind) for kind in item["kinds"]]
-	return {"values": found, "limited": limited, "masked": not declared.plain, "rows": OBSERVED_ROWS}
+	return {"values": found, "limited": limited, "rows": OBSERVED_ROWS}
 
 
 @frappe.whitelist(methods=["POST"])
 def apply_observed(
-	trigger: str, fact: str, company: str | None, operator: str, keys: str | list, value: str | None = None
+	trigger: str, fact: str, company: str | None, operator: str, values: str | list, value: str | None = None
 ) -> dict:
-	"""The value of the condition from the keys chosen: the values offered again whose key is among them, in full,
-	one per line for is one of, keeping the lines of the condition that stay chosen as they were typed. A key of
-	nothing offered, or one made for another user, company, trigger or fact, names nothing. Nothing is saved."""
+	"""The value of the condition from the values chosen: the values offered again that are among them, one per
+	line for is one of, keeping the lines of the condition that stay chosen as they were typed. A value of nothing
+	offered names nothing. Nothing is saved."""
 	_require_rules_of(company)
 	provider, _declared = _observer(trigger, fact, company, operator)
 	current = condition_values(operator, value)
 	offered = [*(item.value for item in _seen(provider, company, fact)), *current]
-	parsed = frappe.parse_json(keys) if isinstance(keys, str) else keys
-	chosen = observed.chosen(parsed, offered, _observed_key(company, trigger, fact))
+	parsed = frappe.parse_json(values) if isinstance(values, str) else values
+	chosen = observed.chosen(parsed, offered)
 	if not chosen:
 		frappe.throw(_(messages.OBSERVED_NONE_CHOSEN))
 	written = chosen_value(operator, value, chosen)

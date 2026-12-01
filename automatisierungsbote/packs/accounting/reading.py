@@ -154,10 +154,10 @@ FACTS = (
 	Fact("counterparty_account_number", FactType.CODE, "Counterparty account number", observed=True),
 	Fact("reference", FactType.TEXT, "Reference"),
 	Fact("description", FactType.TEXT, "Description"),
-	Fact("transaction_type", FactType.CODE, "Transaction type", observed=True, plain=True),
+	Fact("transaction_type", FactType.CODE, "Transaction type", observed=True),
 	Fact("end_to_end_reference", FactType.CODE, "End-to-end reference"),
-	Fact("mandate_reference", FactType.CODE, "Mandate reference", observed=True, plain=True),
-	Fact("creditor_id", FactType.CODE, "Creditor id", observed=True, plain=True),
+	Fact("mandate_reference", FactType.CODE, "Mandate reference", observed=True),
+	Fact("creditor_id", FactType.CODE, "Creditor id", observed=True),
 	*(
 		Fact(f"{key}_source", FactType.CODE, label, choices=SOURCES)
 		for key, label in (
@@ -166,16 +166,15 @@ FACTS = (
 			("creditor_id", "Source of the creditor id"),
 		)
 	),
-	Fact("bank_transaction_code", FactType.CODE, "Bank transaction code", observed=True, plain=True),
+	Fact("bank_transaction_code", FactType.CODE, "Bank transaction code", observed=True),
 	Fact(
 		"bank_transaction_code_addition",
 		FactType.CODE,
 		"Addition to the bank transaction code",
 		observed=True,
-		plain=True,
 	),
-	Fact("purpose_code", FactType.CODE, "Purpose code", observed=True, plain=True),
-	Fact("service_event_code", FactType.CODE, "Event code of the payment service", observed=True, plain=True),
+	Fact("purpose_code", FactType.CODE, "Purpose code", observed=True),
+	Fact("service_event_code", FactType.CODE, "Event code of the payment service", observed=True),
 	Fact("service_fee_row", FactType.BOOLEAN, "Fee row of the payment service"),
 	Fact("direct_debit_return", FactType.BOOLEAN, "Returned direct debit"),
 	Fact("service_bank_reference", FactType.CODE, "Bank reference of the payment service"),
@@ -194,9 +193,8 @@ FACTS = (
 )
 """The facts of a Bank Transaction that a rule may test; a form offers the two directions as a choice, links the
 facts that name a document and offers the values of the observed facts from the company's rows: the counterparty's
-IBAN and account number masked, because they identify an account; the creditor id, the mandate reference and the
-codes of the bank and of the payment service in full, because a person recognises them only in full and none of them
-identifies an account. A reference that changes from row to row is not offered."""
+IBAN and account number, the creditor id, the mandate reference and the codes of the bank and of the payment
+service. A reference that changes from row to row is not offered."""
 
 
 def structured_fields(site_fields: Iterable[str]) -> dict[str, str]:

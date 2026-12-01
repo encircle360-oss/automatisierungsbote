@@ -13,8 +13,8 @@ validation of the settings on save stays the one that decides.
 
 The pickers of the payment service's fields (`automatisierungsbote.packs.accounting.pickers`) ask
 `event_code_choices` and `service_iban_choices` what the data shows, and `apply_event_codes` and `apply_service_ibans`
-for the value of the field from what the person chose; an IBAN travels to the browser only masked and under a key
-that `apply_service_ibans` reads back, so the browser receives in full only the IBANs written into the field.
+for the value of the field from what the person chose; each IBAN is listed in full, and `apply_service_ibans` reads
+back the IBANs the person chose.
 
 `tax_office_iban_choices` suggests, in the same way, the other IBANs of the tax office from the company's rows whose
 text reads as one of the tax office, and `apply_tax_office_ibans` adds the chosen ones to the payee of the wage tax in
@@ -26,7 +26,6 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, escape_html, getdate
-from frappe.utils.password import get_encryption_key
 
 from automatisierungsbote import messages, parameter_links, site_registry
 from automatisierungsbote import rules as rules_module
@@ -152,8 +151,8 @@ def editor_summary(
 	service_counterparty_ibans: str | None = None,
 ) -> dict:
 	"""What the form shows of the two JSON fields and of the payment service's fields: per Bank Account its names and
-	masked IBANs, the liability accounts and payees with the labels of their roles, each event code with its meaning
-	where the documentation gives one, and the masked IBANs of the payment service; None for a field that does not have
+	IBANs, the liability accounts and payees with the labels of their roles, each event code with its meaning
+	where the documentation gives one, and the IBANs of the payment service; None for a field that does not have
 	its documented form. It reads nothing of the site but what the caller sends, so it needs no company."""
 	frappe.has_permission(SETTINGS, "read", throw=True)
 	summary = editors.liabilities_summary(liabilities)
@@ -182,7 +181,7 @@ def own_banks_editor(company: str, own_banks: str | None = None) -> dict:
 	)
 	return {
 		"rows": editors.own_banks_rows(own_banks, [row.name for row in accounts]),
-		"masked_ibans": {row.name: editors.masked(row.iban) if row.iban else "" for row in accounts},
+		"ibans": {row.name: row.iban or "" for row in accounts},
 	}
 
 
@@ -377,12 +376,6 @@ def _paired_ibans(company: str, account: str, window_value: object) -> list[tupl
 	return pickers.paired_ibans(services, banks, window)
 
 
-def _key_of(company: str):
-	secret = get_encryption_key()
-	scope = f"{frappe.session.user}\n{company}"
-	return lambda iban: pickers.iban_key(secret, scope, iban)
-
-
 @frappe.whitelist()
 def service_iban_choices(
 	company: str,
@@ -392,11 +385,11 @@ def service_iban_choices(
 ) -> dict:
 	"""The counterparty IBANs of the rows of the company's other Bank Accounts that carry the bank reference of a row
 	of the payment service, within the transfer window, each with the number of such rows, and the IBANs of the
-	field; each masked and under a key, never in full."""
+	field, each in full."""
 	_require_settings_of(company)
 	account = _service_account(company, service_bank_account)
 	found = _paired_ibans(company, account, transfer_window_days)
-	return {"ibans": pickers.iban_choices(found, service_counterparty_ibans, _key_of(company))}
+	return {"ibans": pickers.iban_choices(found, service_counterparty_ibans)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -404,16 +397,16 @@ def apply_service_ibans(
 	company: str,
 	service_bank_account: str | None,
 	service_counterparty_ibans: str | None,
-	keys: str | list,
+	ibans: str | list,
 	transfer_window_days: str | int | None = None,
 ) -> dict:
-	"""The field IBANs of the Payment Service from the keys chosen: the IBANs the picker offers again whose key is
-	among them, in full. A key of nothing offered, or one made for another user or company, names nothing."""
+	"""The field IBANs of the Payment Service from the IBANs chosen: the IBANs the picker offers again that are
+	among them, in full. An IBAN of nothing offered names nothing."""
 	_require_settings_of(company)
 	account = _service_account(company, service_bank_account)
 	found = _paired_ibans(company, account, transfer_window_days)
 	offered = [*(iban for iban, _rows in found), *pickers.field_ibans(service_counterparty_ibans)]
-	chosen = pickers.chosen_ibans(_list(keys), offered, _key_of(company))
+	chosen = pickers.chosen_ibans(_list(ibans), offered)
 	return {"value": pickers.ibans_value(service_counterparty_ibans, chosen)}
 
 
@@ -456,30 +449,24 @@ def _tax_office_ibans(company: str, known: tuple[str, ...]) -> list[pickers.Seen
 	return pickers.tax_office_ibans((reading.bank_row(row, service_account=None) for row in rows), known)
 
 
-def _tax_office_key(company: str):
-	secret = get_encryption_key()
-	scope = f"{frappe.session.user}\n{company}\ntax_office"
-	return lambda iban: pickers.iban_key(secret, scope, iban)
-
-
 @frappe.whitelist()
 def tax_office_iban_choices(company: str, liabilities: str | None = None) -> dict:
 	"""The counterparty IBANs of the company's submitted rows whose text reads as one of the tax office and that the
 	payee of the wage tax in the liabilities does not have yet, each with the number of its rows, deposits and
-	withdrawals and the date of its latest row; each masked and under a key, never in full."""
+	withdrawals and the date of its latest row, each in full."""
 	_require_settings_of(company)
 	found = _tax_office_ibans(company, _tax_office_known(liabilities))
-	return {"ibans": pickers.tax_office_iban_choices(found, _tax_office_key(company))}
+	return {"ibans": pickers.tax_office_iban_choices(found)}
 
 
 @frappe.whitelist(methods=["POST"])
-def apply_tax_office_ibans(company: str, liabilities: str | None, keys: str | list) -> dict:
+def apply_tax_office_ibans(company: str, liabilities: str | None, ibans: str | list) -> dict:
 	"""The value of the liabilities with the IBANs chosen added to the payee of the wage tax: those the suggestion
-	offers again whose key is among the keys, in full. A key of nothing offered, or one made for another user or
-	company, names nothing; nothing chosen is refused. Nothing is saved."""
+	offers again that are among the IBANs sent, in full. An IBAN of nothing offered names
+	nothing; nothing chosen is refused. Nothing is saved."""
 	_require_settings_of(company)
 	found = _tax_office_ibans(company, _tax_office_known(liabilities))
-	chosen = pickers.chosen_ibans(_list(keys), [item.iban for item in found], _tax_office_key(company))
+	chosen = pickers.chosen_ibans(_list(ibans), [item.iban for item in found])
 	if not chosen:
 		frappe.throw(_(messages.TAX_OFFICE_NONE_CHOSEN))
 	return {"value": editors.add_payee_ibans(liabilities, WAGE_TAX_ROLE, chosen)}

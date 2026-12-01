@@ -134,9 +134,7 @@ class ObservedRowsTest(AccountingSiteTestCase):
 			(offered["X9931"]["rows"], offered["X9931"]["kinds"]), (2, ["Deposit", "Withdrawal"])
 		)
 		self.assertEqual(
-			rules.apply_observed(
-				TRIGGER, "service_event_code", COMPANY, "equals", json.dumps(["X9931"])
-			),
+			rules.apply_observed(TRIGGER, "service_event_code", COMPANY, "equals", json.dumps(["X9931"])),
 			{"value": "X9931"},
 		)
 

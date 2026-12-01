@@ -8,7 +8,7 @@
 //
 // The event codes and the IBANs of the payment service show what they hold, with Choose Event Codes and Suggest IBANs,
 // which offer what the Bank Transactions show; the text stays reachable with Show as Text. The IBANs a suggestion
-// offers come masked and under a key, and the server writes the chosen ones into the value it returns. The liabilities
+// offers come in full with a search, and the server writes the chosen ones into the value it returns. The liabilities
 // offer the other IBANs of the tax office in the same way, which the server adds to the payee of the wage tax.
 const SETTINGS = "automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings";
 const EDITED = ["own_banks", "liabilities"];
@@ -395,7 +395,7 @@ function choose_event_codes(frm) {
 		});
 }
 
-// One line of the dialog of the IBANs: the IBAN masked, and how many rows of the bank carry a bank reference of the
+// One line of the dialog of the IBANs: the IBAN, and how many rows of the bank carry a bank reference of the
 // payment service with it, or that only the field holds it.
 function service_iban_label(item) {
 	const count = item.seen
@@ -403,7 +403,20 @@ function service_iban_label(item) {
 			? __("1 paired row")
 			: __("{0} paired rows", [item.rows])
 		: __("in the field, not seen in the data");
-	return `${item.masked} · ${count}`;
+	return `${item.iban} · ${count}`;
+}
+
+// A search above the boxes of a field of a dialog: only the lines that carry the text typed, in any part, stay.
+function add_search(dialog, fieldname) {
+	const wrapper = dialog.get_field(fieldname).$wrapper;
+	const search = $('<input type="search" class="form-control input-sm">').attr("placeholder", __("Search"));
+	$('<div class="form-group"></div>').append(search).insertBefore(wrapper);
+	search.on("input", () => {
+		const wanted = String(search.val() || "").trim().toLowerCase();
+		wrapper.find(".checkbox").each((index, entry) => {
+			$(entry).toggle(!wanted || $(entry).text().toLowerCase().includes(wanted));
+		});
+	});
 }
 
 function suggest_ibans(frm) {
@@ -440,7 +453,7 @@ function suggest_ibans(frm) {
 					columns: 1,
 					options: ibans.map((item) => ({
 						label: html(service_iban_label(item)),
-						value: item.key,
+						value: item.iban,
 						checked: item.chosen,
 					})),
 				},
@@ -450,7 +463,7 @@ function suggest_ibans(frm) {
 				frappe
 					.call({
 						method: `${SETTINGS}.apply_service_ibans`,
-						args: { ...args, keys: JSON.stringify(values.ibans || []) },
+						args: { ...args, ibans: JSON.stringify(values.ibans || []) },
 						freeze: true,
 					})
 					.then(({ message }) => {
@@ -459,6 +472,7 @@ function suggest_ibans(frm) {
 					});
 			},
 		});
+		add_search(dialog, "ibans");
 		dialog.show();
 	});
 }
@@ -483,10 +497,10 @@ function add_tax_office_button(frm, summary) {
 	}
 }
 
-// One line of the dialog of the tax office's IBANs: the IBAN masked, its rows by direction and the date of the latest.
+// One line of the dialog of the tax office's IBANs: the IBAN, its rows by direction and the date of the latest.
 function tax_office_iban_label(item) {
 	const parts = [
-		item.masked,
+		item.iban,
 		item.rows === 1 ? __("1 row") : __("{0} rows", [item.rows]),
 		__("{0} deposits, {1} withdrawals", [item.deposits, item.withdrawals]),
 	];
@@ -525,7 +539,7 @@ function suggest_tax_office_ibans(frm) {
 					fieldname: "ibans",
 					label: __("IBANs of the Tax Office"),
 					columns: 1,
-					options: ibans.map((item) => ({ label: html(tax_office_iban_label(item)), value: item.key })),
+					options: ibans.map((item) => ({ label: html(tax_office_iban_label(item)), value: item.iban })),
 				},
 			],
 			primary_action_label: __("Apply"),
@@ -533,7 +547,7 @@ function suggest_tax_office_ibans(frm) {
 				frappe
 					.call({
 						method: `${SETTINGS}.apply_tax_office_ibans`,
-						args: { ...args, keys: JSON.stringify(values.ibans || []) },
+						args: { ...args, ibans: JSON.stringify(values.ibans || []) },
 						freeze: true,
 					})
 					.then(({ message }) => {
@@ -542,6 +556,7 @@ function suggest_tax_office_ibans(frm) {
 					});
 			},
 		});
+		add_search(dialog, "ibans");
 		dialog.show();
 	});
 }
@@ -621,7 +636,7 @@ function edit_own_banks(frm) {
 			if (!rows) {
 				return;
 			}
-			const masked_ibans = message.masked_ibans || {};
+			const ibans = message.ibans || {};
 			const fields = [{ fieldtype: "HTML", fieldname: "problems" }];
 			if (!rows.length) {
 				fields.push({
@@ -634,8 +649,8 @@ function edit_own_banks(frm) {
 					{
 						fieldtype: "Section Break",
 						label: html(
-							masked_ibans[row.bank_account]
-								? `${row.bank_account} · ${masked_ibans[row.bank_account]}`
+							ibans[row.bank_account]
+								? `${row.bank_account} · ${ibans[row.bank_account]}`
 								: row.bank_account
 						),
 						description: row.of_company
