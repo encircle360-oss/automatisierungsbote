@@ -1,15 +1,15 @@
-<!-- translated from CHANGELOG.md sha256 9b21b0f3bef7f79918e379d1550b1ecfcb6b6c9673e988114f97c13862ad8553 -->
+<!-- translated from CHANGELOG.md sha256 2f331346bcbb1170d3281cfd159fbb27ebb49ab112cc0ccff1261909f163df43 -->
 # Änderungen
 
 [English](CHANGELOG.md)
 
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
-## [Unreleased]
+## [0.7.0] - 2026-12-01
 
 ### Geändert
 
-- Werte erscheinen überall vollständig, wo die Oberfläche sie bisher gekürzt anbot: im Dialog Aus den Zeilen wählen einer Bedingung, in den Auswahlen der Bankbuchungs-Einstellungen (IBANs vorschlagen, IBANs des Finanzamts vorschlagen), in den Übersichten und im Editor der eigenen Banken, in der Übersicht der IBANs des Zahlungsdienstes, in der Zeile einer Entscheidung und in der Erklärung der Option Diese IBAN merken im Dialog von Bestätigen. Beide Auswahlen haben eine Suche, die auf jeden Teil eines Werts passt. Der Browser schickt die angehakten Werte statt Schlüsseln zurück, und der Server schreibt weiterhin nur Werte, die er selbst anbietet; die Rechte, die Zeilen zu sehen, die Grenzen, die Reihenfolge und die Angaben je Wert sind wie zuvor. Ein Fakt eines Pakets trägt das Kennzeichen `plain` nicht mehr, das keine Bedeutung mehr hatte, seit jeder beobachtete Fakt vollständig angeboten wird ([Paket Buchhaltung](docs/de/accounting.md#fakten), [Datenmodell](docs/de/data-model.md#bedingungen)). Gespeicherte Bedingungen und die Hashes freigegebener Regeln ändern sich nicht.
+- Werte erscheinen überall vollständig, wo die Oberfläche sie bisher gekürzt anbot: im Dialog Aus den Zeilen wählen einer Bedingung, in den Auswahlen der Bankbuchungs-Einstellungen (IBANs vorschlagen, IBANs des Finanzamts vorschlagen), in den Übersichten und im Editor der eigenen Banken, in der Übersicht der IBANs des Zahlungsdienstes, in der Zeile einer Entscheidung und in der Erklärung der Option Diese IBAN merken im Dialog von Bestätigen. Beide Auswahlen haben eine Suche, die auf jeden Teil eines Werts passt. Der Browser schickt die angehakten Werte statt Schlüsseln zurück, und der Server schreibt weiterhin nur Werte, die er selbst anbietet; die Rechte, die Zeilen zu sehen, die Grenzen, die Reihenfolge und die Angaben je Wert sind wie zuvor. Ein Fakt eines Pakets trägt das Kennzeichen `plain` nicht mehr, das keine Bedeutung mehr hatte, seit jeder beobachtete Fakt vollständig angeboten wird ([Paket Buchhaltung](docs/de/accounting.md#fakten), [Datenmodell](docs/de/data-model.md#bedingungen)). Die freigegebenen Methoden hinter diesen Dialogen liefern keine maskierten IBANs, kein `masked_ibans` und keinen Schlüssel je Wert mehr; `apply_tax_office_ibans` nimmt `ibans` und `apply_observed` nimmt `values`, wo beide `keys` nahmen. Gespeicherte Bedingungen und die Hashes freigegebener Regeln ändern sich nicht.
 
 ## [0.6.0] - 2026-11-30
 
