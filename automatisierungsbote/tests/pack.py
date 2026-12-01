@@ -21,6 +21,7 @@ from automatisierungsbote.core.registry import (
 	Action,
 	Check,
 	Comparer,
+	Draft,
 	Fact,
 	FactProvider,
 	FactType,
@@ -31,7 +32,7 @@ from automatisierungsbote.core.registry import (
 	Registry,
 	Trigger,
 )
-from automatisierungsbote.core.results import Agreement, CheckResult, Comparison, Reason
+from automatisierungsbote.core.results import Agreement, CheckResult, Comparison, FieldDifference, Reason
 
 NAME = "test_pack"
 TRIGGER = "note.saved"
@@ -55,6 +56,10 @@ TRANSACTION_TEMPLATE = "transaction.kind"
 NOTE_ACTION = "todo.note"
 """An action whose shadow decisions are not compared, as one that posts nothing declares it."""
 KINDS = ("fee", "other")
+DRAFT_ACTION = "todo.draft"
+"""An action that works on a draft: a ToDo that is not submitted until the engine or a person submits it. A ToDo is
+no submittable document, so submitting is the docstatus written by hand, as a person's submit is in the tests."""
+DRAFT_CHECK = "todo.draft_described"
 LINK_ACTION = "todo.linked"
 """An action whose parameters name documents: no pack of the app declares one yet."""
 SUPPLIER = Parameter("supplier", ParameterType.LINK, "Supplier of the ToDo", document_type="Supplier")
@@ -193,6 +198,41 @@ def compare(document, preview) -> Comparison:
 	return Comparison(agreement, Reason("todo_compared"), ("ToDo", todo.name))
 
 
+def prepare_draft(preview, existing) -> dict:
+	"""The ToDo for the preview as a draft, or the draft of the case brought up to date."""
+	description = f"{preview['description']}: {preview['note']}"
+	if existing:
+		frappe.db.set_value(existing["doctype"], existing["name"], "description", description)
+		return {"doctype": existing["doctype"], "name": existing["name"]}
+	todo = frappe.get_doc({"doctype": "ToDo", "description": description, "priority": preview["priority"]})
+	todo.insert()
+	return {"doctype": "ToDo", "name": todo.name}
+
+
+def submit_draft(reference) -> dict:
+	frappe.db.set_value("ToDo", reference["name"], "docstatus", 1)
+	return {"doctype": "ToDo", "name": reference["name"]}
+
+
+def discard_draft(reference, reason: str) -> None:
+	frappe.delete_doc("ToDo", reference["name"], force=True, ignore_permissions=True)
+
+
+def compare_draft(document, preview) -> Comparison:
+	"""Agrees when the submitted ToDo says what the proposal said, and names the field that differs when it does
+	not."""
+	expected = f"{preview['description']}: {preview['note']}"
+	reference = ("ToDo", document.name)
+	if document.description == expected:
+		return Comparison(Agreement.AGREED, Reason("draft_same"), reference)
+	return Comparison(
+		Agreement.DISAGREED,
+		Reason("draft_differs"),
+		reference,
+		differences=(FieldDifference("description", expected, document.description or ""),),
+	)
+
+
 def register(registry: Registry, *, execute=execute) -> None:
 	registry.declare(Trigger(TRIGGER, "Note", "on_update", applies), pack=NAME)
 	registry.declare(
@@ -221,6 +261,7 @@ def register_transactions(
 	provide_transaction=provide_transaction,
 	applies_to_transaction=applies_to_transaction,
 	compare=compare,
+	compare_draft=compare_draft,
 	company_of=None,
 	date_of=None,
 	missed=None,
@@ -254,7 +295,7 @@ def register_transactions(
 		),
 		pack=NAME,
 	)
-	registry.declare(Comparer(COMPARER, TRANSACTION_TRIGGER, compare), pack=NAME)
+	registry.declare(Comparer(COMPARER, TRANSACTION_TRIGGER, compare, compare_draft=compare_draft), pack=NAME)
 	registry.declare(Action(NOTE_ACTION, build, execute, undo, compared=False), pack=NAME)
 	registry.declare(
 		PromptTemplate(
@@ -267,6 +308,16 @@ def register_transactions(
 		),
 		pack=NAME,
 	)
+
+
+def register_drafts(
+	registry: Registry, *, prepare=prepare_draft, submit=submit_draft, discard=discard_draft
+) -> None:
+	"""The action that works on a draft and a check of it, beside the declarations of `register`."""
+	registry.declare(
+		Action(DRAFT_ACTION, build, execute, undo, draft=Draft(prepare, submit, discard)), pack=NAME
+	)
+	registry.declare(Check(DRAFT_CHECK, described, (DRAFT_ACTION,)), pack=NAME)
 
 
 def register_links(registry: Registry) -> None:
@@ -334,6 +385,16 @@ def engine_registry(*, execute=execute, **replacements) -> Registry:
 	of the action, the facts and the filter of the transactions, and the comparer."""
 	built = registry(execute=execute)
 	register_transactions(built, **replacements)
+	return built
+
+
+def drafts_registry(
+	*, prepare=prepare_draft, submit=submit_draft, discard=discard_draft, **replacements
+) -> Registry:
+	"""The registry of the engine tests with the action that works on a draft; a test may replace its functions and
+	those of the transactions."""
+	built = engine_registry(**replacements)
+	register_drafts(built, prepare=prepare, submit=submit, discard=discard)
 	return built
 
 
