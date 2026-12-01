@@ -9,10 +9,11 @@ from unittest import TestCase
 from automatisierungsbote.core.gate import GateVerdict
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.results import Reason
-from automatisierungsbote.messages import GATE_COUNTS, GATE_PASSED, GATE_REASONS
+from automatisierungsbote.messages import GATE_REASONS, REPORT_GATE_COUNTS, REPORT_GATE_PASSED
 from automatisierungsbote.records.reports import (
 	ALL_COLUMNS,
 	NO_SINGLE_RULE,
+	SHADOW_COLUMNS,
 	TEXTS,
 	TOTAL,
 	Event,
@@ -325,7 +326,7 @@ class ShadowTest(TestCase):
 				"agreed": 1,
 				"disagreed": 3,
 				"pending": 1,
-				"gate": GATE_COUNTS.format(3, 2),
+				"gate": REPORT_GATE_COUNTS.format(3, 2),
 				"gate_reasons": GATE_REASONS["too_few_decisions"],
 				"indent": 0,
 			},
@@ -339,7 +340,7 @@ class ShadowTest(TestCase):
 		)
 
 	def test_the_gate_passed_unknown_and_with_a_reason_of_its_own(self):
-		self.assertEqual(gate_texts(verdict(True), translate), (f"<{GATE_PASSED}>", ""))
+		self.assertEqual(gate_texts(verdict(True), translate), (f"<{REPORT_GATE_PASSED}>", ""))
 		self.assertEqual(gate_texts(None, translate), ("", ""))
 		self.assertEqual(gate_texts(verdict(False, Reason("new_reason")), translate)[1], "<new_reason>")
 		rows = shadow(
@@ -706,3 +707,36 @@ class ModelUseTest(TestCase):
 				},
 			],
 		)
+
+
+class ShadowColumnsTest(TestCase):
+	"""The columns of the shadow comparison are wide enough for their headings and for the verdict of the gate, in
+	English and in German, at the size the desk writes them (about 8 pixels a character, and the padding of a cell)."""
+
+	@staticmethod
+	def german() -> dict[str, str]:
+		import csv
+		from pathlib import Path
+
+		path = Path(__file__).resolve().parents[1] / "translations" / "de.csv"
+		with path.open(encoding="utf-8", newline="") as file:
+			return {row[0]: row[1] for row in csv.reader(file) if len(row) == 2}
+
+	@staticmethod
+	def fits(width: int, text: str) -> bool:
+		return width >= 8 * len(text) + 24
+
+	def test_every_heading_fits_its_column(self):
+		german = self.german()
+		for column in SHADOW_COLUMNS:
+			for label in (column["label"], german[column["label"]]):
+				with self.subTest(label=label):
+					self.assertTrue(self.fits(column["width"], label), column["width"])
+
+	def test_the_verdict_of_the_gate_fits_its_column(self):
+		german = self.german()
+		gate = next(column for column in SHADOW_COLUMNS if column["fieldname"] == "gate")
+		for text in (REPORT_GATE_PASSED, REPORT_GATE_COUNTS):
+			for shown in (text, german[text]):
+				with self.subTest(text=shown):
+					self.assertTrue(self.fits(gate["width"], shown.format(999, 999)), gate["width"])
