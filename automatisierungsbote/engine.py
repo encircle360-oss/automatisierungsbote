@@ -61,6 +61,7 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 	acting_user,
 	model_of,
 )
+from automatisierungsbote.core import provider_retry
 from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.decision import Decision, StoredCall, Subject
 from automatisierungsbote.core.drafts import DraftState, Step, plan, rejection
@@ -439,7 +440,38 @@ def _evaluate(subject_type: str, subject: str, generation: int) -> str | None:
 		registry, scope, generation, ask=True, previous=_earlier_call(subject_type, subject)
 	)
 	with _as(used.user):
-		return _decide(registry, evaluated, used.company, key)
+		return _decide(registry, _waiting(evaluated, subject_type, subject), used.company, key)
+
+
+def _earlier_codes(subject_type: str, subject: str) -> list[list[str]]:
+	"""The reason codes of the latest decisions about a document, the latest first, as many as a case may wait for
+	the provider."""
+	rows = frappe.get_all(
+		DECISION,
+		filters={"subject_type": subject_type, "subject": subject},
+		fields=["reasons"],
+		order_by="generation desc",
+		limit=provider_retry.ATTEMPTS,
+	)
+	found = []
+	for row in rows:
+		try:
+			listed = json.loads(row.reasons or "[]")
+		except ValueError:
+			listed = []
+		found.append([item.get("code") for item in listed if isinstance(item, dict)])
+	return found
+
+
+def _waiting(evaluated: Evaluated, subject_type: str, subject: str) -> Evaluated:
+	"""The evaluation with the reason that its case waits for the model provider, or waits no more, where its model
+	step failed in a way that may pass (`provider_retry`); otherwise as it is."""
+	decision = evaluated.decision
+	if provider_retry.transient(decision.reasons) is None:
+		return evaluated
+	attempt = provider_retry.attempt_of(_earlier_codes(subject_type, subject))
+	reason = provider_retry.verdict(decision.reasons, attempt, now_datetime())
+	return replace(evaluated, decision=_with_reason(decision, reason))  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True)
@@ -966,6 +998,7 @@ def sweep() -> None:
 		_sweep_company(registry, company)
 		_recheck_company(registry, company)
 		_evaluate_after_mode_change(registry, company)
+		_retry_provider(company)
 	try:
 		_compare_pending(registry, COMPARISON_BATCH)
 		_compare_again(registry, COMPARISON_BATCH)
@@ -1190,6 +1223,91 @@ def _unhandled_query(company: str):
 		.where(errors.name.isnull())
 	)
 	return query, first
+
+
+def _provider_query(company: str, code: str):
+	"""The query of the decisions of a company that wait (`_unhandled_query`), whose document was first evaluated
+	within RECHECK_DAYS, and that name the reason `code` of a provider that could not be reached."""
+	decision = frappe.qb.DocType(DECISION)
+	query, first = _unhandled_query(company)
+	return query.where(decision.reasons.like(f'%"code":"{code}"%')).where(first.creation > _cutoff())
+
+
+PROVIDER_FIELDS = ("name", "subject_type", "subject", "generation", "creation")
+
+
+def _retry_provider(company: str, limit: int = SWEEP_BATCH, now=None) -> int:
+	"""Schedules the next evaluation of the cases of a company that wait for the model provider and are due
+	(`provider_retry.due`), at most `limit` of them, the oldest first; returns how many."""
+	moment = now or now_datetime()
+	decision = frappe.qb.DocType(DECISION)
+	frappe.db.savepoint(SWEEP)
+	try:
+		rows = (
+			_provider_query(company, provider_retry.WAITING)
+			.select(*(decision[field] for field in PROVIDER_FIELDS))
+			.orderby(decision.creation)
+			.orderby(decision.name)
+			.limit(HEALTH_LIMIT)
+			.run(as_dict=True)
+		)
+		found = []
+		for row in rows:
+			attempt = provider_retry.attempt_of(_earlier_codes(row.subject_type, row.subject)) - 1
+			again = provider_retry.due(attempt, row.creation)
+			if again is not None and again <= moment:
+				found.append(row)
+			if len(found) >= limit:
+				break
+	except Exception as error:
+		rollback_to(SWEEP)
+		_log("sweep_failed", company=company, step="provider", error=type(error).__name__)
+		return 0
+	frappe.db.release_savepoint(SWEEP)
+	for row in found:
+		_enqueue_after_commit(row.subject_type, row.subject, row.generation + 1)
+	_log("provider_retried", company=company, count=len(found))
+	return len(found)
+
+
+@frappe.whitelist(methods=["POST"])
+def retry_model_provider(company: str) -> dict:
+	"""Schedules the next evaluation of every case of a company that waits for the model provider or whose attempts
+	are spent, for when the provider answers again. For the manager."""
+	access.only_managers()
+	if not frappe.db.exists(SETTINGS, company):
+		frappe.throw(_(messages.NO_SETTINGS).format(company))
+	decision = frappe.qb.DocType(DECISION)
+	rows = []
+	for code in (provider_retry.WAITING, provider_retry.EXHAUSTED):
+		rows += (
+			_provider_query(company, code)
+			.select(*(decision[field] for field in PROVIDER_FIELDS))
+			.limit(HEALTH_LIMIT)
+			.run(as_dict=True)
+		)
+	for row in rows:
+		_enqueue_after_commit(row.subject_type, row.subject, row.generation + 1)
+	_log("provider_retried", company=company, count=len(rows))
+	return {"scheduled": len(rows)}
+
+
+def _last_provider_error(companies: list[str]) -> dict | None:
+	"""The latest failure of a model provider among the decisions of the companies: its code, its detail and when."""
+	codes = sorted({*provider_retry.TRANSIENT, "model_provider_error"})
+	rows = frappe.get_all(
+		DECISION,
+		filters={"company": ["in", companies or [""]]},
+		or_filters=[["reasons", "like", f'%"code":"{code}"%'] for code in codes],
+		fields=["reasons", "creation"],
+		order_by="creation desc",
+		limit=1,
+	)
+	if not rows:
+		return None
+	listed = json.loads(rows[0].reasons or "[]")
+	failed = next((item for item in listed if item.get("code") in codes), {})
+	return {"code": failed.get("code"), "detail": failed.get("detail", ""), "at": str(rows[0].creation)}
 
 
 def _cutoff():
@@ -1796,6 +1914,7 @@ def run_sweep(company: str) -> dict:
 		"compared": _compare_pending(registry, COMPARISON_BATCH, company)
 		+ _compare_again(registry, COMPARISON_BATCH, company)
 		+ _settle_drafts(registry, COMPARISON_BATCH, company),
+		"retried": _retry_provider(company),
 	}
 
 
@@ -1834,9 +1953,18 @@ def health(company: str | None = None) -> dict:
 		pluck="name",
 	)
 	errors = frappe.db.count("Error Log", {"method": ERROR_TITLE, "creation": [">", since]})
+	waiting = given_up = 0
+	for name in companies:
+		for code in (provider_retry.WAITING, provider_retry.EXHAUSTED):
+			count = len(_provider_query(name, code).select(decision.name).limit(HEALTH_LIMIT).run(pluck=True))
+			waiting += count if code == provider_retry.WAITING else 0
+			given_up += count if code == provider_retry.EXHAUSTED else 0
 	return {
 		"unevaluated": unevaluated,
 		"failed": len(failed),
 		"errors": errors,
 		"left_for_person": left_for_person,
+		"waiting_for_provider": waiting,
+		"provider_given_up": given_up,
+		"last_provider_error": _last_provider_error(companies),
 	}

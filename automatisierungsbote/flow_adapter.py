@@ -277,6 +277,37 @@ def completion(kwargs: Mapping[str, object]) -> Completion:
 	return Completion(text, _tokens(usage, "prompt_tokens"), _tokens(usage, "completion_tokens"))
 
 
+TRANSIENT_ERRORS = (
+	"APIConnectionError",
+	"BadGatewayError",
+	"InternalServerError",
+	"RateLimitError",
+	"ServiceUnavailableError",
+	"Timeout",
+)
+"""The errors of the library for a provider that cannot be reached or is busy, which pass by themselves."""
+TRANSIENT_STATUS = frozenset({408, 425, 429})
+"""The status codes below 500 that say the provider is busy, not that the request is refused."""
+
+
+def transient(error: BaseException) -> bool:
+	"""Whether a failed call may succeed later without any change: the provider could not be reached, timed out, was
+	busy or rate limited, or failed itself (a status of 500 or above, such as a 503 for no available accounts). A
+	refusal of the request (another status of 400 to 499) or any other error is no such failure."""
+	if isinstance(error, TimeoutError | ConnectionError):
+		return True
+	with suppress(ImportError):
+		import litellm
+
+		classes = tuple(getattr(litellm, name) for name in TRANSIENT_ERRORS if hasattr(litellm, name))
+		if isinstance(error, classes):
+			return True
+	status = getattr(error, "status_code", None)
+	if not isinstance(status, int) or isinstance(status, bool):
+		return False
+	return status >= 500 or status in TRANSIENT_STATUS
+
+
 def _message_count() -> int:
 	return len(getattr(frappe.local, "message_log", None) or [])
 
@@ -300,7 +331,8 @@ def ask(model: str | None, user: str, question: Question) -> RawAnswer:
 	except ModelTimeout as late:
 		failure, text = "model_timeout", late.text
 	except Exception as raised:
-		failure, error = "model_provider_error", type(raised).__name__
+		error = type(raised).__name__
+		failure = "model_provider_unavailable" if transient(raised) else "model_provider_error"
 	finally:
 		log = getattr(frappe.local, "message_log", None)
 		if log is not None:

@@ -1641,3 +1641,8 @@ Companies the document may be addressed to,"Unternehmen, an die der Beleg gerich
 "The e-invoice of the bundle is the data, alone or in its PDF","Die E-Rechnung des Bündels ist die Datengrundlage, allein oder in ihrem PDF"
 "What the text of the PDF contradicts of the e-invoice it carries","Worin der Text des PDF der eingebetteten E-Rechnung widerspricht"
 "The text of the PDF does not print the number or the total of the e-invoice it carries","Der Text des PDF zeigt die Nummer oder den Gesamtbetrag der eingebetteten E-Rechnung nicht"
+Try the Model Provider Again,Modellanbieter erneut versuchen
+"{0} cases that waited for the model provider are evaluated again.","{0} Fälle, die auf den Modellanbieter gewartet haben, werden erneut bewertet."
+"The provider of the model could not be reached or was busy.","Der Anbieter des Modells war nicht erreichbar oder ausgelastet."
+"Waiting for the provider of the model: the case is tried again by itself ({detail}).","Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail})."
+"The provider of the model could not be reached in every attempt ({detail}), so a person decides; Try the Model Provider Again in the settings of the company tries every such case again.","Der Anbieter des Modells war bei keinem Versuch erreichbar ({detail}), daher entscheidet eine Person; Modellanbieter erneut versuchen in den Einstellungen des Unternehmens versucht jeden solchen Fall erneut."

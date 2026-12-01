@@ -90,6 +90,10 @@ CORE_REASONS: Mapping[str, str] = {
 	"model_timeout": "The model did not answer in time.",
 	"model_answer_truncated": "The model's answer was cut off at its length limit.",
 	"model_provider_error": "The provider of the model reported an error.",
+	"model_provider_unavailable": "The provider of the model could not be reached or was busy.",
+	"model_provider_waiting": "Waiting for the provider of the model: the case is tried again by itself ({detail}).",
+	"model_provider_exhausted": "The provider of the model could not be reached in every attempt ({detail}), so a "
+	"person decides; Try the Model Provider Again in the settings of the company tries every such case again.",
 	"subject_handled": "Another decision about the document was executed already, so nothing was executed.",
 	"execution_failed": "Executing the action failed, so nothing was posted and a person decides ({detail}).",
 	"sweep_result_changed": "Evaluated again by the sweep because the result changed.",

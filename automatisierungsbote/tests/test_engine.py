@@ -865,12 +865,31 @@ class SweepTest(EngineTestCase):
 		with as_user(user("manager")):
 			health = engine.health(self.company)
 			self.assertEqual((health["unevaluated"], health["failed"]), (1, 0))
-			self.assertEqual(set(health), {"unevaluated", "failed", "errors", "left_for_person"})
+			self.assertEqual(
+				set(health),
+				{
+					"unevaluated",
+					"failed",
+					"errors",
+					"left_for_person",
+					"waiting_for_provider",
+					"provider_given_up",
+					"last_provider_error",
+				},
+			)
 			with self.scheduled() as scheduled:
 				result = engine.run_sweep(self.company)
 			self.assertEqual(scheduled, [("Bank Transaction", name, 1)])
 			self.assertEqual(
-				result, {"enqueued": 1, "rechecked": 0, "changed": 0, "evaluated_again": 0, "compared": 0}
+				result,
+				{
+					"enqueued": 1,
+					"rechecked": 0,
+					"changed": 0,
+					"evaluated_again": 0,
+					"compared": 0,
+					"retried": 0,
+				},
 			)
 			with self.assertRaises(frappe.ValidationError):
 				engine.run_sweep("No Such Company")

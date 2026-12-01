@@ -194,9 +194,10 @@ A decision without a valid answer names the reason `model_no_answer` and one of 
 | `model_disabled` | the Flow Model is disabled |
 | `model_not_permitted` | the acting user holds none of the roles of the Flow Model |
 | `model_images_unsupported` | the question sends images and the model takes none |
-| `model_timeout` | the model did not answer within the time limit of the template |
+| `model_timeout` | the model did not answer within the time limit of the template; the case waits and is tried again |
 | `model_answer_truncated` | the answer stopped at the output limit of the template |
-| `model_provider_error` | the call failed, or the model answered without text |
+| `model_provider_unavailable` | the provider could not be reached, was busy or failed itself; the case waits and is tried again ([Engine](engine.md#when-the-model-provider-cannot-be-reached)) |
+| `model_provider_error` | the call was refused or failed otherwise, or the model answered without text |
 | `model_call_failed` | the adapter itself failed |
 | `model_answer_invalid` | the answer is no valid answer; the detail names the problem |
 | `readings_disagree` | the readings do not settle the answer; the detail names the readings and the fields that differ |
