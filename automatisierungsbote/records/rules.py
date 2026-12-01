@@ -56,6 +56,20 @@ def _is_version(value: object) -> bool:
 	return isinstance(value, int) and not isinstance(value, bool) and value >= 1
 
 
+CROSS_CHECK = "cross_check"
+"""The parameter of a rule that declares its model step a cross-check; it is true or absent. The rule does not hand it
+to its action: it is part of the model step."""
+
+
+def declares_cross_check(fields: Mapping[str, object]) -> bool:
+	"""Whether the parameters of the fields declare a cross-check; unreadable parameters and any value but true
+	declare none."""
+	try:
+		return parse_object(fields.get("parameters")).get(CROSS_CHECK) is True  # type: ignore[arg-type]
+	except StoredValueError:
+		return False
+
+
 def _model_step(fields: Mapping[str, object]) -> ModelStep | None:
 	template, version, answer_as = (
 		fields.get("prompt_template"),
@@ -65,7 +79,7 @@ def _model_step(fields: Mapping[str, object]) -> ModelStep | None:
 	if not template and not version and not answer_as:
 		return None
 	try:
-		return ModelStep(template, version, answer_as)  # type: ignore[arg-type]
+		return ModelStep(template, version, answer_as, declares_cross_check(fields))  # type: ignore[arg-type]
 	except InvalidRule:
 		raise ValueError("model_step_incomplete") from None
 
@@ -94,6 +108,12 @@ def rule_from_fields(fields: Mapping[str, object], conditions: Conditions) -> Ru
 		parameters = parse_object(fields.get("parameters"))  # type: ignore[arg-type]
 	except StoredValueError as error:
 		problems.append(FieldProblem("parameters", error.code))
+	if CROSS_CHECK in parameters:
+		declared = parameters.pop(CROSS_CHECK)
+		if declared is not True:
+			problems.append(FieldProblem("parameters", "cross_check_invalid"))
+		elif not fields.get("prompt_template"):
+			problems.append(FieldProblem("parameters", "cross_check_without_model_step"))
 	checks: tuple[str, ...] = ()
 	try:
 		checks = parse_checks(fields.get("checks"))  # type: ignore[arg-type]

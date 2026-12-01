@@ -26,9 +26,13 @@ whether the rule proposes the right result; nothing in `shadow` is executed or s
 A rule whose action is a fallback (`RuleEvaluation.fallback`) is at best a proposal, in every mode: where it would
 be certain, it is a proposal with the reason `fallback_proposal_only`, in `shadow` as well, so that it never counts
 as certain anywhere. In the mode `proposal` it reads as any rule in that mode. That it yields to every other rule
-that matches or could match is decided before the outcome (`evaluation.py`)."""
+that matches or could match is decided before the outcome (`evaluation.py`).
 
-from collections.abc import Iterable
+A proposal of a deterministic rule that a cross-check confirms (`confirmed_by`) is judged again as if the cross-check
+rule had given the mode: the mode of the deterministic rule and the cap that its action is a fallback no longer
+apply, every check, every unknown fact and the master switch still do."""
+
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
@@ -57,7 +61,7 @@ class RuleEvaluation:
 	"""What the engine learned about one rule for one case: its state and mode, whether its conditions matched,
 	which facts it read were unknown, whether unknown conditions are supported by what is known, the results of its
 	checks with the names of those that only decide whether a person confirms, and the answer of its model step if
-	it has one, and whether its action is a fallback. Without being told otherwise, unknown conditions count as
+	it has one, whether its action is a fallback and whether its model step is a cross-check. Without being told otherwise, unknown conditions count as
 	supported."""
 
 	rule: RuleRef
@@ -71,6 +75,7 @@ class RuleEvaluation:
 	supported: bool = True
 	confirmation_checks: frozenset[str] = frozenset()
 	fallback: bool = False
+	cross_check: bool = False
 
 	def __post_init__(self) -> None:
 		object.__setattr__(self, "state", RuleState(self.state))
@@ -81,6 +86,24 @@ class RuleEvaluation:
 		object.__setattr__(self, "confirmation_checks", frozenset(self.confirmation_checks))
 		if self.model_answer is not None:
 			object.__setattr__(self, "model_answer", ModelAnswer(self.model_answer))
+
+
+@dataclass(frozen=True)
+class Proposed:
+	"""What the deterministic rules left for a case as a proposal: the rule, the action of the rule, the preview its
+	action built and the reasons the verdict gave. It is what a fact provider is given for the question of a
+	cross-check (`FactProvider.with_proposal`)."""
+
+	rule: RuleRef
+	action: str
+	preview: Mapping[str, object]
+	reasons: tuple[Reason, ...] = ()
+
+
+def confirmed_by(evaluation: RuleEvaluation, mode: Mode) -> RuleEvaluation:
+	"""The evaluation of the rule of a proposal that a cross-check in `mode` confirmed: the same, in that mode and
+	without the cap of a fallback."""
+	return replace(evaluation, mode=mode, fallback=False)
 
 
 @dataclass(frozen=True)

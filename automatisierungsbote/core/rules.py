@@ -59,11 +59,15 @@ def _is_version(value: object) -> bool:
 @dataclass(frozen=True)
 class ModelStep:
 	"""The one model step of a rule: the prompt template and its version, and the name the valid answer takes as a
-	fact (see `questions.answer_fact_types`), which conditions, the action and the checks read like any other."""
+	fact (see `questions.answer_fact_types`), which conditions, the action and the checks read like any other.
+
+	A step that is a `cross_check` is asked when the deterministic rules left a proposal for the case, to confirm
+	it (`evaluation.py`); its answer then adds the fact `confirms_proposal_key(answer_as)` as well."""
 
 	template: str
 	template_version: int
 	answer_as: str
+	cross_check: bool = False
 
 	def __post_init__(self) -> None:
 		if (
@@ -74,6 +78,8 @@ class ModelStep:
 			raise InvalidRule(
 				("a model step names a template, its version from 1 up and the name of its answer",)
 			)
+		if not isinstance(self.cross_check, bool):
+			raise InvalidRule(("a model step is a cross-check or it is not",))
 
 
 @dataclass(frozen=True)
@@ -127,6 +133,11 @@ class Rule:
 		"""The key, version and hash a decision records."""
 		return RuleRef(self.key, self.version, rule_hash(self))
 
+	@property
+	def cross_check(self) -> bool:
+		"""Whether the rule is a cross-check of the proposals of the deterministic rules."""
+		return self.model_step is not None and self.model_step.cross_check
+
 
 def _structure_problems(conditions: object) -> list[str]:
 	"""Whether conditions are built of groups and rows with canonical values, so that the rule has a hash; whether
@@ -164,6 +175,7 @@ def content(rule: Rule) -> dict[str, object]:
 			"template": rule.model_step.template,
 			"template_version": rule.model_step.template_version,
 			"answer_as": rule.model_step.answer_as,
+			**({"cross_check": True} if rule.model_step.cross_check else {}),
 		},
 	}
 
@@ -191,9 +203,19 @@ def amend(rule: Rule, **changes: object) -> Rule:
 	return dataclasses.replace(rule, version=rule.version + 1, **changes)  # type: ignore[arg-type]
 
 
+CONFIRMS = "confirms_proposal"
+"""The suffix of the fact a cross-check's answer adds: whether it confirms the proposal of the deterministic rules."""
+
+
+def confirms_key(answer_as: str) -> str:
+	"""The key of the fact that says whether the answer of a cross-check confirms the proposal."""
+	return f"{answer_as}.{CONFIRMS}"
+
+
 def answer_facts(step: ModelStep | None, registry: Registry, trigger: str) -> dict[str, FactType]:
 	"""The facts a valid answer of a model step adds, with their types; empty without a step, for a template that is
-	not declared or declares no answer, and when the answer would take the name of a fact the trigger declares."""
+	not declared or declares no answer, and when the answer would take the name of a fact the trigger declares. A
+	cross-check adds whether its answer confirms the proposal (`confirms_key`), a boolean."""
 	if step is None:
 		return {}
 	try:
@@ -203,6 +225,8 @@ def answer_facts(step: ModelStep | None, registry: Registry, trigger: str) -> di
 	if template.answer is None:
 		return {}
 	added = answer_fact_types(template.answer, step.answer_as)
+	if step.cross_check:
+		added = added | {confirms_key(step.answer_as): FactType.BOOLEAN}
 	return {} if added.keys() & registry.fact_types(trigger).keys() else added
 
 
@@ -260,6 +284,11 @@ def validate_rule(rule: Rule, registry: Registry) -> CompiledConditions:
 	return compiled
 
 
+def _confirms_proposals(registry: Registry, trigger: str) -> bool:
+	comparer = registry.comparer_for(trigger)
+	return comparer is not None and comparer.same_booking is not None
+
+
 def _model_step_problems(
 	rule: Rule, registry: Registry, fact_types: Mapping[str, object]
 ) -> list[RuleProblem]:
@@ -269,6 +298,14 @@ def _model_step_problems(
 	except RegistryError as error:
 		return [RuleProblem("template_unknown", str(error), step.template)]
 	problems = []
+	if step.cross_check and not _confirms_proposals(registry, rule.trigger):
+		problems.append(
+			RuleProblem(
+				"cross_check_unsupported",
+				f"no comparer of the trigger {rule.trigger!r} tells whether a preview books what another books",
+				rule.trigger,
+			)
+		)
 	if template.version != step.template_version:
 		problems.append(
 			RuleProblem(

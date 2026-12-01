@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 5e5a7045e5e3546d9daaa0fad471ea9e5f8c961261ace95fe1cd6794f9e1c67a -->
+<!-- translated from docs/en/model-steps.md sha256 22cdec4983788ee759cc0fb380f00c1a773ef9cb7a2480680d6721688192dc07 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -74,12 +74,24 @@ Die Entscheidung behält in beiden Fällen den Text, der zurückkam, als Rohantw
 
 Im Auftrag der Auswertung, nach den Bedingungen jeder freigegebenen Regel:
 
-- Eine Regel mit Modellschritt tritt hinter jede Regel ohne Modellschritt zurück, deren Bedingungen zutreffen: Sie nimmt an dem Fall nicht teil, und die Entscheidung nennt sie mit dem Grund `model_step_yields`. Eine Regel mit Modellschritt ist also ein Rückfall für das, was keine deterministische Regel nimmt.
+- Eine Regel mit Modellschritt tritt hinter jede Regel ohne Modellschritt zurück, deren Bedingungen zutreffen: Sie nimmt an dem Fall nicht teil, und die Entscheidung nennt sie mit dem Grund `model_step_yields`. Eine Regel mit Modellschritt ist also ein Rückfall für das, was keine deterministische Regel nimmt. Eine Regel, die als Gegenprobe erklärt ist, tritt nicht zurück, wenn die deterministischen Regeln nur vorschlagen; siehe [Gegenprobe zu einem Vorschlag](#gegenprobe-zu-einem-vorschlag).
 - Das Modell wird für genau eine Regel mit Modellschritt gefragt: die, deren Bedingungen auf bekannten Fakten zutreffen, oder, wenn keine zutrifft, die, deren Bedingungen nur deshalb unbekannt sind, weil sie die Fakten prüfen, die ihre Antwort hinzufügt. Es wird nie für eine Regel gefragt, die nicht zutrifft, nicht, wenn mehrere Regeln zutreffen, und nicht noch einmal für eine Entscheidung: Es wird einmal je Lesung und je Modell gefragt ([Lesungen und ein zweites Modell](#lesungen-und-ein-zweites-modell)). Ein Auftrag für eine Auswertung, die schon eine Entscheidung hat, hält nichts fest und fragt nichts.
 - Es wird nicht gefragt, wenn die Einstellungen des Unternehmens keine Modellschritte erlauben, und nicht, solange ein Fakt, den die Vorlage verlangt, unbekannt oder leer ist.
 - Es wird auch im Modus Schatten gefragt, weil Schattenentscheidungen messen, was eine Regel mit ihrem Modellschritt tun würde.
 
 Mit einer gültigen Antwort werden die Bedingungen einer Regel, die die Antwort prüfen, noch einmal ausgewertet; dann baut die Aktion ihre Vorschau, und die Prüfungen laufen. Ohne gültige Antwort ist der Fall höchstens ein Vorschlag mit dem Grund, oder ein Kandidat, wenn die Bedingungen die Antwort prüfen.
+
+## Gegenprobe zu einem Vorschlag
+
+Eine Regel mit Modellschritt tritt hinter eine zutreffende deterministische Regel zurück, würde also für einen Fall, zu dem die deterministischen Regeln schon etwas vorschlagen, von selbst nie gefragt. Eine Regel kann stattdessen als **Gegenprobe** erklärt werden: Sie wird gefragt, wenn das Ergebnis der deterministischen Regeln für den Fall ein Vorschlag ist, und bestätigt ihn, wenn ihre gesicherte Antwort zur selben Buchung führt.
+
+**Erklären.** Die Parameter der Regel enthalten `"cross_check": true`, neben den Parametern ihrer Aktion (Parameter, oder Parameter bearbeiten unter Weitere Parameter). Dafür braucht es kein eigenes Feld; der Parameter gehört zum Inhalt der Version, eine Änderung ist also eine neue Version, und er wird der Aktion nicht übergeben. Nur eine Regel mit Modellschritt kann eine Gegenprobe sein, der Wert ist true oder der Parameter fehlt, und der Auslöser muss einen Vergleicher haben, der sagen kann, ob zwei Vorschauen dasselbe buchen (`Comparer.same_booking`; der Vergleicher des Buchhaltungspakets kann es); sonst wird die Regel beim Speichern oder Freigeben abgelehnt. Das Formular und das Regelblatt sagen, dass die Regel eine Gegenprobe ist.
+
+**Wie gefragt wird.** Siehe die [Reihenfolge der Auswertung](engine.md#die-reihenfolge-der-auswertung-mit-einer-gegenprobe). Für einen Fall wird höchstens eine Gegenprobe gefragt, und nie für einen Fall, den eine deterministische Regel ausführt oder mehreren Regeln überlässt. Die Faktenlieferanten, die einen Vorschlag nehmen (`FactProvider.with_proposal`), geben ihre Fakten mit ihm noch einmal: Bei einer Bankzeile ist der Vorschlag der Regeln der letzte Kandidat (`rule_engine_proposal`) der Liste, die die Frage sendet ([Buchhaltungspaket](accounting.md#kandidaten-für-einen-modellschritt)).
+
+**Was bestätigt.** Die Antwort muss gesichert sein, und die Vorschau, die die Aktion der Gegenprobe-Regel aus ihr baut, muss buchen, was der Vorschlag bucht. Für die Aktion `bank.candidate_choice` ist das der Fall, wenn die Antwort den Vorschlags-Kandidaten selbst nennt oder einen Kandidaten, dessen Buchung im Wesentlichen dieselbe ist wie die des Vorschlags: Eine Zahlung einer Rechnung und eine Zahlung an ihre Partei, die genau dieser Rechnung zugeordnet ist, sind dieselbe Buchung, wenn Konten, Beträge, Partei, Zuordnungen und Buchungsdatum gleich sind. Keine Wahl, ein anderer Kandidat, eine Antwort, die keine ist, und ein Modell, das nicht gefragt wird, bestätigen nicht. Ein Fakt sagt einer Bedingung, ob die Antwort bestätigt hat: `<Antwort als>.confirms_proposal`.
+
+**Was folgt.** Bestätigt, wird der Fall im Modus der Gegenprobe-Regel behandelt: Automatisch führt den Vorschlag aus (jede Prüfung des Vorschlags muss bestehen, und die Schwelle der Gegenprobe-Regel zur Zeit der Ausführung muss erfüllt sein, sonst wird der Fall als Schatten entschieden); Schatten hält eine Schattenentscheidung der Gegenprobe-Regel fest, die der Schattenvergleich misst und die Schwelle der Gegenprobe-Regel zählt, je Regelversion, Version der Vorlage und Menge der Modelle; Vorschlag lässt den Vorschlag einen Vorschlag sein, mit `proposal_confirmed` markiert. Nicht bestätigt, bleibt der Vorschlag, wie er war, mit dem Grund `cross_check_not_confirmed` und warum. Eine Entscheidung im Modus Schatten wird nicht als Vorschlag gezeigt; solange eine Gegenprobe im Schatten gemessen wird, werden die Vorschläge, die sie bestätigt, also als Schattenentscheidungen festgehalten.
 
 ## Lesungen und ein zweites Modell
 
@@ -122,6 +134,8 @@ Die kanonische Form der Entscheidung enthält außerdem die Art der Frage mit ih
 
 Die kanonische Form enthält jede Lesung, die gefragt wurde, als Liste, `readings`, in der Reihenfolge, in der gefragt wurde: den Namen der Lesung, das Modell nach Titel und Modellkennung, die Dauer, ob sie eine gültige Antwort war oder den Grund, warum sie keine war, die Rohantwort und bei einem toleranten Datensatz die Reparaturen. Es gibt keine Kindtabelle; das Formular der Entscheidung zeigt die Liste als Tabelle. Eine Lesung, die gefragt wurde und scheiterte, wird auch festgehalten, eine, die nicht gefragt wurde, weil eine frühere scheiterte, nicht.
 
+Die kanonische Form einer Entscheidung, deren Vorschlag gegengeprüft wurde, enthält außerdem einen Abschnitt `cross_check`: die Regel des Vorschlags und die Gründe, mit denen sie ihn hinterließ, die Gegenprobe-Regel, ob sie den Vorschlag bestätigt hat, und die Vorschau, die ihre Aktion aus der Antwort baute. Die Vorschau der Entscheidung ist die des Vorschlags, und die Lesungen oben sind die der Gegenprobe.
+
 Die gespeicherte Antwort ist maßgeblich und wird nie noch einmal erfragt. Eine Auswertung desselben Dokuments, die auf eine Entscheidung folgt, etwa Erneut auswerten und die Auswertung nach einem Wechsel des Modus, nimmt eine Lesung dieser Entscheidung noch einmal, liest ihren gespeicherten Text, statt zu fragen, wenn die Vorlage, ihre Version, die gesendeten Fakten, das Modell und der Name der Lesung dieselben sind und die Lesung eine gültige Antwort war oder als keine gelesen wurde; eine Lesung, die aus einem Grund scheiterte, der vergehen kann, etwa einer Zeitüberschreitung, wird noch einmal gefragt. Bestätigen führt die Prüfungen noch einmal auf den gespeicherten Fakten mit der gespeicherten Antwort aus; Ändern baut die Aktion neu aus den gespeicherten Fakten mit den eigenen Werten der Person; keines von beiden fragt das Modell. Eine neue Antwort braucht eine neue Auswertung, also eine neue Entscheidung.
 
 ## Automatische Ausführung
@@ -161,6 +175,8 @@ Eine Entscheidung ohne gültige Antwort nennt den Grund `model_no_answer` und ei
 | `model_call_failed` | der Adapter selbst ist fehlgeschlagen |
 | `model_answer_invalid` | die Antwort ist keine gültige Antwort; das Detail nennt das Problem |
 | `readings_disagree` | die Lesungen sichern die Antwort nicht; das Detail nennt die Lesungen und die Felder, in denen sie sich unterscheiden |
+
+Eine Gegenprobe fügt `cross_check_not_confirmed` hinzu, wenn sie den Vorschlag nicht bestätigt hat, mit der Einzelheit `no_answer`, `differs` oder `conditions`, `proposal_confirmed`, wenn sie ihn bestätigt hat, und `cross_check_yields` für eine Gegenprobe, die nicht gefragt wurde, weil eine andere gefragt wurde.
 
 ## Wie ein Paket eine Vorlage hinzufügt
 

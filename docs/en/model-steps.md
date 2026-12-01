@@ -73,12 +73,24 @@ The decision keeps the text that came back in either case, as the raw answer.
 
 In the evaluation job, after the conditions of every released rule:
 
-- A rule with a model step yields to every rule without one whose conditions match: it takes no part in the case, and the decision names it with the reason `model_step_yields`. So a rule with a model step is a fallback for what no deterministic rule takes.
+- A rule with a model step yields to every rule without one whose conditions match: it takes no part in the case, and the decision names it with the reason `model_step_yields`. So a rule with a model step is a fallback for what no deterministic rule takes. A rule declared a cross-check does not yield when the deterministic rules only propose; see [Cross-check of a proposal](#cross-check-of-a-proposal).
 - The model is asked for exactly one rule with a model step: the one whose conditions match on known facts, or, when none matches, the one whose conditions are unknown only because they test the facts its answer adds. It is never asked for a rule that does not match, when several rules match, or again for one decision: it is asked once for each reading and each model ([Readings and a second model](#readings-and-a-second-model)). A job for an evaluation that has a decision already records nothing and asks nothing.
 - It is not asked when the settings of the company do not allow model steps, nor while a fact the template requires is unknown or empty.
 - It is asked in the mode Shadow too, because shadow decisions measure what a rule with its model step would do.
 
 With a valid answer the conditions of a rule that test the answer are evaluated again; then the action builds its preview and the checks run. Without a valid answer the case is at most a proposal with the reason, or a candidate when the conditions test the answer.
+
+## Cross-check of a proposal
+
+A rule with a model step yields to a deterministic rule that matches, so on its own it would never be asked about a case the deterministic rules already propose something for. A rule can instead be declared a **cross-check**: it is asked when the result of the deterministic rules for the case is a proposal, and confirms it when its settled answer leads to the same booking.
+
+**Declaring it.** The parameters of the rule hold `"cross_check": true`, next to the parameters of its action (Parameters, or Edit Parameters under Other Parameters). It needs no field of its own; it is part of the content of the version, so a change is a new version, and it is not handed to the action. Only a rule with a model step can be a cross-check, the value is true or the parameter is absent, and the trigger must have a comparer that can tell whether two previews book the same (`Comparer.same_booking`; the comparer of the accounting pack can); otherwise the rule is refused when it is saved or released. The form and the rule sheet say that the rule is a cross-check.
+
+**How it is asked.** See the [order of evaluation](engine.md#the-order-of-evaluation-with-a-cross-check). At most one cross-check is asked for a case, and never for a case a deterministic rule executes or leaves to several rules. The fact providers that take a proposal (`FactProvider.with_proposal`) give their facts again with it: for a bank row the proposal of the rules is the last candidate (`rule_engine_proposal`) of the list the question sends ([Accounting pack](accounting.md#candidates-for-a-model-step)).
+
+**What confirms.** The answer must be settled, and the preview that the action of the cross-check rule builds from it must book what the proposal books. For the action `bank.candidate_choice` that is the case when the answer names the proposal candidate itself, or a candidate whose booking is the same in substance as the proposal's: a payment of an invoice and a payment to its party that allocates exactly to that invoice are the same booking, accounts, amounts, party, allocations and posting date being equal. None, another candidate, an answer that is no answer and a model that is not asked do not confirm. A fact tells a condition whether the answer confirmed, `<answer as>.confirms_proposal`.
+
+**What follows.** Confirmed, the case is handled in the mode of the cross-check rule: Automatic executes the proposal (every check of the proposal must pass, and the execution-time gate of the cross-check rule must be met, otherwise the case is decided as Shadow); Shadow records a shadow decision of the cross-check rule, which the shadow comparison measures and the gate of the cross-check rule counts, per rule version, template version and set of models; Proposal leaves the proposal a proposal, marked `proposal_confirmed`. Not confirmed, the proposal stays as it was with the reason `cross_check_not_confirmed` and why. A decision in the mode Shadow is not shown as a proposal, so while a cross-check is measured in Shadow the proposals it confirms are recorded as shadow decisions.
 
 ## Readings and a second model
 
@@ -121,6 +133,8 @@ The canonical form of the decision also holds the kind of the question with its 
 
 The canonical form holds every reading that was asked as a list, `readings`, in the order they were asked: the name of the reading, the model by title and model id, the duration, whether it was a valid answer or the reason it was none, the raw answer, and for a tolerant record the repairs. There is no child table; the form of the decision shows the list as a table. A reading that was asked and failed is recorded too, and a reading that was not asked, because an earlier one failed, is not.
 
+The canonical form of a decision whose proposal was cross-checked holds a section `cross_check` as well: the rule of the proposal and the reasons it left it with, the cross-check rule, whether it confirmed the proposal and the preview its action built from the answer. The preview of the decision is that of the proposal, and the readings above are those of the cross-check.
+
 The stored answer is authoritative and is never asked again. An evaluation of the same document that follows a decision, such as Evaluate Again and the evaluation after a change of mode, uses a reading of that decision again, reading its stored text, instead of asking, when the template, its version, the facts sent, the model and the name of the reading are the same and the reading was a valid answer or was read as none; a reading that failed for a reason that may pass, such as a timeout, is asked again. Confirm runs the checks again on the stored facts with the stored answer; Change builds the action anew from the stored facts with the person's own values; neither asks the model. A new answer needs a new evaluation, which is a new decision.
 
 ## Automatic execution
@@ -160,6 +174,8 @@ A decision without a valid answer names the reason `model_no_answer` and one of 
 | `model_call_failed` | the adapter itself failed |
 | `model_answer_invalid` | the answer is no valid answer; the detail names the problem |
 | `readings_disagree` | the readings do not settle the answer; the detail names the readings and the fields that differ |
+
+A cross-check adds `cross_check_not_confirmed` when it did not confirm the proposal, with the detail `no_answer`, `differs` or `conditions`, `proposal_confirmed` when it did, and `cross_check_yields` for a cross-check that was not asked because another one was.
 
 ## How a pack adds a template
 

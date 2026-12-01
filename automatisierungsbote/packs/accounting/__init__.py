@@ -7,7 +7,14 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from automatisierungsbote.core.registry import Action, Comparer, FactProvider, Registry, Remedy, Trigger
-from automatisierungsbote.packs.accounting import candidates_site, choice_template, labels, site, views
+from automatisierungsbote.packs.accounting import (
+	candidates_site,
+	choice_template,
+	comparison,
+	labels,
+	site,
+	views,
+)
 from automatisierungsbote.packs.accounting.actions import DECLARED
 from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.candidates import CANDIDATE_FACTS
@@ -69,7 +76,14 @@ def register(registry: Registry) -> None:
 		FactProvider("bank.transaction", (TRIGGER,), FACTS, site.provide, observe=site.observe), pack=NAME
 	)
 	registry.declare(
-		FactProvider("bank.candidates", (TRIGGER,), CANDIDATE_FACTS, candidates_site.provide), pack=NAME
+		FactProvider(
+			"bank.candidates",
+			(TRIGGER,),
+			CANDIDATE_FACTS,
+			candidates_site.provide,
+			with_proposal=candidates_site.provide_with_proposal,
+		),
+		pack=NAME,
 	)
 	for action in DECLARED:
 		registry.declare(
@@ -99,6 +113,7 @@ def register(registry: Registry) -> None:
 			explain=views.explain_comparison,
 			describe=site.describe_compared,
 			suggest=site.suggest,
+			same_booking=comparison.same_booking,
 		),
 		pack=NAME,
 	)

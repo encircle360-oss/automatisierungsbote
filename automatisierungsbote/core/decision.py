@@ -6,6 +6,9 @@ checks with their reasons, the outcome and mode, the preview of the action, and 
 happened. Its canonical form (`canonical_json`) is what is stored; `duplicate_key` is unique per subject and
 generation, so one evaluation can never be recorded twice.
 
+A decision of a case whose proposal was cross-checked also records both rules (`CrossCheck`); its canonical form has
+that section only then.
+
 A decision has an origin. The engine makes a decision of a rule; a decision a person took (`Decision.by_hand`)
 records the document a person posted or assigned by hand, outside the rules: it rests on no rule, asks no model,
 runs no check, executes nothing, and its preview holds what the person did and was shown. Its canonical form names
@@ -220,6 +223,48 @@ def _frozen(label: str, value: object) -> object:
 		raise InvalidDecision(f"{label} have no canonical form: {error}") from None
 
 
+@dataclass(frozen=True)
+class CrossCheck:
+	"""The two rules of a case whose proposal was cross-checked: the deterministic rule whose proposal it was, with the
+	reasons it left it with, and the cross-check rule that was asked, whether its answer confirmed the proposal, and
+	the preview its action built from the answer, if it built one. The readings of the cross-check are the model
+	call of the decision; the preview of the proposal is its preview."""
+
+	proposal: RuleRef
+	check: RuleRef
+	confirmed: bool
+	proposal_reasons: tuple[Reason, ...] = ()
+	check_preview: Mapping[str, object] | None = field(default=None, repr=False)
+
+	def __post_init__(self) -> None:
+		if not isinstance(self.proposal, RuleRef) or not isinstance(self.check, RuleRef):
+			raise InvalidDecision("a cross-check names the rule of the proposal and the rule that checked it")
+		if not isinstance(self.confirmed, bool):
+			raise InvalidDecision("a cross-check says whether it confirmed the proposal")
+		reasons = self.proposal_reasons
+		if not isinstance(reasons, tuple) or not all(isinstance(item, Reason) for item in reasons):
+			raise InvalidDecision("the reasons of a proposal are a tuple of Reason")
+		if self.check_preview is not None:
+			object.__setattr__(
+				self, "check_preview", _frozen("the preview of a cross-check", self.check_preview)
+			)
+
+	def content(self) -> dict[str, object]:
+		return {
+			"proposal": {
+				"key": self.proposal.key,
+				"version": self.proposal.version,
+				"hash": self.proposal.hash,
+			},
+			"check": {"key": self.check.key, "version": self.check.version, "hash": self.check.hash},
+			"confirmed": self.confirmed,
+			"proposal_reasons": [
+				{"code": item.code, "detail": item.detail} for item in self.proposal_reasons
+			],
+			"check_preview": self.check_preview,
+		}
+
+
 @dataclass(frozen=True, repr=False)
 class Decision:
 	subject: Subject
@@ -234,6 +279,7 @@ class Decision:
 	preview: Mapping[str, object] | None = None
 	model_call: ModelCall | None = None
 	origin: Origin = Origin.RULE
+	cross_check: CrossCheck | None = None
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.subject, Subject) or not _count(self.generation, 1):
@@ -254,6 +300,8 @@ class Decision:
 			object.__setattr__(self, "preview", _frozen("the preview", self.preview))
 		if self.model_call is not None and not isinstance(self.model_call, ModelCall):
 			raise InvalidDecision("the model call of a decision is not a model call")
+		if self.cross_check is not None and not isinstance(self.cross_check, CrossCheck):
+			raise InvalidDecision("the cross-check of a decision is not a cross-check")
 		object.__setattr__(self, "origin", Origin(self.origin))
 		if self.origin == Origin.PERSON and (
 			self.outcome != Outcome.NONE
@@ -261,6 +309,7 @@ class Decision:
 			or self.rules
 			or self.checks
 			or self.model_call is not None
+			or self.cross_check is not None
 			or self.preview is None
 			or not self.reasons
 			or self.reasons[0].code != BY_HAND
@@ -281,6 +330,7 @@ class Decision:
 		checks: tuple[CheckResult, ...] = (),
 		preview: Mapping[str, object] | None = None,
 		model_call: ModelCall | None = None,
+		cross_check: CrossCheck | None = None,
 	) -> Decision:
 		"""The decision that records a verdict with what the verdict rests on."""
 		return cls(
@@ -295,6 +345,7 @@ class Decision:
 			reasons=verdict.reasons,
 			preview=preview,
 			model_call=model_call,
+			cross_check=cross_check,
 		)
 
 	@classmethod
@@ -332,41 +383,46 @@ class Decision:
 		"""The decision as plain data, for its canonical form."""
 		call = self.model_call
 		origin = {"origin": str(self.origin)} if self.origin == Origin.PERSON else {}
-		return origin | {
-			"format": DECISION_FORMAT,
-			"subject": {"document_type": self.subject.document_type, "name": self.subject.name},
-			"generation": self.generation,
-			"outcome": str(self.outcome),
-			"mode": str(self.mode),
-			"execute": self.execute,
-			"rules": [{"key": ref.key, "version": ref.version, "hash": ref.hash} for ref in self.rules],
-			"facts": self.facts,
-			"checks": [
-				{
-					"check": item.check,
-					"passed": item.passed,
-					"code": item.reason.code,
-					"detail": item.reason.detail,
-				}
-				for item in self.checks
-			],
-			"reasons": [{"code": item.code, "detail": item.detail} for item in self.reasons],
-			"preview": self.preview,
-			"model_call": None
-			if call is None
-			else {
-				"template": call.template,
-				"template_version": call.template_version,
-				"model": call.model,
-				"facts_sent": call.facts_sent,
-				"raw_answer": call.raw_answer,
-				"answer": str(call.answer),
-				"duration_ms": call.duration_ms,
-				"question": call.question,
-				"answer_facts": call.answer_facts,
-				"readings": [reading.content() for reading in call.readings],
-			},
-		}
+		crossed = {} if self.cross_check is None else {"cross_check": self.cross_check.content()}
+		return (
+			origin
+			| crossed
+			| {
+				"format": DECISION_FORMAT,
+				"subject": {"document_type": self.subject.document_type, "name": self.subject.name},
+				"generation": self.generation,
+				"outcome": str(self.outcome),
+				"mode": str(self.mode),
+				"execute": self.execute,
+				"rules": [{"key": ref.key, "version": ref.version, "hash": ref.hash} for ref in self.rules],
+				"facts": self.facts,
+				"checks": [
+					{
+						"check": item.check,
+						"passed": item.passed,
+						"code": item.reason.code,
+						"detail": item.reason.detail,
+					}
+					for item in self.checks
+				],
+				"reasons": [{"code": item.code, "detail": item.detail} for item in self.reasons],
+				"preview": self.preview,
+				"model_call": None
+				if call is None
+				else {
+					"template": call.template,
+					"template_version": call.template_version,
+					"model": call.model,
+					"facts_sent": call.facts_sent,
+					"raw_answer": call.raw_answer,
+					"answer": str(call.answer),
+					"duration_ms": call.duration_ms,
+					"question": call.question,
+					"answer_facts": call.answer_facts,
+					"readings": [reading.content() for reading in call.readings],
+				},
+			}
+		)
 
 	def canonical_json(self) -> str:
 		"""The canonical JSON of the decision, as it is stored."""
@@ -394,6 +450,8 @@ class Decision:
 		if self.model_call is not None:
 			fields["model_step"] = f"{self.model_call.template}@{self.model_call.template_version}"
 			fields["model_answer"] = str(self.model_call.answer)
+		if self.cross_check is not None:
+			fields["cross_check"] = "confirmed" if self.cross_check.confirmed else "not_confirmed"
 		return fields
 
 	def __repr__(self) -> str:

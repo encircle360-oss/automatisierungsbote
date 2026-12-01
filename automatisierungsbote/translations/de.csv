@@ -1317,3 +1317,11 @@ Readings,Lesungen
 Repairs,Reparaturen
 "The rule is Automatic, but its models ({detail}) have no shadow record that meets the hit-rate gate yet: nothing was executed, and the case counts as a shadow decision for them.","Die Regel ist Automatisch, aber für ihre Modelle ({detail}) liegt noch kein Schattenprotokoll vor, das die Trefferquoten-Schwelle erfüllt: Nichts wurde ausgeführt, und der Fall zählt für sie als Schattenentscheidung."
 Held for Models,Gehalten für Modelle
+The parameter cross_check is either true or not there.,Der Parameter cross_check ist entweder true oder nicht vorhanden.
+Only a rule with a model step can be a cross-check.,Nur eine Regel mit Modellschritt kann eine Gegenprobe sein.
+"The trigger {0} has no comparer that tells whether two proposals book the same, so no rule on it can be a cross-check.","Der Auslöser {0} hat keinen Vergleicher, der sagt, ob zwei Vorschläge dasselbe buchen, daher kann keine Regel darauf eine Gegenprobe sein."
+The cross-check {detail} yields to another cross-check that was asked.,"Die Gegenprobe {detail} tritt hinter eine andere Gegenprobe zurück, die gefragt wurde."
+The cross-check {detail} confirmed the proposal of the rules: the case is handled in the mode of the cross-check.,Die Gegenprobe {detail} hat den Vorschlag der Regeln bestätigt: Der Fall wird im Modus der Gegenprobe behandelt.
+"The cross-check did not confirm the proposal ({detail}), which stays as it was.","Die Gegenprobe hat den Vorschlag nicht bestätigt ({detail}); er bleibt, wie er war."
+Cross-Check,Gegenprobe
+"This rule is a cross-check: it is asked when the deterministic rules only propose, and confirms the proposal when its answer books the same.","Diese Regel ist eine Gegenprobe: Sie wird gefragt, wenn die deterministischen Regeln nur vorschlagen, und bestätigt den Vorschlag, wenn ihre Antwort dasselbe bucht."

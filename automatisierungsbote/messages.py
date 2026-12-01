@@ -9,6 +9,8 @@ FIELD_PROBLEMS = {
 	"name_invalid": "{0}: {1} is not a plain name of lower case words joined by _ and by dots.",
 	"version_invalid": "The version of a rule is a whole number from 1 up.",
 	"parameters_invalid": "The parameters are not a JSON object whose numbers are exact.",
+	"cross_check_invalid": "The parameter cross_check is either true or not there.",
+	"cross_check_without_model_step": "Only a rule with a model step can be a cross-check.",
 	"checks_invalid": "Additional Checks: {1} is not a plain name, or it is named twice.",
 	"model_step_incomplete": "A model step needs its prompt template, the version of the template and the name "
 	"of its answer.",
@@ -119,6 +121,8 @@ RELEASE_PROBLEMS = {
 	"template_fact_unknown": "The prompt template sends the fact {0}, which the trigger does not declare.",
 	"template_without_answer": "The prompt template {0} declares no answer, so no rule can ask it.",
 	"choice_parameter_invalid": "The parameter {0} is not a list of the values the model may choose from.",
+	"cross_check_unsupported": "The trigger {0} has no comparer that tells whether two proposals book the same, so "
+	"no rule on it can be a cross-check.",
 	"answer_as_taken": "The answer cannot take the name {0}, because the trigger declares a fact of that name.",
 	"conditions_empty": "A rule needs at least one group of conditions.",
 	"group_empty": "Condition group {0} has no rows.",

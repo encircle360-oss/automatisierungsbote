@@ -16,6 +16,19 @@ const STATE_COLOURS = { Draft: "red", Released: "green", Suspended: "orange", Re
 
 const MODEL_STEP = ["prompt_template", "template_version", "answer_as"];
 
+// A rule whose parameters say "cross_check": true asks its model about the proposal of the deterministic rules.
+function cross_check_note(frm) {
+	let declared = false;
+	try {
+		declared = Boolean(frm.doc.prompt_template) && JSON.parse(frm.doc.parameters || "{}").cross_check === true;
+	} catch (error) {
+		declared = false;
+	}
+	return declared
+		? __("This rule is a cross-check: it is asked when the deterministic rules only propose, and confirms the proposal when its answer books the same.")
+		: "";
+}
+
 function show_model_step(frm) {
 	const options = frm.rule_options;
 	if (!options) {
@@ -29,7 +42,7 @@ function show_model_step(frm) {
 	frm.set_df_property(
 		"model_step_section",
 		"description",
-		options.model_steps ? "" : __("The settings of the company do not allow model steps.")
+		options.model_steps ? cross_check_note(frm) : __("The settings of the company do not allow model steps.")
 	);
 	const template = options.templates.find((item) => item.value === frm.doc.prompt_template);
 	frm.set_df_property(
@@ -915,6 +928,7 @@ frappe.ui.form.on("Automation Rule", {
 		show_parameters(frm);
 	},
 	parameters(frm) {
+		show_model_step(frm);
 		show_parameters_later(frm);
 	},
 	company(frm) {
