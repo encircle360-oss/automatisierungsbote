@@ -264,7 +264,7 @@ The fact provider `documents.document` (`document_facts.py`, `chain_site.py`) gi
 | `einvoice_only` | Whether the bundle is an e-invoice and nothing else ([below](#an-e-invoice-alone)). |
 | `einvoice_is_data` | Whether the e-invoice of the bundle is the data: an e-invoice alone, or the e-invoice that the PDF which is read carries and that passes its checks. |
 | `einvoice_text_differs` | What the text layer of such a PDF contradicts of its e-invoice: `number`, `total_gross`, or both. |
-| `company_master_data` | The master data of the company the model is told of: its name, VAT ID, addresses and own bank accounts, and the other companies of the site as the group. |
+| `company_master_data` | The master data of the company the model is told of: its name, VAT ID, addresses and own bank accounts, and the other companies of its group: those under the same top parent company in ERPNext's tree of companies. The other companies of a site are not its group by being there, and a company without a parent and without children has none. |
 
 A PDF without a text layer is not asked: it stays with a person. `chain_site.file_bytes` returns the bytes of a File for the template that reads the pages, and only for a user who may read the File or for the acting user of the company whose intake holds it, a waiting entry of the upload queue included (`engine_reads`): a file of the intake is private and belongs to whoever put it there, by the upload, the file manager or a patch, while the engine reads it as the acting user. A file outside the intake, in To Clarify, attached to a record or in the intake of a company the user does not act for is read only with the user's own right to read it.
 
