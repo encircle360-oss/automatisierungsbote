@@ -119,6 +119,7 @@ testpaths = [
     "automatisierungsbote/tests/test_accounting_suggestions.py",
     "automatisierungsbote/tests/test_accounting_fixed.py",
     "automatisierungsbote/tests/test_accounting_history.py",
+    "automatisierungsbote/tests/test_accounting_candidates.py",
     "automatisierungsbote/tests/test_accounting_docs.py",
     "automatisierungsbote/tests/test_accounting_registry.py",
     "automatisierungsbote/tests/test_layout.py",
@@ -146,7 +147,10 @@ source = [
 ]
 branch = true
 # The adapter of the accounting pack to the site needs Frappe; its tests run on a bench (test_accounting_site.py).
-omit = ["automatisierungsbote/packs/accounting/site.py"]
+omit = [
+    "automatisierungsbote/packs/accounting/site.py",
+    "automatisierungsbote/packs/accounting/candidates_site.py",
+]
 
 [tool.coverage.report]
 fail_under = 100
