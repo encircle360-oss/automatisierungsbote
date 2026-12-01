@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 e828cd9128cf6186810741739e6ea85332e013d55f9d3988844ab2e747b93d12 -->
+<!-- translated from docs/en/reports.md sha256 24a1428f3bdb407e5b36b7f61d64d303271994e1e601fc8a3a00c31e42891368 -->
 # Auswertungen
 
 [English](../en/reports.md)
@@ -73,7 +73,7 @@ Die Datenbank addiert die Zeilen des Hauptbuchs genau und gibt jede Summe als Te
 
 ## Schattenvergleich
 
-Die Filter sind das Unternehmen, Ab Monat und Bis Monat wie oben sowie Abweichungen auflisten. Die Auswertung liest die Entscheidungen des Zeitraums im Modus Schatten, die auf einer Regelversion beruhen.
+Die Filter sind das Unternehmen, Ab Monat und Bis Monat wie oben sowie Abweichungen auflisten. Die Auswertung liest die Entscheidungen des Zeitraums im Modus Schatten, die auf einer Regelversion beruhen, darunter die Ergebnisse von Regeln im Schatten, die neben der Entscheidung eines Falls festgehalten sind; sie nennen das Dokument dieses Falls.
 
 Ohne Abweichungen auflisten gibt es eine Zeile je Regelschlüssel und Version:
 

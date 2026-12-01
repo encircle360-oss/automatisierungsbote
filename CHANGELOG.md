@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- A rule in the mode Shadow never changes what a person sees or what is booked: the decision of a case, its proposal, its booking and its reasons are those of the rules in the other modes alone, and the result of each rule in Shadow is recorded beside that decision, as a decision of its own whose subject is the decision of the case, compared later with what was booked and counted by the gate of its rule. A cross-check in Shadow no longer replaces the proposal it confirms with its shadow decision and records beside it whether it would have confirmed; a rule in Shadow beside a rule that matches no longer makes the case `several_rules_match`; a rule with a model step in Shadow is asked for every case that waits for a person. Where no rule in another mode has a result, the decision is the shadow decision as before ([Engine](docs/en/engine.md#what-shadow-means)).
+
 ### Fixed
 
 - The text layer of a PDF keeps the cells of a table apart: a header block with the labels `Invoice no.:`, `Customer no.:` and `Date:` above each other and their values in the next column no longer comes back as `Invoice no.:Customer no.:Date:` and `INV20250011001631.01.2025`, so a reading of the text can tell labels from values. Text set at an angle is read in reading order, and a file encrypted with AES and an owner password only is read ([Architecture](docs/en/architecture.md#reading-documents)).

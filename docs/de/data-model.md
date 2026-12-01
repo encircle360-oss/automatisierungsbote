@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 3d934522fbba4572f7b0f175b3d66fbfbbc720c6fab6f97f682f264fa30cd07d -->
+<!-- translated from docs/en/data-model.md sha256 49eea7da1a053b70883d848e0bef25fd371bf2b819fa2867a1a93c1082296960 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -110,7 +110,7 @@ Die Schaltfläche Überprüfen einer Entscheidung, die jeder nutzen kann, der si
 
 Eine Entscheidung im Modus Schatten sagt, was die Regel getan hätte, ohne es zu tun. Ob das mit dem übereinstimmt, was stattdessen getan wurde, wird einmal an der Entscheidung festgehalten: Unbekannt, bis verglichen wurde, dann Übereinstimmend oder Abweichend, mit der Zeit, einem Begründungscode als Grundlage des Vergleichs und dem Dokument, mit dem verglichen wurde. Den Vergleich hält nur der Code der App, der Engine und der Pakete fest; es gibt dafür keine Schaltfläche und keine Methode des Desks oder von REST. Nur eine Schattenentscheidung, die nicht ausgeführt wurde, wird verglichen. Derselbe Vergleich ein zweites Mal ändert nichts; ein anderes Ergebnis wird zurückgewiesen, es sei denn, das verglichene Dokument wurde inzwischen storniert oder gelöscht, was einen neuen Vergleich erlaubt. Das verglichene Dokument wird genannt, nicht verlinkt, so dass es wie gewohnt gelöscht werden kann.
 
-Die Trefferquoten-Schwelle zählt nur Schattenentscheidungen, die Übereinstimmend oder Abweichend sind und deren Prüfungen bestanden haben, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt (`Check.confirmation_only`); eine Entscheidung, die noch Unbekannt ist, zählt nicht.
+Wo eine andere Regel den Fall entscheidet, ist das Ergebnis einer Regel im Schatten eine eigene Entscheidung, deren Gegenstand die Entscheidung des Falls ist (Dokumenttyp Automation Decision), sodass sie nie als Entscheidung über das Dokument zählt; der Vergleich liest das Dokument dieser Entscheidung. Die Trefferquoten-Schwelle zählt nur Schattenentscheidungen, die Übereinstimmend oder Abweichend sind und deren Prüfungen bestanden haben, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt (`Check.confirmation_only`); eine Entscheidung, die noch Unbekannt ist, zählt nicht.
 
 ### Entwürfe
 

@@ -72,7 +72,7 @@ The database adds up the lines of the general ledger exactly and gives each sum 
 
 ## Shadow Comparison
 
-The filters are the company, From Month and To Month as above, and List the Disagreements. The report reads the decisions of the range in the mode Shadow that rest on one rule version.
+The filters are the company, From Month and To Month as above, and List the Disagreements. The report reads the decisions of the range in the mode Shadow that rest on one rule version, the results of rules in Shadow recorded beside the decision of a case among them; they name the document of that case.
 
 Without List the Disagreements there is one row per rule key and version:
 

@@ -226,11 +226,13 @@ class Collected:
 
 @dataclass(frozen=True)
 class Evaluated:
-	"""The decision of a case and, when it is to be executed, the action and the preview to execute."""
+	"""The decision of a case and, when it is to be executed, the action and the preview to execute, and the results
+	of the rules in the mode Shadow that are recorded beside the decision (`evaluate_case`)."""
 
 	decision: Decision
 	action: str | None = None
 	preview: Mapping[str, object] | None = None
+	shadows: tuple[Decision, ...] = ()
 
 
 def _attempt(guard: Guard, step: str, call: Callable[[], object]) -> tuple[bool, object]:
@@ -709,38 +711,105 @@ def _cross_check(
 	return _Crossed(facts, asked.call, tuple(reasons), not detail, detail, preview)
 
 
-def _quiet(released: ReleasedRule) -> bool:
-	"""Whether a rule only measures: in the mode Shadow, with a model step that is no cross-check."""
-	rule = released.rule
-	return (
-		released.mode == Mode.SHADOW
-		and rule is not None
-		and rule.model_step is not None
-		and not rule.cross_check
-	)
-
-
 def evaluate_case(
 	case: Case, registry: Registry, rules: Sequence[ReleasedRule], guard: Guard = isolated
 ) -> Evaluated:
 	"""The decision of one case; it never raises for anything a pack, a stored rule or the model adapter does.
 
-	A rule that only measures (`_quiet`) never changes what the other rules decide, what a person sees or what is
-	booked. The case is evaluated without such rules first; only when that leaves nothing (no rule matches or could
-	match) are they evaluated, beside the rules without a model step but without the other rules with one, which have
-	had their say. They ask one question, which is not asked again where it was asked already, and their decision is
-	a shadow decision, which nobody is shown. Where another rule has a result, they are not asked."""
+	A rule in the mode Shadow never changes what a person sees: the case is decided by the rules of the other modes
+	alone, exactly as if the rules in Shadow were not there, and the result of each rule in Shadow is recorded beside
+	that decision (`Evaluated.shadows`), to be compared later with what was finally booked. Where the other rules have
+	no result at all (no rule matches or could match), there is nothing to change: the case is decided as before by
+	the rules in Shadow and the rules without a model step, and the decision of a rule in Shadow is the decision of
+	the case, which nobody is shown."""
 	collected = collect_facts(registry, case.triggers, case.document, guard)
-	quiet = [item for item in rules if _quiet(item)]
-	if not quiet:
+	shadow = [item for item in rules if item.mode == Mode.SHADOW]
+	if not shadow:
 		return _evaluate(case, registry, rules, guard, collected)
-	first = _evaluate(case, registry, [item for item in rules if item not in quiet], guard, collected)
-	if first.decision.outcome != Outcome.NONE:
-		return first
-	asked = first.decision.model_call
+	others = [item for item in rules if item.mode != Mode.SHADOW]
+	visible = _evaluate(case, registry, others, guard, collected)
+	asked = visible.decision.model_call
 	later = replace(case, previous=StoredCall.of(asked) if asked is not None else case.previous)
-	measuring = [item for item in rules if item in quiet or item.rule is None or item.rule.model_step is None]
-	return _evaluate(later, registry, measuring, guard, collected)
+	if visible.decision.outcome == Outcome.NONE:
+		deciding = [
+			item
+			for item in rules
+			if item.mode == Mode.SHADOW or item.rule is None or item.rule.model_step is None
+		]
+		return _evaluate(later, registry, deciding, guard, collected)
+	return replace(visible, shadows=_measured(later, registry, others, shadow, guard, collected))
+
+
+def _measured(
+	case: Case,
+	registry: Registry,
+	others: Sequence[ReleasedRule],
+	shadow: Sequence[ReleasedRule],
+	guard: Guard,
+	collected: Collected,
+) -> tuple[Decision, ...]:
+	"""The result of each rule in the mode Shadow for a case another rule has decided, in the order of the rules, as
+	a decision of mode Shadow that names the rule. A rule is evaluated as it would be where it decides: a rule that
+	only fills what no other rule takes (a fallback) and a cross-check, with the rules of the other modes, so that
+	they yield and are asked as they would be; any other rule on its own. A model step is asked once for all of them
+	where they share it: the answer of the one is used again by the next. A rule without a result for the case, one
+	that does not match, leaves none."""
+	found: list[Decision] = []
+	call = case.previous
+	for released in sorted(shadow, key=lambda item: (item.ref.key, item.ref.version)):
+		rule = released.rule
+		if rule is None:
+			continue
+		beside = rule.cross_check or registry.action(rule.action).fallback
+		evaluated = _evaluate(
+			replace(case, previous=call),
+			registry,
+			[*others, released] if beside else [released],
+			guard,
+			collected,
+		)
+		decision = evaluated.decision
+		if decision.model_call is not None and decision.model_call.readings:
+			call = StoredCall.of(decision.model_call)
+		result = _shadow_result(released, decision)
+		if result is not None:
+			found.append(result)
+	return tuple(found)
+
+
+def _shadow_result(released: ReleasedRule, decision: Decision) -> Decision | None:
+	"""What a decision made with a rule in Shadow says about that rule, or None: its own decision where it decided
+	alone, and for a cross-check whether its answer confirmed the proposal, with the reason where it did not."""
+	rule = released.rule
+	crossed = decision.cross_check
+	asked = decision.model_call is not None and bool(decision.model_call.readings)
+	if rule.cross_check:  # type: ignore[union-attr]
+		if crossed is None or crossed.check != released.ref:
+			return None
+		if crossed.confirmed:
+			return decision if decision.rules == (released.ref,) and decision.mode == Mode.SHADOW else None
+		if not asked:
+			return None
+		why = next((item for item in decision.reasons if item.code == "cross_check_not_confirmed"), None)
+		return Decision(
+			decision.subject,
+			decision.generation,
+			Outcome.NONE,
+			Mode.SHADOW,
+			False,
+			(released.ref,),
+			decision.facts,
+			(),
+			(why or Reason("cross_check_not_confirmed"),),
+			model_call=decision.model_call,
+		)
+	if decision.rules != (released.ref,) or decision.mode != Mode.SHADOW or decision.cross_check is not None:
+		return None
+	if decision.outcome in (Outcome.CERTAIN, Outcome.PROPOSAL) or (
+		decision.outcome == Outcome.CANDIDATE and asked
+	):
+		return decision
+	return None
 
 
 def _evaluate(

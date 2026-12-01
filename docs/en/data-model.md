@@ -109,7 +109,7 @@ The button Verify on a decision, open to everyone who may read it, checks the de
 
 A decision made in the mode Shadow says what the rule would have done, without doing it. Whether that agreed with what was done instead is recorded once on the decision: Unknown until it is compared, then Agreed or Disagreed, with the time, a reason code as the basis of the comparison, and the document it was compared with. The comparison is recorded only by the code of the app, the engine and the packs; there is no button for it and no method of the desk or of REST. Only a shadow decision that was not executed is compared. The same comparison a second time changes nothing; another result is refused unless the compared document has since been cancelled or deleted, which allows a new comparison. The compared document is named, not linked, so that it can be deleted as usual.
 
-The hit-rate gate counts only shadow decisions that are Agreed or Disagreed and whose checks passed, apart from the checks that only decide whether a person confirms (`Check.confirmation_only`); a decision that is still Unknown is not counted.
+Where another rule decides the case, the result of a rule in Shadow is a decision of its own whose subject is the decision of the case (Document Type Automation Decision), so that it never counts as a decision about the document; the comparison reads the document of that decision. The hit-rate gate counts only shadow decisions that are Agreed or Disagreed and whose checks passed, apart from the checks that only decide whether a person confirms (`Check.confirmation_only`); a decision that is still Unknown is not counted.
 
 ### Drafts
 

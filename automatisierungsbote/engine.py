@@ -170,6 +170,7 @@ SWEEP = "automatisierungsbote_sweep"
 RECHECK = "automatisierungsbote_recheck"
 MODE_CHANGE = "automatisierungsbote_mode_change"
 COMPARE = "automatisierungsbote_compare"
+SHADOWS = "automatisierungsbote_shadows"
 DRAFT = "automatisierungsbote_draft"
 SETTLE = "automatisierungsbote_settle"
 
@@ -781,6 +782,7 @@ def _decide(registry: Registry, evaluated: Evaluated, company: str, key: str) ->
 		_take(record, work, earlier, key)
 	if decision.execute:
 		record, decision = _execute(registry, record, decision, evaluated, company, key, work)
+	_record_shadows(record, evaluated, company, key)
 	_log(
 		"decided",
 		subject=key,
@@ -790,6 +792,21 @@ def _decide(registry: Registry, evaluated: Evaluated, company: str, key: str) ->
 		**decision.log_fields(),
 	)
 	return record
+
+
+def _record_shadows(record: str, evaluated: Evaluated, company: str, key: str) -> None:
+	"""Records the results of the rules in the mode Shadow beside the decision of the case; a failure to record them
+	is logged and leaves the decision as it is."""
+	if not evaluated.shadows:
+		return
+	frappe.db.savepoint(SHADOWS)
+	try:
+		decisions.record_shadows(record, evaluated.shadows, company=company)
+	except Exception as error:
+		rollback_to(SHADOWS)
+		_log("shadow_record_failed", subject=key, record=record, error=type(error).__name__)
+		return
+	frappe.db.release_savepoint(SHADOWS)
 
 
 @contextmanager
@@ -1090,6 +1107,7 @@ def _unhandled_query(company: str):
 			& (errors.creation > add_to_date(now_datetime(), days=-1))
 		)
 		.where(decision.company == company)
+		.where(decision.subject_type != DECISION)
 		.where(decision.executed == 0)
 		.where(decision.review.isnull() | (decision.review == ""))
 		.where(decision.reasons.not_like('%"code":"execution_failed"%'))
@@ -1530,7 +1548,7 @@ def _compare(registry: Registry, row, *, again: bool = False) -> bool:
 		_drop_messages(count)
 		raise
 	with _as(user):
-		document = frappe.get_doc(row.subject_type, row.subject)
+		document = frappe.get_doc(*decisions.document_of(row))
 		preview = freeze(restore(json.loads(row.preview)))
 		comparison = compare_shadow(registry, trigger, document, preview, partial(_step, key))  # type: ignore[arg-type]
 	if comparison is None:

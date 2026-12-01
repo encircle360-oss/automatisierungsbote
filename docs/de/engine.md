@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 131b1e27b1e374a345cf8e574d23ae2102f153b33b211d8cd5d3d12e388b854c -->
+<!-- translated from docs/en/engine.md sha256 e31c6d8f9283064d27ed0e5507e16efb6706f2b159755c4e73888e514d3055af -->
 # Engine
 
 [English](../en/engine.md)
@@ -26,6 +26,17 @@ Der Auftrag `automatisierungsbote.engine.evaluate` läuft in der Warteschlange d
 7. Leitet mit dem Kern das Urteil ab und, wenn das Urteil ein Vorschlag einer deterministischen Regel ist und eine Gegenprobe gilt, lässt diese Regel den Vorschlag bestätigen ([Die Reihenfolge der Auswertung mit einer Gegenprobe](#die-reihenfolge-der-auswertung-mit-einer-gegenprobe)). Hält die Entscheidung über das Entscheidungsprotokoll fest.
 8. Führt die Aktion aus, wenn und nur wenn das Urteil es sagt.
 
+### Was Schatten bedeutet
+
+Eine Regel im Modus Schatten ändert nie, was eine Person sieht oder was gebucht wird: Die Entscheidung eines Falls, sein Vorschlag, seine Buchung und seine Gründe sind allein die der Regeln in den anderen Modi, genau so, als gäbe es die Regeln im Schatten nicht. Was eine solche Regel getan hätte, wird **neben** dieser Entscheidung festgehalten, als eigene Entscheidung im Modus Schatten, deren Gegenstand die Entscheidung des Falls ist (je eine für jede Regel mit einem Ergebnis: Eine Regel, die nicht zutrifft, hinterlässt keine). Es wird später wie jede Schattenentscheidung mit dem verglichen, was am Ende gebucht wurde, und zählt für die Schwelle seiner Regel. Es wird ausgewertet, nachdem die Entscheidung des Falls feststeht, ein Vorschlag wartet also nie darauf. Wie jede Art von Regel dafür ausgewertet wird:
+
+- eine Regel ohne Modellschritt für sich, als einzige Regel: Ihr Ergebnis ist ihr eigenes Urteil;
+- eine Rückfall-Regel mit den Regeln der anderen Modi, sodass sie ihnen weicht, wie sie es im Betrieb täte, und kein Ergebnis hinterlässt, wo eine von ihnen den Fall nimmt;
+- eine Gegenprobe wird für einen Fall gefragt, dessen Ergebnis ein Vorschlag ist, und hält fest, ob ihre Antwort ihn bestätigt hätte;
+- eine Regel mit Modellschritt wird für jeden Fall gefragt, der auf eine Person wartet, eine Frage für alle, die Vorlage, Version und Namen der Antwort teilen; die gespeicherten Lesungen eines früheren Aufrufs, die passen, werden wieder verwendet.
+
+Wo keine Regel in einem anderen Modus ein Ergebnis für einen Fall hat (keine trifft zu oder könnte zutreffen), ist nichts zu ändern: Die Entscheidung des Falls ist die der Regeln im Schatten und der Regeln ohne Modellschritt, eine Schattenentscheidung, die niemand sieht, wie zuvor. Die Ergebnisse neben einer Entscheidung zählen nie als Entscheidungen über das Dokument: Der Durchlauf und die Prüfwarteschlange sehen sie nicht, und die Berichte nennen das Dokument, um das es geht.
+
 ### Die Reihenfolge der Auswertung mit einer Gegenprobe
 
 Eine Regel mit Modellschritt kann als **Gegenprobe** erklärt werden: Sie wird zu dem Vorschlag gefragt, den die deterministischen Regeln für einen Fall hinterlassen haben, um ihn zu bestätigen ([Modellschritte](model-steps.md#gegenprobe-zu-einem-vorschlag)). Die Reihenfolge der Auswertung (`core/evaluation.py`) ist:
@@ -36,7 +47,7 @@ Eine Regel mit Modellschritt kann als **Gegenprobe** erklärt werden: Sie wird z
 4. Von den Gegenproben, deren Bedingungen zutreffen oder auf ihre Antwort warten, wird die erste in der Reihenfolge der Regeln, die überall in der Engine gilt (Schlüssel, dann Version), gefragt; die anderen treten mit `cross_check_yields` zurück. Die Fakten werden von den Faktenlieferanten, die einen Vorschlag nehmen (`FactProvider.with_proposal`), erneut gesammelt, so dass der Vorschlag einer der Kandidaten der Frage ist. Die Frage, ihre Lesungen und die Modelle sind die jedes Modellschritts, und eine erneute Auswertung liest die gespeicherten Lesungen, statt noch einmal zu fragen.
 5. Die Antwort **bestätigt** den Vorschlag, wenn sie gesichert ist, die Aktion der Gegenprobe-Regel aus ihr eine Vorschau baut, die bucht, was der Vorschlag bucht (`Comparer.same_booking`), und die Bedingungen der Gegenprobe-Regel mit der Antwort gelten, unter den Fakten auch `<Antwort als>.confirms_proposal`. Dann wird der Vorschlag so neu beurteilt, als hätte die Gegenprobe-Regel den Modus gegeben: Die Prüfungen des Vorschlags, seine unbekannten Fakten und der Hauptschalter gelten weiter, nicht aber der Modus der deterministischen Regel und nicht die Obergrenze einer Rückfall-Aktion.
    - Modus Automatisch: ausgeführt, mit Aktion und Vorschau der deterministischen Regel; die Entscheidung beruht auf der deterministischen Regel. Die schon vorhandene Trefferquoten-Schwelle entscheidet zuerst: Eine Gegenprobe, deren Schwelle für die Modelle nicht erfüllt ist, zählt als Schatten, mit `gate_not_met_for_models`.
-   - Modus Schatten: eine Schattenentscheidung der Gegenprobe-Regel (nichts wird ausgeführt), mit dem Vorschlag als Vorschau. Der Schattenvergleich mit dem, was ein Mensch bucht, zählt für die Schwelle der Gegenprobe-Regel, je Regelversion, Version der Vorlage und Menge der Modelle.
+   - Modus Schatten: Der Vorschlag bleibt genau, wie er war. Die Gegenprobe-Regel wird trotzdem gefragt, und ihr Ergebnis, eine Schattenentscheidung mit dem Vorschlag als Vorschau, wo sie bestätigt hat, und eine Schattenentscheidung ohne Vorschau, die sagt, warum nicht, wo sie nicht bestätigt hat, wird neben dem Vorschlag festgehalten ([Was Schatten bedeutet](#was-schatten-bedeutet)). Der Vergleich mit dem, was ein Mensch bucht, zählt für die Schwelle der Gegenprobe-Regel, je Regelversion, Version der Vorlage und Menge der Modelle.
    - Modus Vorschlag: bleibt ein Vorschlag der deterministischen Regel, mit dem Grund `proposal_confirmed`.
 6. Sonst bleibt der Vorschlag genau, wie er war, mit dem Grund `cross_check_not_confirmed` und seiner Einzelheit: `no_answer` (das Modell wurde nicht gefragt oder gab keine gesicherte Antwort; sein eigener Grund wird auch genannt), `differs` (die Antwort bucht etwas anderes, ist keine oder ihre Aktion baute keine brauchbare Vorschau) oder `conditions` (die Bedingungen der Gegenprobe-Regel gelten mit der Antwort nicht).
 
@@ -45,8 +56,6 @@ Passt keine deterministische Regel, ist eine Gegenprobe eine Regel mit Modellsch
 ### Regeln, die auf dieselbe Antwort warten
 
 Mehrere Regeln mit Modellschritt können auf dieselbe Antwort warten, wie die Startregeln für die Klassen einer Wahl ([Klassen einer Wahl](accounting.md#klassen-einer-wahl)). Wo keine deterministische Regel zutrifft und jede Regel, die zutrifft oder zutreffen könnte, einen Modellschritt mit derselben Vorlage, derselben Vorlagenversion und demselben Namen für ihre Antwort hat und mindestens eine auf die Antwort wartet, stellt die Engine eine Frage: Die erste von ihnen in der Reihenfolge der Regeln (Schlüssel, dann Version) wird gefragt, und jede von ihnen wird auf den Fakten mit der Antwort erneut ausgewertet. Genau eine, die jetzt zutrifft, ist die Regel des Falls; trifft keine zu, bleibt der Fall ohne Regel, treffen mehrere zu, bleibt er bei einer Person (`several_rules_match`), wie bei allen Regeln. Eine Gegenprobe unter ihnen ist hier eine Regel wie die anderen: Es wurde nichts vorgeschlagen, ihre Antwort bestätigt also nichts (`<Antwort als>.confirms_proposal` ist falsch). Die Schwelle der Regel, die entscheidet, gilt, mit `gate_not_met_for_models`, wo sie nicht erfüllt ist. Regeln mit verschiedenen Schritten werden nicht gemeinsam gefragt, und ein Fall wird höchstens einmal gefragt.
-
-Eine Regel mit Modellschritt im Modus Schatten, die keine Gegenprobe ist, misst nur und ändert so nie, was die anderen Regeln entscheiden (`evaluate_case`): Der Fall wird zuerst ohne solche Regeln ausgewertet, und nur wenn das nichts ergibt (keine Regel trifft zu oder könnte zutreffen), werden sie ausgewertet, neben den Regeln ohne Modellschritt und ohne die anderen Regeln mit einem, mit einer Frage, die nicht noch einmal gestellt wird, wo eine Regel in einem anderen Modus sie schon gestellt hat. Ihre Entscheidung ist eine Schattenentscheidung. Wo eine andere Regel ein Ergebnis hat, werden die messenden Regeln nicht gefragt, und die Entscheidung ist genau die ohne sie. Eine Regel im Modus Schatten ohne Modellschritt und eine Gegenprobe im Modus Schatten nehmen weiter teil wie zuvor: Sie sind Treffer wie jede andere, und eine Gegenprobe im Schatten ersetzt einen Vorschlag, den sie bestätigt, durch ihre Schattenentscheidung.
 
 ### Was einen Auftrag begrenzt
 
@@ -73,7 +82,7 @@ Nur die neueste Generation wird bearbeitet: Ein Vorschlag, den eine spätere Aus
 ### Modi
 
 - **Aus:** Die Regel wird übergangen.
-- **Schatten:** Die Entscheidung wird mit der Klasse festgehalten, die die Regel für sich erreichen würde, ohne den Hauptschalter und die Prüfungen, die nur entscheiden, ob ein Mensch bestätigt, nichts wird ausgeführt, und sie ist kein offener Vorschlag.
+- **Schatten:** Die Entscheidung wird mit der Klasse festgehalten, die die Regel für sich erreichen würde, ohne den Hauptschalter und die Prüfungen, die nur entscheiden, ob ein Mensch bestätigt, nichts wird ausgeführt, und sie ist kein offener Vorschlag; wo eine andere Regel den Fall entscheidet, wird das Ergebnis neben dieser Entscheidung festgehalten und ändert nichts ([Was Schatten bedeutet](#was-schatten-bedeutet)).
 - **Vorschlag:** Die Entscheidung wird festgehalten und wartet in der Liste der offenen Vorschläge.
 - **Automatisch:** Die Aktion wird nur ausgeführt, wenn der Fall sicher ist und Automatische Ausführung erlauben des Unternehmens eingeschaltet ist; sonst ist die Entscheidung ein Vorschlag.
 

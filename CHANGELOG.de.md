@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 b3f78fee820c73d197682972dd215e71564aa87df60501a0bf67ab1c2b684933 -->
+<!-- translated from CHANGELOG.md sha256 4f4d4d3431e6a036c85b329836e127649aed7f08e1425155efdc0193944bc9be -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Geändert
+
+- Eine Regel im Modus Schatten ändert nie, was eine Person sieht oder was gebucht wird: Die Entscheidung eines Falls, sein Vorschlag, seine Buchung und seine Gründe sind allein die der Regeln in den anderen Modi, und das Ergebnis jeder Regel im Schatten wird neben dieser Entscheidung festgehalten, als eigene Entscheidung, deren Gegenstand die Entscheidung des Falls ist, später mit dem Gebuchten verglichen und von der Schwelle ihrer Regel gezählt. Eine Gegenprobe im Schatten ersetzt den Vorschlag, den sie bestätigt, nicht mehr durch ihre Schattenentscheidung und hält neben ihm fest, ob sie bestätigt hätte; eine Regel im Schatten neben einer zutreffenden Regel macht den Fall nicht mehr zu `several_rules_match`; eine Regel mit Modellschritt im Schatten wird für jeden Fall gefragt, der auf eine Person wartet. Wo keine Regel in einem anderen Modus ein Ergebnis hat, ist die Entscheidung wie zuvor die Schattenentscheidung ([Engine](docs/de/engine.md#was-schatten-bedeutet)).
 
 ### Behoben
 
