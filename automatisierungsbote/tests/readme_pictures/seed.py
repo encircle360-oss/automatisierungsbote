@@ -83,6 +83,8 @@ FORMATS = {
 }
 KEPT_FORMATS = "automatisierungsbote_readme_pictures_formats"
 DEFAULT_FORMATS = ("date_format", "number_format")
+# The fiscal years the seed made, which `remove` takes off again.
+MADE_YEARS = "automatisierungsbote_readme_pictures_years"
 
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
@@ -219,16 +221,22 @@ def site_basics() -> None:
 	if not frappe.db.get_value("Customer Group", {"is_group": 0}):
 		update_genders()
 		install("Germany")
+	made = json.loads(frappe.db.get_default(MADE_YEARS) or "[]")
 	for year in (2025, 2026, 2027):
 		if not frappe.db.exists("Fiscal Year", {"year_start_date": f"{year}-01-01"}):
-			frappe.get_doc(
-				{
-					"doctype": "Fiscal Year",
-					"year": str(year),
-					"year_start_date": f"{year}-01-01",
-					"year_end_date": f"{year}-12-31",
-				}
-			).insert()
+			made.append(
+				frappe.get_doc(
+					{
+						"doctype": "Fiscal Year",
+						"year": str(year),
+						"year_start_date": f"{year}-01-01",
+						"year_end_date": f"{year}-12-31",
+					}
+				)
+				.insert()
+				.name
+			)
+	frappe.db.set_default(MADE_YEARS, json.dumps(made))
 
 
 def company(name: str, abbr: str, vat_id: str) -> None:
@@ -1073,7 +1081,8 @@ def build(password: str | None = None) -> None:
 
 def remove() -> None:
 	"""Takes the seed off the site again: every record of the two companies, with the rows of its child tables, the
-	parties, items, bank, users and model it made, the files of its documents and the history of all of them.
+	parties, items, bank, users and model it made, the files of its documents and the history of all of them, the
+	fiscal years it made and the formats it replaced.
 
 		bench --site <site> execute automatisierungsbote.tests.readme_pictures.seed.remove"""
 	companies = (COMPANY, OTHER_COMPANY)
@@ -1146,6 +1155,10 @@ def remove() -> None:
 		for email in (VIEWER, ACTOR):
 			if frappe.db.exists("User", email):
 				frappe.delete_doc("User", email, ignore_permissions=True, force=True)
+	for year in json.loads(frappe.db.get_default(MADE_YEARS) or "[]"):
+		if frappe.db.exists("Fiscal Year", year):
+			frappe.delete_doc("Fiscal Year", year, ignore_permissions=True, force=True)
+	frappe.db.set_default(MADE_YEARS, None)
 	kept = frappe.db.get_default(KEPT_FORMATS)
 	if kept is not None:
 		system_settings(**json.loads(kept))
