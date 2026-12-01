@@ -264,3 +264,81 @@ class RowsTest(TestCase):
 			(seen.document_type, seen.number, seen.sellers),
 			("credit_note", "", frozenset({"supplier:SUP-9"})),
 		)
+
+
+def unrated(templates):
+	"""The templates as a site hands them over: the rows of the localisation carry no rate, and nothing of the site
+	gives them one but the item tax templates."""
+	from dataclasses import replace
+
+	return tuple(
+		values.TaxTemplate(item.name, tuple(replace(row, item_rate=Decimal(0)) for row in item.rows))
+		for item in templates
+	)
+
+
+class ItemRatesTest(TestCase):
+	"""The rate of a row that carries none is the rate the company's item tax templates give its account."""
+
+	def test_the_item_tax_templates_give_the_rows_without_a_rate_their_rate(self):
+		rated = values.with_item_rates(unrated(taxes.LOCALISED), taxes.item_templates(taxes.LOCALISED))
+		self.assertEqual(
+			[[row.effective for row in item.rows] for item in rated],
+			[[Decimal(19), Decimal(7)], [Decimal(19), Decimal(7)] * 2, [Decimal(19), Decimal(7)] * 2],
+		)
+		self.assertEqual(kinds(rated), kinds(taxes.LOCALISED))
+
+	def test_without_item_tax_templates_a_row_without_a_rate_is_not_identified(self):
+		self.assertEqual(values.identify(values.with_item_rates(unrated(taxes.LOCALISED), ())).templates, {})
+
+	def test_an_account_the_item_tax_templates_rate_differently_gets_no_rate_and_a_row_rate_stands(self):
+		row = taxes.row("Deduct", 0, "1588", "Asset", "Entstandene Einfuhrumsatzsteuer")
+		items = (
+			values.ItemTaxTemplate("19 %", {row.account: Decimal(19)}),
+			values.ItemTaxTemplate("7 %", {row.account: Decimal(7)}),
+		)
+		(found,) = values.with_item_rates((template("Import", row),), items)
+		self.assertEqual(found.rows[0].effective, Decimal(0))
+		rated = taxes.row("Add", 19, "1576", "Asset", "Abziehbare Vorsteuer 19 %")
+		(kept,) = values.with_item_rates((template("Rated", rated),), items)
+		self.assertEqual(kept.rows[0], rated)
+
+
+def per_rate():
+	"""One template per rate, the rate on its row, as ERPNext's charts other than the German ones make them."""
+	return (
+		template("VAT 19", taxes.row("Add", 19, "1576", "Asset", "Abziehbare Vorsteuer 19 %")),
+		template("VAT 7", taxes.row("Add", 7, "1571", "Asset", "Abziehbare Vorsteuer 7 %")),
+	)
+
+
+class IdentificationSourceTest(TestCase):
+	"""Where the template of each tax case comes from."""
+
+	def test_a_case_with_one_way_of_posting_takes_it_and_says_so(self):
+		found = values.identify(taxes.TEMPLATES)
+		self.assertEqual(found.sources["domestic"], "only")
+		self.assertEqual(
+			values.identify(taxes.TEMPLATES, {"Domestic Input Tax"}).sources["domestic"], "supplier"
+		)
+
+	def test_the_template_of_a_tax_rule_of_erpnext_wins_where_it_posts_the_tax_case(self):
+		found = values.identify((*per_rate(), *taxes.TEMPLATES[1:]), rule="VAT 7")
+		self.assertEqual((found.templates["domestic"].name, found.sources["domestic"]), ("VAT 7", "tax_rule"))
+		self.assertEqual(found.sources["eu_goods"], "only")
+		other = values.identify(taxes.TEMPLATES, rule="Intra-community Acquisition")
+		self.assertEqual(other.sources["domestic"], "only")
+
+	def test_where_templates_post_differently_the_rates_the_document_prints_choose_one(self):
+		found = values.identify(per_rate(), needed=frozenset({Decimal(7)}))
+		self.assertEqual((found.templates["domestic"].name, found.sources["domestic"]), ("VAT 7", "rates"))
+		self.assertIn(
+			"domestic", values.identify(per_rate(), needed=frozenset({Decimal(7), Decimal(19)})).missing
+		)
+		self.assertIn("domestic", values.identify(per_rate()).missing)
+
+	def test_the_domestic_reverse_charge_posts_with_the_template_of_section_13b(self):
+		found = values.identify(taxes.TEMPLATES)
+		self.assertEqual(found.templates["domestic_rc"].name, "Reverse Charge 13b")
+		self.assertIn("domestic_rc", values.identify(taxes.TEMPLATES[:2]).missing)
+		self.assertIn("domestic_rc", values.NEEDS_TEMPLATE)
