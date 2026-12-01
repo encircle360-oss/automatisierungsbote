@@ -10,6 +10,7 @@ import json
 import logging
 import threading
 from contextlib import contextmanager
+from dataclasses import replace
 from unittest import mock
 
 import frappe
@@ -18,6 +19,9 @@ from frappe.utils import add_to_date, now_datetime
 
 from automatisierungsbote import decisions, engine, rules, site_registry
 from automatisierungsbote.core.evaluation import StepFailed
+from automatisierungsbote.core.jobs import ATTEMPT_LIMIT, MARGIN
+from automatisierungsbote.core.questions import TIMEOUT_LIMIT
+from automatisierungsbote.core.registry import Registry
 from automatisierungsbote.guard import writing
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, make_rule, user
@@ -186,6 +190,7 @@ class HookTest(EngineTestCase):
 				{
 					"method": engine.JOB,
 					"queue": "default",
+					"timeout": 300,
 					"job_id": "automatisierungsbote:evaluate:Bank Transaction:ACC-BTN-2026-00001:1",
 					"deduplicate": True,
 					"subject_type": "Bank Transaction",
@@ -199,6 +204,28 @@ class HookTest(EngineTestCase):
 		(callback,) = after_commit.add.call_args.args
 		callback()
 		self.assertEqual(self.enqueued[-1]["generation"], 2)
+
+	def test_the_job_is_bounded_by_the_longest_call_a_template_declares(self):
+		self.assertEqual(engine._longest_call(pack.engine_registry()), 30)
+		longer = pack.engine_registry()
+		longer.declare(
+			replace(longer.prompt_template(pack.TRANSACTION_TEMPLATE), name="long.call", timeout_seconds=100),
+			pack="x",
+		)
+		self.assertEqual(engine._longest_call(longer), 100)
+		self.assertEqual(engine._longest_call(Registry()), 0)
+
+	def test_a_long_call_moves_the_job_to_the_long_queue_with_a_timeout_that_holds_it(self):
+		with mock.patch.object(engine, "_longest_call", return_value=900):
+			engine._enqueue("Bank Transaction", "ACC-BTN-2026-00001", 1)
+		self.assertEqual((self.enqueued[-1]["queue"], self.enqueued[-1]["timeout"]), ("long", 1020))
+
+	def test_a_registry_that_cannot_be_read_gives_the_job_the_longest_limit_a_call_may_have(self):
+		with mock.patch.object(site_registry, "registry", side_effect=RuntimeError("broken")):
+			engine._enqueue("Bank Transaction", "ACC-BTN-2026-00001", 1)
+		self.assertEqual(
+			(self.enqueued[-1]["queue"], self.enqueued[-1]["timeout"]), ("long", TIMEOUT_LIMIT + MARGIN)
+		)
 
 	def test_nothing_is_scheduled_outside_the_scope_of_a_company(self):
 		with self.scheduled() as scheduled:
@@ -754,6 +781,46 @@ class SweepTest(EngineTestCase):
 			name = transaction(company=self.company, day="2026-02-05")
 		with mock.patch.object(engine, "_released_rules", side_effect=RuntimeError("broken")):
 			engine.evaluate("Bank Transaction", name, 1)
+		self.assertNotIn(name, self.missed())
+
+	def test_a_document_whose_job_started_and_never_ended_is_taken_up_a_limited_number_of_times(self):
+		"""A job the worker killed leaves no decision and no error; only the count of its starts tells."""
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-08")
+		key = engine.attempts_key("Bank Transaction", name, 1)
+		frappe.cache.delete_value(key)
+		self.addCleanup(frappe.cache.delete_value, key)
+		for _try in range(ATTEMPT_LIMIT):
+			self.assertIn(name, self.missed())
+			with (
+				mock.patch.object(engine, "_evaluate", side_effect=SystemExit),
+				self.assertRaises(SystemExit),
+			):
+				engine.evaluate("Bank Transaction", name, 1)
+		self.assertNotIn(name, self.missed())
+		frappe.cache.delete_value(key)
+		self.assertIn(name, self.missed())
+
+	def test_a_job_that_ends_clears_the_count_of_its_starts(self):
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-09")
+		key = engine.attempts_key("Bank Transaction", name, 1)
+		frappe.cache.delete_value(key)
+		self.addCleanup(frappe.cache.delete_value, key)
+		with mock.patch.object(engine, "_evaluate", side_effect=SystemExit), self.assertRaises(SystemExit):
+			engine.evaluate("Bank Transaction", name, 1)
+		self.assertEqual(frappe.cache.get_value(key, use_local_cache=False), 1)
+		engine.evaluate("Bank Transaction", name, 1)
+		self.assertIsNone(frappe.cache.get_value(key, use_local_cache=False))
+
+	def test_a_job_stopped_by_the_queue_with_an_exception_records_its_failure_and_waits_a_day(self):
+		"""The timeout of a queue raises inside the job: the job logs the failure like any other and the sweep leaves
+		the document for a day."""
+		with self.scheduled():
+			name = transaction(company=self.company, day="2026-02-10")
+		with mock.patch.object(engine, "_evaluate", side_effect=TimeoutError("the queue's timeout")):
+			engine.evaluate("Bank Transaction", name, 1)
+		self.assertIn("evaluation_failed", self.log.events())
 		self.assertNotIn(name, self.missed())
 
 	def test_a_company_without_a_valid_acting_user_is_not_swept(self):
