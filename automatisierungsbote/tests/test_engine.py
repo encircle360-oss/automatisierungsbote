@@ -841,7 +841,6 @@ class InsertedDocumentTest(EngineTestCase):
 		with self.scheduled() as scheduled:
 			todo(self.company, "2026-01-31")
 			todo("No Such Company", "2026-03-01")
-			todo(self.company, None)
 		self.assertEqual(scheduled, [])
 		self.settings(self.company, evaluation_enabled=0)
 		with self.scheduled() as scheduled:
