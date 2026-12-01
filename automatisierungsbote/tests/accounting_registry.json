@@ -77,6 +77,14 @@
 						"choices": [],
 						"document_type": null,
 						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "document_readings",
+						"label": "Readings of matching documents",
+						"choices": [],
+						"document_type": null,
+						"observed": false
 					}
 				],
 				"provide": "provide",
@@ -568,6 +576,75 @@
 				"describe": "describe_proposal",
 				"summary": "A posting to the account of the rule: a Bank Entry on the date of the row between the bank account and that account, a withdrawal in its debit and a deposit in its credit, reconciled with the row.",
 				"title": "Posting to a fixed account",
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null,
+				"suggest_parameters": null
+			}
+		},
+		{
+			"kind": "action",
+			"name": "bank.candidate_choice",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Action",
+				"name": "bank.candidate_choice",
+				"build": "Builder(bank.candidate_choice)",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "text",
+						"key": "remark",
+						"label": "Remark of the Voucher",
+						"help": "A template of the remark of the voucher with the placeholders below; empty, the default remark is written.",
+						"placeholders": [
+							"amount",
+							"bank_transaction",
+							"currency",
+							"invoice",
+							"posting_date",
+							"rule_key",
+							"rule_version"
+						],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [
+							[
+								"amount",
+								"the amount of the row, without its sign"
+							],
+							[
+								"bank_transaction",
+								"the name of the Bank Transaction"
+							],
+							[
+								"currency",
+								"the currency of the row"
+							],
+							[
+								"invoice",
+								"the invoice the payment is for, where there is one"
+							],
+							[
+								"posting_date",
+								"the posting date of the voucher"
+							],
+							[
+								"rule_key",
+								"the key of the rule"
+							],
+							[
+								"rule_version",
+								"the version of the rule"
+							]
+						]
+					}
+				],
+				"describe": "describe_proposal",
+				"summary": "The booking of the candidate a model chose for the row from the list of open invoices, parties and earlier bookings: the payment of that invoice, the payment to or from that party, or the posting to that account, as the actions for them make it. Nothing is booked for none of them.",
+				"title": "Booking of the chosen candidate",
 				"fallback": false,
 				"declines": null,
 				"explain_decline": null,
@@ -1929,7 +2006,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Currency of the bank account",
 				"explain": "explain_check",
@@ -1972,7 +2050,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Within the limit for automatic posting",
 				"explain": "explain_check",
@@ -1998,11 +2077,63 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "May be posted without a person",
 				"explain": "explain_check",
 				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.candidate_iban_known",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.candidate_iban_known",
+				"evaluate": "iban_known",
+				"actions": [
+					"bank.candidate_choice"
+				],
+				"title": "IBAN of the chosen party in the master data",
+				"explain": "explain_check",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.candidate_not_other_party",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.candidate_not_other_party",
+				"evaluate": "not_other_party",
+				"actions": [
+					"bank.candidate_choice"
+				],
+				"title": "Counterparty's IBAN belongs to no other party",
+				"explain": "explain_check",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "bank.candidate_target_allowed",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Check",
+				"name": "bank.candidate_target_allowed",
+				"evaluate": "guard.<locals>.evaluate",
+				"actions": [
+					"bank.candidate_choice"
+				],
+				"title": "Chosen party or account may be booked",
+				"explain": "explain_check",
+				"confirmation_only": false,
 				"remedy": null
 			}
 		},
@@ -2024,7 +2155,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Company of the rule",
 				"explain": "explain_check",
@@ -2088,7 +2220,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Posting certain",
 				"explain": "explain_check",
@@ -2169,7 +2302,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "No tax line",
 				"explain": "explain_check",
@@ -2195,7 +2329,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Row not yet allocated",
 				"explain": "explain_check",
@@ -2221,7 +2356,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Not reconciled elsewhere",
 				"explain": "explain_check",
@@ -2281,7 +2417,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Posting period open",
 				"explain": "explain_check",
@@ -2307,7 +2444,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "On or after the start date",
 				"explain": "explain_check",
@@ -2333,7 +2471,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Counterparty not on the stop list",
 				"explain": "explain_check",
@@ -2359,7 +2498,8 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Bank transaction submitted",
 				"explain": "explain_check",
@@ -2385,12 +2525,68 @@
 					"bank.account_posting",
 					"bank.direct_debit_return",
 					"bank.tax_payment",
-					"bank.history_proposal"
+					"bank.history_proposal",
+					"bank.candidate_choice"
 				],
 				"title": "Debit equals credit",
 				"explain": "explain_check",
 				"confirmation_only": false,
 				"remedy": null
+			}
+		},
+		{
+			"kind": "prompt template",
+			"name": "bank.candidate_choice",
+			"pack": "accounting",
+			"declaration": {
+				"type": "PromptTemplate",
+				"name": "bank.candidate_choice",
+				"version": 1,
+				"facts": [
+					"candidate_options",
+					"candidate_context",
+					"company",
+					"bank_account",
+					"booking_date",
+					"direction",
+					"amount",
+					"currency",
+					"counterparty_name",
+					"counterparty_iban",
+					"counterparty_account_number",
+					"counterparty_is_own_account",
+					"description",
+					"reference",
+					"end_to_end_reference",
+					"document_readings"
+				],
+				"render": "render",
+				"answer": {
+					"type": "Choice",
+					"parameter": null,
+					"fact": "candidate_options",
+					"evidence": {
+						"type": "Evidence",
+						"sources": [
+							"description",
+							"reference",
+							"counterparty_name",
+							"end_to_end_reference"
+						],
+						"none": [
+							"none"
+						]
+					}
+				},
+				"required": [
+					"candidate_options",
+					"candidate_context"
+				],
+				"redact": null,
+				"title": "Bank row: choice among candidates",
+				"max_tokens": 48000,
+				"timeout_seconds": 600,
+				"images": null
 			}
 		},
 		{
@@ -2477,8 +2673,10 @@
 		"Bank transaction submitted",
 		"Booked on {date} with {voucher} for {row}.",
 		"Booking date",
+		"Candidate {n} is the proposal of the rules, which books nothing of its own: a person confirms it.",
 		"Cannot be read: {field}.",
 		"Choose the Bank the IBAN belongs to.",
+		"Chosen party or account may be booked",
 		"Church tax",
 		"Company of the rule",
 		"Confirming posts nothing: a label only names the kind of the row. Post the row by hand, then reject this proposal.",
@@ -2509,6 +2707,7 @@
 		"Every invoice paid lies within the dates the rule allows.",
 		"Fee Expense Account",
 		"For a row no other rule takes, the booking the latest earlier rows of the same counterparty all received, with the amount and date of this row: a payment to or from their customer or supplier, allocated to the open invoices it finds or on account, or a Bank Entry to their account. Only ever proposed.",
+		"IBAN of the chosen party in the master data",
 		"IBAN of the party in the master data",
 		"IBANs of the party",
 		"Income Taxes of Earlier Years Account",
@@ -2623,6 +2822,7 @@
 		"The amount {amount} is within the largest amount of the rule, {bound}.",
 		"The amount {amount} is within the limit for automatic posting, {cap}.",
 		"The amount {amount} pays the open liabilities of {period} exactly.",
+		"The answer of the model names no candidate of the list of this row.",
 		"The bank account {account} is not an own bank account of the company.",
 		"The bank transaction code and the text name a bank fee.",
 		"The bank transaction code and the text name interest.",
@@ -2630,6 +2830,7 @@
 		"The bank transaction code names interest.",
 		"The bank transaction is not submitted.",
 		"The bank transaction is submitted.",
+		"The booking of the candidate a model chose for the row from the list of open invoices, parties and earlier bookings: the payment of that invoice, the payment to or from that party, or the posting to that account, as the actions for them make it. Nothing is booked for none of them.",
 		"The counterparty is known as {kind}, whose rows a rule of its own takes.",
 		"The counterparty is no payee of a liability account.",
 		"The counterparty is not an own bank account of the company.",
@@ -2656,10 +2857,16 @@
 		"The invoice {number} is on hold for payment.",
 		"The invoice {number} of {date} lies outside the dates the rule allows for the payment.",
 		"The invoice {number} offers a cash discount until {date}, which may be taken; a person decides.",
+		"The invoice {number} that the model chose is not open now.",
 		"The invoice {number} that the text names is not open.",
 		"The latest {count} earlier rows of this counterparty were all booked this way, the latest on {date}.",
 		"The latest {count} earlier rows of this counterparty were not all booked the same way.",
 		"The master data name {party} for the counterparty's account, another party than its earlier bookings.",
+		"The model chose candidate {n}, a payment to or from {party}.",
+		"The model chose candidate {n}, a posting to the account {account}.",
+		"The model chose candidate {n}, the open invoice {invoice}.",
+		"The model chose candidate {n}.",
+		"The model chose none of the candidates, so a person books the row.",
 		"The other leg of the transfer is not there yet; this leg is posted on its own through the transit account.",
 		"The other leg of the transfer is the row {mirror}.",
 		"The party has no IBAN, so the counterparty could not be checked against it.",
@@ -2766,6 +2973,7 @@
 		"a transfer between own accounts",
 		"bank fee, {debit} against {credit}",
 		"booking as before, {debit} against {credit}",
+		"chosen booking, {debit} against {credit}",
 		"incoming",
 		"interest",
 		"interest, {debit} against {credit}",

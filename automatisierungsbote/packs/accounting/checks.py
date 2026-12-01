@@ -254,6 +254,9 @@ CLASSES: Mapping[str, CheckClass] = {
 	"bank.invoice_window": CheckClass.BOOKS,
 	"bank.account_allowed": CheckClass.BOOKS,
 	"bank.history_target_allowed": CheckClass.BOOKS,
+	"bank.candidate_target_allowed": CheckClass.BOOKS,
+	"bank.candidate_not_other_party": CheckClass.BOOKS,
+	"bank.candidate_iban_known": CheckClass.AUTOMATION,
 }
 """The class of every check of the pack. A check that bars only automation: the stop list, the cap of the amount,
 the start date of automatic posting, a voucher that may only be proposed (interest), a payer whose IBAN the books

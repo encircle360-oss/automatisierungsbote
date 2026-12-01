@@ -12,7 +12,7 @@ from automatisierungsbote.core.questions import Choice, Evidence, Question, Ques
 from automatisierungsbote.core.registry import build as build_registry
 from automatisierungsbote.packs import accounting
 from automatisierungsbote.packs.accounting import choice_template
-from automatisierungsbote.packs.accounting.candidates import Proposal
+from automatisierungsbote.packs.accounting.candidates import BLOCKS, Proposal
 from automatisierungsbote.packs.accounting.candidates import build as build_candidates
 from automatisierungsbote.packs.accounting.candidates import facts as candidate_facts
 from automatisierungsbote.packs.accounting.choice_template import (
@@ -80,9 +80,8 @@ def lines_between(prompt: str) -> list[str]:
 
 def outside(prompt: str) -> str:
 	"""Everything of the prompt but the data block."""
-	head, _, rest = prompt.partition(BEGIN)
-	_, _, tail = rest.partition(END)
-	return head + tail
+	lines = prompt.split("\n")
+	return "\n".join(lines[: lines.index(BEGIN)] + lines[lines.index(END) + 1 :])
 
 
 def data_of(prompt: str) -> dict:
@@ -144,6 +143,9 @@ class PiecesTest(TestCase):
 		self.assertEqual([piece.name for piece in PIECES if piece.required], ["row", "candidates"])
 		self.assertTrue(all(piece.title for piece in PIECES))
 		self.assertEqual(len({piece.name for piece in PIECES}), len(PIECES))
+
+	def test_the_pieces_of_the_candidate_list_are_pieces_of_the_request(self):
+		self.assertLessEqual(set(BLOCKS), {piece.name for piece in PIECES})
 
 	def test_the_request_holds_every_piece_that_has_content_in_that_order(self):
 		data = data_of(render(freeze(case_facts() | {"document_readings": json.dumps([{"number": "RE-9"}])})))

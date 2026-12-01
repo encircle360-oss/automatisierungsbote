@@ -137,6 +137,12 @@ class Code(StrEnum):
 	HISTORY_SHARED_IDENTIFIER = "history_shared_identifier"
 	HISTORY_OTHER_PARTY = "history_other_party"
 	NO_PARTY_PAID = "no_party_paid"
+	# The candidate a model chose
+	CANDIDATE_CHOSEN = "candidate_chosen"
+	CANDIDATE_NONE = "candidate_none"
+	CANDIDATE_UNKNOWN = "candidate_unknown"
+	CANDIDATE_NOT_BOOKABLE = "candidate_not_bookable"
+	CANDIDATE_INVOICE_NOT_OPEN = "candidate_invoice_not_open"
 	# Guards
 	COUNTERPARTY_STOPPED = "counterparty_stopped"
 	COUNTERPARTY_NOT_STOPPED = "counterparty_not_stopped"

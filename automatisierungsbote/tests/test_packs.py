@@ -21,6 +21,9 @@ from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PA
 from automatisierungsbote.packs.accounting.actions.tax_payment import TAX_PAYMENT
 from automatisierungsbote.packs.accounting.candidates import CANDIDATE_FACTS
 from automatisierungsbote.packs.accounting.checks import ACTION_CHECKS, CHECKS, INVOICE_CHECKS
+from automatisierungsbote.packs.accounting.choice_template import (
+	CANDIDATE_CHOICE as CANDIDATE_CHOICE_TEMPLATE,
+)
 from automatisierungsbote.packs.accounting.plans import PLACEHOLDERS
 from automatisierungsbote.packs.accounting.reading import FACTS
 from automatisierungsbote.packs.accounting.taxes import TaxAccountRole
@@ -57,7 +60,9 @@ class AccountingDeclarationsTest(TestCase):
 			self.registry.names(Kind.CHECK),
 			tuple(sorted(check.name for check in (*CHECKS, *ACTION_CHECKS))),
 		)
-		self.assertEqual(self.registry.names(Kind.PROMPT_TEMPLATE), (labels.ROW_KIND,))
+		self.assertEqual(
+			self.registry.names(Kind.PROMPT_TEMPLATE), (CANDIDATE_CHOICE_TEMPLATE, labels.ROW_KIND)
+		)
 		self.assertEqual(self.registry.names(Kind.COMPARER), ("bank.reconciliation",))
 		self.assertEqual(self.registry.problems(), ())
 

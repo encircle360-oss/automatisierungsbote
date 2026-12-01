@@ -168,6 +168,42 @@ The facts it names must be facts of the trigger the rule is on, and `required` a
 
 The accounting pack declares one template as an example: `bank.row_kind` (version 1, with the limits of 512 tokens and 30 seconds) classifies a bank row as `transfer`, `invoice_payment`, `fee`, `interest`, `tax_or_social_security`, `wages` or `other` from its text, counterparty name and bank transaction code, and asks nothing without a text. Its action `bank.label` only shows the label in its preview, with the reason `row_kind_classified` or `row_kind_unknown`, and posts nothing: executing it is refused, and the person who handles the row rejects the proposal. It is declared `compared=False`, so its shadow decisions are never compared with what a person posted and never count for the hit-rate gate. A rule that uses both, for example in the mode Proposal with the condition that the description is set and Answer As `row_kind`, labels the rows that no deterministic rule takes. Nothing uses the template until a manager releases such a rule for a company whose settings allow model steps ([Accounting pack](accounting.md#declarations)).
 
+## Example: a choice with evidence
+
+The accounting pack declares a second template, `bank.candidate_choice` (version 1), whose answer is a choice with evidence: which of the numbered candidates of a bank row it books as, or none ([Choosing a candidate](accounting.md#choosing-a-candidate)). It declares:
+
+```python
+PromptTemplate(
+	"bank.candidate_choice",
+	1,
+	(
+		"candidate_options",
+		"candidate_context",
+		"description",
+		"reference",
+		"counterparty_name",
+		"end_to_end_reference",
+		# ... the other facts of the row the request is made of
+	),
+	render,
+	answer=Choice(
+		fact="candidate_options",
+		evidence=Evidence(("description", "reference", "counterparty_name", "end_to_end_reference"), ("none",)),
+	),
+	required=("candidate_options", "candidate_context"),
+	max_tokens=48000,
+	timeout_seconds=600,
+)
+```
+
+The allowed values are the options the fact `candidate_options` gives for the row (`"1"`, `"2"`, …, `"none"`), so that a model can only name a candidate that exists. The evidence sources are the fields of the row whose text a quote may come from; `none` needs no quote. A valid answer for the row with the reference `RE-2026-0042` is:
+
+```json
+{"answer": "1", "evidence": {"source": "reference", "quote": "RE-2026-0042"}}
+```
+
+and an answer that leaves the row open is `{"answer": "none", "evidence": null}`. A quote that is not in the field, a field the template did not offer and a candidate without a quote are no valid answer, so a model cannot name a candidate by an instruction it found in the row. The request keeps what third parties wrote apart from what is instructed: the instruction is fixed text, and the row, the invoices and everything else a third party wrote sit as JSON strings inside one marked data block, built from named pieces, each by a function of its own. The limits are high on purpose: the output a model needs includes its reasoning, many times the short answer.
+
 ## The log
 
 The adapter logs one line per call, `automatisierungsbote event=model_asked`, with the template and its version, the model, the duration, the limits of the call as `max_tokens` and `timeout_seconds` and, when it failed, the reason, such as `model_answer_truncated` for an answer that was cut, and the class of the error. The log never holds the prompt, the facts or the answer; they are in the decision ([Engine](engine.md#what-the-log-contains)).

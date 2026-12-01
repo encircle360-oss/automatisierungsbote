@@ -190,3 +190,18 @@ def _check(
 	if failed:
 		return not_certain(*evidence, *failed, candidates=(invoice,))
 	return certain(invoice, *evidence)
+
+
+def check_chosen_invoice(row: BankRow, invoice: OpenInvoice) -> Result[OpenInvoice]:
+	"""Whether the row pays exactly this open invoice, which was chosen and not named by the row: the same checks of
+	direction, currency, amount and payer as for a named invoice, without the evidence that the text names it."""
+	amount, currency = amount_of(row), currency_of(row)
+	if isinstance(amount, Reason):
+		return not_certain(amount)
+	if isinstance(currency, Reason):
+		return not_certain(currency)
+	result = _check(invoice, row, amount, currency, iban_of(row))
+	reasons = tuple(item for item in result.reasons if item.code is not Code.INVOICE_NUMBER_FOUND)
+	if result.certain:
+		return certain(invoice, *reasons)
+	return not_certain(*reasons, candidates=(invoice,))

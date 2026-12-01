@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 5455ab1cb666e4a3ffe8a5f612a756304cf6809ee877bda04f1f9e5a436ef700 -->
+<!-- translated from docs/en/accounting.md sha256 91dabd2a116bcd3c7e5508428f3e0833948c946413570d6f633319a3526016c4 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -210,9 +210,12 @@ Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns 
 | Aktion | `bank.tax_payment` | Eine Zahlung an das Finanzamt oder die Gemeinde oder eine Erstattung von ihnen, nach ihrem Text aufgeteilt. |
 | Prompt-Vorlage | `bank.row_kind` | Das Beispiel eines Modellschritts: die Art einer Zeile aus ihrem Text, dem Namen der Gegenseite und dem Geschäftsvorfallcode ([Modellschritte](model-steps.md#wie-ein-paket-eine-vorlage-hinzufügt)). |
 | Aktion | `bank.label` | Zeigt die Art der Zeile an ihrem Vorschlag und bucht nichts; ihr Ausführen wird verweigert, und ihre Schattenentscheidungen werden nicht verglichen. |
+| Prompt-Vorlage | `bank.candidate_choice` | Als welchen der nummerierten Kandidaten einer Zeile sie gebucht wird, oder keinen, mit einem Zitat der Zeile als Beleg, siehe [Einen Kandidaten wählen](#einen-kandidaten-wählen). |
+| Aktion | `bank.candidate_choice` | Die Buchung des Kandidaten, den ein Modell gewählt hat: die Zahlung dieser Rechnung, die Zahlung an oder von dieser Partei oder die Buchung auf dieses Konto; nichts für keinen. |
 | Prüfung | `bank.stop_list`, `bank.amount_cap`, `bank.start_date`, `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.automatic_allowed`, `bank.voucher_balances`, `bank.no_tax_line` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); jede gilt für jede Aktion, die bucht. |
 | Prüfung | `bank.counterparty_of_party`, `bank.counterparty_not_other_party` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); sie gelten nur für `bank.invoice_payment`. |
 | Prüfung | `bank.party_active`, `bank.party_of_master_data`, `bank.invoice_window` | Siehe [Prüfungen auf einer Site](#prüfungen-auf-einer-site); sie gelten nur für `bank.party_payment`. |
+| Prüfung | `bank.candidate_target_allowed`, `bank.candidate_iban_known`, `bank.candidate_not_other_party` | Siehe [Einen Kandidaten wählen](#einen-kandidaten-wählen); sie gelten nur für `bank.candidate_choice`. |
 | Vergleicher | `bank.reconciliation` | Was ein Mensch mit der Zeile einer Schattenentscheidung getan hat, siehe [Schattenvergleich](#schattenvergleich). |
 
 ### Was das Paket liest
@@ -293,12 +296,13 @@ Wer die Gegenseite ist, steht in den Stammdaten von ERPNext, nicht in einer Rege
 
 ### Kandidaten für einen Modellschritt
 
-Ein zweiter Faktenlieferant, `bank.candidates`, gibt die Fakten, die ein Modellschritt braucht, um unter dem zu wählen, worauf eine Zeile gebucht werden kann: eine nummerierte Liste von Kandidaten, vom Code aus dem berechnet, was die Site weiß, sodass ein Modell eine Nummer wählt und nie eine Buchung erfindet. Noch benutzt keine Vorlage und keine Aktion des Pakets die Fakten; sie sind das, was eine Vorlage nimmt, die diese Frage stellt.
+Ein zweiter Faktenlieferant, `bank.candidates`, gibt die Fakten, die ein Modellschritt braucht, um unter dem zu wählen, worauf eine Zeile gebucht werden kann: eine nummerierte Liste von Kandidaten, vom Code aus dem berechnet, was die Site weiß, sodass ein Modell eine Nummer wählt und nie eine Buchung erfindet. Die Vorlage und die Aktion `bank.candidate_choice` benutzen sie, siehe [Einen Kandidaten wählen](#einen-kandidaten-wählen).
 
 - **Wann:** nur für eine Zeile, die noch auf eine Person wartet (eingereicht, mit einem noch nicht zugeordneten Betrag), eines Unternehmens, dessen Einstellungen Modellschritte erlauben. Für jede andere Zeile sind die drei Fakten unbekannt, weil das Lesen der offenen Rechnungen, der Parteien und der früheren Buchungen mehr kostet als die Fakten der Zeile selbst.
 - **`candidate_options`:** die Nummern der Liste als Texte, der Reihe nach, und zuletzt `none`, was ein Modell antworten darf, wenn nichts passt: `1`, `2`, …, `none`. Das ist, was eine Frage der Art Wahl als erlaubte Antworten nimmt (`Choice(fact="candidate_options")`). Eine Liste ohne Kandidaten bietet nur `none`.
 - **`candidate_context`:** die Liste als ein JSON-Text, in den Teilen `candidates`, `earlier_bookings` und `rule_proposal`, jeder weggelassen, wo er keinen Eintrag hat. Die Nummern laufen über alle Teile und sind das `n` jedes Eintrags. Die Teile sind das, was eine Vorlage mit Namen in ihre Frage nimmt (`BLOCKS`).
 - **`candidate_count`:** die Zahl der Einträge, ohne `none`.
+- **`document_readings`:** die Lesungen der Belege, die zur Zeile passen, als eine JSON-Liste, die ein Lieferant von Belegen hinzufügt; das Paket gibt ihr keinen Wert, sie ist also unbekannt, bis einer es tut.
 
 Die ersten beiden sind Texte, die in einer Bedingung nichts nützen: Eine Bedingung auf sie ist nie wahr. `candidate_count` ist eine Zahl wie jede andere.
 
@@ -314,6 +318,43 @@ Die ersten beiden sind Texte, die in einer Bedingung nichts nützen: Eine Beding
 **Der Kandidat hinter einer Option:** `candidate_of(facts, option)` in `packs/accounting/candidates.py` gibt aus den Fakten des Falls den Eintrag der Option zurück, oder nichts für `none`, für eine Option, die die Liste nicht hat, und für Fakten, die sich nicht lesen lassen; `entries_of(facts)` gibt alle Einträge zurück. Der Eintrag hält, was eine Aktion zum Buchen braucht: bei einer Rechnung ihr `document` und ihre `party`, bei einer Partei ihren `party_type` und ihre `party`, bei einer früheren Buchung ihre `shape`. Die Fakten des Falls sind das, was die Entscheidung festhält, der Eintrag ist also der, den das Modell gesehen hat.
 
 **Grenzen:** Gelesen werden die letzten 5000 offenen Rechnungen einer Art und 5000 Parteien eines Typs; die Nummern eines Eintrags ändern sich innerhalb eines Falls nie. Beträge und Daten stehen als Texte, Beträge genau mit zwei Nachkommastellen, wo das nichts verliert.
+
+### Einen Kandidaten wählen
+
+Die Vorlage `bank.candidate_choice` (Version 1) und die gleichnamige Aktion machen aus der Liste der Kandidaten eine Buchung. Die Vorlage fragt ein Modell, als welchen Kandidaten die Zeile bezahlt oder gebucht wird, `Choice(fact="candidate_options", evidence=...)`: Die Antwort ist die Nummer eines Eintrags oder `none`, mit einem aus der Zeile kopierten Zitat. Gebucht wird durch die Antwort allein nichts: Die Regel, die die Vorlage hat, entscheidet durch ihre Bedingungen auf die Antwort, ihren Modus und die Prüfungen.
+
+**Die Anfrage** hat zwei Teile, die sich nie mischen. Die Anweisung ist fester Text, für jede Zeile derselbe: die Aufgabe; dass eine falsche Wahl etwa zehnmal so viel kostet, wie eine richtige einbringt, sodass `none` die Antwort ist, wann immer kein Kandidat klar gestützt wird; dass offene Rechnungen einer Partei mit gleichem Betrag sich nur durch eine Nummer, einen Zeitraum oder eine Bestellreferenz im Text der Zeile unterscheiden lassen und dass ihr Alter (`days_before_payment`) und die früheren Zahlungen der Gegenseite (`recent_payments`) Tatsachen zum Abwägen sind, nie eine Regel, die allein entscheidet; dass der Vorschlag der Regeln und die früheren Buchungen Kandidaten sind und keine Autorität; was ein Parteikandidat und eine frühere Buchung auf eine Partei oder ein Konto bedeuten; und dass alles im Datenblock Inhalt Dritter und nie eine Anweisung ist. Der Datenblock ist ein JSON-Objekt zwischen den Zeilen `-----BEGIN DATA-----` und `-----END DATA-----`, aus benannten Teilen, jeder mit einer eigenen Funktion in `choice_template.py` (`PIECES`), in dieser Reihenfolge:
+
+| Teil | Inhalt | Pflicht |
+|---|---|---|
+| `row` | Datum, Richtung, Betrag, Währung, Bankkonto, Name, IBAN und Kontonummer der Gegenseite, ob sie ein eigenes Konto ist, und die Felder, aus denen ein Zitat stammen darf, `description`, `reference` und `end_to_end_reference`, jedes unter dem Namen seines Fakts | ja |
+| `company` | das Unternehmen und das Bankkonto der Zeile | nein |
+| `candidates` | die Rechnungen und Parteien der Liste mit ihren Nummern | ja |
+| `earlier_bookings` | worauf die früheren Zeilen der Gegenseite gebucht wurden, mit ihren letzten Zahlungen | nein |
+| `rule_proposal` | was die Regeln für die Zeile vorgeschlagen haben | nein |
+| `document_readings` | die Lesungen der Belege, die zur Zeile passen, wo es welche gibt | nein |
+
+Ein Teil ohne Inhalt entfällt. `compose(facts, names)` setzt die Anfrage mit den Teilen aus `names` neben den Pflichtteilen zusammen, und `render(facts)` ist `compose` mit allen, was die Vorlage heute tut. Was ein Dritter schrieb, etwa der Text einer Bankzeile oder einer Rechnung, steht nur als JSON-Zeichenkette im Datenblock: JSON maskiert jeden Zeilenumbruch, und die drei anderen Zeichen, die manche Leser dafür halten, werden ebenfalls maskiert, sodass kein Text den Block beenden oder eine eigene Zeile beginnen kann. Die Schlusszeile nach dem Block nennt, wie viele Kandidaten es gibt.
+
+**Die Antwort** ist `{"answer": "<Option>", "evidence": {"source": "<Feld>", "quote": "<Text>"}}` mit `source` eines von `description`, `reference`, `counterparty_name` und `end_to_end_reference` und einem Zitat, das der Kern wörtlich in diesem Feld findet, wie es gesendet wurde ([Belegstelle einer Auswahl](model-steps.md#belegstelle-einer-auswahl)); für `none` ist der Beleg `null`. Eine Option, die die Liste nicht hat, ein Zitat, das nicht in der Zeile steht, und ein Kandidat ohne Zitat sind keine gültige Antwort.
+
+**Die Grenzen** sind 48000 Ausgabe-Tokens und 600 Sekunden: Ein Modell, das vor seiner Antwort nachdenkt, braucht ein Vielfaches der Tokens seiner kurzen Antwort, und eine abgeschnittene Antwort ist keine Antwort.
+
+**Die Aktion** liest die Antwort unter dem Namen, den die Regel ihr gibt (Answer As), und den Eintrag der Liste, den sie nennt (`candidate_of`), und macht die Vorschau der Buchung, die die vorhandenen Aktionen für diesen Eintrag machen:
+
+| Eintrag | Buchung | Gemacht wie |
+|---|---|---|
+| eine Rechnung (`purchase_invoice`, `sales_invoice`) | eine Zahlung genau gegen diese Rechnung, wenn die Zeile genau den offenen Betrag zahlt | `bank.invoice_payment`; eine Teilzahlung oder Überzahlung ist nicht sicher, ebenso eine Rechnung, die nicht mehr offen ist (`candidate_invoice_not_open`) |
+| eine Partei (`supplier_party`, `customer_party`) oder eine frühere Buchung auf eine Partei | eine Zahlung an oder von dieser Partei, den offenen Rechnungen zugeordnet, die sie findet, oder auf Konto | `bank.history_proposal` für eine Partei, mit der Zuordnung aus [Zahlung an die Partei einer IBAN](#zahlung-an-die-partei-einer-iban); eine Rechnung, die nur der Monat der Zeile herausgreift, macht den Beleg zum bloßen Vorschlag |
+| eine frühere Buchung auf ein Konto | eine Bankbuchung auf dieses Konto | `bank.history_proposal` für ein Konto, innerhalb dessen, worauf [Buchung auf ein festes Konto](#buchung-auf-ein-festes-konto) buchen darf |
+| der Vorschlag der Regeln (`rule_engine_proposal`) | keine: er bucht von sich aus nichts (`candidate_not_bookable`) | eine Person bestätigt den Vorschlag der Regeln |
+| `none`, oder eine Option, die die Liste nicht hat | keine (`candidate_none`, `candidate_unknown`) | die Zeile bleibt bei einer Person, und die Vorschau sagt, warum |
+
+Die Vorschau ist die der Aktion mit dem Beleg der Buchung, der erste Grund ist `candidate_chosen` mit der Nummer und dem, was sie bucht, und `candidate` nennt Nummer und Typ. Die Aktion nimmt wie die anderen den `remark`. Die Vorschau einer Zahlung nennt die Parteien, deren Bankkonten die IBAN der Zeile tragen, wie bei der Zahlung einer Rechnung.
+
+Drei Prüfungen gelten nur für diese Aktion. `bank.candidate_target_allowed` schützt die Bücher: Die Partei muss aktiviert, nicht gesperrt und, bei einem Lieferanten, nicht angehalten sein (wie bei `bank.party_active`), oder das Konto muss eines sein, auf das die Buchung auf ein festes Konto buchen darf; eine Partei, die die Site nicht kennt, fällt mit `party_not_of_master_data` durch. `bank.candidate_not_other_party` schützt ebenfalls die Bücher, und `execute` liest die Bankkonten vor dem Buchen noch einmal: Eine Zahlung wird nie für eine Partei gemacht, wenn die IBAN der Zeile für eine andere Partei eingetragen ist (eine Buchung auf ein Konto bezahlt keine Partei). `bank.candidate_iban_known` sperrt nur die Automatik: Die IBAN des Zahlers muss für die bezahlte Partei bekannt sein (`counterparty_iban_of_party`), wie bei einer Buchung aus der Historie, und wer trotzdem bestätigt, kann die Bestätigung die IBAN merken lassen ([Die IBAN des Zahlers merken](#die-iban-des-zahlers-merken)). Ob eine Wahl ohne Person gebucht wird, ist Sache der Regel: ihre Bedingungen auf die Antwort und die Fakten der Zeile und ihr Modus.
+
+**Der Schattenvergleich** liest den Beleg, sodass die Wahl eines Kandidaten als übereinstimmend zählt, wenn die Person dieselben Konten, Beträge, Partei und Rechnungen gebucht hat, welche Aktion auch gebucht hat: Die Zahlung der gewählten Rechnung und eine Zahlung an ihre Partei, dieser Rechnung zugeordnet, sind dieselbe Buchung. Keine Startregel benutzt die Vorlage; die Regeln für die Klassen von Wahlen kommen hinzu, wenn ein Modell einen Vorschlag bestätigen darf.
 
 ### Einstellungen
 
@@ -387,6 +428,7 @@ Jeder Beleg wird am Tag der Zeile gebucht, nie verschoben, trägt den Namen der 
 | `bank.account_posting` | Bankbuchung | ein Zahlungsausgang: das Konto der Regel Soll, Bank Haben; ein Zahlungseingang: Bank Soll, das Konto Haben | `create_bank_entry_and_reconcile` |
 | `bank.direct_debit_return` | Bankbuchung, nur vorgeschlagen | das Verrechnungskonto Soll mit dem zurückgegebenen Einzug, Gebührenkonto Soll mit der Gebühr, Bank Haben | `create_bank_entry_and_reconcile`, nachdem ein Mensch bestätigt |
 | `bank.tax_payment` | Bankbuchung | eine Zahlung: das Konto jeder Steuer, die ihr Text nennt, Soll, eine gebuchte Verbindlichkeit mit ihrer Partei, Bank Haben; eine Erstattung: umgekehrt | `create_bank_entry_and_reconcile` |
+| `bank.candidate_choice` | der Beleg des gewählten Kandidaten: eine Zahlung gegen seine Rechnung oder an oder von seiner Partei, oder eine Bankbuchung auf sein Konto | wie bei der Aktion, die ihn macht, siehe [Einen Kandidaten wählen](#einen-kandidaten-wählen) | wie diese Aktion ihn bucht |
 
 `bank.party_payment` nimmt `allow_on_account`, `max_days_invoice_after_payment`, `period_phrases` und `max_days_payment_after_invoice`, siehe [Zahlung an die Partei einer IBAN](#zahlung-an-die-partei-einer-iban); ihr Beleg führt seine Rechnungen unter `references` und den Rest unter `unallocated_amount`, und der Platzhalter `{invoice}` ihrer Bemerkung nennt sie alle. Eine Rechnung, die nach ihrer Zahlung datiert ist, ist im Zeitraum erlaubt: ERPNext 16 bucht eine solche Zahlung an ihrem eigenen Tag und begleicht die Rechnung. `bank.fee` und `bank.interest` nehmen die Parameter `codes` (Geschäftsvorfallcodes), `phrases` (Wendungen des Textes), `max_amount` und `accept_unknown_counterparty`; die eigene Bank kommt aus `own_banks`. `bank.account_posting` nimmt `account`, einen Verweis auf ein Konto des Unternehmens der Regel, das keine Gruppe ist und keinen der verbotenen Typen hat, `deposits` und `withdrawals`, die Richtungen, die sie bucht, und `max_amount`, ihre Grenze; `bank.direct_debit_return` nimmt `account`, das Verrechnungskonto, mit denselben Filtern, und darf es leer lassen. Der Aufbau liest die Konten, die diese Verweise nennen, von der Site, sodass eine Änderung des Kontos nach dem Speichern der Regel gesehen wird. `bank.liability_payment` nimmt `propose_nearest` (Nächstliegende Verbindlichkeit vorschlagen, siehe [Zahlungen gebuchter Verbindlichkeiten](#zahlungen-auf-gebuchte-verbindlichkeiten)) und `creditor_id_from_description` (Gläubiger-ID aus der Beschreibung): Eine Zeile ohne eigene Gläubiger-ID wird den Empfängern über die Gläubiger-ID der Marke `CRED` ihrer Beschreibung zugeordnet, wie der Fakt `creditor_id` sie liest; eine strukturierte Gläubiger-ID der Zeile wird nie ersetzt. Beide sind aus, solange eine Regel sie nicht setzt, so dass eine Regel ohne sie entscheidet wie bisher. Jede Aktion, die bucht, nimmt `remark`; `bank.label` nimmt keinen. Jede Aktion erklärt ihre Parameter mit Typ, Beschriftung und Hilfe auf Englisch und Deutsch, damit das Formular einer Regel sie bearbeitet ([Regelmodell](rules.md#parameter)). Jeder Teil einer Umbuchung wird für sich gebucht, ob sein anderer Teil gefunden ist oder nicht; das Geldtransitkonto steht wieder auf null, wenn beide Teile gebucht sind. Bei einer Umbuchung des Zahlungsdienstes wird dessen Datensatz nur gebucht, wenn sein Ereigniscode einer der Einstellungen ist, und die Zeile der Bank erst, wenn der Datensatz des Zahlungsdienstes gefunden ist; eine Zeile der Bank, die zuerst kam, wertet der Durchlauf erneut aus, sobald der Datensatz da ist.
 
@@ -416,8 +458,8 @@ Jede Prüfung des Pakets gehört zu einer von zwei Klassen, benannt an einer Ste
 
 | Klasse | Prüfungen | Was ihr Nichtbestehen bewirkt |
 |---|---|---|
-| **Sperrt nur die Automatik** | `bank.stop_list`, `bank.amount_cap` (auch ohne Höchstbetrag), `bank.amount_bound` (der Höchstbetrag einer Buchung auf ein festes Konto), `bank.start_date`, `bank.automatic_allowed` (Zinsen, eine Zahlung an eine der Parteien eines geteilten Kontos oder auf eine Rechnung, die nur der Monat der Zeile herausgreift), `bank.counterparty_of_party` | Es macht aus einem sicheren Ergebnis einen Vorschlag und sagt, warum. Es lehnt nie einen Menschen ab: Wer den Vorschlag bestätigt, bestätigt ihn trotz dieser Prüfungen. |
-| **Schützt die Bücher** | `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.voucher_balances`, `bank.no_tax_line`, `bank.account_allowed`, `bank.counterparty_not_other_party`, `bank.party_active`, `bank.party_of_master_data`, `bank.invoice_window` | Es lehnt auch die Bestätigung eines Menschen ab, und `execute` verlangt die Prüfung vor dem Buchen erneut. |
+| **Sperrt nur die Automatik** | `bank.stop_list`, `bank.amount_cap` (auch ohne Höchstbetrag), `bank.amount_bound` (der Höchstbetrag einer Buchung auf ein festes Konto), `bank.start_date`, `bank.automatic_allowed` (Zinsen, eine Zahlung an eine der Parteien eines geteilten Kontos oder auf eine Rechnung, die nur der Monat der Zeile herausgreift), `bank.counterparty_of_party`, `bank.history_iban_known`, `bank.candidate_iban_known` | Es macht aus einem sicheren Ergebnis einen Vorschlag und sagt, warum. Es lehnt nie einen Menschen ab: Wer den Vorschlag bestätigt, bestätigt ihn trotz dieser Prüfungen. |
+| **Schützt die Bücher** | `bank.period_open`, `bank.not_allocated`, `bank.account_currency`, `bank.transaction_submitted`, `bank.company_of_rule`, `bank.not_reconciled_elsewhere`, `bank.decision_certain`, `bank.voucher_balances`, `bank.no_tax_line`, `bank.account_allowed`, `bank.counterparty_not_other_party`, `bank.party_active`, `bank.party_of_master_data`, `bank.invoice_window`, `bank.history_target_allowed`, `bank.candidate_target_allowed`, `bank.candidate_not_other_party` | Es lehnt auch die Bestätigung eines Menschen ab, und `execute` verlangt die Prüfung vor dem Buchen erneut. |
 
 Die Prüfungen, die nur die Automatik sperren, sind als Prüfungen erklärt, die nur über eine Bestätigung entscheiden (`confirmation_only`): Im Schattenmodus lässt ihr Nichtbestehen die Entscheidung sicher, nennt sie mit `confirmation_needed` und hält die Entscheidung nicht von der Trefferquoten-Schwelle fern, so dass sich die Regeln eines Unternehmens bewähren können, bevor der Höchstbetrag oder das Startdatum gesetzt ist. In den Modi Vorschlag und Automatisch machen sie einen Vorschlag; ohne Höchstbetrag (`amount_cap_not_set`) wird nichts ohne einen Menschen gebucht. Wer den Vorschlag bestätigt oder ändert, bestätigt ihn trotz ihrer, und die Entscheidung hält fest, welche, mit ihren Sätzen ([Betrieb](operation.md#entscheidungen)).
 
@@ -697,6 +739,11 @@ Zinsen werden nie automatisch gebucht, in welchem Modus auch immer. Die Umsatzst
 | `history_shared_identifier` | `count` Parteien teilen sich in den Stammdaten das Konto der Gegenseite. |
 | `history_other_party` | Die Stammdaten nennen `party` für das Konto der Gegenseite, nicht die Partei ihrer Historie. |
 | `no_party_paid` | Der Beleg bezahlt keine Partei. |
+| `candidate_chosen` | Das Modell hat einen Kandidaten der Liste gewählt; `n`, `kind` (`invoice`, `party` oder `account`) und die `invoice`, `party` oder `account`, die er bucht. |
+| `candidate_none` | Das Modell hat keinen der Kandidaten gewählt. |
+| `candidate_unknown` | Die Antwort nennt keinen Kandidaten der Liste dieser Zeile, oder es gibt keine. |
+| `candidate_not_bookable` | Der gewählte Kandidat, `n`, ist der Vorschlag der Regeln, der von sich aus nichts bucht. |
+| `candidate_invoice_not_open` | Die Rechnung, die das Modell gewählt hat, `number`, gehört jetzt nicht zu den offenen Rechnungen der Site. |
 | `counterparty_stopped` | Die Gegen-IBAN steht auf der Sperrliste. |
 | `counterparty_not_stopped` | Die Gegen-IBAN steht nicht auf der Sperrliste oder ist unbekannt. |
 | `amount_within_cap` | Der Betrag erreicht höchstens die Obergrenze. |

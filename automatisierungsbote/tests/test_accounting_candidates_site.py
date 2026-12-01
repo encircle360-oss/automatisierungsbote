@@ -46,11 +46,11 @@ class CandidatesSiteTest(AccountingSiteTestCase):
 		self.assertEqual(len(found), 1, provided["candidate_context"])
 		return found[0]
 
-	def test_the_provider_declares_the_three_facts(self):
+	def test_the_provider_declares_its_facts(self):
 		provider = self.registry.fact_provider(PROVIDER)
 		self.assertEqual(
 			[fact.key for fact in provider.facts],
-			["candidate_options", "candidate_context", "candidate_count"],
+			["candidate_options", "candidate_context", "candidate_count", "document_readings"],
 		)
 
 	def test_a_purchase_invoice_named_in_the_text_is_the_first_candidate_and_gives_its_document(self):

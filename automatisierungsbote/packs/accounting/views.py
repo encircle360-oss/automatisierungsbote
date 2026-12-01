@@ -27,7 +27,8 @@ from automatisierungsbote.core.display import (
 	shorten,
 )
 from automatisierungsbote.packs.accounting import labels
-from automatisierungsbote.packs.accounting.actions import DECLARED, tax_payment
+from automatisierungsbote.packs.accounting.actions import DECLARED, candidate_choice, tax_payment
+from automatisierungsbote.packs.accounting.actions.candidate_choice import CANDIDATE_CHOICE
 from automatisierungsbote.packs.accounting.actions.party_payment import PARTY_PAYMENT
 from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 from automatisierungsbote.packs.accounting.reading import KNOWN_AS as KNOWN_AS_CHOICES
@@ -175,6 +176,12 @@ PHRASES: Mapping[Code, str] = {
 	Code.HISTORY_OTHER_PARTY: "The master data name {party} for the counterparty's account, another party than its "
 	"earlier bookings.",
 	Code.NO_PARTY_PAID: "The voucher pays no party.",
+	Code.CANDIDATE_CHOSEN: "The model chose candidate {n}.",
+	Code.CANDIDATE_NONE: "The model chose none of the candidates, so a person books the row.",
+	Code.CANDIDATE_UNKNOWN: "The answer of the model names no candidate of the list of this row.",
+	Code.CANDIDATE_NOT_BOOKABLE: "Candidate {n} is the proposal of the rules, which books nothing of its own: a "
+	"person confirms it.",
+	Code.CANDIDATE_INVOICE_NOT_OPEN: "The invoice {number} that the model chose is not open now.",
 	Code.COUNTERPARTY_STOPPED: "The counterparty is on the stop list.",
 	Code.COUNTERPARTY_NOT_STOPPED: "The counterparty is not on the stop list.",
 	Code.AMOUNT_WITHIN_CAP: "The amount {amount} is within the limit for automatic posting, {cap}.",
@@ -233,6 +240,13 @@ PHRASES: Mapping[Code, str] = {
 
 ANY = "*"
 VARIANTS: Mapping[tuple[Code, str, str], str] = {
+	(Code.CANDIDATE_CHOSEN, "kind", "invoice"): "The model chose candidate {n}, the open invoice {invoice}.",
+	(Code.CANDIDATE_CHOSEN, "kind", "party"): "The model chose candidate {n}, a payment to or from {party}.",
+	(
+		Code.CANDIDATE_CHOSEN,
+		"kind",
+		"account",
+	): "The model chose candidate {n}, a posting to the account {account}.",
 	(Code.CURRENCY_MISMATCH, "invoice", ANY): "The currency of the row, {row}, is not the currency of the "
 	"invoice, {invoice}.",
 	(
@@ -494,6 +508,7 @@ EVIDENCE = frozenset(
 		Code.HISTORY_UNANIMOUS,
 		Code.HISTORY_BOOKING,
 		Code.NO_PARTY_PAID,
+		Code.CANDIDATE_CHOSEN,
 	}
 )
 """The codes that speak for a posting; the first reason of a decision that is not among them is why it is not
@@ -572,7 +587,8 @@ TITLES: Mapping[str, str] = {
 VOUCHER_CHECKS = frozenset({"bank.voucher_balances", "bank.no_tax_line", "bank.counterparty_not_other_party"})
 """The checks that judge the voucher, which have nothing to judge when none is proposed."""
 ACTION_VOUCHER_CHECKS: Mapping[str, frozenset[str]] = {
-	PARTY_PAYMENT: frozenset({"bank.party_active", "bank.invoice_window"})
+	PARTY_PAYMENT: frozenset({"bank.party_active", "bank.invoice_window"}),
+	CANDIDATE_CHOICE: frozenset(check.name for check in candidate_choice.ACTION.checks),
 }
 """The checks an action brings that judge its voucher."""
 PARTY_CHECK = "bank.counterparty_of_party"

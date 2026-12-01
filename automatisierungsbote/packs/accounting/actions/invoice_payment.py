@@ -59,12 +59,12 @@ def build_invoice_payment(context: Context, parameters: Mapping[str, object]) ->
 		if not result.certain:
 			return result, None
 		invoice = next(item for item in context.invoices if item.record is result.value)
-		return result, lambda rule: _payment_entry(context, parameters, rule, invoice)
+		return result, lambda rule: invoice_payment_entry(context, parameters, rule, invoice)
 
 	return build_preview(INVOICE_PAYMENT, context, parameters, decide)
 
 
-def _payment_entry(
+def invoice_payment_entry(
 	context: Context, parameters: Mapping[str, object], rule: Mapping[str, object], invoice: SiteInvoice
 ) -> dict[str, object] | None:
 	row, record = context.row, invoice.record

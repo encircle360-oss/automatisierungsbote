@@ -58,6 +58,7 @@ from automatisierungsbote.packs.accounting.plans import (
 	ledger,
 )
 from automatisierungsbote.packs.accounting.reading import LIABILITY_PAYEE, OWN_ACCOUNT, PAYMENT_SERVICE
+from automatisierungsbote.packs.accounting.records import KnownParty
 from automatisierungsbote.packs.accounting.results import (
 	Code,
 	Result,
@@ -101,7 +102,21 @@ PARAMETERS = (
 )
 
 
-def _decide_party(context: Context, parameters: Mapping[str, object], proposal: Proposal, evidence):
+def party_target(party: KnownParty) -> Result:
+	"""Whether a party may be paid: certain unless the site has it disabled, frozen or, for a supplier, on hold."""
+	for flag, code in (
+		(party.disabled, Code.PARTY_DISABLED),
+		(party.frozen, Code.PARTY_FROZEN),
+		(party.payments_on_hold, Code.PARTY_ON_HOLD),
+	):
+		if flag:
+			return not_certain(reason(code, party=party.name))
+	return certain(True, reason(Code.PARTY_ACTIVE, party=party.name))
+
+
+def decide_party(context: Context, parameters: Mapping[str, object], proposal: Proposal, evidence):
+	"""The payment to the party of a proposal, allocated as the payment to the party of an IBAN allocates it or on
+	account: the decision, how to make its voucher for a rule, and whether the party may be paid."""
 	shape = proposal.shape
 	parties = tuple(
 		party
@@ -124,17 +139,7 @@ def _decide_party(context: Context, parameters: Mapping[str, object], proposal: 
 		*evidence,
 		*(item for item in allocation.reasons if item.code is not Code.PARTY_FROM_MASTER_DATA),
 	)
-	party = parties[0]
-	for flag, code in (
-		(party.disabled, Code.PARTY_DISABLED),
-		(party.frozen, Code.PARTY_FROZEN),
-		(party.payments_on_hold, Code.PARTY_ON_HOLD),
-	):
-		if flag:
-			target: Result = not_certain(reason(code, party=party.name))
-			break
-	else:
-		target = certain(True, reason(Code.PARTY_ACTIVE, party=party.name))
+	target = party_target(parties[0])
 	if not allocation.certain:
 		return not_certain(*reasons), None, target
 	value = allocation.value
@@ -145,7 +150,9 @@ def _decide_party(context: Context, parameters: Mapping[str, object], proposal: 
 	)
 
 
-def _decide_account(context: Context, parameters: Mapping[str, object], proposal: Proposal, evidence):
+def decide_account(context: Context, parameters: Mapping[str, object], proposal: Proposal, evidence):
+	"""The posting to the account of a proposal as a Bank Entry: the decision, how to make its voucher for a rule,
+	and whether the account may be posted to."""
 	row, company, account = context.row, context.settings.company, proposal.shape.account
 	try:
 		bank_ledger = ledger(context, Role.BANK, row.account)
@@ -223,13 +230,13 @@ def build_history_proposal(context: Context, parameters: Mapping[str, object]) -
 		proposed.append(proposal)
 		shape = proposal.shape
 		if shape.kind == ACCOUNT:
-			decided, voucher_of, target = _decide_account(context, parameters, proposal, result.reasons)
+			decided, voucher_of, target = decide_account(context, parameters, proposal, result.reasons)
 		else:
 			master = found.master_parties  # type: ignore[union-attr]
 			if master and master != ((shape.party_type, shape.party),):
 				party_type, party = master[0]
 				return not_certain(reason(Code.HISTORY_OTHER_PARTY, party=party, party_type=party_type)), None
-			decided, voucher_of, target = _decide_party(context, parameters, proposal, result.reasons)
+			decided, voucher_of, target = decide_party(context, parameters, proposal, result.reasons)
 		targets.append(target)
 		return decided, voucher_of
 

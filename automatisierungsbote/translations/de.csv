@@ -1268,3 +1268,18 @@ Suggestion: {0},Vorschlag: {0}
 The account of the wage tax in the liabilities of the Bank Posting Settings.,Das Konto der Lohnsteuer in den Verbindlichkeiten der Einstellungen für Bankbuchungen.
 Its number {0} is that of this tax in {1}.,Seine Nummer {0} ist die dieser Steuer im {1}.
 Its name names this tax.,Sein Name nennt diese Steuer.
+Bank row: choice among candidates,Bankzeile: Auswahl unter Kandidaten
+Booking of the chosen candidate,Buchung des gewählten Kandidaten
+"Candidate {n} is the proposal of the rules, which books nothing of its own: a person confirms it.","Kandidat {n} ist der Vorschlag der Regeln, der von sich aus nichts bucht: eine Person bestätigt ihn."
+Chosen party or account may be booked,Gewählte Partei oder gewähltes Konto darf gebucht werden
+IBAN of the chosen party in the master data,IBAN der gewählten Partei in den Stammdaten
+Readings of matching documents,Lesungen passender Belege
+The answer of the model names no candidate of the list of this row.,Die Antwort des Modells nennt keinen Kandidaten aus der Liste dieser Zeile.
+"The booking of the candidate a model chose for the row from the list of open invoices, parties and earlier bookings: the payment of that invoice, the payment to or from that party, or the posting to that account, as the actions for them make it. Nothing is booked for none of them.","Die Buchung des Kandidaten, den ein Modell für die Zeile aus der Liste der offenen Rechnungen, Parteien und früheren Buchungen gewählt hat: die Zahlung dieser Rechnung, die Zahlung an oder von dieser Partei oder die Buchung auf dieses Konto, so wie die Aktionen dafür sie erzeugen. Für keinen von ihnen wird nichts gebucht."
+The invoice {number} that the model chose is not open now.,"Die Rechnung {number}, die das Modell gewählt hat, ist jetzt nicht offen."
+"The model chose candidate {n}, a payment to or from {party}.","Das Modell hat Kandidat {n} gewählt, eine Zahlung an oder von {party}."
+"The model chose candidate {n}, a posting to the account {account}.","Das Modell hat Kandidat {n} gewählt, eine Buchung auf das Konto {account}."
+"The model chose candidate {n}, the open invoice {invoice}.","Das Modell hat Kandidat {n} gewählt, die offene Rechnung {invoice}."
+The model chose candidate {n}.,Das Modell hat Kandidat {n} gewählt.
+"The model chose none of the candidates, so a person books the row.","Das Modell hat keinen der Kandidaten gewählt, also bucht eine Person die Zeile."
+"chosen booking, {debit} against {credit}","gewählte Buchung, {debit} an {credit}"

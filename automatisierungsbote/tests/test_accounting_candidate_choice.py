@@ -18,6 +18,8 @@ from automatisierungsbote.packs.accounting.actions.candidate_choice import (
 	IBAN_KNOWN,
 	NOT_OTHER_PARTY,
 	TARGET_ALLOWED,
+	booked_account,
+	booked_party,
 	build_candidate_choice,
 	choice_of,
 	iban_known,
@@ -200,9 +202,35 @@ class KindTest(TestCase):
 			{"type": "other"},
 			{"type": "earlier_booking"},
 			{"type": "earlier_booking", "shape": 3},
+			{"type": "earlier_booking", "shape": {"kind": "other"}},
+			{"type": "earlier_booking", "shape": {"kind": "party", "party_type": "Employee", "party": "E"}},
+			{"type": "earlier_booking", "shape": {"kind": "party", "party_type": "Supplier"}},
+			{"type": "earlier_booking", "shape": {"kind": "account", "account": " "}},
+			{"type": "purchase_invoice", "party": "Supplier One"},
+			{"type": "supplier_party", "party_type": "Customer", "party": "Supplier One"},
+			{"type": "customer_party", "party_type": "Customer"},
 		):
 			with self.subTest(entry=entry):
 				self.assertIsNone(kind_of(entry))
+
+
+class BookedTest(TestCase):
+	def test_the_party_an_entry_pays(self):
+		self.assertEqual(booked_party(invoice_entry()), ("Supplier", "Supplier One"))
+		self.assertEqual(
+			booked_party(invoice_entry() | {"type": "sales_invoice"}), ("Customer", "Supplier One")
+		)
+		self.assertEqual(booked_party(party_entry(party_type="Customer")), ("Customer", "Supplier One"))
+		self.assertEqual(booked_party(earlier_entry()), ("Supplier", "Supplier One"))
+		self.assertIsNone(booked_party(PROPOSAL))
+		self.assertIsNone(booked_party(earlier_entry(kind="account", account="Office supplies")))
+
+	def test_the_account_an_entry_posts_to(self):
+		self.assertEqual(
+			booked_account(earlier_entry(kind="account", account="Office supplies")), "Office supplies"
+		)
+		self.assertIsNone(booked_account(earlier_entry()))
+		self.assertIsNone(booked_account(None))
 
 
 class InvoiceCandidateTest(TestCase):
@@ -234,13 +262,13 @@ class InvoiceCandidateTest(TestCase):
 		for amount, code in ((Decimal("-30.00"), "partial_payment"), (Decimal("-80.00"), "overpayment")):
 			with self.subTest(code=code):
 				preview = build(invoice_entry(), replace(PAYMENT, amount=amount))
-				self.assertEqual((preview["status"], preview["voucher"]), ("not_certain", None))
+				self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
 				self.assertIn(code, codes(preview))
 
 	def test_an_invoice_the_site_does_not_list_as_open_is_not_certain(self):
 		preview = build(invoice_entry(1, "ACC-PINV-2027-09999"))
-		self.assertEqual((preview["status"], preview["voucher"]), ("not_certain", None))
-		self.assertEqual(codes(preview), ["candidate_chosen", "named_invoice_not_open"])
+		self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
+		self.assertEqual(codes(preview), ["candidate_chosen", "candidate_invoice_not_open"])
 
 	def test_an_invoice_of_the_other_direction_is_not_certain(self):
 		entry = invoice_entry(1, "ACC-SINV-2027-00001", "Customer One") | {"type": "sales_invoice"}
@@ -291,7 +319,7 @@ class PartyCandidateTest(TestCase):
 
 	def test_a_party_the_site_does_not_have_is_not_certain(self):
 		preview = build(party_entry(), parties=())
-		self.assertEqual((preview["status"], preview["voucher"]), ("not_certain", None))
+		self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
 		self.assertIn("party_not_of_master_data", codes(preview))
 		self.assertFalse(preview["checks"][TARGET_ALLOWED]["passed"])
 
@@ -302,7 +330,9 @@ class PartyCandidateTest(TestCase):
 				self.assertFalse(preview["checks"][TARGET_ALLOWED]["passed"])
 
 	def test_an_invoice_taken_by_the_month_of_the_row_is_only_proposed(self):
-		twin = SiteInvoice(replace(BILL, number="INV 79/2026"), "ACC-PINV-2027-00079")
+		twin = SiteInvoice(
+			replace(BILL, number="INV 79/2026", posting_date=DAY - timedelta(days=40)), "ACC-PINV-2027-00079"
+		)
 		preview = build(party_entry(), invoices=(INVOICES[0], twin))
 		self.assertEqual(preview["status"], "certain")
 		self.assertTrue(preview["proposal_only"])
@@ -349,7 +379,7 @@ class NoBookingTest(TestCase):
 			context(PAYMENT), PARAMETERS_OF_RULE | {CHOICE: {"answer": "none", "entry": None}}
 		)
 		self.assertEqual(
-			(preview["status"], preview["voucher"], preview["candidate"]), ("not_certain", None, None)
+			(preview["status"], preview["voucher"], preview["candidate"]), ("not certain", None, None)
 		)
 		self.assertEqual(codes(preview), ["candidate_none"])
 
@@ -358,7 +388,7 @@ class NoBookingTest(TestCase):
 			with self.subTest(given=given):
 				parameters = PARAMETERS_OF_RULE | ({} if given is None else {CHOICE: given})
 				preview = build_candidate_choice(context(PAYMENT), parameters)
-				self.assertEqual((preview["status"], preview["voucher"]), ("not_certain", None))
+				self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
 				self.assertEqual(codes(preview), ["candidate_unknown"])
 
 	def test_an_entry_that_is_no_candidate_of_the_list_books_nothing(self):
@@ -367,7 +397,7 @@ class NoBookingTest(TestCase):
 
 	def test_the_proposal_of_the_rules_books_nothing_of_its_own(self):
 		preview = build(PROPOSAL)
-		self.assertEqual((preview["status"], preview["voucher"]), ("not_certain", None))
+		self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
 		self.assertEqual(codes(preview), ["candidate_not_bookable"])
 		self.assertEqual(preview["candidate"], {"n": "4", "type": "rule_engine_proposal"})
 
