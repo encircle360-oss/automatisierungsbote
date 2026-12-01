@@ -1756,3 +1756,5 @@ Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen,Bank Posting 
 IBAN,IBAN,Bank Posting Stop Counterparty
 Note,Anmerkung,Bank Posting Stop Counterparty
 Reason,Grund,Bank Posting Stop Counterparty
+"{1} of {0} agree",{1} von {0} stimmen überein
+passed,bestanden

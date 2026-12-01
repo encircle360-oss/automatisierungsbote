@@ -185,6 +185,8 @@ DRAFT_EXISTS = "Version {0} of this rule is a draft already; change that draft."
 AMEND_DRAFT = "A draft is changed, not amended."
 GATE_COUNTS = "{0} shadow decisions counted, {1} of them agree with what the person did."
 GATE_PASSED = "The shadow decisions pass the hit-rate gate."
+REPORT_GATE_COUNTS = "{1} of {0} agree"
+REPORT_GATE_PASSED = "passed"
 
 WRITTEN_ONCE = "The canonical form and the digest of a decision are written once."
 COMPARISON_INVALID = "A shadow comparison says agreed or disagreed and gives its basis as a reason."
