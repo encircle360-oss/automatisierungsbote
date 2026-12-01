@@ -512,7 +512,7 @@ class OptionsTest(RuleTestCase):
 		"""A person picks a trigger by what starts it, an action, a check and a template by their titles, and the
 		value of a fact from its choices or as a document of its type; the form learns which values each comparison
 		takes."""
-		from automatisierungsbote.packs.accounting import labels, views
+		from automatisierungsbote.packs.accounting import choice_template, labels, views
 		from automatisierungsbote.packs.accounting.actions.fee import FEE
 
 		with site_registry.using(build(PACKS)), as_user(user("manager")):
@@ -529,7 +529,11 @@ class OptionsTest(RuleTestCase):
 			{check.name: check.title for check in registry.checks_for(FEE)},
 		)
 		self.assertEqual(
-			options["templates"], [{"value": labels.ROW_KIND, "label": labels.TITLE, "version": 1}]
+			options["templates"],
+			[
+				{"value": choice_template.CANDIDATE_CHOICE, "label": choice_template.TITLE, "version": 1},
+				{"value": labels.ROW_KIND, "label": labels.TITLE, "version": 1},
+			],
 		)
 		facts = {item["value"]: item for item in options["facts"]}
 		self.assertEqual(
