@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 51c9a191012a33f1e6f3c89091c14c6a3597d648c268430c4d7582883478a5f3 -->
+<!-- translated from CHANGELOG.md sha256 efe3db980040477f5cb42bb5e89638fe04e6411d3ef9bd748a599c7d617bf854 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -28,7 +28,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 - Die Trefferquoten-Schwelle zählt je Regelversion, Version der Vorlage und Menge der Modelle, jedes Modell nach Titel und Modellkennung; ein zweites Modell beginnt die Zählung bei null. Ein Unternehmen mit einem Modell wird genau wie vorher gezählt, eine Regel, die Automatisch erreicht hat, behält also ihren Nachweis ([Modellschritte](docs/de/model-steps.md#automatische-ausführung)).
 - Der Timeout des Auswertungsauftrags folgt den Modellaufrufen, die eine Auswertung nacheinander macht: der längste Aufruf einer Vorlage für jede ihrer Lesungen und jedes von zwei Modellen, plus die Reserve ([Engine](docs/de/engine.md#was-einen-auftrag-begrenzt)).
-- Das erneute Auswerten eines Dokuments, nach einem Wechsel des Modus oder durch den zweiten Blick des Durchlaufs, nimmt die gespeicherten Lesungen seiner früheren Entscheidung, wo sie noch passen; ein Modellschritt bleibt also nicht mehr nur deshalb einer Person überlassen, weil er vorher ein Modell fragte.
+- Das erneute Auswerten eines Dokuments, durch Erneut auswerten oder nach einem Wechsel des Modus, nimmt die gespeicherten Lesungen seiner früheren Entscheidung, wo sie noch passen, und fragt ein Modell nur nach dem, was fehlt.
 - Ein Datensatz, der tolerant gelesen wird, wird in der Frage selbst so erklärt (`Question.tolerant`) und nicht mehr über sein Feld-Tupel. Eine Entscheidung von Hand nimmt das Unternehmen ihres Dokuments vom Auslöser, so dass ein Auslöser mit berechnetem Unternehmen funktioniert; die Berichte lassen einen Auslöser mit berechnetem Datum aus dem Join über ein Datumsfeld heraus.
 - Eine Prompt-Vorlage darf für ihren Aufruf bis zu 64000 Tokens der Ausgabe und 900 Sekunden erklären, wo es 32768 und 120 waren; eine Rohantwort auf einen Datensatz wird bis zu 400000 Zeichen gelesen. Ein Aufruf, der länger dauert als die Zeitgrenze der Warteschlange, in der der Auswertungsauftrag läuft, wird mit dem Auftrag abgebrochen ([Modellschritte](docs/de/model-steps.md#grenzen-eines-aufrufs)).
 - Eine Temperatur in den zusätzlichen Parametern eines Flow Models wird nur gesendet, wo die Bibliothek die Temperatur unter den Parametern des Modells führt oder das Modell nicht kennt ([Modellschritte](docs/de/model-steps.md#einrichtung)).

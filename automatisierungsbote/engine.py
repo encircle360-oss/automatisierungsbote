@@ -65,7 +65,7 @@ from automatisierungsbote.core.evaluation import (
 )
 from automatisierungsbote.core.jobs import exhausted, job_limits, model_seconds
 from automatisierungsbote.core.lifecycle import Mode, RuleState
-from automatisierungsbote.core.outcome import ModelAnswer, Outcome
+from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.questions import TIMEOUT_LIMIT
 from automatisierungsbote.core.recheck import differs, rechecked
 from automatisierungsbote.core.registry import MAX_READINGS, Kind, Registry, Trigger
@@ -964,8 +964,8 @@ RECHECK_FIELDS = (
 def _recheck(registry: Registry, row) -> str:
 	"""Evaluates the document of an open decision again without writing, and records the next generation through
 	the same path as the job only when the result differs in substance. A decision or document another request
-	holds, such as a person confirming it, is skipped. Nothing asks a model: a model step is evaluated again from the
-	readings the stored decision kept, and a case that would need a reading it lacks is left to a person."""
+	holds, such as a person confirming it, is skipped; a case that would need a model step is left to a person,
+	and nothing asks a model."""
 	key = _key(row.subject_type, row.subject)
 	fields = frappe.db.get_value(
 		DECISION, row.name, list(RECHECK_FIELDS), as_dict=True, for_update=True, skip_locked=True
@@ -982,11 +982,8 @@ def _recheck(registry: Registry, row) -> str:
 	if scope is None:
 		return SKIPPED
 	with _as(scope.user):
-		evaluated = _evaluated(
-			registry, scope, generation, ask=False, previous=StoredCall.from_json(fields.canonical_json)
-		)
-		call = evaluated.decision.model_call
-		if call is not None and call.answer != ModelAnswer.VALID:
+		evaluated = _evaluated(registry, scope, generation, ask=False)
+		if evaluated.decision.model_call is not None:
 			return SKIPPED
 		changed = differs(fields.canonical_json, evaluated.decision)
 		if changed is not True:

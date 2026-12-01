@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 d921266cda0c4004f9122a6f8bf6a6f7d53c4311a9e9ed36901eab780a92ab0a -->
+<!-- translated from docs/en/model-steps.md sha256 81aee4d26857eb469a1a481fda597de438b74cdb4454a15f6eb683d748791993 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -122,7 +122,7 @@ Die kanonische Form der Entscheidung enthält außerdem die Art der Frage mit ih
 
 Die kanonische Form enthält jede Lesung, die gefragt wurde, als Liste, `readings`, in der Reihenfolge, in der gefragt wurde: den Namen der Lesung, das Modell nach Titel und Modellkennung, die Dauer, ob sie eine gültige Antwort war oder den Grund, warum sie keine war, die Rohantwort und bei einem toleranten Datensatz die Reparaturen. Es gibt keine Kindtabelle; das Formular der Entscheidung zeigt die Liste als Tabelle. Eine Lesung, die gefragt wurde und scheiterte, wird auch festgehalten, eine, die nicht gefragt wurde, weil eine frühere scheiterte, nicht.
 
-Die gespeicherte Antwort ist maßgeblich und wird nie noch einmal erfragt. Eine Auswertung desselben Dokuments, die auf eine Entscheidung folgt, etwa Erneut auswerten, die Auswertung nach einem Wechsel des Modus und der zweite Blick des Durchlaufs, nimmt eine Lesung dieser Entscheidung noch einmal, liest ihren gespeicherten Text, statt zu fragen, wenn die Vorlage, ihre Version, die gesendeten Fakten, das Modell und der Name der Lesung dieselben sind und die Lesung eine gültige Antwort war oder als keine gelesen wurde; eine Lesung, die aus einem Grund scheiterte, der vergehen kann, etwa einer Zeitüberschreitung, wird noch einmal gefragt, und der Durchlauf, der nie fragt, überlässt einen solchen Fall einer Person. Bestätigen führt die Prüfungen noch einmal auf den gespeicherten Fakten mit der gespeicherten Antwort aus; Ändern baut die Aktion neu aus den gespeicherten Fakten mit den eigenen Werten der Person; keines von beiden fragt das Modell. Eine neue Antwort braucht eine neue Auswertung, also eine neue Entscheidung.
+Die gespeicherte Antwort ist maßgeblich und wird nie noch einmal erfragt. Eine Auswertung desselben Dokuments, die auf eine Entscheidung folgt, etwa Erneut auswerten und die Auswertung nach einem Wechsel des Modus, nimmt eine Lesung dieser Entscheidung noch einmal, liest ihren gespeicherten Text, statt zu fragen, wenn die Vorlage, ihre Version, die gesendeten Fakten, das Modell und der Name der Lesung dieselben sind und die Lesung eine gültige Antwort war oder als keine gelesen wurde; eine Lesung, die aus einem Grund scheiterte, der vergehen kann, etwa einer Zeitüberschreitung, wird noch einmal gefragt. Bestätigen führt die Prüfungen noch einmal auf den gespeicherten Fakten mit der gespeicherten Antwort aus; Ändern baut die Aktion neu aus den gespeicherten Fakten mit den eigenen Werten der Person; keines von beiden fragt das Modell. Eine neue Antwort braucht eine neue Auswertung, also eine neue Entscheidung.
 
 ## Automatische Ausführung
 

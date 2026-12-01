@@ -153,6 +153,7 @@ class FlowTest(IntegrationTestCase):
 		frappe.db.set_value("Flow Model", second, "enabled", 0)
 		with self.assertRaises(frappe.ValidationError):
 			made.save(ignore_permissions=True)
+		made = frappe.get_doc(SETTINGS, OTHER_COMPANY)
 		made.second_model = None
 		made.save(ignore_permissions=True)
 		self.assertIsNone(automation_company_settings.second_model_of(OTHER_COMPANY))

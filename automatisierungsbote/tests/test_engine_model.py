@@ -356,6 +356,16 @@ class GateTest(ModelStepTestCase):
 		self.assertNotEqual(amended.content_hash, rule.content_hash)
 		self.assertEqual(rules.gate_verdict(frappe.get_doc("Automation Rule", amended.name)).counted, 0)
 
+	def test_a_second_model_starts_the_count_from_zero_and_removing_it_brings_the_old_count_back(self):
+		rule = self.model_rule("Shadow")
+		self.shadow_decisions(2)
+		self.assertEqual(rules.gate_verdict(rule).counted, 2)
+		self.settings(second_model=make_flow_model(model_id="custom/example-model-2"))
+		verdict = rules.gate_verdict(rule)
+		self.assertEqual((verdict.counted, verdict.ignored), (0, 2))
+		self.settings(second_model=None)
+		self.assertEqual(rules.gate_verdict(rule).counted, 2)
+
 
 class ByModel:
 	"""Stands in for the call of the model: answers by the model the request names, and records each request."""
@@ -433,19 +443,6 @@ class TwoModelsTest(ModelStepTestCase):
 		)
 		self.assertTrue(decisions.verify(again.name)["valid"])
 
-	def test_the_sweep_evaluates_a_decision_again_from_its_stored_readings(self):
-		self.model_rule("Proposal")
-		transport = self.stub(
-			ByModel(**{"example-model-1": '{"answer": "fee"}', "example-model-2": '{"answer": "fee"}'})
-		)
-		name = transaction()
-		record = self.evaluate(name)
-		with mock.patch.object(flow_adapter, "ask", side_effect=AssertionError("the model was asked")):
-			looked, changed = engine._recheck_company(site_registry.registry(), COMPANY, limit=100000)
-		self.assertEqual((looked, changed), (1, 0))
-		self.assertEqual(len(transport.requests), 2)
-		self.assertEqual([row.name for row in decisions_about(name)], [record])
-
 	def test_the_gate_counts_per_set_of_models_and_one_model_is_counted_as_before(self):
 		rule = self.model_rule("Shadow")
 		self.assertEqual(rules.gate_subject(rule).model, self.both)
@@ -453,13 +450,3 @@ class TwoModelsTest(ModelStepTestCase):
 		self.assertEqual(rules.gate_subject(rule).model, self.identity)
 		self.settings(model=self.second, second_model=self.model)
 		self.assertEqual(rules.gate_subject(rule).model, self.both)
-
-	def test_a_second_model_starts_the_count_from_zero_and_removing_it_brings_the_old_count_back(self):
-		rule = self.model_rule("Shadow")
-		self.shadow_decisions(2)
-		self.assertEqual(rules.gate_verdict(rule).counted, 2)
-		self.settings(second_model=make_flow_model(model_id="custom/example-model-2"))
-		verdict = rules.gate_verdict(rule)
-		self.assertEqual((verdict.counted, verdict.ignored), (0, 2))
-		self.settings(second_model=None)
-		self.assertEqual(rules.gate_verdict(rule).counted, 2)
