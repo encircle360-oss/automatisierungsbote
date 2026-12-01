@@ -34,6 +34,10 @@ CLARIFY = f"{INTAKE}/{CLARIFY_NAME}"
 FOLDERS = (INTAKE, CLARIFY)
 """The folders of the intake in the order they are made: each lies in the one before its path."""
 
+QUEUE = "Attachment Queue"
+"""The DocType of Frappe's upload queue. A file of a waiting entry of it for a Purchase Invoice is a case like a file in
+the intake: it is one file, with no bundle, and its company is chosen as that of a file that lies in the intake itself."""
+
 TITLE = "Documents"
 UPLOAD = "Upload"
 SETTLE_SECONDS = 180
@@ -258,6 +262,7 @@ def read_bundle(entries: Sequence[Entry], total: int | None = None) -> Bundle:
 
 FACTS = (
 	Fact("intake_file_name", FactType.TEXT, "File name"),
+	Fact("queue_entry", FactType.TEXT, "Entry of the upload queue"),
 	Fact("bundle_size", FactType.NUMBER, "Files in the bundle"),
 	Fact("bundle_data_files", FactType.NUMBER, "Files in the bundle that carry an e-invoice"),
 	Fact("bundle_files", FactType.TEXT, "Files of the bundle"),
@@ -273,9 +278,10 @@ FACTS = (
 )
 
 
-def facts(file_name: str, bundle: Bundle) -> dict[str, object]:
+def facts(file_name: str, bundle: Bundle, queue_entry: str | None = None) -> dict[str, object]:
 	"""What the decision records about the file and its bundle; `bundle_files` lists each file with its role and
-	the hash of its content, as JSON."""
+	the hash of its content, as JSON; `queue_entry` is the entry of the upload queue the file waits in, if it came
+	that way."""
 	listed = [
 		{
 			"file": member.file,
@@ -288,6 +294,7 @@ def facts(file_name: str, bundle: Bundle) -> dict[str, object]:
 	]
 	return {
 		"intake_file_name": file_name,
+		"queue_entry": queue_entry,
 		"bundle_size": bundle.size,
 		"bundle_data_files": bundle.data_files,
 		"bundle_files": json.dumps(listed, sort_keys=True, ensure_ascii=False, separators=(",", ":")),

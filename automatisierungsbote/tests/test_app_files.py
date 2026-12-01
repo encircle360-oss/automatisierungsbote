@@ -101,12 +101,26 @@ class HooksTest(TestCase):
 		)
 
 	def test_a_decision_with_a_result_links_the_voucher_of_the_accounting_pack(self):
-		self.assertEqual(sorted(hooks.doc_events), ["*", "Automation Decision", "File", "Purchase Invoice"])
+		self.assertEqual(
+			sorted(hooks.doc_events),
+			["*", "Attachment Queue", "Automation Decision", "File", "Purchase Invoice"],
+		)
 		link = "automatisierungsbote.packs.accounting.site.link_decision"
 		invoice = "automatisierungsbote.packs.documents.actions_site.link_decision"
 		self.assertEqual(
 			hooks.doc_events["Automation Decision"],
-			{"after_insert": [link, invoice], "on_update": [link, invoice]},
+			{
+				"after_insert": [
+					link,
+					invoice,
+					"automatisierungsbote.packs.documents.intake_site.note_on_entry",
+				],
+				"on_update": [link, invoice],
+			},
+		)
+		self.assertEqual(
+			hooks.doc_events["Attachment Queue"],
+			{"on_update": ["automatisierungsbote.packs.documents.intake_site.on_entry_saved"]},
 		)
 
 	def test_the_custom_field_of_the_documents_pack_is_the_one_of_the_vouchers_on_the_purchase_invoice(self):

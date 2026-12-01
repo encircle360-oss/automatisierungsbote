@@ -33,6 +33,7 @@ CUSTOM_FIELDS = {
 }
 """The decision a purchase invoice was drafted for, made on install and migrate like the field of the vouchers of the
 accounting pack."""
+QUEUE = intake.QUEUE
 FILED = "Home/Attachments"
 """Where a document that is no invoice is filed."""
 TOTAL_FIELDS = (("net", "net_total"), ("vat", "total_taxes_and_charges"), ("gross", "grand_total"))
@@ -130,6 +131,41 @@ def _taxes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 	return [{key: value for key, value in row.items() if value is not None} for row in rows]
 
 
+def _entry_of(file: str) -> str | None:
+	"""The entry of the upload queue a File of the bundle is the file of, None for a file of the intake."""
+	import frappe
+
+	doctype, name = frappe.db.get_value(FILE, file, ["attached_to_doctype", "attached_to_name"]) or (
+		None,
+		None,
+	)
+	return name if doctype == QUEUE and name else None
+
+
+def _link_entry(entry: str, target: str) -> None:
+	"""Files an entry of the upload queue against a document through the framework's own method, which gives the
+	document a File record of its own for the same stored file, locks the entry and tells the open lists. The entry's
+	File stays attached to the entry. An entry that a person filed meanwhile is refused."""
+	import frappe
+
+	try:
+		frappe.get_doc(QUEUE, entry).link_to_document(target)
+	except frappe.ValidationError as error:
+		raise Refused(f"the upload was filed meanwhile: {error}") from None
+
+
+def _is_queue_copy(file: str) -> bool:
+	"""Whether a File that hangs on a document is the copy `link_to_document` made of the file of an entry."""
+	import frappe
+
+	url = frappe.db.get_value(FILE, file, "file_url")
+	return (
+		bool(url)
+		and frappe.db.table_exists(QUEUE)
+		and bool(frappe.db.exists(FILE, {"file_url": url, "attached_to_doctype": QUEUE}))
+	)
+
+
 def _attach(preview: Mapping[str, Any], target: str, doctype: str = INVOICE) -> list[str]:
 	"""Attaches the files of the bundle and the record of the document to a document; returns the names of the files
 	of the bundle it attached, so that a discard can give them back."""
@@ -137,6 +173,10 @@ def _attach(preview: Mapping[str, Any], target: str, doctype: str = INVOICE) -> 
 
 	names = []
 	for item in preview["files"]:
+		entry = _entry_of(item["file"])
+		if entry:
+			_link_entry(entry, target)
+			continue
 		frappe.db.set_value(
 			FILE,
 			item["file"],
@@ -216,7 +256,7 @@ def discard(reference: Mapping[str, str], reason: str) -> None:
 	for name in frappe.get_all(
 		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": reference["name"]}, pluck="name"
 	):
-		if frappe.db.get_value(FILE, name, "file_name") == record.FILE_NAME:
+		if frappe.db.get_value(FILE, name, "file_name") == record.FILE_NAME or _is_queue_copy(name):
 			frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
 		else:
 			frappe.db.set_value(
@@ -275,6 +315,21 @@ def _copy_to(preview: Mapping[str, Any], target: str) -> list[dict[str, Any]]:
 
 	made = []
 	for item in preview["files"]:
+		entry = _entry_of(item["file"])
+		if entry:
+			_link_entry(entry, target)
+			copy = frappe.db.get_value(
+				FILE,
+				{
+					"attached_to_doctype": INVOICE,
+					"attached_to_name": target,
+					"file_url": frappe.db.get_value(FILE, item["file"], "file_url"),
+				},
+				"name",
+				order_by="creation desc",
+			)
+			made.append({"new": copy, "entry": entry})
+			continue
 		original = frappe.get_doc(FILE, item["file"])
 		new = frappe.get_doc(
 			{
@@ -334,6 +389,15 @@ def undo_attachment(reference: Mapping[str, Any], reason: str) -> None:
 		if not frappe.db.exists(FILE, item["new"]):
 			continue
 		new = frappe.get_doc(FILE, item["new"])
+		if item.get("entry"):
+			try:
+				frappe.delete_doc(FILE, new.name, ignore_permissions=True, force=True)
+			except frappe.ValidationError:
+				raise Refused(
+					"the invoice protects its attached files, so the document stays attached"
+				) from None
+			frappe.db.set_value(QUEUE, item["entry"], "created_document", None)
+			continue
 		back = None
 		if item["folder"]:
 			back = frappe.get_doc(
@@ -361,11 +425,15 @@ def file_away(preview: Mapping[str, Any]) -> dict[str, str]:
 	folders = {}
 	for item in plain["files"]:
 		document = frappe.get_doc(FILE, item["file"])
+		kind = plain["document_type"].replace("_", " ")
+		entry = _entry_of(document.name)
+		if entry:
+			frappe.get_doc(QUEUE, entry).add_comment("Info", frappe._(plans.QUEUE_FILED_COMMENT).format(kind))
+			continue
+		comment = frappe._(plans.FILED_COMMENT).format(kind)
 		folders[document.name] = document.folder
 		document.db_set("folder", FILED, update_modified=False)
-		document.add_comment(
-			"Info", frappe._(plans.FILED_COMMENT).format(plain["document_type"].replace("_", " "))
-		)
+		document.add_comment("Info", comment)
 	return {"doctype": FILE, "name": plain["files"][0]["file"], "folders": json.dumps(folders)}
 
 
@@ -378,7 +446,18 @@ def undo_filing(reference: Mapping[str, Any], reason: str) -> None:
 
 
 def file_values(document: Any) -> tuple[tuple[str, str] | None, str | None]:
-	"""Where a File is attached and which folder it lies in."""
+	"""Where a File is attached and which folder it lies in. The file of an entry of the upload queue is in the intake
+	while the entry waits, and is attached to the document the entry was filed against once a person or the pack filed
+	it."""
+	import frappe
+
+	if document.attached_to_doctype == QUEUE and document.attached_to_name:
+		row = frappe.db.get_value(
+			QUEUE, document.attached_to_name, ["document_type", "created_document"], as_dict=True
+		)
+		if row and row.created_document:
+			return (row.document_type, row.created_document), intake.INTAKE
+		return None, intake.INTAKE
 	attached = (
 		(document.attached_to_doctype, document.attached_to_name)
 		if document.attached_to_doctype and document.attached_to_name
@@ -423,11 +502,24 @@ def invoice_values(name: str) -> dict[str, Any]:
 	)
 
 
+def _note_deleted(copy: str, draft: str) -> None:
+	"""Tells the entry of the upload queue whose file a draft held that the draft was deleted and the upload waits."""
+	import frappe
+
+	url = frappe.db.get_value(FILE, copy, "file_url")
+	for entry in frappe.get_all(
+		FILE, filters={"file_url": url, "attached_to_doctype": QUEUE}, pluck="attached_to_name"
+	):
+		frappe.get_doc(QUEUE, entry).add_comment("Info", frappe._(plans.QUEUE_DELETED_COMMENT).format(draft))
+
+
 def release_files(document: Any, method: str | None = None) -> None:
 	"""Gives the original files of a draft back before it is deleted. Deleting a document deletes the files attached to it,
 	and the draft a decision made holds the original documents of the bundle: a person who rejects the draft by deleting it
 	must not lose them. They become files of the intake again, which no decision is waiting for any more; the record of the
-	document goes with the draft. A draft that no decision made, and an invoice that is not a draft, are left alone."""
+	document goes with the draft. The copy of the file of an upload queue entry is not given back: it goes with the draft,
+	and the entry, whose own File stays, is returned to the queue by the framework's hook on the same deletion. A draft
+	that no decision made, and an invoice that is not a draft, are left alone."""
 	import frappe
 
 	if document.docstatus != 0 or not document.get(DECISION_FIELD):
@@ -435,10 +527,14 @@ def release_files(document: Any, method: str | None = None) -> None:
 	for name in frappe.get_all(
 		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": document.name}, pluck="name"
 	):
-		if frappe.db.get_value(FILE, name, "file_name") != record.FILE_NAME:
-			frappe.db.set_value(
-				FILE, name, {"attached_to_doctype": None, "attached_to_name": None}, update_modified=False
-			)
+		if frappe.db.get_value(FILE, name, "file_name") == record.FILE_NAME:
+			continue
+		if _is_queue_copy(name):
+			_note_deleted(name, document.name)
+			continue
+		frappe.db.set_value(
+			FILE, name, {"attached_to_doctype": None, "attached_to_name": None}, update_modified=False
+		)
 
 
 def compare(document: Any, preview: Mapping[str, Any]) -> Any:
