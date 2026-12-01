@@ -36,6 +36,7 @@ def submitted(preview, **changes):
 			"discount_amount": float(item["discount_amount"] or 0),
 			"rate": float(item["rate"]),
 			"expense_account": item["expense_account"],
+			"item_tax_template": item.get("item_tax_template"),
 			"amount": float(item["amount"]),
 		}
 		for item in preview["items"]
@@ -136,6 +137,7 @@ class InvoiceTest(TestCase):
 			("qty", "quantity", 3.0),
 			("rate", "price", 50.0),
 			("amount", "amount", 1.0),
+			("item_tax_template", "tax template", "7 %"),
 		):
 			with self.subTest(label=label):
 				values = {**SAME, "items": [{**item, key: value}]}
