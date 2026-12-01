@@ -18,6 +18,7 @@ from automatisierungsbote.tests.test_documents_intake_site import (
 	Files,
 	IntakeTestCase,
 	Upload,
+	make_entry,
 	make_file,
 )
 
@@ -113,6 +114,15 @@ class EngineReadsTheIntakeTest(IntakeTestCase):
 			)
 		with as_user(user("acting")):
 			self.assertEqual(chain_site.provide(frappe.get_doc(FILE, name))["document_text"], TEXT)
+
+	def test_the_acting_user_reads_the_file_of_a_waiting_entry_of_the_upload_queue(self):
+		with as_user(user("accounts_user")):
+			_entry, file = make_entry()
+			_other_entry, other = make_entry("j.pdf", document_type="Journal Entry")
+		with as_user(user("acting")):
+			self.assertTrue(chain_site.file_bytes(file).startswith(b"%PDF"))
+			with self.assertRaises(frappe.PermissionError):
+				chain_site.file_bytes(other)
 
 	def test_nothing_else_is_read_through_this_path(self):
 		with as_user(user("accounts_user")):
