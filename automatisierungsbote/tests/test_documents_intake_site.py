@@ -95,6 +95,7 @@ class IntakeTestCase(EngineTestCase):
 		super().setUp()
 		frappe.db.savepoint(ISOLATION)
 		self.addCleanup(frappe.db.rollback, save_point=ISOLATION)
+		self.clear_queue()
 		self.use_registry(build([documents]))
 		marker = MARKER["value"]
 		self.company = helpers.make_company(f"Automatisierungsbote Eingang {marker} GmbH", marker[:5].upper())
@@ -105,6 +106,15 @@ class IntakeTestCase(EngineTestCase):
 			self.settings(name, model_steps_allowed=0)
 		self.make_settings(self.company, 1)
 		intake_site.ensure_folders()
+
+	@staticmethod
+	def clear_queue() -> None:
+		"""No entry of the upload queue waits for a Purchase Invoice when a test starts: what other tests of the site left
+		would be a case of every sweep here."""
+		if not frappe.db.table_exists(QUEUE):
+			return
+		for entry in frappe.get_all(QUEUE, {"document_type": "Purchase Invoice"}, pluck="name"):
+			frappe.delete_doc(QUEUE, entry, ignore_permissions=True, force=True)
 
 	def make_settings(self, company: str, model_steps: int) -> None:
 		frappe.get_doc(
