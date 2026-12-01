@@ -1621,3 +1621,5 @@ the items of a tax rate do not add up to what the document taxes at it,"die Posi
 the record of the document is missing,der Datensatz des Belegs fehlt
 "the tax case proposed at the invoice {number} of {supplier}, which a credit note of the tax alone names","der Steuerfall, vorgeschlagen an der Rechnung {number} von {supplier}, die eine reine Steuer-Gutschrift nennt"
 Follow-up Question,Folgefrage
+"Tax at {rate} %: the document prints {printed}, ERPNext works out {worked}.","Steuer zu {rate} %: Der Beleg druckt {printed}, ERPNext rechnet {worked}."
+The items at {rate} % get the item tax template {name}.,Die Positionen zu {rate} % bekommen die Artikelsteuervorlage {name}.

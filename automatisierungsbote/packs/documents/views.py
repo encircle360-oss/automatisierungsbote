@@ -24,7 +24,7 @@ from automatisierungsbote.core.display import (
 	Term,
 	VoucherView,
 )
-from automatisierungsbote.packs.documents import chain, checks, plans, record
+from automatisierungsbote.packs.documents import chain, checks, plans, record, site_values
 
 INVOICE = "Purchase Invoice"
 SUPPLIER = "Supplier"
@@ -45,6 +45,8 @@ FILES_ATTACHED = "The original {files} and the record of the document are attach
 FILES_ADDED = "The files {files} and the record of the document are added to the invoice as files of its own; nothing of the invoice is changed."
 FILES_MOVED = "The files {files} are moved out of the intake; nothing is booked."
 PROPOSED_AT = "The tax case is reverse charge by the seat of the issuer; the invoice {number} of the supplier gets a comment that proposes it."
+TAX_AT_RATE = "Tax at {rate} %: the document prints {printed}, ERPNext works out {worked}."
+ITEM_TEMPLATE_AT_RATE = "The items at {rate} % get the item tax template {name}."
 NOT_STATED = "not stated"
 NONE_FILES = "no file"
 DOCUMENT = "Document {name}"
@@ -110,6 +112,8 @@ TEXTS = (
 	FILES_MOVED,
 	PROPOSED_AT,
 	NOT_STATED,
+	TAX_AT_RATE,
+	ITEM_TEMPLATE_AT_RATE,
 	NONE_FILES,
 	DOCUMENT,
 	*(label for label, _key in DOCUMENT_ROWS),
@@ -236,6 +240,21 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 	if isinstance(problem, Mapping) and problem.get("code") in checks.SENTENCES:
 		why.append(Sentence(checks.SENTENCES[problem["code"]], {"detail": str(problem.get("detail"))}))
 		states.append("failed")
+	for entry in preview.get("tax_by_rate") or ():
+		why.append(
+			Sentence(
+				TAX_AT_RATE,
+				{
+					"rate": str(entry.get("rate")),
+					"printed": _money(entry.get("printed"), currency) or Term(NOT_STATED),
+					"worked": _money(entry.get("worked"), currency) or Term(NOT_STATED),
+				},
+			)
+		)
+		states.append("info" if _amount(entry.get("printed")) == _amount(entry.get("worked")) else "failed")
+	for rate, name in sorted(_item_templates_by_rate(preview).items()):
+		why.append(Sentence(ITEM_TEMPLATE_AT_RATE, {"rate": rate, "name": Link("Item Tax Template", name)}))
+		states.append("info")
 	if preview.get("note"):
 		why.append(Sentence(str(preview["note"])))
 		states.append("info")
@@ -273,6 +292,14 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 	return ProposalView(
 		Sentence(WHAT_INVOICE, what.values), voucher, tuple(why), what=what, why_states=tuple(states)
 	)
+
+
+def _item_templates_by_rate(preview: Mapping[str, Any]) -> dict[str, str]:
+	return {
+		site_values.rate_key(rate): str(item["item_tax_template"])
+		for item in preview.get("items") or ()
+		if item.get("item_tax_template") and (rate := _amount(item.get("vat_rate"))) is not None
+	}
 
 
 def _item_line(item: Mapping[str, Any], currency: object, supplier: str | None) -> Line:
