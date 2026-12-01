@@ -913,7 +913,6 @@ class PromptTemplate:
 				f"{owner} composes its request, so a reading with a render function composes too"
 			)
 
-
 	def _check_derived(self, owner: str) -> None:
 		if isinstance(self.derives, str) or not isinstance(self.derives, Iterable):
 			raise InvalidEntry(f"the derived facts of {owner} are not a list of facts")
