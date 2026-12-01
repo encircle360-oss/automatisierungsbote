@@ -355,3 +355,111 @@ class GateTest(ModelStepTestCase):
 			amended.submit()
 		self.assertNotEqual(amended.content_hash, rule.content_hash)
 		self.assertEqual(rules.gate_verdict(frappe.get_doc("Automation Rule", amended.name)).counted, 0)
+
+
+class ByModel:
+	"""Stands in for the call of the model: answers by the model the request names, and records each request."""
+
+	def __init__(self, **answers: str):
+		self.answers = answers
+		self.requests: list[dict] = []
+
+	def __call__(self, kwargs):
+		self.requests.append(dict(kwargs))
+		for part, text in self.answers.items():
+			if part in str(kwargs["model"]):
+				return text
+		raise AssertionError(f"no answer for {kwargs['model']}")
+
+
+class TwoModelsTest(ModelStepTestCase):
+	def setUp(self):
+		super().setUp()
+		self.second = make_flow_model(model_id="custom/example-model-2")
+		self.second_identity = f"{self.second} (custom/example-model-2)"
+		self.settings(second_model=self.second)
+		self.both = " + ".join(sorted((self.identity, self.second_identity)))
+
+	def test_both_models_are_asked_and_agreeing_answers_are_recorded_as_readings(self):
+		self.model_rule("Proposal")
+		self.stub(ByModel(**{"example-model-1": '{"answer": "fee"}', "example-model-2": '{"answer": "fee"}'}))
+		record = self.evaluate(transaction())
+		doc = self.decision(record)
+		self.assertEqual((doc.model_answer, doc.model), ("Valid", self.both))
+		self.assertEqual(json.loads(doc.facts)["kind"], "fee")
+		readings = json.loads(doc.canonical_json)["model_call"]["readings"]
+		self.assertEqual(
+			[(item["reading"], item["model"], item["answer"]) for item in readings],
+			[("text", self.identity, "valid"), ("text", self.second_identity, "valid")],
+		)
+		self.assertTrue(decisions.verify(record)["valid"])
+
+	def test_models_that_choose_differently_leave_a_proposal_with_the_reason(self):
+		self.model_rule("Proposal")
+		self.stub(
+			ByModel(**{"example-model-1": '{"answer": "fee"}', "example-model-2": '{"answer": "other"}'})
+		)
+		record = self.evaluate(transaction())
+		doc = self.decision(record)
+		self.assertEqual((doc.outcome, doc.model_answer), ("Proposal", "No Answer"))
+		reasons = json.loads(doc.reasons)
+		self.assertEqual([reason["code"] for reason in reasons], ["model_no_answer", "readings_disagree"])
+		self.assertEqual(reasons[1]["detail"], "text#1 vs text#2: answer")
+		self.assertNotIn("kind", json.loads(doc.facts))
+		self.assertTrue(decisions.verify(record)["valid"])
+
+	def test_a_second_model_that_cannot_be_asked_leaves_no_answer(self):
+		self.model_rule("Proposal")
+		frappe.db.set_value("Flow Model", self.second, "enabled", 0)
+		doc = self.decision(self.evaluate(transaction()))
+		self.assertEqual(codes(doc), ["model_no_answer", "model_disabled"])
+		self.assertEqual(doc.model, self.both)
+
+	def test_stored_readings_are_used_again_by_a_new_evaluation_without_asking_a_model(self):
+		self.model_rule("Proposal")
+		transport = self.stub(
+			ByModel(**{"example-model-1": '{"answer": "fee"}', "example-model-2": '{"answer": "fee"}'})
+		)
+		name = transaction()
+		first = self.decision(self.evaluate(name))
+		self.assertEqual(len(transport.requests), 2)
+		with mock.patch.object(flow_adapter, "ask", side_effect=AssertionError("the model was asked")):
+			again = self.decision(self.evaluate(name, 2))
+		self.assertEqual(len(transport.requests), 2)
+		self.assertEqual((again.generation, again.model_answer, again.model), (2, "Valid", self.both))
+		self.assertEqual(
+			json.loads(again.canonical_json)["model_call"]["readings"],
+			json.loads(first.canonical_json)["model_call"]["readings"],
+		)
+		self.assertTrue(decisions.verify(again.name)["valid"])
+
+	def test_the_sweep_evaluates_a_decision_again_from_its_stored_readings(self):
+		self.model_rule("Proposal")
+		transport = self.stub(
+			ByModel(**{"example-model-1": '{"answer": "fee"}', "example-model-2": '{"answer": "fee"}'})
+		)
+		name = transaction()
+		record = self.evaluate(name)
+		with mock.patch.object(flow_adapter, "ask", side_effect=AssertionError("the model was asked")):
+			looked, changed = engine._recheck_company(site_registry.registry(), COMPANY, limit=100000)
+		self.assertEqual((looked, changed), (1, 0))
+		self.assertEqual(len(transport.requests), 2)
+		self.assertEqual([row.name for row in decisions_about(name)], [record])
+
+	def test_the_gate_counts_per_set_of_models_and_one_model_is_counted_as_before(self):
+		rule = self.model_rule("Shadow")
+		self.assertEqual(rules.gate_subject(rule).model, self.both)
+		self.settings(second_model=None)
+		self.assertEqual(rules.gate_subject(rule).model, self.identity)
+		self.settings(model=self.second, second_model=self.model)
+		self.assertEqual(rules.gate_subject(rule).model, self.both)
+
+	def test_a_second_model_starts_the_count_from_zero_and_removing_it_brings_the_old_count_back(self):
+		rule = self.model_rule("Shadow")
+		self.shadow_decisions(2)
+		self.assertEqual(rules.gate_verdict(rule).counted, 2)
+		self.settings(second_model=make_flow_model(model_id="custom/example-model-2"))
+		verdict = rules.gate_verdict(rule)
+		self.assertEqual((verdict.counted, verdict.ignored), (0, 2))
+		self.settings(second_model=None)
+		self.assertEqual(rules.gate_verdict(rule).counted, 2)

@@ -19,9 +19,9 @@ from frappe.utils import add_to_date, now_datetime
 
 from automatisierungsbote import decisions, engine, rules, site_registry
 from automatisierungsbote.core.evaluation import StepFailed
-from automatisierungsbote.core.jobs import ATTEMPT_LIMIT, job_limits
+from automatisierungsbote.core.jobs import ATTEMPT_LIMIT, job_limits, model_seconds
 from automatisierungsbote.core.questions import TIMEOUT_LIMIT
-from automatisierungsbote.core.registry import Registry
+from automatisierungsbote.core.registry import MAX_READINGS, Reading, Registry
 from automatisierungsbote.guard import writing
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, make_rule, user
@@ -205,14 +205,22 @@ class HookTest(EngineTestCase):
 		callback()
 		self.assertEqual(self.enqueued[-1]["generation"], 2)
 
-	def test_the_job_is_bounded_by_the_longest_call_a_template_declares(self):
-		self.assertEqual(engine._longest_call(pack.engine_registry()), 30)
+	def test_the_job_is_bounded_by_the_calls_an_evaluation_makes_one_after_the_other(self):
+		self.assertEqual(engine._longest_call(pack.engine_registry()), 30 * 2)
 		longer = pack.engine_registry()
 		longer.declare(
 			replace(longer.prompt_template(pack.TRANSACTION_TEMPLATE), name="long.call", timeout_seconds=100),
 			pack="x",
 		)
-		self.assertEqual(engine._longest_call(longer), 100)
+		self.assertEqual(engine._longest_call(longer), 100 * 2)
+		reading = replace(
+			longer.prompt_template(pack.TRANSACTION_TEMPLATE),
+			name="long.readings",
+			timeout_seconds=100,
+			readings=(Reading("text"), Reading("image")),
+		)
+		longer.declare(reading, pack="x")
+		self.assertEqual(engine._longest_call(longer), 100 * 2 * 2)
 		self.assertEqual(engine._longest_call(Registry()), 0)
 
 	def test_a_long_call_moves_the_job_to_the_long_queue_with_a_timeout_that_holds_it(self):
@@ -223,7 +231,7 @@ class HookTest(EngineTestCase):
 	def test_a_registry_that_cannot_be_read_gives_the_job_the_longest_limit_a_call_may_have(self):
 		with mock.patch.object(site_registry, "registry", side_effect=RuntimeError("broken")):
 			engine._enqueue("Bank Transaction", "ACC-BTN-2026-00001", 1)
-		queue, timeout = job_limits(TIMEOUT_LIMIT)
+		queue, timeout = job_limits(model_seconds(TIMEOUT_LIMIT, MAX_READINGS))
 		self.assertEqual((self.enqueued[-1]["queue"], self.enqueued[-1]["timeout"]), (queue, timeout))
 
 	def test_nothing_is_scheduled_outside_the_scope_of_a_company(self):

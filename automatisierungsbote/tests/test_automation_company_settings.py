@@ -132,3 +132,27 @@ class FlowTest(IntegrationTestCase):
 		frappe.db.set_value("Flow Model", model.name, "enabled", 0)
 		with self.assertRaises(frappe.ValidationError):
 			made.save(ignore_permissions=True)
+
+	def test_a_second_model_is_another_enabled_flow_model_and_needs_the_first(self):
+		if not automation_company_settings.flow_available():
+			self.skipTest("this Frappe has no Flow module")
+		first = helpers.make_flow_model()
+		second = helpers.make_flow_model(model_id="custom/example-model-2")
+		for values in (
+			{"model_steps_allowed": 1, "model": first, "second_model": first},
+			{"model_steps_allowed": 1, "model": first, "second_model": "No Such Model"},
+			{"model_steps_allowed": 1, "second_model": second},
+		):
+			with self.subTest(values=values), self.assertRaises(frappe.ValidationError):
+				settings(**values).insert(ignore_permissions=True)
+		made = settings(model_steps_allowed=1, model=first, second_model=second).insert(
+			ignore_permissions=True
+		)
+		self.assertEqual(made.second_model, second)
+		self.assertEqual(automation_company_settings.second_model_of(OTHER_COMPANY), second)
+		frappe.db.set_value("Flow Model", second, "enabled", 0)
+		with self.assertRaises(frappe.ValidationError):
+			made.save(ignore_permissions=True)
+		made.second_model = None
+		made.save(ignore_permissions=True)
+		self.assertIsNone(automation_company_settings.second_model_of(OTHER_COMPANY))
