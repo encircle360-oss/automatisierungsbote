@@ -1,6 +1,6 @@
 """The chain of the documents pack on an ERPNext site: what the facts of a document and the stage between the two
 questions read. Everything here reads, as the acting user of the company the engine runs as; the bytes of a file are
-read only where the user may read the File. Frappe is imported inside the functions only.
+read only where the user may read the File or the file is a case in the intake of the company the user acts for. Frappe is imported inside the functions only.
 
 `file_bytes` is the function that returns the bytes of a File for the template that reads the page images, `provide`
 is the fact provider of a document, and `SiteReads` is what the stage reads. What a row means is decided by
@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from automatisierungsbote.packs.documents import (
+	consensus,
 	document_facts,
 	documents_site,
 	duplicates,
@@ -27,6 +28,7 @@ from automatisierungsbote.packs.documents.structure_templates import BankAccount
 from automatisierungsbote.packs.documents.supplier import SupplierRecord
 
 FILE = "File"
+SETTINGS = "Automation Company Settings"
 COMPANY = "Company"
 ACCOUNT = "Account"
 BANK_ACCOUNT = "Bank Account"
@@ -39,16 +41,31 @@ COMPANY_LINES = 5000
 
 
 def file_bytes(name: str) -> bytes:
-	"""The bytes of a File, for a user who may read it; a File too large to read or that cannot be read is an error."""
+	"""The bytes of a File, for a user who may read it, or for the acting user of the company whose intake holds it
+	(`engine_reads`); a File too large to read or that cannot be read is an error."""
 	import frappe
 
 	document = frappe.get_doc(FILE, name)
-	document.check_permission("read")
+	if not engine_reads(document):
+		document.check_permission("read")
 	size = document.file_size
 	if isinstance(size, int) and size > pages.MAX_BYTES:
 		raise ValueError("the file is too large to read")
 	content = document.get_content()
 	return content.encode() if isinstance(content, str) else content
+
+
+def engine_reads(document: Any) -> bool:
+	"""Whether the user is the acting user of the company whose intake holds the File: a file of the intake that is a
+	case or a file of its bundle, or the file of a waiting entry of the upload queue. Such a file is private and
+	belongs to whoever put it there, while the engine acts as the acting user of the company; it reads the cases of
+	that company and nothing else through this."""
+	import frappe
+
+	if not intake.is_candidate(document) and intake_site.queue_entry_of(document) is None:
+		return False
+	company = intake_site.company_of(document)
+	return bool(company) and frappe.db.get_value(SETTINGS, company, "acting_user") == frappe.session.user
 
 
 def _address_line(row: Any) -> str:
@@ -145,17 +162,28 @@ def provide(document: Any) -> dict[str, object]:
 	bundle = intake_site.bundle_of(document)
 	member = document_facts.read_member(bundle.members)
 	company = intake_site.company_of(document)
+	received = intake_site.date_of(document)
 	found = document_facts.facts(
 		company or "",
-		intake_site.date_of(document),
+		received,
 		bundle.members,
 		_bundle_content(member.file) if member else None,
 		master_data(company) if company else None,
 		frappe_currency(company) if company else None,
 		books_closed_through(company) if company else None,
 		_xml_number(bundle.members),
+		_embedded(member, document_facts.day_of(received)),
 	)
 	return found | {"routed_from": document.flags.get(intake_site.ROUTED_FROM_FLAG) or None}
+
+
+def _embedded(member: intake.Member | None, received: Any) -> Mapping[str, object] | None:
+	"""The e-invoice the file that is read carries, where it passes its checks; None otherwise, and then the PDF is
+	read like any document and the record says why."""
+	if member is None or member.role != intake.EMBEDDED or received is None:
+		return None
+	data = _structure_of(member.file)
+	return data if data is not None and not consensus.einvoice_problems(data, received) else None
 
 
 def _xml_number(members: Sequence[intake.Member]) -> object:

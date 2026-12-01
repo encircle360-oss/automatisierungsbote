@@ -204,6 +204,62 @@ class BookTest(TestCase):
 		)
 
 
+HYBRID = json.dumps(
+	[{"file": "FILE-1", "name": "invoice.pdf", "role": "embedded_data", "hash": "a1", "reason": ""}]
+)
+
+
+class EmbeddedEInvoiceTest(TestCase):
+	def xml(self):
+		value = document()
+		value["_meta"] = {"syntax": "CII", "type_code": "380", "means_codes": [], "means_undefined": False}
+		return value
+
+	def test_the_einvoice_a_pdf_carries_is_the_data_without_readings(self):
+		stage, _ = run(Reads(einvoice=self.xml()), given=[], bundle_files=HYBRID)
+		self.assertEqual((stage.facts["einvoice_present"], stage.facts["document_route"]), (True, "book"))
+
+	def test_a_text_that_contradicts_the_einvoice_holds_the_document(self):
+		stage, _ = run(
+			Reads(einvoice=self.xml()), given=[], bundle_files=HYBRID, einvoice_text_differs="number"
+		)
+		self.assertEqual(
+			(stage.facts["document_route"], stage.facts["hold_reason"], stage.ask),
+			("hold", consensus.XML_DIFFERS_FROM_TEXT, False),
+		)
+
+	def test_the_addressee_of_an_einvoice_is_what_the_master_data_say_of_its_buyer(self):
+		value = self.xml()
+		value["addressee"]["kind"] = None
+		stage, _ = run(Reads(einvoice=value), given=[], bundle_files=HYBRID)
+		self.assertEqual(stage.facts["addressee_kind"], "company")
+		value["buyer"]["vat_id"] = "DE888888888"
+		value["buyer"]["name"] = "Example Holding GmbH"
+		stage, _ = run(Reads(einvoice=value), given=[], bundle_files=HYBRID)
+		self.assertEqual(stage.facts["addressee_kind"], "other_group_entity")
+		value["buyer"]["vat_id"], value["buyer"]["name"] = "", "Somebody Else GmbH"
+		stage, _ = run(Reads(einvoice=value), given=[], bundle_files=HYBRID)
+		self.assertIsNone(stage.facts["addressee_kind"])
+
+	def test_the_addressee_a_reading_gives_stays(self):
+		stage, _ = run(value=document())
+		self.assertEqual(stage.facts["addressee_kind"], document()["addressee"]["kind"])
+
+	def test_an_embedded_einvoice_that_fails_its_checks_gives_way_to_the_readings(self):
+		bad = self.xml()
+		bad["totals"]["total_gross"] = "121.00"
+		stage, _ = run(Reads(einvoice=bad), bundle_files=HYBRID)
+		self.assertEqual((stage.facts["einvoice_present"], stage.facts["document_route"]), (False, "book"))
+		self.assertIn(consensus.EMBEDDED_UNUSABLE, stage.facts["document_record"])
+		standalone, _ = run(
+			Reads(einvoice=bad),
+			bundle_files=json.dumps(
+				[{"file": "FILE-2", "name": "invoice.xml", "role": "data", "hash": "b2", "reason": ""}]
+			),
+		)
+		self.assertEqual(standalone.facts["hold_reason"], consensus.XML_UNREADABLE)
+
+
 def taxes_missing():
 	return ("domestic", "eu_goods", "eu_service_rc", "third_country_rc")
 

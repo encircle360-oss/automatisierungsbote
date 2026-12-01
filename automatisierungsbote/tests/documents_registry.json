@@ -120,6 +120,22 @@
 						"choices": [],
 						"document_type": null,
 						"observed": false
+					},
+					{
+						"type": "boolean",
+						"key": "einvoice_is_data",
+						"label": "The e-invoice of the bundle is the data, alone or in its PDF",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "einvoice_text_differs",
+						"label": "What the text of the PDF contradicts of the e-invoice it carries",
+						"choices": [],
+						"document_type": null,
+						"observed": false
 					}
 				],
 				"provide": "provide",
@@ -2279,6 +2295,10 @@
 								[
 									"xml_differs_from_page",
 									"The page contradicts the e-invoice in the number, the date or the totals"
+								],
+								[
+									"xml_differs_from_text",
+									"The text of the PDF does not print the number or the total of the e-invoice it carries"
 								],
 								[
 									"no_reading",

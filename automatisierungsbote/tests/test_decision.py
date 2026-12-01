@@ -337,6 +337,28 @@ class ReadingRecordTest(TestCase):
 		)
 		self.assertNotEqual(decision(model_call=call).digest(), decision().digest())
 
+	def test_a_reading_keeps_the_tokens_the_provider_reported_and_whether_it_was_read_again(self):
+		counted = ReadingRecord("text", "local-model", 850, "valid", "{}", tokens_in=1200, tokens_out=80)
+		content = counted.content()
+		self.assertEqual((content["tokens_in"], content["tokens_out"]), (1200, 80))
+		self.assertNotIn("reused", content)
+		self.assertEqual(
+			set(READING.content()),
+			{"reading", "model", "duration_ms", "answer", "reason", "detail", "raw_answer", "repairs"},
+		)
+		again = ReadingRecord("text", "local-model", 850, "valid", "{}", reused=True)
+		self.assertIs(again.content()["reused"], True)
+		self.assertNotIn("tokens_in", again.content())
+		call = ModelCall(
+			**{name: getattr(CALL, name) for name in CALL.__dataclass_fields__}
+			| {"readings": [counted, again]}
+		)
+		stored = StoredCall.from_json(canonical_json(decision(model_call=call).content()))
+		self.assertEqual(stored.readings, (counted, again))
+		for changes in ({"tokens_in": -1}, {"tokens_out": 2.5}, {"tokens_in": False}, {"reused": 1}):
+			with self.subTest(changes=changes), self.assertRaises(InvalidDecision):
+				ReadingRecord("text", "local-model", 850, "valid", "{}", **changes)
+
 	def test_the_raw_answers_and_the_repairs_of_a_reading_never_reach_its_representation(self):
 		self.assertNotIn("4970", repr(READING))
 		self.assertNotIn("cut", repr(READING_CUT))

@@ -53,15 +53,17 @@ def record_question(**changes) -> Question:
 class StubTransport:
 	"""Stands in for the call of the model: records each request and answers with the text, or raises."""
 
-	def __init__(self, text: str = '{"answer": "fee"}', error: Exception | None = None):
-		self.text, self.error = text, error
+	def __init__(
+		self, text: str = '{"answer": "fee"}', error: Exception | None = None, tokens: tuple = (None, None)
+	):
+		self.text, self.error, self.tokens = text, error, tokens
 		self.requests: list[dict] = []
 
 	def __call__(self, kwargs):
 		self.requests.append(dict(kwargs))
 		if self.error is not None:
 			raise self.error
-		return self.text
+		return flow_adapter.Completion(self.text, *self.tokens)
 
 
 class Rejected(Exception):
@@ -79,9 +81,11 @@ class FakeService:
 		finish_reason: str = "stop",
 		delay: float = 0,
 		rejects_temperature: bool = False,
+		usage: object = None,
 	):
 		self.text, self.finish_reason = text, finish_reason
 		self.delay, self.rejects_temperature = delay, rejects_temperature
+		self.usage = usage
 		self.requests: list[dict] = []
 
 	def __call__(self, **kwargs):
@@ -91,7 +95,9 @@ class FakeService:
 		if self.delay:
 			time.sleep(self.delay)
 		message = SimpleNamespace(content=self.text)
-		return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=self.finish_reason)])
+		return SimpleNamespace(
+			choices=[SimpleNamespace(message=message, finish_reason=self.finish_reason)], usage=self.usage
+		)
 
 
 class Captured(logging.Handler):
@@ -187,7 +193,7 @@ class ContractTest(IntegrationTestCase):
 				"mock_response": '{"answer": "other"}',
 			}
 		)
-		self.assertEqual(text, '{"answer": "other"}')
+		self.assertEqual(text.text, '{"answer": "other"}')
 		with self.assertRaises(flow_adapter.ModelTimeout):
 			flow_adapter.completion(
 				{
@@ -268,6 +274,12 @@ class AdapterTest(IntegrationTestCase):
 
 	def ask(self, model, asked=None) -> RawAnswer:
 		return flow_adapter.ask(model, user("acting"), asked or question())
+
+	def test_the_line_of_a_call_counts_its_tokens(self):
+		self.stub(StubTransport(tokens=(1200, 80)))
+		raw = self.ask(make_flow_model())
+		self.assertEqual((raw.tokens_in, raw.tokens_out), (1200, 80))
+		self.assertIn("tokens_in=1200 tokens_out=80", self.log.lines[-1])
 
 	def test_an_enabled_model_is_asked_once_with_a_bounded_request(self):
 		name = make_flow_model()
@@ -517,6 +529,20 @@ class ServiceTest(IntegrationTestCase):
 		(request,) = service.requests
 		self.assertEqual((request["max_tokens"], request["timeout"]), (512, 30))
 
+	def test_the_tokens_the_service_reports_are_kept_and_none_are_made_up(self):
+		self.serve(FakeService(usage=SimpleNamespace(prompt_tokens=1200, completion_tokens=80)))
+		raw = self.ask(self.name)
+		self.assertEqual((raw.tokens_in, raw.tokens_out), (1200, 80))
+		for usage in (
+			None,
+			SimpleNamespace(prompt_tokens=None, completion_tokens=None),
+			{"prompt_tokens": "x"},
+		):
+			with self.subTest(usage=usage):
+				self.serve(FakeService(usage=usage))
+				raw = self.ask(self.name)
+				self.assertEqual((raw.tokens_in, raw.tokens_out), (None, None))
+
 	def test_an_answer_cut_at_the_length_limit_is_truncated_even_when_it_reads_as_json(self):
 		for text in ('{"answer": "fee"}', '{"answer": "fe', None):
 			with self.subTest(text=text):
@@ -541,3 +567,51 @@ class ServiceTest(IntegrationTestCase):
 		raw = self.ask(chosen)
 		self.assertEqual((raw.text, raw.failure), ("", "model_provider_error"))
 		self.assertEqual(service.requests[-1]["temperature"], 0)
+
+
+class TransientTest(IntegrationTestCase):
+	"""Which failures of a provider pass by themselves: it cannot be reached, it is busy or rate limited, it timed out;
+	not a refusal of the request."""
+
+	def test_the_provider_cannot_be_reached_or_is_busy(self):
+		import litellm
+
+		class Status(Exception):
+			def __init__(self, status_code):
+				super().__init__("status")
+				self.status_code = status_code
+
+		for error in (
+			Status(503),
+			Status(502),
+			Status(500),
+			Status(429),
+			Status(408),
+			TimeoutError(),
+			ConnectionError(),
+		):
+			with self.subTest(error=error):
+				self.assertTrue(flow_adapter.transient(error))
+		connection = litellm.APIConnectionError(message="x", llm_provider="custom", model="example-model-1")
+		self.assertTrue(flow_adapter.transient(connection))
+		for error in (
+			Status(400),
+			Status(401),
+			Status(404),
+			RuntimeError("refused"),
+			ValueError(),
+			Status("503"),
+		):
+			with self.subTest(error=error):
+				self.assertFalse(flow_adapter.transient(error))
+
+
+class LogWrittenTest(IntegrationTestCase):
+	"""The lines of the engine and the adapter are information, and the logger of the app writes them whatever the
+	level Frappe gives its loggers by default."""
+
+	def test_the_logger_of_the_app_writes_information(self):
+		from automatisierungsbote import engine
+
+		for logger in (engine._logger(), flow_adapter._logger()):
+			self.assertTrue(logger.isEnabledFor(logging.INFO))

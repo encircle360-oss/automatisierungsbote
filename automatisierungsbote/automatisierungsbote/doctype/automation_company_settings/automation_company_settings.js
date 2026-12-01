@@ -387,6 +387,15 @@ frappe.ui.form.on("Automation Company Settings", {
 					freeze: true,
 				}).then(({ message }) => frappe.msgprint(message.message));
 			});
+			frm.add_custom_button(__("Try the Model Provider Again"), () => {
+				frappe.call({
+					method: "automatisierungsbote.engine.retry_model_provider",
+					args: { company: frm.doc.company },
+					freeze: true,
+				}).then(({ message }) =>
+					frappe.msgprint(__("{0} cases that waited for the model provider are evaluated again.", [message.scheduled]))
+				);
+			});
 		}
 	},
 	model_setup(frm) {

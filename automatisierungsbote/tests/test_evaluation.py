@@ -1012,6 +1012,12 @@ class LogLineTest(TestCase):
 		line = log_line("failed", error='Bad "x"\nnext', subject="", count=None)
 		self.assertEqual(line, 'automatisierungsbote event=failed subject="" error="Bad \\"x\\" next"')
 
+	def test_a_line_of_a_model_call_counts_the_tokens_the_provider_reported(self):
+		line = log_line("model_asked", model="m", duration_ms=5, tokens_in=1200, tokens_out=80)
+		self.assertEqual(
+			line, "automatisierungsbote event=model_asked model=m duration_ms=5 tokens_in=1200 tokens_out=80"
+		)
+
 	def test_a_field_that_is_not_an_id_or_a_class_is_refused(self):
 		for fields in ({"facts": "x"}, {"amount": "1"}, {"detail": "y"}):
 			with self.subTest(fields=fields), self.assertRaises(ValueError):

@@ -89,8 +89,9 @@ OTHER = "other"
 CARRYING = (DATA, EMBEDDED)
 """The roles of a file that carries an e-invoice."""
 UNREADABLE_EMBEDDED = frozenset({einvoice.NOT_XML, einvoice.DOCTYPE, einvoice.NOT_AN_EINVOICE})
-"""Why the XML embedded in a PDF may be refused; any other reason of reading a PDF is the PDF's own, and a reader of
-the document says it."""
+"""Why the XML embedded in a PDF may be refused. Such a PDF is still the document it shows, so it is read as a
+document and the reason is recorded with it; any other reason of reading a PDF is the PDF's own, and a reader of the
+document says it."""
 _PDF_MARK = b"%PDF-"
 _BYTE_ORDER_MARK = b"\xef\xbb\xbf"
 
@@ -207,16 +208,14 @@ def upload_allowed(name: str) -> bool:
 
 def classify(name: str, content: bytes | None) -> tuple[str, str]:
 	"""The role of a file in its bundle and the reason where there is one: `data` is an XML e-invoice, `embedded_data`
-	a PDF that carries one, `unreadable_data` an XML, or a PDF carrying one, that cannot be read (never taken for
-	no XML), `document` a PDF or an image, and `other` anything else. A file without content is judged by its name."""
+	a PDF that carries one, `unreadable_data` an XML that cannot be read (never taken for no XML), `document` a
+	PDF or an image, with the reason where the XML a PDF carries cannot be read, and `other` anything else. A file without content is judged by its name."""
 	extension = _extension(name)
 	if content is not None and _PDF_MARK in content[:1024]:
 		result = einvoice.read(content)
 		if result.data is not None:
 			return EMBEDDED, ""
-		if result.reason in UNREADABLE_EMBEDDED:
-			return UNREADABLE_DATA, result.reason
-		return DOCUMENT, ""
+		return DOCUMENT, result.reason if result.reason in UNREADABLE_EMBEDDED else ""
 	xml = extension == "xml" or (
 		content is not None and content.removeprefix(_BYTE_ORDER_MARK).lstrip().startswith(b"<")
 	)

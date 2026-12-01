@@ -631,3 +631,78 @@ class DisagreementActionTest(TestCase):
 		fields = values | {"shadow_agreement": "Disagreed", "action": "todo.create"}
 		(row,) = disagreements([fields], note_pack(), FORMATTER)
 		self.assertEqual(row["proposed"], "Proposed: todo.create")
+
+
+def _reading(model, ms, tokens_in=None, tokens_out=None, reused=False):
+	item = {"reading": "text", "model": model, "duration_ms": ms, "answer": "valid", "raw_answer": "{}"}
+	item |= {"tokens_in": tokens_in} if tokens_in is not None else {}
+	item |= {"tokens_out": tokens_out} if tokens_out is not None else {}
+	return item | ({"reused": True} if reused else {})
+
+
+def _used(day, readings, then=(), key="documents.invoice.ex", version=1):
+	call = {"readings": list(readings)} | ({"then": {"readings": list(then)}} if then else {})
+	return {
+		"creation": datetime(2026, 12, day, 9, 0),
+		"rule_key": key,
+		"rule_version": version,
+		"canonical_json": json.dumps({"model_call": call}),
+	}
+
+
+class ModelUseTest(TestCase):
+	def test_requests_tokens_and_seconds_are_summed_per_day_rule_and_model(self):
+		from automatisierungsbote.records.reports import model_use
+
+		rows = model_use(
+			[
+				_used(
+					1,
+					[_reading("A", 1500, 1000, 50), _reading("A", 2500, 3000, 70)],
+					[_reading("A", 4000, 2000, 300)],
+				),
+				_used(1, [_reading("A", 500, None, None), _reading("A", 9000, 99, 99, reused=True)]),
+				_used(2, [_reading("B", 1000)], key=None, version=None),
+				{
+					"creation": datetime(2026, 12, 2),
+					"rule_key": "x",
+					"rule_version": 1,
+					"canonical_json": "{}",
+				},
+				{
+					"creation": datetime(2026, 12, 2),
+					"rule_key": "x",
+					"rule_version": 1,
+					"canonical_json": "not json",
+				},
+			]
+		)
+		self.assertEqual(
+			rows,
+			[
+				{
+					"day": date(2026, 12, 1),
+					"rule_key": "documents.invoice.ex",
+					"rule_version": 1,
+					"model": "A",
+					"decisions": 2,
+					"requests": 4,
+					"requests_without_tokens": 1,
+					"tokens_in": 6000,
+					"tokens_out": 420,
+					"seconds": Decimal("8.5"),
+				},
+				{
+					"day": date(2026, 12, 2),
+					"rule_key": NO_SINGLE_RULE,
+					"rule_version": None,
+					"model": "B",
+					"decisions": 1,
+					"requests": 1,
+					"requests_without_tokens": 1,
+					"tokens_in": None,
+					"tokens_out": None,
+					"seconds": Decimal("1"),
+				},
+			],
+		)

@@ -26,6 +26,7 @@ WRITES = {
 	"model_setup.try_latest",
 	"engine.reevaluate",
 	"engine.run_sweep",
+	"engine.retry_model_provider",
 	"decisions.confirm",
 	"decisions.change",
 	"decisions.reject",

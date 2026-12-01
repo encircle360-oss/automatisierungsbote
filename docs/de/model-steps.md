@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 54c664b84924ed13b56fcb3e2a9f4bf22af6ac314bad5126c42eedd615fc83a8 -->
+<!-- translated from docs/en/model-steps.md sha256 862ea07cab9c63182035af83a1fc7c71b2d6dcefcc5a7bdaef247e096d7083af -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -157,7 +157,7 @@ Jeder Aufruf wird mit der Entscheidung festgehalten, in ihren Feldern und in ihr
 
 Die kanonische Form der Entscheidung enthält außerdem die Art der Frage mit ihren erlaubten Werten oder Feldern und den Grenzen des Aufrufs und die Fakten, die eine gültige Antwort hinzugefügt hat; auch die verwendeten Fakten der Entscheidung enthalten diese Fakten. Überprüfen prüft all das gegen die Prüfsumme.
 
-Die kanonische Form enthält jede Lesung, die gefragt wurde, als Liste, `readings`, in der Reihenfolge, in der gefragt wurde: den Namen der Lesung, das Modell nach Titel und Modellkennung, die Dauer, ob sie eine gültige Antwort war oder den Grund, warum sie keine war, die Rohantwort und bei einem toleranten Datensatz die Reparaturen. Es gibt keine Kindtabelle; das Formular der Entscheidung zeigt die Liste als Tabelle. Eine Lesung, die gefragt wurde und scheiterte, wird auch festgehalten, eine, die nicht gefragt wurde, weil eine frühere scheiterte, nicht.
+Die kanonische Form enthält jede Lesung, die gefragt wurde, als Liste, `readings`, in der Reihenfolge, in der gefragt wurde: den Namen der Lesung, das Modell nach Titel und Modellkennung, die Dauer, ob sie eine gültige Antwort war oder den Grund, warum sie keine war, die Rohantwort und bei einem toleranten Datensatz die Reparaturen. Wo der Anbieter sie meldet, enthält eine Lesung die Tokens der Anfrage (`tokens_in`) und der Antwort (`tokens_out`) wie gemeldet; ein Anbieter, der keine meldet, lässt sie weg, und nichts wird geschätzt. Eine Lesung, die aus einem früheren Aufruf wieder gelesen statt gefragt wurde, ist als `reused` markiert: Sie hat kein Modell gefragt und kostet nichts. Es gibt keine Kindtabelle; das Formular der Entscheidung zeigt die Liste als Tabelle. Eine Lesung, die gefragt wurde und scheiterte, wird auch festgehalten, eine, die nicht gefragt wurde, weil eine frühere scheiterte, nicht.
 
 Die kanonische Form einer Entscheidung, deren Vorschlag gegengeprüft wurde, enthält außerdem einen Abschnitt `cross_check`: die Regel des Vorschlags und die Gründe, mit denen sie ihn hinterließ, die Gegenprobe-Regel, ob sie den Vorschlag bestätigt hat, und die Vorschau, die ihre Aktion aus der Antwort baute. Die Vorschau der Entscheidung ist die des Vorschlags, und die Lesungen oben sind die der Gegenprobe.
 
@@ -195,9 +195,10 @@ Eine Entscheidung ohne gültige Antwort nennt den Grund `model_no_answer` und ei
 | `model_disabled` | das Flow Model ist deaktiviert |
 | `model_not_permitted` | der handelnde Benutzer hat keine der Rollen des Flow Models |
 | `model_images_unsupported` | die Frage sendet Bilder und das Modell nimmt keine |
-| `model_timeout` | das Modell hat nicht innerhalb der Zeitgrenze der Vorlage geantwortet |
+| `model_timeout` | das Modell hat nicht innerhalb der Zeitgrenze der Vorlage geantwortet; der Fall wartet und wird erneut versucht |
 | `model_answer_truncated` | die Antwort endete an der Grenze der Ausgabe der Vorlage |
-| `model_provider_error` | der Aufruf ist fehlgeschlagen, oder das Modell hat ohne Text geantwortet |
+| `model_provider_unavailable` | der Anbieter war nicht erreichbar, ausgelastet oder ist selbst gescheitert; der Fall wartet und wird erneut versucht ([Engine](engine.md#wenn-der-anbieter-des-modells-nicht-erreichbar-ist)) |
+| `model_provider_error` | der Aufruf wurde abgelehnt oder ist anders fehlgeschlagen, oder das Modell hat ohne Text geantwortet |
 | `model_call_failed` | der Adapter selbst ist fehlgeschlagen |
 | `model_answer_invalid` | die Antwort ist keine gültige Antwort; das Detail nennt das Problem |
 | `readings_disagree` | die Lesungen sichern die Antwort nicht; das Detail nennt die Lesungen und die Felder, in denen sie sich unterscheiden |
@@ -335,4 +336,4 @@ Ein Versuch kostet Modellaufrufe: einen je Fall, je Lesung der Vorlage und je Mo
 
 ## Das Protokoll
 
-Der Adapter schreibt eine Zeile je Aufruf, `automatisierungsbote event=model_asked`, mit der Vorlage und ihrer Version, dem Modell, der Dauer, den Grenzen des Aufrufs als `max_tokens` und `timeout_seconds` und, wenn er fehlgeschlagen ist, dem Grund, etwa `model_answer_truncated` für eine abgeschnittene Antwort, und der Klasse des Fehlers. Das Protokoll enthält nie den Prompt, die Fakten oder die Antwort; sie stehen in der Entscheidung ([Engine](engine.md#was-das-protokoll-enthält)).
+Der Adapter schreibt eine Zeile je Aufruf, `automatisierungsbote event=model_asked`, mit der Vorlage und ihrer Version, dem Modell, der Dauer, den Tokens der Anfrage und der Antwort, wie der Anbieter sie meldete (`tokens_in`, `tokens_out`, weggelassen, wo er keine meldete), den Grenzen des Aufrufs als `max_tokens` und `timeout_seconds` und, wenn er fehlgeschlagen ist, dem Grund, etwa `model_answer_truncated` für eine abgeschnittene Antwort, und der Klasse des Fehlers. Das Protokoll enthält nie den Prompt, die Fakten oder die Antwort; sie stehen in der Entscheidung ([Engine](engine.md#was-das-protokoll-enthält)).

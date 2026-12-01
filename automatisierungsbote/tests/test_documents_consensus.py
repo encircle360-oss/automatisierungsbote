@@ -591,6 +591,38 @@ class EinvoiceTest(TestCase):
 		self.assertEqual((result.state, result.reason.code), (State.HELD, c.XML_UNREADABLE))
 		self.assertEqual(result.reason.detail, "net_plus_vat_differs_from_gross")
 
+	def test_an_embedded_einvoice_that_fails_its_checks_gives_way_to_the_readings_and_says_why(self):
+		bad = self.xml()
+		bad["totals"]["total_gross"] = "121.00"
+		result = settle_pair(einvoice=bad, embedded=True)
+		self.assertEqual((result.state, result.data_source), (State.SETTLED, c.READINGS))
+		self.assertIn(
+			(c.EMBEDDED_UNUSABLE, "einvoice", "net_plus_vat_differs_from_gross"),
+			{(o.code, o.field, o.detail) for o in result.observations},
+		)
+		alone = c.settle_document([], REFERENCE, einvoice=bad, embedded=True)
+		self.assertEqual(alone.reason.code, c.NO_READING)
+
+	def test_an_embedded_einvoice_its_text_contradicts_holds_the_document(self):
+		result = c.settle_document(
+			[], REFERENCE, einvoice=self.xml(), embedded=True, text_differs="number, total_gross"
+		)
+		self.assertEqual(
+			(result.state, result.reason),
+			(State.HELD, Reason(c.XML_DIFFERS_FROM_TEXT, "number, total_gross")),
+		)
+		self.assertIn(c.XML_DIFFERS_FROM_TEXT, c.REASONS)
+
+	def test_an_embedded_einvoice_that_passes_is_the_data(self):
+		result = c.settle_document([], REFERENCE, einvoice=self.xml(), embedded=True)
+		self.assertEqual((result.state, result.data_source), (State.SETTLED, c.EINVOICE))
+
+	def test_the_problems_of_an_einvoice_are_the_checks_it_fails(self):
+		self.assertEqual(c.einvoice_problems(self.xml(), REFERENCE), ())
+		bad = self.xml()
+		bad["totals"]["total_gross"] = "121.00"
+		self.assertEqual(c.einvoice_problems(bad, REFERENCE), ("net_plus_vat_differs_from_gross",))
+
 	def test_what_the_page_says_differently_is_an_observation(self):
 		page = document()
 		page["buyer"]["vat_id"] = "DE111111111"

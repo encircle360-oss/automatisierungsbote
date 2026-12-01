@@ -27,6 +27,10 @@ _REASONS = (
 	(consensus.BUNDLE_TOO_LARGE, "The bundle has more files than are read"),
 	(consensus.SEVERAL_DOCUMENTS, "The file holds several documents"),
 	(consensus.XML_DIFFERS, "The page contradicts the e-invoice in the number, the date or the totals"),
+	(
+		consensus.XML_DIFFERS_FROM_TEXT,
+		"The text of the PDF does not print the number or the total of the e-invoice it carries",
+	),
 	(consensus.NO_READING, "There is no reading"),
 	(consensus.READINGS_UNUSABLE, "No reading passes its checks"),
 	(

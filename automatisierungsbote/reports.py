@@ -428,3 +428,31 @@ def rule_sheet(rule: str) -> dict:
 	doc = frappe.get_doc(RULE, rule)
 	doc.check_permission("read")
 	return sheet_of(doc)
+
+
+@frappe.whitelist()
+def model_use(company: str, from_date: str | None = None, to_date: str | None = None) -> dict:
+	"""The use of the models by the decisions of a company made in a range of days (the previous and the current month
+	by default), per day, rule version and model: decisions, requests, requests without tokens, the tokens the
+	providers reported and the seconds (`records.reports.model_use`). For whoever may read the company's decisions;
+	at most LIMIT decisions, and `cut` says when there were more."""
+	if not readable(DECISION, company):
+		return {"rows": [], "cut": False}
+	first, last = reports.month_range(
+		getdate(from_date) if from_date else None, getdate(to_date) if to_date else None, getdate(today())
+	)
+	rows = frappe.get_all(
+		DECISION,
+		filters={
+			"company": company,
+			"prompt_template": ["is", "set"],
+			"creation": [
+				"between",
+				[datetime.combine(first, time.min), datetime.combine(last, time.max)],
+			],
+		},
+		fields=["creation", "rule_key", "rule_version", "canonical_json"],
+		order_by="creation asc, name asc",
+		limit=LIMIT + 1,
+	)
+	return {"rows": reports.model_use(rows[:LIMIT]), "cut": len(rows) > LIMIT}

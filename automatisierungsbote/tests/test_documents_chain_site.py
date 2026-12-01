@@ -3,13 +3,26 @@ that is read with its text and its pages, the e-invoice of a bundle, and the byt
 read it. Every file here is invented."""
 
 import json
+import os
+from types import SimpleNamespace
+from unittest import mock
 
 import frappe
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from automatisierungsbote.packs.documents import chain_site, intake
+from automatisierungsbote import documents_rules, documents_upload, engine, flow_adapter
+from automatisierungsbote.packs.documents import chain_site, intake, schema, structure_templates
+from automatisierungsbote.tests import documents_data
 from automatisierungsbote.tests import documents_files as invented
-from automatisierungsbote.tests.helpers import as_user, user
-from automatisierungsbote.tests.test_documents_intake_site import FILE, IntakeTestCase, make_file
+from automatisierungsbote.tests.helpers import as_user, make_flow_model, user
+from automatisierungsbote.tests.test_documents_intake_site import (
+	FILE,
+	Files,
+	IntakeTestCase,
+	Upload,
+	make_entry,
+	make_file,
+)
 
 TEXT = "Rechnung RE-2026-0042 Beispiel Handel GmbH ueber 119,00 EUR"
 
@@ -54,6 +67,138 @@ class ChainSiteTest(IntakeTestCase):
 		self.assertTrue(chain_site.file_bytes(name).startswith(b"%PDF"))
 		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
 			chain_site.file_bytes(name)
+
+
+class EngineReadsTheIntakeTest(IntakeTestCase):
+	"""The engine acts as the acting user of the company. A file of the intake is private and belongs to whoever put it
+	there, usually a bookkeeper, so the acting user reads it because it is a case of the company it acts for, and
+	reads nothing else through this path that it could not read anyway."""
+
+	protected = False
+
+	def setUp(self):
+		super().setUp()
+		if self.protected:
+			make_property_setter(
+				"Purchase Invoice", None, "protect_attached_files", 1, "Check", for_doctype=True
+			)
+			frappe.clear_cache(doctype="Purchase Invoice")
+			self.addCleanup(self.unprotect)
+
+	@staticmethod
+	def unprotect() -> None:
+		frappe.db.delete(
+			"Property Setter", {"doc_type": "Purchase Invoice", "property": "protect_attached_files"}
+		)
+		frappe.clear_cache(doctype="Purchase Invoice")
+
+	def upload(self, *uploads: Upload) -> list[str]:
+		with (
+			as_user(user("accounts_user")),
+			mock.patch.object(frappe, "request", SimpleNamespace(files=Files(*uploads)), create=True),
+		):
+			result = documents_upload.upload_documents(self.company)
+		return frappe.get_all(FILE, {"folder": result["folder"]}, pluck="name", order_by="creation, name")
+
+	def test_the_acting_user_reads_a_file_another_person_uploaded(self):
+		lead, member = self.upload(Upload("re.pdf", invented.pdf([TEXT])), Upload("re.xml", invented.cii()))
+		self.assertEqual(frappe.db.get_value(FILE, lead, "owner"), user("accounts_user"))
+		with as_user(user("acting")):
+			self.assertTrue(chain_site.file_bytes(lead).startswith(b"%PDF"))
+			self.assertTrue(chain_site.file_bytes(member))
+			found = chain_site.provide(frappe.get_doc(FILE, lead))
+		self.assertEqual((found["document_file"], found["document_text"]), (lead, TEXT))
+
+	def test_the_acting_user_reads_a_file_another_person_dropped_in_the_folder_of_the_company(self):
+		with as_user(user("accounts_user")):
+			name = make_file(
+				"rechnung.pdf", self.folder(f"{intake.INTAKE}/{self.company}"), invented.pdf([TEXT])
+			)
+		with as_user(user("acting")):
+			self.assertEqual(chain_site.provide(frappe.get_doc(FILE, name))["document_text"], TEXT)
+
+	def test_the_acting_user_reads_the_file_of_a_waiting_entry_of_the_upload_queue(self):
+		with as_user(user("accounts_user")):
+			_entry, file = make_entry()
+			_other_entry, other = make_entry("j.pdf", document_type="Journal Entry")
+		with as_user(user("acting")):
+			self.assertTrue(chain_site.file_bytes(file).startswith(b"%PDF"))
+			with self.assertRaises(frappe.PermissionError):
+				chain_site.file_bytes(other)
+
+	def test_nothing_else_is_read_through_this_path(self):
+		with as_user(user("accounts_user")):
+			elsewhere = make_file("privat.pdf", "Home", invented.pdf([TEXT]))
+			clarify = make_file("unklar.pdf", intake.CLARIFY, invented.pdf([TEXT]))
+		for name in (elsewhere, clarify):
+			with as_user(user("acting")), self.assertRaises(frappe.PermissionError):
+				chain_site.file_bytes(name)
+		(lead,) = self.upload(Upload("re.pdf", invented.pdf([TEXT])))
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			chain_site.file_bytes(lead)
+		self.settings(self.company, acting_user=user("engine"))
+		with as_user(user("acting")), self.assertRaises(frappe.PermissionError):
+			chain_site.file_bytes(lead)
+
+
+class EngineReadsTheIntakeProtectedTest(EngineReadsTheIntakeTest):
+	protected = True
+
+
+class Gateway:
+	"""Stands in for the models: reads the structure of a document from the record it is given and cannot be reached
+	for any other question; keeps the requests."""
+
+	def __init__(self, reading: dict):
+		self.answer = json.dumps(reading)
+		self.requests: list[dict] = []
+
+	def __call__(self, kwargs):
+		self.requests.append(dict(kwargs))
+		if kwargs["max_tokens"] == structure_templates.MAX_TOKENS:
+			return flow_adapter.Completion(self.answer)
+		raise ConnectionError("the gateway cannot be reached")
+
+
+class RoutedDocumentTest(IntakeTestCase):
+	"""A document read in the company it starts in and addressed to another company is decided there, with the same
+	models, from the readings of the first company: the structure is not asked again."""
+
+	def setUp(self):
+		super().setUp()
+		os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+		if not frappe.db.exists("DocType", flow_adapter.FLOW_MODEL):
+			self.skipTest("this Frappe has no Flow module")
+		model = make_flow_model()
+		self.make_settings(self.other, 1)
+		for company in (self.company, self.other):
+			frappe.db.set_value("Automation Company Settings", company, "model", model)
+			with as_user(user("manager")):
+				for key in documents_rules.load_starter_rules(company)["loaded"]:
+					frappe.get_doc("Automation Rule", {"rule_key": key, "docstatus": 0}).submit()
+		frappe.db.set_value("Company", self.other, "tax_id", "DE999999999")
+		self.gateway = Gateway(schema.complete(documents_data.reading()))
+		for patcher in (
+			mock.patch.object(flow_adapter, "completion", side_effect=self.gateway),
+			mock.patch.object(flow_adapter, "_vision_accepted", return_value=True),
+		):
+			patcher.start()
+			self.addCleanup(patcher.stop)
+
+	def test_the_reading_of_the_first_company_decides_the_document_in_the_company_it_is_addressed_to(self):
+		with as_user(user("accounts_user")), self.scheduled():
+			name = make_file(
+				"rechnung.pdf", self.folder(f"{intake.INTAKE}/{self.company}"), invented.pdf([TEXT])
+			)
+		record = engine.evaluate("File", name)
+		decision = frappe.get_doc("Automation Decision", record)
+		self.assertEqual(decision.company, self.other)
+		structure = [r for r in self.gateway.requests if r["max_tokens"] == structure_templates.MAX_TOKENS]
+		self.assertEqual(len(structure), 2)
+		call = json.loads(decision.canonical_json)["model_call"]
+		self.assertTrue(all(reading.get("reused") for reading in call["readings"]))
+		self.assertEqual(json.loads(decision.facts)["routed_from"], self.company)
+		self.assertIn("model_provider_waiting", [reason["code"] for reason in json.loads(decision.reasons)])
 
 
 class StarterRulesSiteTest(IntakeTestCase):

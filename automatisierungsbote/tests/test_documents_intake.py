@@ -213,9 +213,14 @@ class ClassifyTest(TestCase):
 	def test_a_pdf_without_xml_is_a_document(self):
 		self.assertEqual(intake.classify("re.pdf", PLAIN_PDF), (intake.DOCUMENT, ""))
 
-	def test_a_pdf_whose_embedded_xml_cannot_be_read_is_unreadable_data(self):
+	def test_a_pdf_whose_embedded_xml_cannot_be_read_is_a_document_with_the_reason(self):
 		pdf = files.with_files(files.pdf(["x"]), {"factur-x.xml": BROKEN_XML})
-		self.assertEqual(intake.classify("re.pdf", pdf), (intake.UNREADABLE_DATA, einvoice.NOT_XML))
+		self.assertEqual(intake.classify("re.pdf", pdf), (intake.DOCUMENT, einvoice.NOT_XML))
+		other = files.with_files(files.pdf(["x"]), {"factur-x.xml": b"<other/>"})
+		self.assertEqual(intake.classify("re.pdf", other), (intake.DOCUMENT, einvoice.NOT_AN_EINVOICE))
+		bundle = intake.read_bundle([intake.Entry("F", "re.pdf", pdf)])
+		self.assertIsNone(bundle.hold)
+		self.assertEqual(bundle.members[0].reason, einvoice.NOT_XML)
 
 	def test_a_damaged_pdf_is_a_document_for_the_readers_to_refuse(self):
 		self.assertEqual(intake.classify("re.pdf", b"%PDF-1.4 garbage"), (intake.DOCUMENT, ""))
