@@ -1,4 +1,5 @@
-<!-- translated from CHANGELOG.md sha256 5e1b3136ca3b8a1459b28fcc52479265745710125c478260726381ccb43a5803 -->
+<!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
+<!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
 
@@ -7,6 +8,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Ein wartender Eintrag der Upload-Warteschlange von Frappe (Attachment Queue) für eine Eingangsrechnung ist ein eingehender Beleg des Pakets Belege, ein Fall wie eine Datei im Eingang mit denselben Lesern, Regeln, Modi und Entscheidungen; sein Unternehmen wird gewählt wie bei einer Datei im Eingang selbst, und er ist nur dort aktiv, wo der Eingang es ist. Ein Entwurf oder ein Anhängen legt den Eintrag über das eigene `link_to_document` des Frameworks ab, mit einer Kopie der Datei an der Rechnung und der Datei, die am Eintrag bleibt; ein gehaltener Beleg, ein Beleg, der keine Rechnung ist, und ein gelöschter Entwurf lassen den Eintrag mit einem Kommentar warten, der sagt, warum, und nichts vom Upload einer Person wird gelöscht. Die Prüfung des Frameworks füllt Lieferant, Nummer und Datum aus der Lesung des Pakets ([Paket Belege](docs/de/documents.md#die-upload-warteschlange-des-frameworks)).
 
 ## [0.8.0] - 2026-12-01
 

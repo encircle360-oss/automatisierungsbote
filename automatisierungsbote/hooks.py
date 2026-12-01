@@ -49,6 +49,9 @@ doc_events = {
 # The list of Purchase Invoices gets the action Upload Documents (documents_upload.py), and a File inserted into the
 # incoming folder whose company is not known moves to To Clarify (packs/documents/intake_site.py).
 doctype_list_js = {"Purchase Invoice": "public/js/purchase_invoice_list.js"}
+# The form of a new Purchase Invoice that the framework's review opens beside an uploaded file is filled from what the
+# documents pack read of that file (public/js/purchase_invoice.js, documents_upload.queue_prefill).
+doctype_js = {"Purchase Invoice": "public/js/purchase_invoice.js"}
 
 # The engine's sweep every 15 minutes, for what the hook missed and for the comparison of shadow decisions.
 scheduler_events = {"cron": {"*/15 * * * *": ["automatisierungsbote.engine.sweep"]}}

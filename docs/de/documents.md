@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 2e3a5a8c5c3b30bca907fdd1c652104a4f58dd43556c0146ec548066f5e35056 -->
+<!-- translated from docs/en/documents.md sha256 eb91a710cf0b153d5b75b6bbae2e869105b895f01a75bade06ead616b181aded -->
 <!-- translated from docs/en/documents.md sha256 452f9c070bad894b9fdf489ef558cd4e3b4a0ff8c4d00aa68712154f38e4fb3f -->
 # Paket Belege
 
@@ -84,6 +84,23 @@ Startregeln, Vorlagen und Aktionen der Kette kommen mit den Teilen hinzu, die si
 ## Hochladen von der Liste der Eingangsrechnungen
 
 Die Liste der Eingangsrechnungen hat die Aktion **Belege hochladen**. Ihr Dialog fragt nach dem Unternehmen (das Standardunternehmen des Benutzers ist voreingestellt) und nimmt mehrere Dateien, gewählt oder hineingezogen. Ein Hochladen nimmt höchstens 50 Dateien der Typen PDF, XML, PNG, JPEG und WEBP, jede höchstens 25 MB; eine Datei, die nicht angenommen wird, weist das ganze Hochladen ab, bevor etwas geschrieben wird. Die Methode `automatisierungsbote.documents_upload.upload_documents` braucht das Recht, Eingangsrechnungen anzulegen und das Unternehmen zu lesen, und legt die Dateien als private Files im neuen Bündelordner ab.
+
+## Die Upload-Warteschlange des Frameworks
+
+Der eigene Upload von Frappe (die Liste der Eingangsrechnungen bietet *Eingangsrechnung hinzufügen, Hochladen*, und die Prüfung der wartenden Dateien) legt eine Datei im DocType **Attachment Queue** ab: ein Eintrag mit dem Ziel-DocType, der Datei und, sobald er abgelegt ist, dem daraus gemachten Beleg (`created_document`). Ein wartender Eintrag für eine Eingangsrechnung ist ein eingehender Beleg des Pakets, ein Fall wie eine Datei im Eingang: derselbe Auslöser, dieselben Leser, derselbe Konsens, dieselben festen Regeln, Aktionen, Modi und Entscheidungen. Die Quelle gibt es nur, wo das Framework den DocType hat, was das Paket an den Daten erkennt (eine daran hängende Datei, seine Tabelle), nicht an einer Version.
+
+- **Eine Datei.** Ein Eintrag ist eine Datei und hat kein Bündel. Die Fakten nennen ihn (`queue_entry`), und die Entscheidung des Belegs verlinkt den Eintrag.
+- **Unternehmen und Tag.** Die Warteschlange hat kein Unternehmen. Das Unternehmen eines Eintrags wird gewählt wie das einer Datei, die im Eingang selbst liegt, in keinem Unternehmensordner: das eine Unternehmen, das Modellschritte erlaubt ([Unternehmen und Tag](#unternehmen-und-tag)). Der Tag ist der Tag des Uploads. Die Quelle ist also nur dort aktiv, wo der Eingang es ist: bei einem Unternehmen mit eingeschalteter Auswertung und erlaubten Modellschritten.
+- **Welcher Hook.** Das Framework hängt die Datei an den Eintrag, wenn der Eintrag gespeichert wird; der Hook des Pakets bei der Änderung des Eintrags läuft danach und übergibt die Datei der Maschine wie eine Datei, die im Eingang ankommt. Der Sweep nimmt wartende Einträge ohne Entscheidung wie Dateien des Eingangs.
+- **Ablegen.** Wo ein Entwurf gemacht wird oder ein Beleg an eine vorhandene Rechnung angehängt wird, legt das Paket den Eintrag über das eigene `link_to_document` des Frameworks ab (nie durch Schreiben von `created_document`), damit der Hinweis „n hochgeladene Dateien warten auf Prüfung“, die Auswahl und die Beanspruchung stimmen. Die Datei des Eintrags bleibt am Eintrag; die Rechnung bekommt einmal einen eigenen File-Datensatz für dieselbe gespeicherte Datei. Das Paket verschiebt die Datei nicht und macht keine zweite Kopie. Ein Eintrag, den eine Person inzwischen abgelegt hat, wird mit dem Grund des Frameworks abgelehnt, und nichts wird gemacht.
+- **Ein gehaltener Beleg** lässt den Eintrag warten. Die Entscheidung trägt den Grund und verlinkt den Eintrag, und der Eintrag bekommt einen Kommentar, der sagt, warum, sodass eine Person, die ihn über die Prüfung des Frameworks öffnet, ihn dort findet. Die Prüfung selbst ist das schlichte Formular des Frameworks, gefüllt aus der Lesung des Pakets: Lieferant, Nummer und Datum, nur in leere Felder (`public/js/purchase_invoice.js`, `documents_upload.queue_prefill`; es nutzt den Eintrag in der Route, den das Framework selbst liest, und am Framework wird nichts verändert).
+- **Ein Beleg, der keine Rechnung ist,** wird nicht abgelegt: Das Framework kennt kein Verwerfen eines Eintrags, und ein Upload einer Person wird nie ohne sie gelöscht. Der Eintrag bleibt in der Warteschlange mit einem Kommentar, dass er keine Rechnung ist, und die Person löscht ihn oder legt ihn ab.
+- **Ein Duplikat oder ein Beleg zu einer vorhandenen Rechnung** legt den Eintrag über `link_to_document` an dieser Rechnung ab.
+- **Ein Entwurf, den eine Person löscht,** gibt den Eintrag an die Warteschlange zurück (der Hook des Frameworks beim Löschen). Die Kopie der Datei geht mit dem Entwurf, die Datei des Eintrags bleibt, und der Eintrag bekommt einen Kommentar, dass der Entwurf gelöscht wurde und der Upload wartet. Der Fall hat schon eine Entscheidung, also liest der Sweep den Eintrag nicht wieder; er wird nur gelesen, wenn eine Person darum bittet (*Erneut auswerten* an der Entscheidung). Dasselbe gilt, wo die Regeln einen Entwurf verwerfen.
+- **Rückgängig** machen eines Anhängens an eine Rechnung entfernt die Kopie und gibt den Eintrag an die Warteschlange zurück (das Framework bietet dafür keinen Aufruf; das Paket stellt wieder her, was das Framework geschrieben hatte). Eine gebuchte Rechnung, die ihre angehängten Dateien schützt, verweigert das Rückgängigmachen wie bei einer Datei des Eingangs.
+- **Shadow.** Die Datei eines Eintrags liegt im Eingang, solange er wartet, und an der Rechnung, sobald er abgelegt wurde, und das liest der Vergleich einer Regel im Modus Shadow.
+
+Die Upload-Aktion des Pakets (*Belege hochladen*) bleibt: Sie nimmt XML und Bündel, die das Framework ablehnt. Sie legt die Dateien in den Ordnern des Eingangs ab und macht keinen Eintrag, sodass keine Datei zweimal aufgenommen wird.
 
 ## Der E-Mail-Weg
 
