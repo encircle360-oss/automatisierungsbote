@@ -15,7 +15,11 @@ print. `company_block` renders it from the values passed in.
 The page images are not facts, and the bytes of a file are never part of a decision. The pages template sends the
 name of the file as a fact and declares `images`, which renders the file's pages (`pages.render`: long edge 2000
 pixels, at most 8 pages) when the question is made. Reading a file is the site's, so `structure_pages` takes the
-function that returns the bytes of the file a name stands for; `templates` gives both templates with it."""
+function that returns the bytes of the file a name stands for; `templates` gives both templates with it.
+
+The pack asks the question once, as `structure`: one template whose two readings, the text and the page images, the
+engine asks of every model and settles on the fields the instruction fixes (`consensus.ENGINE_FIELDS`); the rest of
+the agreement of the readings is `consensus.py`. The two single-reading templates are what its readings are made of."""
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -23,11 +27,12 @@ from decimal import Decimal
 
 from automatisierungsbote.core.context import Block
 from automatisierungsbote.core.questions import Image
-from automatisierungsbote.core.registry import Facts, PromptTemplate
-from automatisierungsbote.packs.documents import pages, schema
+from automatisierungsbote.core.registry import Facts, PromptTemplate, Reading
+from automatisierungsbote.packs.documents import consensus, pages, schema
 
 TEXT_TEMPLATE = "documents.structure_text"
 PAGES_TEMPLATE = "documents.structure_pages"
+STRUCTURE_TEMPLATE = "documents.structure"
 COMPANY_FACT = "company_master_data"
 MAX_TOKENS = 16000
 """A full document with many lines is a long answer, and a model that reasons first needs room for that too."""
@@ -213,8 +218,8 @@ STRUCTURE_TEXT = PromptTemplate(
 )
 
 
-def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
-	"""The template that reads a document from its page images; `load(name)` returns the bytes of the file the fact
+def page_images(load: Callable[[str], bytes]) -> Callable[[Facts], list[Image]]:
+	"""The images function of a template that reads the pages; `load(name)` returns the bytes of the file the fact
 	`document_file` names."""
 
 	def images(facts: Facts) -> list[Image]:
@@ -226,6 +231,12 @@ def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
 			raise ValueError(rendered.reason)
 		return [Image(number, pages.MEDIA_TYPE, data) for number, data in enumerate(rendered.images, 1)]
 
+	return images
+
+
+def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
+	"""The template that reads a document from its page images; `load(name)` returns the bytes of the file the fact
+	`document_file` names."""
 	return PromptTemplate(
 		PAGES_TEMPLATE,
 		1,
@@ -233,8 +244,29 @@ def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
 		render_pages,
 		answer=schema.record(),
 		required=("document_file", "page_count"),
-		images=images,
+		images=page_images(load),
 		title="Structure of a document, read from its page images",
+		max_tokens=MAX_TOKENS,
+		timeout_seconds=TIMEOUT_SECONDS,
+	)
+
+
+def structure(load: Callable[[str], bytes]) -> PromptTemplate:
+	"""The one template of the pack that reads a document: a text reading and a reading of the page images of the same
+	question, which the engine asks of every model and settles on `consensus.ENGINE_FIELDS`; the consensus of the
+	pack (`consensus.py`) takes the rest from the stored readings. A file without a text layer has no text reading,
+	so it is not asked."""
+	return PromptTemplate(
+		STRUCTURE_TEMPLATE,
+		1,
+		("document_text", "document_file", "page_count", "page_total", COMPANY_FACT),
+		render_text,
+		answer=schema.record(),
+		required=("document_text", "document_file", "page_count"),
+		images=page_images(load),
+		readings=(Reading(consensus.TEXT, render_text), Reading(consensus.PAGES, render_pages, images=True)),
+		core_fields=consensus.ENGINE_FIELDS,
+		title="Structure of a document, read from its text and its page images",
 		max_tokens=MAX_TOKENS,
 		timeout_seconds=TIMEOUT_SECONDS,
 	)

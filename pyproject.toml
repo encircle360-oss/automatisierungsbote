@@ -139,6 +139,8 @@ testpaths = [
     "automatisierungsbote/tests/test_documents_einvoice.py",
     "automatisierungsbote/tests/test_documents_schema.py",
     "automatisierungsbote/tests/test_documents_reading_checks.py",
+    "automatisierungsbote/tests/test_documents_consensus.py",
+    "automatisierungsbote/tests/test_documents_record.py",
     "automatisierungsbote/tests/test_documents_structure_templates.py",
     "automatisierungsbote/tests/test_documents_supplier.py",
     "automatisierungsbote/tests/test_documents_history.py",
