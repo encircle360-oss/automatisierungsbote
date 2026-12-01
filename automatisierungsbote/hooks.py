@@ -32,7 +32,10 @@ doc_events = {
 		"after_insert": "automatisierungsbote.engine.on_document_event",
 	},
 	"File": {"after_insert": ["automatisierungsbote.packs.documents.intake_site.on_file_inserted"]},
-	"Attachment Queue": {"on_change": ["automatisierungsbote.packs.documents.intake_site.on_entry_saved"]},
+	"Attachment Queue": {
+		"on_change": ["automatisierungsbote.packs.documents.intake_site.on_entry_saved"],
+		"on_trash": ["automatisierungsbote.packs.documents.intake_site.release_entry_file"],
+	},
 	"Purchase Invoice": {"on_trash": ["automatisierungsbote.packs.documents.actions_site.release_files"]},
 	"Automation Decision": {
 		"after_insert": [
@@ -52,11 +55,6 @@ doctype_list_js = {"Purchase Invoice": "public/js/purchase_invoice_list.js"}
 # The form of a new Purchase Invoice that the framework's review opens beside an uploaded file is filled from what the
 # documents pack read of that file (public/js/purchase_invoice.js, documents_upload.queue_prefill).
 doctype_js = {"Purchase Invoice": "public/js/purchase_invoice.js"}
-
-# A decision is the record of what the engine did about a document; it does not keep a person from deleting that
-# document. The framework's upload queue has no way to dismiss an entry but to delete it, and the rules may have read
-# its file by then.
-ignore_links_on_delete = ["Automation Decision"]
 
 # The engine's sweep every 15 minutes, for what the hook missed and for the comparison of shadow decisions.
 scheduler_events = {"cron": {"*/15 * * * *": ["automatisierungsbote.engine.sweep"]}}

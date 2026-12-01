@@ -236,6 +236,19 @@ def on_file_inserted(document: Any, method: str | None = None) -> None:
 		)
 
 
+def release_entry_file(entry: Any, method: str | None = None) -> None:
+	"""The hook of the deletion of an entry of the upload queue: its File is deleted with it, which Frappe would do after
+	this hook, but a decision about the File keeps Frappe from deleting a document (`Automation Decision` links it), and
+	deleting is the only way a person can dismiss an entry. The File is the person's own upload, which goes with the entry
+	they delete; the decision stays as the record of what the rules did."""
+	import frappe
+
+	for name in frappe.get_all(
+		FILE, {"attached_to_doctype": QUEUE, "attached_to_name": entry.name}, pluck="name"
+	):
+		frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
+
+
 def _say_once(entry: str, text: str) -> None:
 	"""A comment on an entry of the upload queue, unless it has that comment already."""
 	import frappe
