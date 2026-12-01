@@ -19,11 +19,19 @@
 			}
 			frm.automatisierungsbote_prefilled = frm.docname;
 			frappe.call({ method: METHOD, args: { entry: entry }, type: "GET", quiet: true, silent: true }).then(({ message }) => {
+				let filled = 0;
 				FIELDS.forEach((field) => {
 					if (message && message[field] && !frm.doc[field]) {
 						frm.set_value(field, message[field]);
+						filled += 1;
 					}
 				});
+				if (filled) {
+					frm.set_intro(
+						__("Supplier, number and date were filled in from what the rules read of the file. Check them against the file."),
+						"blue"
+					);
+				}
 			});
 		},
 	});
