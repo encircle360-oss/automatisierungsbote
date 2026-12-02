@@ -2,19 +2,24 @@
 
 [Deutsch](README.de.md)
 
-Automatisierungsbote automates business transactions in ERPNext by rules. Every decision passes fixed checks, lands in a review queue when it is not certain, and is recorded in a decision log. The first pack books from bank and PayPal data: transfers between own accounts, the payment of an open invoice, fees, and payments to authorities and payroll against posted liabilities.
+Automatisierungsbote automates business transactions in ERPNext by rules. Every decision passes fixed checks, lands in a review queue when it is not certain, and is recorded in a decision log. The first pack books from bank and PayPal data: transfers between own accounts, the payment of an open invoice, fees, and payments to authorities and payroll against posted liabilities. The second pack turns incoming documents into draft purchase invoices.
 
 "Bote" is German for messenger or courier, and the name follows the naming of its sibling projects.
 
-> **Status: under construction, not ready for production.** The app decides submitted bank transactions by rules, in shadow, as proposals for a person or, once a rule has proven itself, automatically. It has only run on test sites so far. Do not install it on a site with real data.
+> **Status: before 1.0, first production use still ahead.** The app decides submitted bank transactions and incoming documents by rules, records every decision and executes only what its checks and the mode of its rule allow. The modules without Frappe are covered by unit tests with 100 % line and branch coverage. In the CI, the app is installed on a fresh Frappe site with ERPNext 16, migrated twice, tested there and removed again; the site tests run the engine end to end, among them a suite of invented bank rows from the submitted row through the decision to the posted and reconciled voucher and its undo, the documents pack from a file to a draft purchase invoice, and the interface for the reconciliation workbench of Bankbote. Rules, records and interfaces may still change before 1.0.
+>
+> A new rule starts in the mode Shadow, in which it posts nothing and its decisions are compared with what a person posts. It can be set to Automatic only from Shadow and only when its hit-rate gate has passed: at least 15 compared shadow decisions over at least one calendar month, all agreeing, and for a rule with a model step at least 50 with at least 98 % agreeing and no disagreement among the last 50. Even then nothing is executed without a person until Allow Automatic Execution is turned on in the settings of the company, which is off by default; while it is off, every rule goes at most as far as a proposal. Try the app on a copy of your site first, and let its rules prove themselves in Shadow and Proposal before you rely on them ([Rule model](docs/en/rules.md#hit-rate-gate), [First steps](docs/en/first-steps.md)).
 
 ## What exists today
 
 - A Frappe app for Frappe 16 and ERPNext 16 with its module, a workspace, an entry in the sidebar and on the rail of the desk, and the block "About Automatisierungsbote" with the installed version.
 - The registry of the core, into which packs declare triggers, fact providers with typed facts, actions, checks and prompt templates.
 - The rule model of the core as pure Python: conditions evaluated in three values, rule versions with a hash, states and modes, outcome classes, the decision record and the hit-rate gate from shadow to automatic.
-- The DocTypes of the core: rule versions that a manager writes, releases, suspends, retires and amends, and that keep their content once released; the decision log, which only the app writes and nobody can change, with confirm, change, reject and undo of a decision; and the settings of each company with its acting user. The engine evaluates submitted documents in the background, records one decision per evaluation and executes only what is certain and automatic.
-- The accounting pack: its decisions on bank data as pure functions, its settings per company, and the actions that post a transfer leg, an invoice payment, a fee, interest or a liability payment in ERPNext, reconcile it with its Bank Transaction and undo it; a voucher it posts links the decision it was posted for. Nothing calls them on its own yet.
+- The DocTypes of the core: rule versions that a manager writes, releases, suspends, retires and amends, and that keep their content once released; the decision log, which only the app writes and nobody can change, with confirm, change, reject and undo of a decision; and the settings of each company with its acting user, which they refuse when it cannot read the accounts of its company. The engine evaluates submitted documents in the background, records one decision per evaluation and executes only what is certain and automatic.
+- The accounting pack: its decisions on bank data as pure functions, its settings per company, and the actions that post a transfer leg, an invoice payment, a fee, interest or a liability payment in ERPNext, reconcile it with its Bank Transaction and undo it; a voucher it posts links the decision it was posted for. The engine calls them when a person confirms a proposal and, in the mode Automatic, for a case that is certain ([Accounting pack](docs/en/accounting.md)).
+- The documents pack: files that arrive in the incoming folder or are uploaded from the list of Purchase Invoices become cases of their company. Each document is read from its text and from its page images, a document without a text layer twice from its page images, and the readings are settled into one record. An account is proposed for each line; with a second model, the two answers settle on what is booked. The pack drafts a purchase invoice with its original attached, attaches the document to an invoice that exists, or files it away. An invoice of a small amount gets its tax worked out from its gross total, and a document that prints no VAT becomes a proposal unless the document or the supplier's earlier invoices explain why. A document held for a reason of its readings shows the reason in words, with the field or check it concerns ([Documents pack](docs/en/documents.md)).
+- Model steps: a rule may ask a language model one bounded question through a Flow Model of Frappe's Flow module, optionally with a second model whose answer must agree; the answer is read strictly and recorded with the decision ([Model steps](docs/en/model-steps.md)).
+- The provider of rule proposals for the reconciliation workbench of Bankbote ([Interface](docs/en/bankbote-interface.md)).
 - Four reports and a print format for the review and the documentation of the procedure: the automatic postings by month with their monthly list, the money open in transit, the shadow comparison, the rule register, and the rule sheet of a rule version ([Reports](docs/en/reports.md)).
 
 What the app is meant to become is described in general words under [Architecture](docs/en/architecture.md).
@@ -69,7 +74,7 @@ The pictures show Automatisierungsbote with ERPNext 16 in German, with the inven
 
 ## Installation
 
-For development and for trying the skeleton on a test site:
+To try it, first on a copy of a site:
 
 ```sh
 bench get-app https://github.com/encircle360-oss/automatisierungsbote
@@ -95,4 +100,4 @@ Introduction, operation and support: [encircle360.com](https://encircle360.com/?
 
 ## Disclaimer
 
-Automatisierungsbote comes without any warranty, as the licence says. It is under construction and must not be used for real bookkeeping. Whoever runs it later remains responsible for every posting in their ERPNext, including those the app proposes or makes.
+Automatisierungsbote comes without any warranty, as the licence says. It is before 1.0, and its first production use is still ahead. Whoever runs it remains responsible for every posting in their ERPNext, including those the app proposes or makes.
