@@ -543,3 +543,211 @@ class DocumentDiscountTest(TestCase):
 		_found, preview = made(value, answer=two_accounts())
 		self.assertIn("document_discount_several_rates", preview["blockers"])
 		self.assertIn("document_discount_several_rates", views.BLOCKERS)
+
+
+def printed(lines, net, vat, gross, rows=None):
+	"""A document of the lines with the totals and the one row at 19 % it prints."""
+	value = document()
+	value["lines"] = lines
+	for number, each in enumerate(value["lines"], 1):
+		each["position"] = str(number)
+	value["totals"].update(total_net=net, total_vat=vat, total_gross=gross)
+	value["vat_breakdown"] = rows or [
+		{"category": "standard", "rate": "19", "taxable_amount": net, "tax_amount": vat}
+	]
+	return value
+
+
+def accounts(*keys, case="domestic"):
+	return {
+		"assignment.tax_case": case,
+		"assignment.lines": [
+			{"line": str(number), "account": key, "asset": "no", "reason": "r"}
+			for number, key in enumerate(keys, 1)
+		],
+	}
+
+
+class LineAmountTest(TestCase):
+	"""An item never carries an amount the document does not support."""
+
+	def test_a_line_without_a_net_amount_is_quantity_times_its_net_price(self):
+		value = printed([line("Cable", net="", quantity="3", unit_price="2.09")], "6.27", "1.19", "7.46")
+		preview = made(value)[1]
+		(item,) = preview["items"]
+		self.assertEqual((item["qty"], item["rate"], item["amount"]), ("3", "2.09", "6.27"))
+		self.assertEqual((preview["blockers"], preview["lines_from"]), ([], "lines"))
+
+	def test_the_allowance_and_the_charge_of_the_line_count_where_the_net_amount_is_worked_out(self):
+		cable = line("Cable", net="", quantity="2", unit_price="10.00", allowance_amount="1.00")
+		cable["charge_amount"] = "0.50"
+		preview = made(printed([cable], "19.50", "3.71", "23.21"))[1]
+		(item,) = preview["items"]
+		self.assertEqual(item["amount"], "19.50")
+		self.assertEqual(preview["blockers"], [])
+
+	def test_lines_of_one_account_without_amounts_become_one_line_per_rate_at_the_printed_base(self):
+		value = printed(
+			[line("Fee", net="4.20"), line("Note", net="", unit_price="")], "4.20", "0.80", "5.00"
+		)
+		preview = made(value, answer=accounts("4930", "4930"))[1]
+		self.assertEqual((preview["lines_from"], preview["note"]), ("tax_rates", plans.NOT_TAKEN_OVER))
+		(item,) = preview["items"]
+		self.assertEqual(
+			(item["item_name"], item["qty"], item["amount"], item["vat_rate"], item["expense_account"]),
+			("Total at VAT rate 19 %", "1", "4.20", "19", "4930 - Office supplies - MH"),
+		)
+		self.assertEqual(item["description"], "Fee; Note")
+		self.assertEqual(preview["blockers"], [])
+
+	def test_lines_without_amounts_on_different_accounts_hold_the_invoice(self):
+		value = printed(
+			[line("Fee", net="4.20"), line("Note", net="", unit_price="")], "4.20", "0.80", "5.00"
+		)
+		preview = made(value, answer=accounts("4930", "4980"))[1]
+		self.assertEqual(preview["lines_from"], "lines")
+		self.assertIn("line_amount_missing", preview["blockers"])
+		self.assertIsNone(preview["items"][1]["amount"])
+		self.assertIn("line_amount_missing", views.BLOCKERS)
+
+	def test_a_held_line_is_never_folded_into_a_line_per_rate(self):
+		value = printed(
+			[line("Fee", net="4.20"), line("Note", net="", unit_price="")], "4.20", "0.80", "5.00"
+		)
+		preview = made(value, answer=accounts("4930", ""))[1]
+		self.assertEqual(preview["lines_from"], "lines")
+		self.assertEqual(preview["blockers"], ["lines_held", "line_amount_missing"])
+
+	def test_a_reverse_charge_whose_lines_print_no_amount_takes_the_printed_base(self):
+		value = reverse_charge()
+		value["lines"][0].update(line_net_amount="", unit_net_price="")
+		_found, preview = made(value, reads=localised(), answer=answered("eu_service_rc"))
+		(item,) = preview["items"]
+		self.assertEqual((item["amount"], preview["lines_from"]), ("100.00", "tax_rates"))
+		self.assertEqual(preview["rate_sources"], [{"line": "1", "rate": "19", "source": "standard"}])
+		self.assertEqual(preview["blockers"], [])
+
+	def test_a_reverse_charge_whose_lines_have_different_german_rates_keeps_its_lines(self):
+		value = reverse_charge(lines=("60.00", "40.00"))
+		value["lines"][1].update(line_net_amount="", unit_net_price="")
+		found, _preview = made(value, answer=accounts("4930", "4930", case="eu_service_rc"))
+		mixed = json.dumps(
+			[{"line": 1, "rate": "7", "source": "history"}, {"line": 2, "rate": "19", "source": "history"}]
+		)
+		preview = plans.invoice({**found, "tax_line_rates": mixed}, {})
+		self.assertEqual(preview["lines_from"], "lines")
+		self.assertIn("line_amount_missing", preview["blockers"])
+
+	def test_a_line_per_rate_needs_bases_that_add_up_to_the_net_total_and_no_discount_or_charge(self):
+		value = printed(
+			[line("Fee", net="4.20"), line("Note", net="", unit_price="")], "4.20", "0.80", "5.00"
+		)
+		found, _preview = made(value, answer=accounts("4930", "4930"))
+		structure = record.load(found["document_record"])
+		structure["document"]["totals"]["total_net"] = "4.21"
+		preview = plans.invoice({**found, "document_record": record.dump(structure)}, {})
+		self.assertIn("line_amount_missing", preview["blockers"])
+		structure["document"]["totals"].update(total_net="4.20", allowances="1.00")
+		preview = plans.invoice({**found, "document_record": record.dump(structure)}, {})
+		self.assertIn("line_amount_missing", preview["blockers"])
+
+
+class LineCentsTest(TestCase):
+	"""ERPNext keeps every item at cents: the lines reproduce a printed base when their amounts at cents add up to it."""
+
+	def test_lines_of_four_decimals_whose_cents_add_up_to_the_printed_base_are_kept(self):
+		value = printed([line("Use", net="10.1234"), line("Data", net="20.4567")], "30.58", "5.81", "36.39")
+		preview = made(value, answer=accounts("4930", "4980"))[1]
+		self.assertEqual((preview["blockers"], preview["lines_from"]), ([], "lines"))
+		self.assertEqual([item["amount"] for item in preview["items"]], ["10.1234", "20.4567"])
+
+	def test_lines_whose_cents_miss_the_printed_base_on_one_account_become_one_line_per_rate(self):
+		value = printed([line("Use", net="10.1260"), line("Data", net="20.4560")], "30.58", "5.81", "36.39")
+		preview = made(value, answer=accounts("4930", "4930"))[1]
+		self.assertEqual(preview["lines_from"], "tax_rates")
+		self.assertEqual([item["amount"] for item in preview["items"]], ["30.58"])
+		self.assertEqual(preview["blockers"], [])
+
+	def test_lines_whose_cents_miss_the_printed_base_on_several_accounts_hold_the_invoice(self):
+		value = printed([line("Use", net="10.1260"), line("Data", net="20.4560")], "30.58", "5.81", "36.39")
+		preview = made(value, answer=accounts("4930", "4980"))[1]
+		self.assertEqual(preview["blockers"], ["vat_breakdown_differs"])
+
+	def test_a_line_at_exactly_half_a_cent_is_not_taken_as_reproducing_the_base(self):
+		value = printed([line("Use", net="10.125"), line("Data", net="20.455")], "30.58", "5.81", "36.39")
+		preview = made(value, answer=accounts("4930", "4930"))[1]
+		self.assertEqual(preview["lines_from"], "tax_rates")
+
+
+class LineRateTest(TestCase):
+	"""A line without a rate of its own on a document that prints exactly one VAT row takes the rate of that row."""
+
+	def test_a_line_without_a_rate_takes_the_one_rate_the_document_prints_and_says_so(self):
+		value = printed([line("Box", net="10.00", rate="")], "10.00", "1.90", "11.90")
+		_found, preview = made(value, reads=localised())
+		(item,) = preview["items"]
+		self.assertEqual((item["vat_rate"], item["item_tax_template"]), ("19", "19 %"))
+		self.assertEqual(preview["rate_sources"], [{"line": "1", "rate": "19", "source": "vat_breakdown"}])
+		self.assertEqual(preview["blockers"], [])
+
+	def test_a_line_without_a_rate_on_a_document_of_two_rates_takes_none(self):
+		value = two_rates()
+		value["lines"][1]["vat_rate"] = ""
+		_found, preview = made(value, answer=accounts("4930", "4980"))
+		self.assertIsNone(preview["items"][1]["vat_rate"])
+		self.assertEqual(preview["rate_sources"], [])
+		self.assertIn("vat_breakdown_differs", preview["blockers"])
+
+
+def one_cent_off(**changes):
+	"""One line of 32.76 at 19 %, which is 6.2244, printed with the tax 6.23."""
+	return printed([line("Plan", net="32.76", **changes)], "32.76", "6.23", "38.99")
+
+
+class TaxIncludedTest(TestCase):
+	"""Where the document prints the tax of its one rate one cent off net times rate, the item carries the gross amount
+	and the tax rows are included in it, as ERPNext books a gross amount: it works out the net amount from the gross and
+	the tax as the difference, which is the tax the document prints."""
+
+	def test_the_printed_tax_one_cent_off_is_booked_from_the_gross_amount(self):
+		_found, preview = made(one_cent_off(), reads=localised())
+		(item,) = preview["items"]
+		self.assertEqual(
+			(item["qty"], item["rate"], item["amount"], item["net_amount"]), ("1", "38.99", "38.99", "32.76")
+		)
+		self.assertTrue(preview["tax_included"])
+		self.assertEqual({row["included_in_print_rate"] for row in preview["tax_rows"]}, {1})
+		self.assertFalse(preview["tax_as_printed"])
+		self.assertEqual(preview["blockers"], [])
+
+	def test_a_credit_note_keeps_its_sign(self):
+		value = one_cent_off()
+		value["document"]["type"] = "credit_note"
+		(item,) = made(value)[1]["items"]
+		self.assertEqual(
+			(item["qty"], item["rate"], item["amount"], item["net_amount"]),
+			("-1", "38.99", "-38.99", "-32.76"),
+		)
+
+	def test_a_tax_that_is_net_times_rate_is_worked_out_as_usual(self):
+		preview = made()[1]
+		self.assertFalse(preview["tax_included"])
+		self.assertNotIn("net_amount", preview["items"][0])
+		self.assertNotIn("included_in_print_rate", preview["tax_rows"][0])
+
+	def test_two_cents_off_is_not_taken(self):
+		preview = made(printed([line("Plan", net="32.76")], "32.76", "6.24", "39.00"))[1]
+		self.assertFalse(preview["tax_included"])
+
+	def test_a_gross_amount_from_which_the_net_amount_would_not_come_back_is_not_taken(self):
+		preview = made(printed([line("Plan", net="10.00")], "10.00", "1.91", "11.91"))[1]
+		self.assertFalse(preview["tax_included"])
+
+	def test_several_items_at_the_rate_are_not_taken(self):
+		value = printed([line("Plan", net="30.00"), line("Extra", net="2.76")], "32.76", "6.23", "38.99")
+		preview = made(value, answer=accounts("4930", "4980"))[1]
+		self.assertFalse(preview["tax_included"])
+
+	def test_a_document_of_two_rows_or_a_reverse_charge_is_not_taken(self):
+		self.assertFalse(made(two_rates(), answer=two_accounts())[1]["tax_included"])
+		self.assertFalse(ruled()[1]["tax_included"])

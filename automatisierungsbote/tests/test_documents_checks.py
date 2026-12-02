@@ -260,3 +260,7 @@ class ReverseChargeChecksTest(TestCase):
 		)
 		only = {name: proposal for name, _function, _actions, proposal in checks.CHECKS}
 		self.assertEqual((only[checks.REVERSE_CHARGE], only[checks.RATES]), (False, True))
+
+	def test_the_one_rate_the_document_prints_for_a_line_without_one_is_known(self):
+		taken = [{"line": "1", "rate": "19", "source": "vat_breakdown"}]
+		self.assertEqual(code(checks.RATES, preview={"rate_sources": taken}), (True, "tax_rates_known"))
