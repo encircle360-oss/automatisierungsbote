@@ -651,6 +651,16 @@ class LineAmountTest(TestCase):
 		preview = plans.invoice({**found, "document_record": record.dump(structure)}, {})
 		self.assertIn("line_amount_missing", preview["blockers"])
 
+	def test_the_rows_of_a_line_per_rate_give_a_rate_and_a_base_each_once(self):
+		totals = {"total_net": "10.00"}
+		row = {"rate": "19", "taxable_amount": "10.00"}
+		self.assertEqual(
+			plans._rows_of({"vat_breakdown": [row], "totals": totals}), [(Decimal(19), Decimal("10.00"))]
+		)
+		for rows in ([], [{**row, "rate": ""}], [row, {**row, "taxable_amount": "0.00"}]):
+			self.assertIsNone(plans._rows_of({"vat_breakdown": rows, "totals": totals}))
+		self.assertIsNone(plans._rows_of({"vat_breakdown": [row], "totals": {}}))
+
 
 class LineCentsTest(TestCase):
 	"""ERPNext keeps every item at cents: the lines reproduce a printed base when their amounts at cents add up to it."""
@@ -736,8 +746,36 @@ class TaxIncludedTest(TestCase):
 		self.assertNotIn("included_in_print_rate", preview["tax_rows"][0])
 
 	def test_two_cents_off_is_not_taken(self):
-		preview = made(printed([line("Plan", net="32.76")], "32.76", "6.24", "39.00"))[1]
-		self.assertFalse(preview["tax_included"])
+		found, _preview = made(one_cent_off())
+		structure = record.load(found["document_record"])
+		structure["document"]["vat_breakdown"][0]["tax_amount"] = "6.24"
+		structure["document"]["totals"].update(total_vat="6.24", total_gross="39.00")
+		self.assertFalse(
+			plans.invoice({**found, "document_record": record.dump(structure)}, {})["tax_included"]
+		)
+
+	def test_a_line_of_several_pieces_is_one_piece_at_the_gross_amount_and_says_what_it_printed(self):
+		(item,) = made(one_cent_off(quantity="2", unit_price="16.38"))[1]["items"]
+		self.assertEqual((item["qty"], item["rate"], item["price_list_rate"]), ("1", "38.99", None))
+		self.assertIn("quantity and price as printed: 2 x 16.38", item["description"])
+
+	def test_only_a_row_and_an_item_that_give_every_amount_are_taken(self):
+		taxes = plans.Taxes([{"charge_type": "On Net Total"}], Decimal("6.23"))
+		row = {"rate": "19", "taxable_amount": "32.76", "tax_amount": "6.23"}
+		item = {"amount": "32.76", "vat_rate": "19", "qty": "1"}
+		structure = {"vat_breakdown": [row], "totals": {}}
+		self.assertTrue(plans._include_tax("domestic", structure, [dict(item)], taxes, 1))
+		for changed in ({"rate": ""}, {"rate": "0"}, {"tax_amount": ""}):
+			self.assertFalse(
+				plans._include_tax(
+					"domestic", {**structure, "vat_breakdown": [row | changed]}, [dict(item)], taxes, 1
+				)
+			)
+		for changed in ({"amount": None}, {"vat_rate": "7"}, {"amount": "32.75"}):
+			self.assertFalse(plans._include_tax("domestic", structure, [item | changed], taxes, 1))
+		self.assertFalse(
+			plans._include_tax("domestic", {**structure, "totals": {"charges": "1.00"}}, [item], taxes, 1)
+		)
 
 	def test_a_gross_amount_from_which_the_net_amount_would_not_come_back_is_not_taken(self):
 		preview = made(printed([line("Plan", net="10.00")], "10.00", "1.91", "11.91"))[1]
