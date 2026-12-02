@@ -196,7 +196,7 @@ class DeclarationTest(TestCase):
 		self.assertTrue(all(isinstance(item, Check) and item.title for item in declared.values()))
 		self.assertEqual(
 			sorted(name for name, item in declared.items() if item.confirmation_only),
-			[checks.AUTOMATIC],
+			[checks.AUTOMATIC, checks.RATES],
 		)
 		self.assertEqual(
 			declared[checks.BUNDLE].actions, (plans.DRAFT_INVOICE, plans.ATTACH_TO_INVOICE, plans.FILE_AWAY)

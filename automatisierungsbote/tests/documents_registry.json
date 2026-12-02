@@ -272,16 +272,6 @@
 						"placeholder_help": []
 					},
 					{
-						"type": "number",
-						"key": "reverse_charge_rate",
-						"label": "Rate of the reverse charge",
-						"help": "The German rate in percent at which a reverse charge adds and deducts the tax; the document prints none. 19 if empty.",
-						"placeholders": [],
-						"document_type": null,
-						"filters": [],
-						"placeholder_help": []
-					},
-					{
 						"type": "text",
 						"key": "uom",
 						"label": "Unit of measure",
@@ -486,6 +476,23 @@
 		},
 		{
 			"kind": "check",
+			"name": "documents.reverse_charge_posts",
+			"pack": "documents",
+			"declaration": {
+				"type": "Check",
+				"name": "documents.reverse_charge_posts",
+				"evaluate": "reverse_charge_posts",
+				"actions": [
+					"documents.draft_invoice"
+				],
+				"title": "The reverse charge adds and deducts the tax",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
 			"name": "documents.supplier_matched",
 			"pack": "documents",
 			"declaration": {
@@ -498,6 +505,23 @@
 				"title": "The supplier is found and enabled",
 				"explain": "explain",
 				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "documents.tax_rates_known",
+			"pack": "documents",
+			"declaration": {
+				"type": "Check",
+				"name": "documents.tax_rates_known",
+				"evaluate": "tax_rates_known",
+				"actions": [
+					"documents.draft_invoice"
+				],
+				"title": "The German tax rate of every line is known",
+				"explain": "explain",
+				"confirmation_only": true,
 				"remedy": null
 			}
 		},
@@ -2747,6 +2771,14 @@
 							"type": "text",
 							"key": "tax_computed",
 							"label": "What ERPNext works out for the invoice of the document",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
+							"key": "tax_line_rates",
+							"label": "The German rate of each line of a reverse charge and where it comes from",
 							"choices": [],
 							"document_type": null,
 							"observed": false

@@ -42,6 +42,7 @@ from automatisierungsbote.packs.documents import (
 	line_accounts,
 	plans,
 	record,
+	reverse_charge,
 	schema,
 	site_values,
 	supplier,
@@ -114,6 +115,11 @@ STAGE_FACTS = (
 		choices=TEMPLATE_SOURCES,
 	),
 	Fact("tax_computed", FactType.TEXT, "What ERPNext works out for the invoice of the document"),
+	Fact(
+		"tax_line_rates",
+		FactType.TEXT,
+		"The German rate of each line of a reverse charge and where it comes from",
+	),
 	Fact("assignment_state", FactType.CODE, "Whether the lines are assigned or held", choices=_ASSIGNMENTS),
 	Fact("assignment_reason", FactType.CODE, "Why the lines are held"),
 )
@@ -308,6 +314,7 @@ class _State:
 	identified: site_values.Identified
 	reads: Reads
 	item_templates: Sequence[site_values.ItemTaxTemplate] = ()
+	templates: Sequence[site_values.TaxTemplate] = ()
 	facts: Mapping[str, object] = field(default_factory=dict)
 
 
@@ -382,12 +389,14 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	context = line_accounts.Context()
 	identified = site_values.Identified({}, ())
 	items: Sequence[site_values.ItemTaxTemplate] = ()
+	templates: Sequence[site_values.TaxTemplate] = ()
 	ask = routed.route is Route.BOOK
 	if ask:
 		lines = reads.supplier_lines(match.supplier, company) if match.supplier else ()
 		items = reads.item_tax_templates(company)
+		templates = site_values.with_item_rates(reads.tax_templates(company), items)
 		identified = site_values.identify(
-			site_values.with_item_rates(reads.tax_templates(company), items),
+			templates,
 			_last_templates(lines, structure),
 			_rule(reads, company, match.supplier, structure),
 			_printed_rates(structure),
@@ -400,7 +409,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 			supplier=match.supplier,
 		)
 		made |= line_accounts.request_facts(prepared, context)
-	state = _State(result, prepared, context, routed, identified, reads, items, {**facts, **made})
+	state = _State(result, prepared, context, routed, identified, reads, items, templates, {**facts, **made})
 	return Stage(made, state, ask)
 
 
@@ -462,9 +471,26 @@ def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str)
 		"tax_item_templates": _item_templates_json(template, state.item_templates) if template else None,
 		"tax_template_missing": missing,
 		"tax_template_source": state.identified.sources.get(case) if template and case else None,
+		"tax_line_rates": _line_rates(state, assignment, case),
 		"booked_lines": lines_json(assignment) if assignment.lines else None,
 	}
 	return concluded | _computed(state, concluded)
+
+
+def _line_rates(state: _State, assignment: line_accounts.Assignment, case: str | None) -> str | None:
+	"""The German rate of each line of a reverse charge (`reverse_charge.line_rates`); None for any other case."""
+	if case not in plans.REVERSE_CHARGE:
+		return None
+	templates = {
+		template.name: template
+		for template in state.templates
+		if case in site_values.CASES_OF.get(site_values.kind_of(template) or "", ())
+	}
+	before = _issued(state.result.structure)
+	rates = reverse_charge.line_rates(
+		assignment.lines, state.context.supplier_lines, before, templates, state.item_templates
+	)
+	return _dump(rates)
 
 
 def _computed(state: _State, concluded: Mapping[str, object]) -> dict[str, object]:

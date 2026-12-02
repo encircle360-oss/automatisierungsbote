@@ -153,9 +153,13 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 	}
 
 
-REVERSE_CHARGE = ("eu_goods", "eu_service_rc", "third_country_rc")
+REVERSE_CHARGE = ("eu_goods", "eu_service_rc", "third_country_rc", "domestic_rc")
 """The tax cases that deduct the tax they add: the net effect on the totals is nil."""
-REVERSE_CHARGE_RATE = Decimal(19)
+STANDARD_RATE = Decimal(19)
+"""The German standard rate (§ 12 Abs. 1 UStG), which a line of a reverse charge is proposed at where nothing gives it
+a rate (`reverse_charge.line_rates`)."""
+STANDARD_SOURCE = "standard"
+RATES_MIXED = "reverse_charge_rates_mixed"
 VAT_BREAKDOWN = "vat_breakdown_differs"
 TAX_TEMPLATE_UNKNOWN = "tax_template_unknown"
 TAX_RATE_UNKNOWN = "tax_rate_unknown"
@@ -193,6 +197,10 @@ class Taxes:
 	by_rate: list[dict[str, str]] = field(default_factory=list)
 	item_templates: dict[str, str] = field(default_factory=dict)
 	as_printed: bool = False
+	per_item: list[str] = field(default_factory=list)
+	"""The item tax template of each item, in their order, where the rate of an item is not the one it prints."""
+	sources: list[dict[str, str]] = field(default_factory=list)
+	"""The German rate of each line of a reverse charge and where it comes from."""
 
 
 def _net_of_rate(items: Sequence[Mapping[str, Any]], rate: Decimal) -> Decimal:
@@ -212,13 +220,14 @@ def taxes(
 	"""The tax rows of the invoice and what goes with them.
 
 	A document without tax needs no row. Where the company carries the rates on the rows of its template, a document with
-	domestic tax gets one row per tax rate it prints, at the tax the document prints for it (`Actual`), on the account of
-	the row of the template that adds that rate, so that each rate reproduces exactly. Where the company carries its
-	rates in an item tax template per rate (the rows of its template name the accounts and have no rate), the rows of the
-	template stand and each item gets the item tax template of its rate; the tax is then worked out for each rate and the
-	check compares it with what the document prints for that rate. A reverse charge gets the rows of the template at the
-	rate of the parameter (19 by default), with the item tax template of that rate where the company has them; they add
-	and deduct the same tax. The items of a rate must add up to what the document taxes at it.
+	domestic tax at one rate gets the row of the template that adds that rate, and ERPNext works out its tax; a document
+	at several rates gets one row per rate at the tax the document prints for it (`Actual`), because one template cannot
+	rate the lines differently, and a person confirms it. Where the company carries its rates in an item tax template per
+	rate (the rows of its template name the accounts and have no rate), the rows of the template stand and each item gets
+	the item tax template of its rate. A reverse charge prints the rate 0: each line gets the item tax template of its
+	German rate (`tax_line_rates`, the standard rate where nothing gives one), or where the rates lie on the rows, the
+	rows of the template at the one rate of its lines; they add and deduct the same tax. The items of a rate must add up
+	to what the document taxes at it.
 
 	Where no template was identified for the tax case, or none has a row or an item tax template for a rate, there is no
 	row, the tax is not known, and the invoice is not made: a draft whose tax is nil because something was not found
@@ -232,20 +241,56 @@ def taxes(
 	mapped = _json(facts, "tax_item_templates")
 	by_item = mapped if isinstance(mapped, dict) else None
 	if case in REVERSE_CHARGE:
-		rate = _decimal(parameters.get("reverse_charge_rate")) or REVERSE_CHARGE_RATE
+		return _reverse_charge(rows, by_item, items, _json(facts, "tax_line_rates"))
+	return _domestic(rows, by_item, structure, items, sign, allowance)
+
+
+def _german_rates(items: Sequence[Mapping[str, Any]], given: object) -> list[dict[str, str]]:
+	"""The German rate of each item of a reverse charge and where it comes from: what the chain found for its line, else
+	the standard rate (`STANDARD_SOURCE`)."""
+	found = {
+		str(entry.get("line")): entry
+		for entry in (given if isinstance(given, list) else ())
+		if isinstance(entry, dict)
+	}
+	rates = []
+	for item in items:
+		entry = found.get(str(item.get("line"))) or {}
+		rate = _decimal(entry.get("rate"))
+		rates.append(
+			{
+				"line": str(item.get("line")),
+				"rate": site_values.rate_key(rate if rate is not None else STANDARD_RATE),
+				"source": str(entry.get("source")) if rate is not None else STANDARD_SOURCE,
+			}
+		)
+	return rates
+
+
+def _reverse_charge(
+	rows: Sequence[Mapping[str, Any]],
+	by_item: Mapping[str, str] | None,
+	items: Sequence[Mapping[str, Any]],
+	given: object,
+) -> Taxes:
+	"""The rows of a reverse charge and the item tax template of each item, at the German rate of each line."""
+	sources = _german_rates(items, given)
+	rates = [entry["rate"] for entry in sources]
+	if by_item is None:
+		distinct = sorted(set(rates), key=Decimal, reverse=True)
+		if len(distinct) > 1:
+			return Taxes([], None, (RATES_MIXED, ", ".join(distinct)), sources=sources)
+		rate = Decimal(distinct[0]) if distinct else STANDARD_RATE
 		kept = [row for row in rows if _decimal(row.get("rate")) == rate]
 		if len({row["add_deduct"] for row in kept}) != 2:
-			return Taxes([], None, (TAX_RATE_UNKNOWN, format(rate, "f")))
-		if by_item is None:
-			return Taxes(
-				[_row(row, charge_type=row["charge_type"], rate=row["rate"]) for row in kept], Decimal(0)
-			)
-		name = by_item.get(site_values.rate_key(rate))
-		if name is None:
-			return Taxes([], None, (ITEM_TAX_TEMPLATE_UNKNOWN, format(rate, "f")))
-		built = [_row(row, charge_type=row["charge_type"], rate=row["row_rate"]) for row in rows]
-		return Taxes(built, Decimal(0), None, [], [], {site_values.rate_key(rate): name})
-	return _domestic(rows, by_item, structure, items, sign, allowance)
+			return Taxes([], None, (TAX_RATE_UNKNOWN, format(rate, "f")), sources=sources)
+		built = [_row(row, charge_type=row["charge_type"], rate=row["rate"]) for row in kept]
+		return Taxes(built, Decimal(0), sources=sources)
+	missing = next((rate for rate in rates if rate not in by_item), None)
+	if missing is not None:
+		return Taxes([], None, (ITEM_TAX_TEMPLATE_UNKNOWN, missing), sources=sources)
+	built = [_row(row, charge_type=row["charge_type"], rate=row["row_rate"]) for row in rows]
+	return Taxes(built, Decimal(0), per_item=[by_item[rate] for rate in rates], sources=sources)
 
 
 def _domestic(
@@ -366,10 +411,12 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 	signed = credit_notes.signed_totals(structure) or {}
 	tax = taxes(facts, parameters, structure, items, sign, bool(allowances))
 	blockers += tax.blockers
-	for item in items:
+	for index, item in enumerate(items):
 		rate = _decimal(item.get("vat_rate"))
 		item["item_tax_template"] = (
-			tax.item_templates.get(site_values.rate_key(rate)) if rate is not None else None
+			tax.per_item[index]
+			if tax.per_item
+			else (tax.item_templates.get(site_values.rate_key(rate)) if rate is not None else None)
 		)
 	posting = _posting_day(structure, facts, parameters)
 	payment = structure.get("payment") or {}
@@ -393,6 +440,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		},
 		"expected": None,
 		"tax_as_printed": tax.as_printed,
+		"rate_sources": tax.sources,
 		"remarks": str(payment.get("terms_text") or ""),
 		"note": NOT_TAKEN_OVER if from_rates else None,
 		"record": record.dump(found),

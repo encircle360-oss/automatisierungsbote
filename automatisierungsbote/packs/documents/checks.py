@@ -31,6 +31,8 @@ CURRENCY = "documents.currency_is_company_currency"
 BUNDLE = "documents.bundle_not_held"
 TAX_TEMPLATE = "documents.tax_template_known"
 AUTOMATIC = "documents.automatic_allowed"
+REVERSE_CHARGE = "documents.reverse_charge_posts"
+RATES = "documents.tax_rates_known"
 TARGET = "documents.attach_target_known"
 
 TITLES = {
@@ -45,6 +47,8 @@ TITLES = {
 	BUNDLE: "The bundle is not held",
 	TAX_TEMPLATE: "The tax template of the tax case is known",
 	AUTOMATIC: "The rule may act without a person",
+	REVERSE_CHARGE: "The reverse charge adds and deducts the tax",
+	RATES: "The German tax rate of every line is known",
 	TARGET: "The invoice the document belongs to is known",
 }
 """The English titles of the checks, which the user interface translates."""
@@ -76,6 +80,12 @@ SENTENCES = {
 	"tax_rate_unknown": "The tax template of the tax case has no row for the rate {detail} %, so no invoice is made.",
 	"automatic_allowed": "The rule may act without a person.",
 	"proposal_only_rule": "This rule only proposes: a person confirms what it makes.",
+	"reverse_charge_posts": "The reverse charge adds the input tax and deducts the tax owed: {detail}.",
+	"reverse_charge_not_owed": "The tax case owes no reverse charge.",
+	"reverse_charge_not_posted": "The invoice would not post the reverse charge: ERPNext works out {detail}. Check the tax template and the item tax template of each line.",
+	"tax_rates_known": "The German tax rate of every line is known.",
+	"reverse_charge_rate_proposed": "The German rate of a reverse charge is proposed and not known from the supplier's earlier invoices: {detail}. Check it; the reduced rate of 7 % may apply.",
+	"tax_taken_as_printed": "The tax of each rate ({detail}) is taken as the document prints it, because one tax template cannot rate the lines differently. Check it.",
 	"attach_target_known": "The document belongs to {detail}.",
 	"attach_target_missing": "The invoice the document belongs to is not known.",
 }
@@ -198,6 +208,54 @@ def tax_template_known(facts: Mapping[str, object], preview: Mapping[str, object
 	return _result(TAX_TEMPLATE, True, "tax_template_known", "", preview.get("tax_template") or "none")
 
 
+def _posted(preview: Mapping[str, object], side: str) -> Decimal:
+	rows = preview.get("tax_posted")
+	return sum(
+		(
+			abs(_amount(row.get("amount")) or Decimal(0))
+			for row in (rows if isinstance(rows, list) else ())
+			if isinstance(row, Mapping) and row.get("add_deduct") == side
+		),
+		Decimal(0),
+	)
+
+
+def reverse_charge_posts(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""A tax case that owes a reverse charge must add the input tax and deduct the tax owed, the same amount and not
+	nil, as ERPNext works them out: their net effect on the totals is nil, so the totals alone never show a reverse
+	charge that posts nothing."""
+	if preview.get("tax_case") not in plans.REVERSE_CHARGE:
+		return _result(REVERSE_CHARGE, True, "reverse_charge_not_owed", "")
+	added, deducted = _posted(preview, "Add"), _posted(preview, "Deduct")
+	detail = f"input tax {added:.2f}, tax owed {deducted:.2f}"
+	ok = added > 0 and added == deducted
+	return _result(REVERSE_CHARGE, ok, "reverse_charge_posts", "reverse_charge_not_posted", detail)
+
+
+_SOURCES = {plans.STANDARD_SOURCE: "standard rate", "reading": "as read"}
+
+
+def tax_rates_known(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes where the rate of every line is known: a reverse charge whose rates the supplier's earlier invoices give,
+	and tax ERPNext works out. A rate that is proposed, or tax taken as the document prints it, needs a person."""
+	sources = preview.get("rate_sources")
+	proposed = [
+		f"line {entry.get('line')}: {entry.get('rate')} % ({_SOURCES.get(str(entry.get('source')), entry.get('source'))})"
+		for entry in (sources if isinstance(sources, list) else ())
+		if isinstance(entry, Mapping) and entry.get("source") != "history"
+	]
+	if proposed:
+		return _result(RATES, False, "", "reverse_charge_rate_proposed", ", ".join(proposed))
+	if preview.get("tax_as_printed") is True:
+		rates = [
+			f"{entry.get('rate')} %"
+			for entry in preview.get("tax_by_rate") or ()
+			if isinstance(entry, Mapping)
+		]
+		return _result(RATES, False, "", "tax_taken_as_printed", ", ".join(rates))
+	return _result(RATES, True, "tax_rates_known", "")
+
+
 def automatic_allowed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	return _result(
 		AUTOMATIC, preview.get("proposal_only") is not True, "automatic_allowed", "proposal_only_rule"
@@ -227,6 +285,8 @@ CHECKS: tuple[tuple[str, Evaluate, tuple[str, ...], bool], ...] = (
 	(CURRENCY, currency_is_company_currency, (plans.DRAFT_INVOICE,), False),
 	(BUNDLE, bundle_not_held, (plans.DRAFT_INVOICE, plans.ATTACH_TO_INVOICE, plans.FILE_AWAY), False),
 	(TAX_TEMPLATE, tax_template_known, (plans.DRAFT_INVOICE,), False),
+	(REVERSE_CHARGE, reverse_charge_posts, (plans.DRAFT_INVOICE,), False),
+	(RATES, tax_rates_known, (plans.DRAFT_INVOICE,), True),
 	(AUTOMATIC, automatic_allowed, (plans.DRAFT_INVOICE,), True),
 	(TARGET, attach_target_known, (plans.ATTACH_TO_INVOICE,), False),
 )
