@@ -167,7 +167,7 @@ def run(
 ):
 	built = built or registry()
 	text = answer if answer in (None, "not json") else json.dumps({"answer": answer})
-	model = Model(*([text] if text is not None else []))
+	model = Model(*([text, text] if text == "not json" else [text] if text is not None else []))
 	case = Case(
 		subject=SUBJECT,
 		generation=1,

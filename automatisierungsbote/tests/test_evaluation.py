@@ -897,7 +897,7 @@ class ModelQuestionTest(TestCase):
 	def test_a_rule_that_tests_only_its_answer_stays_a_candidate_without_one(self):
 		made = rule(rows=(Row("party_kind", "equals", "supplier"),), model_step=STEP)
 		evaluated, stub = ask([released(made)], Stub("I think it is a supplier."))
-		self.assertEqual(len(stub.questions), 1)
+		self.assertEqual(len(stub.questions), 2)
 		decision = evaluated.decision
 		self.assertEqual((decision.outcome, decision.rules), (Outcome.CANDIDATE, (made.ref,)))
 		self.assertEqual(codes(decision), ["facts_unknown", "model_answer_invalid"])

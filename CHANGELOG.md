@@ -6,6 +6,11 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- With a second model, the account question no longer disagrees where the models differ only in the asset answer of a line that the asset rule books the same either way (a value per piece up to 800 EUR net): a template may now bring its readings to the form they are compared in (`comparable`), and the account question compares the asset answer as the rule books it, recording the repair `asset_same_treatment` ([Documents pack](docs/en/documents.md#the-answer)).
+- An answer of a model that does not read at all (not JSON, not an object, not exact) is asked once more in the same evaluation; both attempts are recorded and counted in the use of the models, and only a second answer that does not read either ends as before ([Model steps](docs/en/model-steps.md)).
+
 ## [0.11.0] - 2026-12-02
 
 ### Added

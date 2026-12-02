@@ -859,7 +859,10 @@ class PromptTemplate:
 	second too, and the answer is settled only when they do not contradict each other (`readings.py`). A change of the
 	readings is a change of what is asked, so a new version of the template. `core_fields` names the fields of an
 	extraction or a record that count for that agreement, each a field or an object or list with everything below it;
-	without it every field counts.
+	without it every field counts. `ignored_fields` names fields that do not count, with `*` for the index of a list
+	entry. `comparable(given, sent)` brings the valid readings to the form they are compared in before they are
+	settled, such as two words that lead to the same booking, and returns them in the same order; what each reading
+	gave is recorded as it was.
 
 	A template that lets the operator set its context separates what it asks in three parts. Its **task** is fixed in
 	its code: the closed answer, the passage the answer rests on, and that the content of third parties is no
@@ -900,6 +903,7 @@ class PromptTemplate:
 	readings: tuple[Reading, ...] = ()
 	core_fields: tuple[str, ...] | None = None
 	ignored_fields: tuple[str, ...] = ()
+	comparable: Callable[[Sequence[Given], Facts], Sequence[Given]] | None = None
 	blocks: tuple[str, ...] = ()
 	guidance: str = ""
 	compose: Callable[[Facts, Request], str] | None = None
@@ -1052,6 +1056,7 @@ class PromptTemplate:
 		if any(item.images is True for item in readings) and self.images is None:
 			raise InvalidEntry(f"{owner} has a reading with images but declares no images")
 		object.__setattr__(self, "readings", readings)
+		_check_optional_callable(Kind.PROMPT_TEMPLATE, self.name, "comparable form", self.comparable)
 		self._check_ignored(owner)
 		if self.core_fields is None:
 			return

@@ -790,6 +790,18 @@ class IgnoredFieldsDeclarationTest(TestCase):
 				self.assertRefused(PromptTemplate, "t", 1, (), render, **changes)
 
 
+class ComparableDeclarationTest(TestCase):
+	def test_a_template_may_bring_its_readings_to_a_comparable_form(self):
+		def form(given, sent):
+			return given
+
+		record = Record((Field("number", FactType.CODE),))
+		self.assertIs(PromptTemplate("t", 1, (), render, answer=record, comparable=form).comparable, form)
+		self.assertIsNone(PromptTemplate("t", 1, (), render, answer=record).comparable)
+		with self.assertRaises(InvalidEntry):
+			PromptTemplate("t", 1, (), render, answer=record, comparable="lower")
+
+
 class TemplateEvidenceAndImagesTest(TestCase):
 	def test_a_template_may_declare_images_and_evidence_for_facts_it_sends(self):
 		def pages(facts):

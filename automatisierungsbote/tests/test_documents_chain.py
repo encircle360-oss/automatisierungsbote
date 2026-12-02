@@ -841,3 +841,94 @@ class TwoModelsAccountTest(TestCase):
 					self.answer(), self.answer(tax_reason="other", reason="other", **changes)
 				)
 				self.assertEqual(result.detail(), f"text#1 vs text#2: {field}")
+
+
+class TwoModelsAssetTest(TestCase):
+	"""Two models that differ in the asset answer of a line where the rule treats both answers alike."""
+
+	@staticmethod
+	def answer(asset, reason="r"):
+		return TwoModelsAccountTest.answer(asset=asset, reason=reason)
+
+	def settled(self, value, *answers):
+		stage, _ = run(value=value)
+		template = line_accounts.TEMPLATE
+		given = [Given(f"text#{number}", answer) for number, answer in enumerate(answers, 1)]
+		sent = {key: stage.facts[key] for key in template.facts if key in stage.facts}
+		brought = template.comparable(given, sent)
+		result = settle(
+			QuestionKind.RECORD, "assignment", brought, template.core_fields, template.ignored_fields
+		)
+		return stage, result
+
+	def test_a_line_below_the_limit_settles_on_what_the_rule_books_and_says_why(self):
+		stage, result = self.settled(document(), self.answer("yes"), self.answer("no"))
+		self.assertTrue(result.settled)
+		self.assertEqual(result.facts["assignment.lines"][0]["asset"], "no")
+		self.assertEqual(
+			result.facts["assignment.repaired"],
+			[f"text#1:{line_accounts.ASSET_SAME_TREATMENT}.lines.0.asset"],
+		)
+		found = chain.conclude(stage.state, result.facts, "assignment")
+		(line,) = json.loads(found["booked_lines"])
+		self.assertEqual(
+			(found["assignment_state"], line["treatment"], line["account"]),
+			("assigned", "expense", OFFICE.name),
+		)
+		preview = plans.invoice({**stage.facts, **found, **facts()}, {})
+		self.assertEqual([item["expense_account"] for item in preview["items"]], [OFFICE.name])
+
+	def test_a_line_above_the_limit_or_an_answer_the_rule_treats_otherwise_disagrees(self):
+		for value, answers in (
+			(document(("800.01",)), ("yes", "no")),
+			(document(), ("unknown", "no")),
+			(without_price(), ("yes", "no")),
+		):
+			with self.subTest(answers=answers):
+				_stage, result = self.settled(value, *(self.answer(each) for each in answers))
+				self.assertEqual(result.detail(), "text#1 vs text#2: lines.0.asset")
+
+	def test_the_limit_is_that_of_the_fixed_rules_per_piece(self):
+		self.assertEqual(fixed_rules.LOW_VALUE_LIMIT, Decimal("800"))
+		for value in (document(("800.00",)), pieces()):
+			with self.subTest(net=value["lines"][0]["line_net_amount"]):
+				_stage, result = self.settled(value, self.answer("no"), self.answer("yes"))
+				self.assertTrue(result.settled)
+				self.assertEqual(result.facts["assignment.lines"][0]["asset"], "no")
+
+	def test_answers_that_agree_are_left_as_they_are(self):
+		_stage, result = self.settled(document(), self.answer("yes"), self.answer("yes"))
+		self.assertEqual(result.facts["assignment.lines"][0]["asset"], "yes")
+		self.assertNotIn("assignment.repaired", result.facts)
+
+	def test_a_form_that_meets_answers_it_cannot_read_leaves_them(self):
+		template = line_accounts.TEMPLATE
+		odd = [
+			Given("text#1", {"assignment.lines": "x"}),
+			Given("text#2", {"assignment.lines": [{"line": "9", "asset": "yes"}, "x"]}),
+		]
+		self.assertEqual(template.comparable(odd, {"line_items": "not json"}), odd)
+		self.assertEqual(template.comparable(odd, {"line_items": "{}"}), odd)
+		self.assertEqual(template.comparable(odd, {}), odd)
+		self.assertEqual(template.comparable(odd, {"line_items": '[{"line": 1, "line_net": "5.00"}]'}), odd)
+		mixed = [
+			Given("text#1", {"assignment.lines": ["x"]}),
+			Given("text#2", {"assignment.lines": [{"line": "1", "asset": "yes"}]}),
+		]
+		self.assertEqual(
+			template.comparable(mixed, {"line_items": '[{"line": 1, "line_net": "5.00"}]'}), mixed
+		)
+
+
+def pieces():
+	"""A line of two pieces at 450.00 each: 900.00 net, but each piece below the limit."""
+	value = document(("900.00",))
+	value["lines"][0].update(quantity="2", unit_net_price="450.00")
+	return value
+
+
+def without_price():
+	"""A line that prints neither a quantity nor a price of a piece, so the rule cannot tell its value per piece."""
+	value = document()
+	value["lines"][0].update(quantity="", unit_net_price="")
+	return value
