@@ -786,6 +786,32 @@ class TaxIncludedTest(TestCase):
 		preview = made(value, answer=accounts("4930", "4980"))[1]
 		self.assertFalse(preview["tax_included"])
 
+	def test_a_small_amount_whose_worked_out_tax_is_a_cent_off_is_booked_from_its_gross_total_and_stays_a_proposal(
+		self,
+	):
+		from automatisierungsbote.packs.documents import checks
+		from automatisierungsbote.tests.test_documents_consensus import small_receipt
+
+		found, preview = made(small_receipt("9.99", line_net="9.99"), reads=localised())
+		self.assertEqual(preview["totals"], {"net": "8.39", "vat": "1.60", "gross": "9.99"})
+		(item,) = preview["items"]
+		self.assertEqual((item["rate"], item["amount"], item["net_amount"]), ("9.99", "9.99", "8.39"))
+		self.assertEqual({row["included_in_print_rate"] for row in preview["tax_rows"]}, {1})
+		self.assertTrue(preview["tax_included"] and preview["tax_from_gross"])
+		self.assertEqual(preview["expected"], preview["totals"])
+		self.assertTrue(checks.totals_reproduce(found, preview).passed)
+		self.assertEqual(checks.tax_rates_known(found, preview).reason.code, "tax_worked_out_from_gross")
+
+	def test_a_small_amount_whose_tax_is_a_row_of_a_fixed_amount_is_not_booked_from_its_gross_total(self):
+		from automatisierungsbote.tests.test_documents_consensus import small_receipt
+
+		_found, preview = made(small_receipt("9.99", line_net="9.99"))
+		self.assertFalse(preview["tax_included"])
+		(row,) = preview["tax_rows"]
+		self.assertEqual((row["charge_type"], row["tax_amount"]), ("Actual", "1.60"))
+		self.assertNotIn("included_in_print_rate", row)
+		self.assertNotIn("net_amount", preview["items"][0])
+
 	def test_a_document_of_two_rows_or_a_reverse_charge_is_not_taken(self):
 		self.assertFalse(made(two_rates(), answer=two_accounts())[1]["tax_included"])
 		self.assertFalse(ruled()[1]["tax_included"])

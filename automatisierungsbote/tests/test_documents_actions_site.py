@@ -391,21 +391,23 @@ class DocumentsActions:
 			for row in frappe.get_doc("Purchase Taxes and Charges Template", LOCALISED_TEMPLATE).taxes
 		]
 		preview = self.preview(file)
-		plan = {
-			**preview["items"][0],
-			"price_list_rate": None,
-			"rate": "38.99",
-			"amount": "38.99",
-			"net_amount": "32.76",
-			"item_tax_template": item_templates["19"],
-		}
-		found = actions_site.erpnext_values(
-			preview | {"tax_template": LOCALISED_TEMPLATE, "tax_rows": rows, "items": [plan]}
-		)
-		self.assertEqual(
-			(found["net"], found["vat"], found["gross"], found["by_rate"]),
-			("32.76", "6.23", "38.99", {"19": "6.23"}),
-		)
+		for gross, net, tax in (("38.99", "32.76", "6.23"), ("9.99", "8.39", "1.60")):
+			with self.subTest(gross=gross):
+				plan = {
+					**preview["items"][0],
+					"price_list_rate": None,
+					"rate": gross,
+					"amount": gross,
+					"net_amount": net,
+					"item_tax_template": item_templates["19"],
+				}
+				found = actions_site.erpnext_values(
+					preview | {"tax_template": LOCALISED_TEMPLATE, "tax_rows": rows, "items": [plan]}
+				)
+				self.assertEqual(
+					(found["net"], found["vat"], found["gross"], found["by_rate"]),
+					(net, tax, gross, {"19": tax}),
+				)
 
 	def test_a_row_of_a_fixed_amount_counts_for_the_rate_it_stands_for(self):
 		file = make_file()
