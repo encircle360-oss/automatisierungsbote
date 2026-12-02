@@ -147,8 +147,9 @@ def _worked(document: Any, rows: list[dict[str, Any]]) -> dict[str, object]:
 	account."""
 	by_rate: dict[str, Decimal] = {}
 	for detail in getattr(document, "_item_wise_tax_details", None) or ():
-		if detail.tax.add_deduct_tax == "Add" and detail.tax.charge_type != "Actual":
-			key = site_values.rate_key(Decimal(str(detail.rate)))
+		rate = Decimal(str(detail.rate or 0))
+		if detail.tax.add_deduct_tax == "Add" and detail.tax.charge_type != "Actual" and rate > 0:
+			key = site_values.rate_key(rate)
 			by_rate[key] = by_rate.get(key, Decimal(0)) + Decimal(str(detail.amount))
 	for row, planned in zip(document.get("taxes"), rows, strict=False):
 		if row.charge_type == "Actual" and row.add_deduct_tax == "Add" and planned.get("for_rate"):
