@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.packs.documents import chain, consensus, plans, record, site_values
+from automatisierungsbote.packs.documents import chain, consensus, plans, record, site_values, views
 from automatisierungsbote.tests import documents_data as data
 from automatisierungsbote.tests import documents_taxes as taxes
 from automatisierungsbote.tests.test_documents_chain import BUNDLE, COMPANY, Reads, answered, facts, run
@@ -529,3 +529,13 @@ class ReverseChargeTest(TestCase):
 			plans.invoice({**found, "tax_line_rates": None}, {})["rate_sources"],
 			[{"line": "1", "rate": "19", "source": "standard"}],
 		)
+
+
+class DocumentDiscountTest(TestCase):
+	def test_a_discount_of_a_document_of_several_rates_is_held_because_erpnext_spreads_it_over_every_rate(self):
+		value = two_rates()
+		value["totals"].update(allowances="10.00", total_net="140.00", total_vat="20.60", total_gross="160.60")
+		value["vat_breakdown"][0].update(taxable_amount="90.00", tax_amount="17.10")
+		_found, preview = made(value, answer=two_accounts())
+		self.assertIn("document_discount_several_rates", preview["blockers"])
+		self.assertIn("document_discount_several_rates", views.BLOCKERS)
