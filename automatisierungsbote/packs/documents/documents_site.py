@@ -85,7 +85,7 @@ def booked_lines(supplier: str, company: str) -> tuple[HistoryLine, ...]:
 	lines = frappe.get_all(
 		INVOICE_ITEM,
 		filters={"parent": ["in", list(invoices)], "parenttype": PURCHASE_INVOICE},
-		fields=["parent", "item_name", "expense_account", "base_net_amount"],
+		fields=["parent", "item_name", "expense_account", "base_net_amount", "item_tax_template"],
 		order_by="parent, idx",
 		parent_doctype=PURCHASE_INVOICE,
 	)
@@ -97,6 +97,7 @@ def booked_lines(supplier: str, company: str) -> tuple[HistoryLine, ...]:
 			invoices[line.parent].taxes_and_charges or NO_TAX,
 			line.item_name or "",
 			Decimal(str(line.base_net_amount)) if line.base_net_amount is not None else None,
+			line.item_tax_template or "",
 		)
 		for line in lines
 		if line.expense_account
@@ -123,7 +124,7 @@ def company_lines(company: str, limit: int) -> tuple[HistoryLine, ...]:
 	lines = frappe.get_all(
 		INVOICE_ITEM,
 		filters={"parent": ["in", list(invoices)], "parenttype": PURCHASE_INVOICE},
-		fields=["parent", "item_name", "expense_account", "base_net_amount"],
+		fields=["parent", "item_name", "expense_account", "base_net_amount", "item_tax_template"],
 		order_by="parent, idx",
 		parent_doctype=PURCHASE_INVOICE,
 	)
@@ -135,6 +136,7 @@ def company_lines(company: str, limit: int) -> tuple[HistoryLine, ...]:
 			invoices[line.parent].taxes_and_charges or NO_TAX,
 			line.item_name or "",
 			Decimal(str(line.base_net_amount)) if line.base_net_amount is not None else None,
+			line.item_tax_template or "",
 		)
 		for line in lines
 		if line.expense_account

@@ -33,12 +33,6 @@ PARAMETERS = (
 		"A person always confirms what the rule makes: the rule never acts on its own, whatever its mode.",
 	),
 	Parameter(
-		"reverse_charge_rate",
-		ParameterType.NUMBER,
-		"Rate of the reverse charge",
-		"The German rate in percent at which a reverse charge adds and deducts the tax; the document prints none. 19 if empty.",
-	),
-	Parameter(
 		"uom",
 		ParameterType.TEXT,
 		"Unit of measure",

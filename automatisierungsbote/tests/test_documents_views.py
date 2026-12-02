@@ -11,6 +11,7 @@ from automatisierungsbote.packs.documents import chain, plans, site_values, view
 from automatisierungsbote.tests import documents_taxes as taxes
 from automatisierungsbote.tests.test_documents_consensus import document
 from automatisierungsbote.tests.test_documents_plans import (
+	TWO_RATES,
 	chain_template,
 	localised,
 	made,
@@ -28,6 +29,27 @@ def read(value):
 
 def rows(view):
 	return {row.label: read(row.value) for row in view.voucher.rows}
+
+
+def reverse_charge_computed(name):
+	"""What ERPNext works out for a reverse charge of 100.00 at 19 % on the template `name` of `documents_taxes`."""
+	import json
+
+	template = next(item for item in taxes.TEMPLATES if item.name == name)
+	adds = next(row.account for row in template.rows if row.add_deduct == "Add" and row.rate == 19)
+	deducts = next(row.account for row in template.rows if row.add_deduct == "Deduct" and row.rate == 19)
+	return json.dumps(
+		{
+			"net": "100.00",
+			"vat": "0.00",
+			"gross": "100.00",
+			"by_rate": {},
+			"rows": [
+				{"account": adds, "add_deduct": "Add", "amount": "19.00"},
+				{"account": deducts, "add_deduct": "Deduct", "amount": "19.00"},
+			],
+		}
+	)
 
 
 class InvoiceViewTest(TestCase):
@@ -85,7 +107,9 @@ class InvoiceViewTest(TestCase):
 	def test_a_reverse_charge_shows_the_tax_it_adds_and_the_tax_it_deducts(self):
 		value = without_tax()
 		found, _ = made(value)
-		found |= chain_template("eu_service_rc")
+		found |= chain_template("eu_service_rc") | {
+			"tax_computed": reverse_charge_computed("Reverse Charge 13b")
+		}
 		view = views.describe_invoice(plans.invoice(found, {}))
 		_item, add, deduct, payable = view.voucher.lines
 		self.assertEqual((read(add.debit), read(add.credit)), ("19.00 EUR", ""))
@@ -110,7 +134,7 @@ class InvoiceViewTest(TestCase):
 		self.assert_balanced(view)
 
 	def test_where_the_rates_lie_in_item_tax_templates_each_tax_account_shows_the_tax_it_gets(self):
-		_found, preview = made(two_rates(), reads=localised(), answer=two_accounts())
+		_found, preview = made(two_rates(), reads=localised(computed=TWO_RATES), answer=two_accounts())
 		view = views.describe_invoice(preview)
 		taxes = {
 			read(line.account): read(line.debit)
@@ -137,6 +161,7 @@ class InvoiceViewTest(TestCase):
 			"tax_template_rows": chain._rows_json(template),
 			"tax_item_templates": chain._item_templates_json(template, taxes.item_templates(taxes.LOCALISED)),
 			"tax_template_missing": None,
+			"tax_computed": reverse_charge_computed(template.name),
 		}
 		view = views.describe_invoice(plans.invoice(found, {}))
 		amounts = sorted(

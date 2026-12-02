@@ -37,7 +37,8 @@ VAT_ID_FIELD, IBAN_FIELD, ACCOUNT_NUMBER_FIELD = "tax_id", "iban", "bank_account
 @dataclass(frozen=True)
 class HistoryLine:
 	"""A line of an earlier document of the supplier: its document, the date it counts from, the account it was
-	booked to, the tax case of its document, its text and its net amount."""
+	booked to, the tax case of its document (the name of its tax template), its text, its net amount and the item tax
+	template it was booked with."""
 
 	document: str
 	posted: date
@@ -45,6 +46,7 @@ class HistoryLine:
 	tax_case: str
 	text: str = ""
 	net: Decimal | None = None
+	item_tax_template: str = ""
 
 
 @dataclass(frozen=True)

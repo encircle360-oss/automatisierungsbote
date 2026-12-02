@@ -86,6 +86,7 @@ CASES = {
 	"eu_goods": "Intra-community acquisition of goods",
 	"eu_service_rc": "Service from the EU, reverse charge",
 	"third_country_rc": "Service from a third country, reverse charge",
+	"domestic_rc": "Domestic reverse charge (§ 13b UStG)",
 	"no_tax": "No tax",
 }
 BLOCKERS = {
@@ -94,6 +95,7 @@ BLOCKERS = {
 	plans.LINES_HELD: "a line has no account",
 	plans.DOCUMENT_CHARGE: "a charge of the whole document is not taken over",
 	plans.RETURN_DISCOUNT: "a discount of the whole document is not taken over on a credit note",
+	plans.DISCOUNT_SEVERAL_RATES: "a discount of the whole document over several tax rates is not taken over",
 	plans.VAT_BREAKDOWN: "the items of a tax rate do not add up to what the document taxes at it",
 }
 ROUTE_TERMS = dict(chain.ROUTES)

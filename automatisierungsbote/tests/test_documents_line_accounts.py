@@ -567,8 +567,8 @@ def question():
 
 
 GOLDEN = Path(__file__).with_name("line_accounts_request.golden.txt")
-PINNED_INSTRUCTION = "75da4f8a06108582cb098e4091c410aae30a427a73b564eb0e4963b4c325699a"
-PINNED_QUESTION = "6b01284ac6d687dbb4c0c25fbf2541bfb5e7ed1190c4e38eee9146fee80877a3"
+PINNED_INSTRUCTION = "212cedd422f3a77b3ae4bbdf18f1948b8ad1c80bfe1fb3091f820af679744561"
+PINNED_QUESTION = "78a9044d817f205279b055035cdf9d0a267c13e67330efb50a298a6b02957126"
 
 
 class TemplateTest(TestCase):
@@ -682,6 +682,7 @@ class TemplateTest(TestCase):
 				"third_country_rc",
 				"no_tax",
 				"third_country_goods",
+				"domestic_rc",
 				"unknown",
 			),
 		)
@@ -1064,7 +1065,7 @@ class GateFactsTest(TestCase):
 		self.assertFalse(gate["account_is_majority"])
 
 
-TAX_WORDS = re.compile(r"\b(domestic|eu_\w+|third_country_\w+|no_tax|unknown)\b")
+TAX_WORDS = re.compile(r"\b(domestic_rc|domestic|eu_\w+|third_country_\w+|no_tax|unknown)\b")
 
 
 def offered_tax_cases() -> set[str]:
@@ -1072,6 +1073,7 @@ def offered_tax_cases() -> set[str]:
 	found = {fixed_rules.UNKNOWN, *fixed_rules.TAX_CASES, fixed_rules.THIRD_COUNTRY_GOODS}
 	for country, vat_id, charged in (
 		("DE", "DE123456789", True),
+		("DE", "DE123456789", False),
 		("FR", "FR12345678901", True),
 		("FR", "FR12345678901", False),
 		("US", "", True),
@@ -1080,7 +1082,7 @@ def offered_tax_cases() -> set[str]:
 	):
 		result = settled(country=country, vat_id=vat_id)
 		if not charged:
-			result.structure["vat_breakdown"][0].update(tax_amount="0", rate="0")
+			result.structure["vat_breakdown"][0].update(tax_amount="0", rate="0", category="reverse_charge")
 		rules = fixed_rules.fixed_rules(result.structure, fixed_rules.COMPANY)
 		found |= set(rules.tax_choices) | ({rules.tax_case} if rules.tax_case else set())
 	return found

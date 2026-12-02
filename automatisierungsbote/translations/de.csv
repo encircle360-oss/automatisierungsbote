@@ -1585,8 +1585,6 @@ The tax case no tax template was identified for,"Der Steuerfall, für den keine 
 "The tax template of the tax case has no row for the rate {detail} %, so no invoice is made.","Die Steuervorlage des Steuerfalls hat keine Zeile für den Satz {detail} %, deshalb wird keine Rechnung gemacht."
 "The company has no item tax template for the rate {detail} % that fits the tax template of the tax case, so no invoice is made.","Das Unternehmen hat keine Artikelsteuervorlage für den Satz {detail} %, die zur Steuervorlage des Steuerfalls passt, deshalb wird keine Rechnung gemacht."
 The item tax template of each rate of the tax template,Die Artikelsteuervorlage je Satz der Steuervorlage
-Rate of the reverse charge,Satz des Reverse Charge
-The German rate in percent at which a reverse charge adds and deducts the tax; the document prints none. 19 if empty.,"Der deutsche Satz in Prozent, zu dem ein Reverse Charge die Steuer hinzufügt und abzieht; der Beleg druckt keinen. 19, wenn leer."
 Discount of the document,Rabatt des Belegs
 Document {name},Beleg {name}
 Domestic input tax,Inländische Vorsteuer
@@ -1760,3 +1758,20 @@ Reason,Grund,Bank Posting Stop Counterparty
 passed,bestanden
 "1 shadow decision counted; {1} of 1 agrees with what the person did.","1 Schattenentscheidung gezählt; {1} von 1 stimmt mit dem überein, was die Person getan hat."
 What was sent to the model,Was an das Modell gesendet wurde
+Where the tax template of the tax case comes from,"Woher die Steuervorlage des Steuerfalls kommt"
+The Tax Rule of ERPNext for the supplier,"Die Steuerregel von ERPNext für den Lieferanten"
+The template the supplier's last invoice was booked with,"Die Vorlage, mit der die letzte Rechnung des Lieferanten gebucht wurde"
+The one way the company posts the tax case,"Die eine Art, wie das Unternehmen den Steuerfall bucht"
+The template with a row for every rate the document prints,"Die Vorlage mit einer Zeile für jeden Satz, den der Beleg druckt"
+What ERPNext works out for the invoice of the document,"Was ERPNext für die Rechnung des Belegs ausrechnet"
+The German rate of each line of a reverse charge and where it comes from,"Der deutsche Satz jeder Zeile eines Reverse Charge und woher er kommt"
+The reverse charge adds and deducts the tax,Der Reverse Charge fügt die Steuer hinzu und zieht sie ab
+The German tax rate of every line is known,Der deutsche Steuersatz jeder Zeile ist bekannt
+The reverse charge adds the input tax and deducts the tax owed: {detail}.,Der Reverse Charge fügt die Vorsteuer hinzu und zieht die geschuldete Steuer ab: {detail}.
+The tax case owes no reverse charge.,Der Steuerfall schuldet keinen Reverse Charge.
+The invoice would not post the reverse charge: ERPNext works out {detail}. Check the tax template and the item tax template of each line.,Die Rechnung würde den Reverse Charge nicht buchen: ERPNext rechnet {detail} aus. Prüfen Sie die Steuervorlage und die Artikelsteuervorlage jeder Zeile.
+The German tax rate of every line is known.,Der deutsche Steuersatz jeder Zeile ist bekannt.
+The German rate of a reverse charge is proposed and not known from the supplier's earlier invoices: {detail}. Check it; the reduced rate of 7 % may apply.,"Der deutsche Satz eines Reverse Charge ist vorgeschlagen und nicht aus früheren Rechnungen des Lieferanten bekannt: {detail}. Prüfen Sie ihn; der ermäßigte Satz von 7 % kann gelten."
+"The tax of each rate ({detail}) is taken as the document prints it, because one tax template cannot rate the lines differently. Check it.","Die Steuer jedes Satzes ({detail}) wird so übernommen, wie der Beleg sie druckt, weil eine Steuervorlage die Zeilen nicht unterschiedlich besteuern kann. Prüfen Sie sie."
+a discount of the whole document over several tax rates is not taken over,ein Nachlass auf den ganzen Beleg über mehrere Steuersätze wird nicht übernommen
+Domestic reverse charge (§ 13b UStG),Inländischer Reverse Charge (§ 13b UStG)

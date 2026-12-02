@@ -55,6 +55,8 @@ class Reads:
 		item_templates=(),
 		candidates=None,
 		lines=THREE,
+		rule=None,
+		computed=None,
 	):
 		self.values = {
 			"einvoice": einvoice,
@@ -65,8 +67,11 @@ class Reads:
 			"item_templates": item_templates,
 			"candidates": candidates or {},
 			"lines": lines,
+			"rule": rule,
+			"computed": computed,
 		}
 		self.asked = []
+		self.planned = []
 
 	def einvoice(self, bundle_files):
 		self.asked.append("einvoice")
@@ -102,6 +107,26 @@ class Reads:
 
 	def seen(self, company):
 		return self.values["seen"]
+
+	def tax_rule_template(self, company, supplier_name, day):
+		self.asked.append(("tax_rule", supplier_name, day))
+		return self.values["rule"]
+
+	def compute_invoice(self, preview):
+		"""Stands in for ERPNext: what it works out is given, or else it agrees with what the document prints, each rate
+		on the row of the template that has it or as the row of a fixed amount says."""
+		self.planned.append(preview)
+		if self.values["computed"] is not None:
+			return self.values["computed"]
+		by_rate = {entry["rate"]: entry["printed"] for entry in preview["tax_by_rate"]}
+		rows = []
+		for row in preview["tax_rows"]:
+			amount = row.get("tax_amount") or by_rate.get(row.get("rate"))
+			if amount:
+				rows.append(
+					{"account": row["account_head"], "add_deduct": row["add_deduct_tax"], "amount": amount}
+				)
+		return {**preview["totals"], "by_rate": by_rate, "rows": rows}
 
 
 def facts(**changes):
@@ -177,6 +202,7 @@ class BookTest(TestCase):
 				"eu_goods": "Intra-community Acquisition",
 				"eu_service_rc": "Reverse Charge 13b",
 				"third_country_rc": "Reverse Charge 13b",
+				"domestic_rc": "Reverse Charge 13b",
 			},
 		)
 		self.assertEqual(found.missing, ())
@@ -261,7 +287,7 @@ class EmbeddedEInvoiceTest(TestCase):
 
 
 def taxes_missing():
-	return ("domestic", "eu_goods", "eu_service_rc", "third_country_rc")
+	return ("domestic", "eu_goods", "eu_service_rc", "third_country_rc", "domestic_rc")
 
 
 class FrozenReadingsTest(TestCase):
@@ -584,3 +610,50 @@ class HelpersTest(TestCase):
 		self.assertEqual([value for value, _title in chain.ROUTES], [route.value for route in Route])
 		self.assertEqual(fixed_rules.COMPANY, "company")
 		self.assertEqual(data.COMPANY, COMPANY)
+
+
+class TemplateSourceTest(TestCase):
+	"""Where the template of the tax case comes from, as the decision records it."""
+
+	def test_the_rows_without_a_rate_take_the_rates_of_the_item_tax_templates(self):
+		from automatisierungsbote.tests.test_documents_site_values import unrated
+
+		reads = Reads(
+			templates=unrated(taxes.LOCALISED), item_templates=taxes.item_templates(taxes.LOCALISED)
+		)
+		stage, _ = run(reads)
+		self.assertEqual(stage.state.identified.missing, ())
+		made = chain.conclude(stage.state, answered(), "assignment")
+		self.assertEqual(
+			(made["tax_template"], made["tax_template_source"]), ("Domestic Input Tax", "supplier")
+		)
+		self.assertEqual(json.loads(made["tax_item_templates"]), {"19": "19 %", "7": "7 %"})
+
+	def test_the_tax_rule_of_erpnext_for_the_supplier_is_asked_and_named_as_the_source(self):
+		from automatisierungsbote.tests.test_documents_site_values import per_rate
+
+		reads = Reads(templates=(*per_rate(), *taxes.TEMPLATES[1:]), rule="VAT 19")
+		stage, reads = run(reads)
+		self.assertIn(("tax_rule", "SUP-0001", date(2026, 3, 2)), reads.asked)
+		made = chain.conclude(stage.state, answered(), "assignment")
+		self.assertEqual((made["tax_template"], made["tax_template_source"]), ("VAT 19", "tax_rule"))
+
+	def test_without_a_rule_the_rates_the_document_prints_choose_among_templates_of_one_rate(self):
+		from automatisierungsbote.tests.test_documents_site_values import per_rate
+
+		stage, _ = run(Reads(templates=per_rate()))
+		made = chain.conclude(stage.state, answered(), "assignment")
+		self.assertEqual((made["tax_template"], made["tax_template_source"]), ("VAT 19", "rates"))
+
+	def test_a_case_without_a_template_has_no_source_and_an_unknown_supplier_asks_no_rule(self):
+		stage, reads = run(Reads(templates=(), suppliers=()))
+		self.assertFalse([item for item in reads.asked if isinstance(item, tuple)])
+		self.assertNotIn("tax_template_source", stage.facts)
+
+
+class PrintedRatesTest(TestCase):
+	def test_the_rates_the_breakdown_prints_above_0_and_no_rule_without_a_day(self):
+		structure = {"vat_breakdown": [{"rate": "19"}, {"rate": "0"}, {"rate": "x"}, {"rate": None}]}
+		self.assertEqual(chain._printed_rates(structure), frozenset({Decimal(19)}))
+		self.assertEqual(chain._printed_rates(None), frozenset())
+		self.assertIsNone(chain._rule(Reads(rule="VAT 19"), COMPANY, "SUP-0001", {"document": {}}))

@@ -8,7 +8,7 @@ import json
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from automatisierungsbote.packs.documents import actions_site, intake, intake_site, record
+from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, record
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.test_accounting_site import (
 	COMPANY,
@@ -283,6 +283,116 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		with self.assertRaises(actions_site.Refused) as caught:
 			actions_site.prepare(printed, None)
 		self.assertIn("19.01 printed, 19.00 worked out", str(caught.exception))
+
+	def test_a_discount_of_the_document_reduces_the_net_total_before_the_tax(self):
+		file = make_file()
+		rows = [
+			{
+				"account_head": account("Value added tax"),
+				"description": "Input tax",
+				"cost_center": None,
+				"add_deduct_tax": "Add",
+				"category": "Total",
+				"charge_type": "On Net Total",
+				"rate": "19",
+			}
+		]
+		totals = {"net": "95.00", "vat": "18.05", "gross": "113.05"}
+		reference = actions_site.prepare(
+			self.preview(file, tax_rows=rows, discount_amount="5.00", totals=totals, expected=totals), None
+		)
+		invoice = frappe.get_doc(INVOICE, reference["name"])
+		self.assertEqual(
+			(invoice.apply_discount_on, float(invoice.discount_amount), float(invoice.net_total)),
+			("Net Total", 5.0, 95.0),
+		)
+		self.assertEqual(
+			(float(invoice.total_taxes_and_charges), float(invoice.grand_total)), (18.05, 113.05)
+		)
+
+	def test_the_preview_takes_its_totals_its_tax_per_rate_and_per_account_from_erpnext(self):
+		file = make_file()
+		rows = [
+			{
+				"account_head": account("Value added tax"),
+				"description": "Input tax",
+				"cost_center": None,
+				"add_deduct_tax": "Add",
+				"category": "Total",
+				"charge_type": "On Net Total",
+				"rate": "19",
+			}
+		]
+		preview = self.preview(file, tax_rows=rows, expected=None)
+		found = chain_site.SiteReads().compute_invoice(preview)
+		self.assertEqual(
+			found,
+			{
+				"net": "100.00",
+				"vat": "19.00",
+				"gross": "119.00",
+				"by_rate": {"19": "19.00"},
+				"rows": [{"account": account("Value added tax"), "add_deduct": "Add", "amount": "19.00"}],
+			},
+		)
+		self.assertFalse(frappe.db.exists(INVOICE, {"bill_no": preview["bill_no"]}))
+
+	def test_the_tax_of_each_rate_comes_from_the_item_tax_templates_as_erpnext_applies_them(self):
+		item_templates = localised_company()
+		file = make_file()
+		rows = [
+			{
+				"account_head": row.account_head,
+				"description": row.description,
+				"cost_center": None,
+				"add_deduct_tax": "Add",
+				"category": "Total",
+				"charge_type": "On Net Total",
+				"rate": "0",
+			}
+			for row in frappe.get_doc("Purchase Taxes and Charges Template", LOCALISED_TEMPLATE).taxes
+		]
+		preview = self.preview(file)
+		paper = {**preview["items"][0], "item_tax_template": item_templates["19"]}
+		books = {
+			**preview["items"][0],
+			"item_name": "Books",
+			"rate": "50.00",
+			"price_list_rate": "50.00",
+			"amount": "50.00",
+			"item_tax_template": item_templates["7"],
+		}
+		found = actions_site.erpnext_values(
+			preview | {"tax_template": LOCALISED_TEMPLATE, "tax_rows": rows, "items": [paper, books]}
+		)
+		self.assertEqual(
+			(found["net"], found["vat"], found["gross"], found["by_rate"]),
+			("150.00", "22.50", "172.50", {"19": "19.00", "7": "3.50"}),
+		)
+
+	def test_a_row_of_a_fixed_amount_counts_for_the_rate_it_stands_for(self):
+		file = make_file()
+		rows = [
+			{
+				"account_head": account("Value added tax"),
+				"description": "Input tax",
+				"cost_center": None,
+				"add_deduct_tax": "Add",
+				"category": "Total",
+				"charge_type": "Actual",
+				"tax_amount": "19.00",
+				"for_rate": "19",
+			}
+		]
+		found = actions_site.erpnext_values(self.preview(file, tax_rows=rows))
+		self.assertEqual(found["by_rate"], {"19": "19.00"})
+
+	def test_a_preview_erpnext_cannot_work_out_says_why(self):
+		file = make_file()
+		broken = self.preview(file, supplier="No Such Supplier GmbH")
+		found = actions_site.erpnext_values(broken)
+		self.assertEqual(list(found), ["error"])
+		self.assertTrue(found["error"])
 
 	def test_a_blocked_preview_makes_no_draft(self):
 		with self.assertRaises(actions_site.Refused):

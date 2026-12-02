@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 f2b6350ecbb573e85caee8638312c3130aa5ff9b51d56bf18674f7570fad33a8 -->
+<!-- translated from docs/en/architecture.md sha256 e4dbfae6095eb55a7c3ca7bf0e0d9048192f8f223ba3bd5edaf3cf590333d41a -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -88,6 +88,10 @@ Das Verzeichnis `automatisierungsbote/packs/documents/` ist der Anfang eines zwe
 | Ein inländischer Aussteller | `domestic_issuer` | `domestic` oder `no_tax` |
 | Reverse Charge nach dem Sitz in der Union | `reverse_charge_eu` | `eu_goods` oder `eu_service_rc` |
 | Reverse Charge nach dem Sitz in einem Drittland | `reverse_charge_third_country` | `third_country_rc` |
+| Ein inländischer Aussteller nennt einen Reverse Charge (Kategorie AE oder der Wortlaut des § 13b UStG) | `reverse_charge_domestic` | `domestic_rc` fest |
+| Ein inländischer Aussteller nennt einen Reverse Charge und berechnet im selben Beleg Umsatzsteuer | `vat_categories_mixed` | halten |
+| Ein Aussteller in einem Drittland führt Ware aus (Kategorie G): die Einfuhrumsatzsteuer schuldet das Unternehmen dem Zoll | `third_country_goods_import_vat` | halten |
+| Eine innergemeinschaftliche Lieferung (K) nicht aus der Union oder eine Ausfuhr (G) nicht aus einem Drittland | `vat_category_contradicts_seat` | halten |
 | Ein ausländischer Aussteller druckt inländische USt: sie ist Kosten und nie Vorsteuer; das Modell unterscheidet nur Ware von Dienstleistung | `foreign_issuer_domestic_vat` | Union: `domestic`, `eu_goods` oder `eu_service_rc`; Drittland: `third_country_rc` (Dienstleistung) oder `third_country_goods`; nichts wird festgelegt |
 | Ware eines ausländischen Verkäufers mit gedruckter inländischer USt, beantwortet mit `domestic`, `eu_goods` oder `third_country_goods`, außer `domestic`, wenn die Rechnung eine inländische Steuernummer oder USt-IdNr. nennt; das Detail `origin` nennt `eu` oder `third`. Bei einem Verkäufer im Drittland (Import-Verfahren für Kleinsendungen, Marktplatz als fiktiver Lieferer) ist die Behandlung für einen Unternehmer als Empfänger nicht entschieden | `foreign_goods_domestic_vat` | halten nach der Antwort, keine Vorsteuer |
 | Die Steueraufteilung hat einen Satz oder Betrag, der keine Zahl ist | `vat_unreadable` | halten |

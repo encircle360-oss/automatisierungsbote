@@ -19,6 +19,13 @@ The rules and what they rest on:
   a service (reverse charge); goods are held for a person, whether the seller sits in the Union or in a third country,
   unless the answer is the domestic case and the invoice carries a domestic tax number or VAT ID (§ 3c Abs. 1
   Satz 3, § 14 Abs. 4 Satz 1 Nr. 2 UStG; UStAE 1a.1 Abs. 2, 14.5 Abs. 5 Satz 1).
+- The VAT category of the breakdown (or of the lines, where the breakdown names none) decides what the seat leaves
+  open. A reverse charge (AE) of a domestic issuer, or the printed wording of § 13b UStG, is the domestic reverse charge
+  (§ 13b Abs. 2 Nr. 4, 5, 7 to 11 UStG); a domestic issuer that charges VAT and names a reverse charge in the same
+  document is held. Goods exported by a third-country issuer (G) are imported by the company: the import VAT is owed to
+  customs and is not on the supplier's invoice (§ 1 Abs. 1 Nr. 4, § 21 UStG), so the document is held for a person. An
+  intra-community supply (K) can only come from the Union and an export (G) only from a third country; anything else
+  holds the document.
 - Insurance tax is no value added tax and no input tax (§ 4 Nr. 10 Buchst. a, § 15 Abs. 1 Satz 1 Nr. 1 UStG; § 1
   Abs. 1, § 6 Abs. 1 VersStG).
 - A device of the list of the Federal Ministry of Finance is a fixed asset with a useful life of one year whatever its
@@ -126,6 +133,16 @@ RENTAL_TERMS = (
 )
 """What marks a rented server or a billing period (the same), in the name and in the description of a line."""
 INSURANCE_TAX_TERMS = (r"versicherungs?steuer", r"insurance (?:premium )?tax")
+REVERSE_CHARGE_TERMS = (
+	r"13b",
+	r"steuerschuldnerschaft des leistungsempf(?:ä|ae)ngers",
+	r"reverse[- ]charge",
+	r"umkehr der steuerschuld",
+)
+"""What a document prints where the recipient owes the tax (regular expressions, matched without regard to case)."""
+REVERSE_CHARGE_CATEGORY = "reverse_charge"
+INTRA_COMMUNITY_CATEGORY = "intra_community"
+EXPORT_CATEGORY = "export"
 """What a document prints where the tax in it is insurance tax (regular expressions, matched without regard to
 case)."""
 
@@ -138,6 +155,10 @@ EU_GOODS = "eu_goods"
 EU_SERVICE_RC = "eu_service_rc"
 THIRD_COUNTRY_RC = "third_country_rc"
 THIRD_COUNTRY_GOODS = "third_country_goods"
+DOMESTIC_RC = "domestic_rc"
+"""The reverse charge of a domestic issuer (§ 13b Abs. 2 Nr. 4, 5, 7 to 11 UStG): construction services, cleaning of
+buildings, scrap and the other domestic cases. Only the rules fix it, from the category or the wording the document
+prints; it is never offered to the model."""
 NO_TAX = "no_tax"
 UNKNOWN = "unknown"
 TAX_CASES = (DOMESTIC, EU_GOODS, EU_SERVICE_RC, THIRD_COUNTRY_RC, NO_TAX)
@@ -176,6 +197,10 @@ class Code(StrEnum):
 	VAT_REFUND_CREDIT_NOTE = "vat_refund_credit_note"
 	VAT_REFUND_WITHOUT_REFERENCE = "vat_refund_without_reference"
 	VAT_REFUND_SEAT_NOT_FOREIGN = "vat_refund_seat_not_foreign"
+	REVERSE_CHARGE_DOMESTIC = "reverse_charge_domestic"
+	THIRD_COUNTRY_GOODS_IMPORT = "third_country_goods_import_vat"
+	VAT_CATEGORY_CONTRADICTS_SEAT = "vat_category_contradicts_seat"
+	VAT_CATEGORIES_MIXED = "vat_categories_mixed"
 
 
 class Effect(StrEnum):
@@ -230,6 +255,7 @@ class Parameters:
 	accessory_terms: tuple[str, ...] = (*ACCESSORY_TERMS, *CONSUMABLE_TERMS, COMPATIBILITY_PATTERN)
 	rental_terms: tuple[str, ...] = RENTAL_TERMS
 	insurance_tax_terms: tuple[str, ...] = INSURANCE_TAX_TERMS
+	reverse_charge_terms: tuple[str, ...] = REVERSE_CHARGE_TERMS
 	domestic_vat_id_pattern: str = DOMESTIC_VAT_ID_PATTERN
 	domestic_tax_number_pattern: str = DOMESTIC_TAX_NUMBER_PATTERN
 	asset_account: Callable[[str], bool] = is_asset_account
@@ -311,6 +337,14 @@ def decimal(value: object) -> Decimal | None:
 	if not number.is_finite():
 		raise Unreadable(written)
 	return number
+
+
+def decimal_or_none(value: object) -> Decimal | None:
+	"""An amount or rate of the reading, None where it is missing or no number."""
+	try:
+		return decimal(value)
+	except Unreadable:
+		return None
 
 
 # ---------------------------------------------------------------- the seat of the issuer
@@ -398,6 +432,32 @@ def prints_insurance_tax(reading: Mapping[str, object], params: Parameters = DEF
 	return any(found.search(each) for each in texts)
 
 
+def vat_categories(reading: Mapping[str, object]) -> frozenset[str]:
+	"""The VAT categories the breakdown names; those of the lines where the breakdown names none."""
+	found = frozenset(text(row, "category") for row in rows(reading, "vat_breakdown")) - {""}
+	return found or frozenset(text(line, "vat_category") for line in rows(reading, "lines")) - {""}
+
+
+def names_reverse_charge(reading: Mapping[str, object], params: Parameters = DEFAULTS) -> bool:
+	"""Whether the category or the printed wording of the document says that the recipient owes the tax."""
+	if REVERSE_CHARGE_CATEGORY in vat_categories(reading):
+		return True
+	found = _words(params.reverse_charge_terms, False)
+	texts = [text(note, "text") for note in rows(section(reading, "document"), "notes")]
+	texts += [text(row, "exemption_reason") for row in rows(reading, "vat_breakdown")]
+	return any(found.search(each) for each in texts)
+
+
+def _contradicting(categories: frozenset[str], region: Region) -> str | None:
+	"""The category that cannot come from an issuer of the region: an intra-community supply only comes from the
+	Union, an export only from a third country."""
+	if INTRA_COMMUNITY_CATEGORY in categories and region is not Region.EU:
+		return INTRA_COMMUNITY_CATEGORY
+	if EXPORT_CATEGORY in categories and region is not Region.THIRD:
+		return EXPORT_CATEGORY
+	return None
+
+
 # ---------------------------------------------------------------- devices and assets
 
 
@@ -475,6 +535,12 @@ def fixed_rules(reading: Mapping[str, object], master_kind: str, params: Paramet
 	if not seat.country:
 		decisions.append(Decision(Code.SEAT_UNKNOWN, Effect.ALLOWED, tax_choices=TAX_CASES))
 		return Rules(tuple(decisions), None, TAX_CASES, frozenset({DOMESTIC}), hardware)
+	categories = vat_categories(reading)
+	contradicting = _contradicting(categories, region)
+	if contradicting:
+		return Rules((hold(Code.VAT_CATEGORY_CONTRADICTS_SEAT, category=contradicting, seat=seat.country),))
+	if region is Region.HOME and names_reverse_charge(reading, params):
+		return _domestic_reverse_charge(reading, decisions, hardware, seat.country)
 	if region is Region.HOME:
 		choices = (DOMESTIC, NO_TAX)
 		decisions.append(Decision(Code.DOMESTIC_ISSUER, Effect.ALLOWED, tax_choices=choices))
@@ -483,6 +549,8 @@ def fixed_rules(reading: Mapping[str, object], master_kind: str, params: Paramet
 		charged = vat_charged(reading)
 	except Unreadable:
 		return Rules((hold(Code.VAT_UNREADABLE),))
+	if region is Region.THIRD and not charged and EXPORT_CATEGORY in categories:
+		return Rules((hold(Code.THIRD_COUNTRY_GOODS_IMPORT, seat=seat.country),))
 	named = domestic_tax_id(reading, params)
 	cases = frozenset({DOMESTIC}) if charged and named else frozenset()
 	fixed: str | None = None
@@ -497,6 +565,25 @@ def fixed_rules(reading: Mapping[str, object], master_kind: str, params: Paramet
 	detail = {"seat": seat.country, "region": region.value}
 	decisions.append(Decision(code, Effect.FIXED if fixed else Effect.ALLOWED, fixed, choices, detail))
 	return Rules(tuple(decisions), fixed, choices, cases, hardware, charged, named, region.value)
+
+
+def _domestic_reverse_charge(
+	reading: Mapping[str, object], decisions: list[Decision], hardware: tuple[int, ...], country: str
+) -> Rules:
+	"""The domestic reverse charge, fixed; held where the document charges VAT as well."""
+	try:
+		charged = vat_charged(reading)
+	except Unreadable:
+		return Rules((hold(Code.VAT_UNREADABLE),))
+	if charged:
+		return Rules((hold(Code.VAT_CATEGORIES_MIXED, seat=country),))
+	detail = {"seat": country, "region": Region.HOME.value}
+	decisions.append(
+		Decision(Code.REVERSE_CHARGE_DOMESTIC, Effect.FIXED, DOMESTIC_RC, (DOMESTIC_RC,), detail)
+	)
+	return Rules(
+		tuple(decisions), DOMESTIC_RC, (DOMESTIC_RC,), frozenset(), hardware, False, True, Region.HOME.value
+	)
 
 
 # ---------------------------------------------------------------- after the model has answered

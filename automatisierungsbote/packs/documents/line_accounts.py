@@ -78,7 +78,12 @@ EXPENSE, ASSET = "Expense", "Asset"
 """The root types of an account of the chart."""
 YES, NO = "yes", "no"
 ASSET_VALUES = (YES, NO, fixed_rules.UNKNOWN)
-TAX_CASE_VALUES = (*fixed_rules.TAX_CASES, fixed_rules.THIRD_COUNTRY_GOODS, fixed_rules.UNKNOWN)
+TAX_CASE_VALUES = (
+	*fixed_rules.TAX_CASES,
+	fixed_rules.THIRD_COUNTRY_GOODS,
+	fixed_rules.DOMESTIC_RC,
+	fixed_rules.UNKNOWN,
+)
 """What the answer may name as the tax case; the rules leave the model a part of it for each document."""
 
 TAX_TEXT = {
@@ -88,6 +93,7 @@ TAX_TEXT = {
 	fixed_rules.THIRD_COUNTRY_RC: "service from a business outside the EU without German VAT, reverse charge (§ 13b UStG)",
 	fixed_rules.NO_TAX: "no VAT and not taxable for the company (fees, contributions, vouchers, small business without VAT)",
 	fixed_rules.THIRD_COUNTRY_GOODS: "goods from a business outside the EU that prints German VAT: a person decides",
+	fixed_rules.DOMESTIC_RC: "service of a German business for which the company owes the VAT (§ 13b Abs. 2 UStG, such as construction)",
 }
 """What each tax case means, as the request tells it."""
 WHY = {
@@ -101,6 +107,7 @@ WHY = {
 		"only tell goods from a service"
 	),
 	Code.INSURANCE_TAX_NOT_INPUT_TAX: "insurance tax is no VAT and no input tax",
+	Code.REVERSE_CHARGE_DOMESTIC: "the German issuer names a reverse charge: the company owes the VAT (§ 13b Abs. 2 UStG)",
 }
 """Why the rules fixed the tax case or limited the choice, for the codes that say it."""
 
@@ -512,7 +519,8 @@ GUIDANCE = "\n".join(
 		"marked fixed is final; where the record says choose among, those are the only tax cases you may answer. "
 		'A line marked "hardware" is a fixed asset with a one-year useful life whatever its amount: you only '
 		"choose its asset account from the offered list.",
-		"- The tax cases are domestic, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, "
+		"- The tax cases are domestic, domestic_rc, eu_goods, eu_service_rc, third_country_rc, third_country_goods "
+		"and no_tax, "
 		"and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT "
 		"you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods "
 		"for a person.",

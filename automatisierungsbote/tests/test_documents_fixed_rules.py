@@ -506,3 +506,91 @@ class AfterTheModelTest(TestCase):
 	def test_the_rules_of_a_french_issuer_are_those_of_the_union(self):
 		result = fixed_rules(without_vat(reading(country="FR", vat_id=FRENCH_VAT_ID)), "company")
 		self.assertEqual(result.tax_choices, ("eu_goods", "eu_service_rc"))
+
+
+def categorised(value, *categories, exemption=""):
+	"""The reading with one row of the VAT breakdown per category and no VAT charged."""
+	value["vat_breakdown"] = [
+		{
+			"category": category,
+			"rate": "0",
+			"taxable_amount": "100.00",
+			"tax_amount": "0.00",
+			"exemption_reason": exemption,
+		}
+		for category in categories
+	]
+	value["totals"].update(total_vat="0.00", total_gross="100.00")
+	return value
+
+
+class VatCategoryTest(TestCase):
+	"""What the VAT category of the breakdown decides, beside the seat of the issuer."""
+
+	def test_reverse_charge_of_a_domestic_issuer_is_the_domestic_reverse_charge_fixed(self):
+		result = fixed_rules(categorised(reading(), "reverse_charge"), "company")
+		self.assertEqual(result.codes, (Code.REVERSE_CHARGE_DOMESTIC,))
+		self.assertEqual((result.tax_case, result.tax_choices), ("domestic_rc", ("domestic_rc",)))
+		self.assertEqual(result.decisions[0].effect, Effect.FIXED)
+		self.assertEqual(result.input_tax_cases, frozenset())
+
+	def test_the_printed_wording_of_section_13b_makes_the_domestic_reverse_charge_too(self):
+		for wording in (
+			"Steuerschuldnerschaft des Leistungsempfängers",
+			"Reverse charge, § 13b UStG",
+			"Umkehr der Steuerschuld",
+		):
+			with self.subTest(wording=wording):
+				value = categorised(reading(), "exempt", exemption=wording)
+				self.assertEqual(fixed_rules(value, "company").tax_case, "domestic_rc")
+		noted = categorised(reading(notes=("Bauleistung nach § 13b Abs. 2 Nr. 4 UStG",)), "")
+		self.assertEqual(fixed_rules(noted, "company").tax_case, "domestic_rc")
+
+	def test_a_domestic_issuer_that_charges_vat_and_names_a_reverse_charge_is_held(self):
+		value = reading()
+		value["vat_breakdown"].append(
+			{"category": "reverse_charge", "rate": "0", "taxable_amount": "50.00", "tax_amount": "0.00"}
+		)
+		result = fixed_rules(value, "company")
+		self.assertEqual(result.codes, (Code.VAT_CATEGORIES_MIXED,))
+		self.assertTrue(result.held)
+
+	def test_a_category_that_cannot_come_from_the_seat_holds_the_document(self):
+		for country, vat_id, category in (
+			("DE", DOMESTIC_VAT_ID, "intra_community"),
+			("DE", DOMESTIC_VAT_ID, "export"),
+			("IE", IRISH_VAT_ID, "export"),
+			("US", "", "intra_community"),
+		):
+			with self.subTest(country=country, category=category):
+				result = fixed_rules(
+					categorised(reading(country=country, vat_id=vat_id), category), "company"
+				)
+				self.assertEqual(result.codes, (Code.VAT_CATEGORY_CONTRADICTS_SEAT,))
+				self.assertEqual(result.decisions[0].detail, {"category": category, "seat": country})
+
+	def test_goods_of_a_third_country_issuer_are_held_for_the_import_vat(self):
+		result = fixed_rules(categorised(reading(country="CH", vat_id=""), "export"), "company")
+		self.assertEqual(result.codes, (Code.THIRD_COUNTRY_GOODS_IMPORT,))
+		self.assertTrue(result.held)
+		mixed = categorised(reading(country="CH", vat_id=""), "export", "not_subject")
+		self.assertEqual(fixed_rules(mixed, "company").codes, (Code.THIRD_COUNTRY_GOODS_IMPORT,))
+
+	def test_a_service_of_a_third_country_issuer_outside_the_scope_is_reverse_charge_fixed(self):
+		for category in ("not_subject", "reverse_charge", "exempt", ""):
+			with self.subTest(category=category):
+				result = fixed_rules(categorised(reading(country="CH", vat_id=""), category), "company")
+				self.assertEqual(result.tax_case, "third_country_rc")
+
+	def test_the_category_of_the_lines_counts_where_the_breakdown_names_none(self):
+		value = categorised(reading(country="CH", vat_id=""), "")
+		value["lines"][0]["vat_category"] = "export"
+		self.assertEqual(fixed_rules(value, "company").codes, (Code.THIRD_COUNTRY_GOODS_IMPORT,))
+		self.assertEqual(
+			rules.vat_categories({"vat_breakdown": "x", "lines": [{"vat_category": ""}]}), frozenset()
+		)
+
+	def test_an_unreadable_rate_of_a_domestic_reverse_charge_holds_the_document(self):
+		value = categorised(reading(), "reverse_charge")
+		value["vat_breakdown"][0]["rate"] = "abc"
+		self.assertEqual(fixed_rules(value, "company").codes, (Code.VAT_UNREADABLE,))

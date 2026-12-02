@@ -135,7 +135,7 @@ def item_templates(templates: tuple[TaxTemplate, ...] | None = None) -> tuple[It
 	return tuple(
 		ItemTaxTemplate(
 			name,
-			{row.account: (row.account_rate if row.account_rate == rate else Decimal(0)) for row in rows},
+			{row.account: (row.item_rate if row.item_rate == rate else Decimal(0)) for row in rows},
 		)
 		for name, rate in (("19 %", Decimal(19)), ("7 %", Decimal(7)), ("0 %", Decimal(0)))
 	)

@@ -181,7 +181,7 @@ The pack registers no provider for these facts. A consensus is made from the rea
 
 ### What is decided before the model is asked
 
-The fixed rules of `fixed_rules.py` run first: who the addressee is, the seat of the issuer and with it the tax case or the tax cases the model may choose among (including `third_country_goods`), the lines that are devices of the ministry list (fixed assets with a useful life of one year whatever the amount) and the limit of 800 EUR net per piece for any other durable good. A document they hold (the addressee is not the company, the seat is unclear, the VAT is unreadable) is not asked and is held with the reason of the rule. A document that is not settled is not asked either.
+The fixed rules of `fixed_rules.py` run first: who the addressee is, the seat of the issuer and the VAT category the document prints ([The VAT category](#the-vat-category)) and with them the tax case or the tax cases the model may choose among (including `third_country_goods`), the lines that are devices of the ministry list (fixed assets with a useful life of one year whatever the amount) and the limit of 800 EUR net per piece for any other durable good. A document they hold (the addressee is not the company, the seat is unclear, the VAT is unreadable, a category contradicts the seat, goods are imported from a third country) is not asked and is held with the reason of the rule. A document that is not settled is not asked either.
 
 ### The request
 
@@ -291,6 +291,8 @@ After the second answer the fixed rules apply to it again (`line_accounts.apply_
 
 ### The tax template
 
+The pack names the tax case, the tax template and the item tax template of each line; ERPNext works out every tax and total from them, as it does for an invoice a person enters. Nothing of the pack works out a tax.
+
 A tax template is never recognised by its name: a company may rename the templates, and the standard ones are named for their use, not for what they post. It is recognised by what its rows post (`site_values.py`): the accounts, whether a row adds or deducts, and the rates.
 
 | Tax case | What the template posts |
@@ -298,17 +300,49 @@ A tax template is never recognised by its name: a company may rename the templat
 | no tax | no template is needed |
 | domestic (`domestic`) | input tax only: rows that add a rate on the net total to accounts of the root type Asset |
 | intra-community acquisition of goods (`eu_goods`) | input tax added and the tax owed deducted at the same rates, on the accounts of the acquisition |
-| service from the EU, service from a third country (`eu_service_rc`, `third_country_rc`) | input tax added and the tax owed deducted at the same rates, on the accounts of § 13b UStG |
+| service from the EU, service from a third country, domestic reverse charge (`eu_service_rc`, `third_country_rc`, `domestic_rc`) | input tax added and the tax owed deducted at the same rates, on the accounts of § 13b UStG |
 
-The accounts of the acquisition and of § 13b UStG are known by their number in the standard German charts of ERPNext (SKR03, SKR04 and "Standard with numbers": `ACCOUNT_ROLES`), and by the words 13b and innergem. in their name where the number is no standard one. The import of goods with its import turnover tax, and anything else the rows do not say, is not identified. Templates that post the same are one choice: the template the supplier used last is taken where it is among them, so that the same case compares as the same, the first by name otherwise. Templates that post differently for one case leave the case without a template.
+The accounts of the acquisition and of § 13b UStG are known by their number in the standard German charts of ERPNext (SKR03, SKR04 and "Standard with numbers": `ACCOUNT_ROLES`), and by the words 13b and innergem. in their name where the number is no standard one. The import of goods with its import turnover tax, and anything else the rows do not say, is not identified.
 
-On the standard German charts (the templates ERPNext sets up for Germany) the cases domestic, intra-community acquisition and § 13b UStG are identified on SKR03, SKR04 and "Standard with numbers", the two services by the same template, because the standard templates for a service from the EU and from a third country post identically. Not identified are the import of goods (a case the fixed rules hold anyway) and, on a chart without standard numbers whose account names carry neither 13b nor innergem., the reverse charges. Where no template is identified for a tax case, or the template has no row for a rate the document prints, no invoice is made and the check `documents.tax_template_known` fails with the reason `tax_template_unknown` (the tax case), `tax_rate_unknown` (the rate) or `item_tax_template_unknown` (the rate, where the company carries its rates in item tax templates): the document is held with the reason that names what is missing, never booked with a tax of nil, and a person makes the template and has the document evaluated again. A wrong template is never chosen. The check protects the books: not even a person's confirmation makes the draft.
+**Where the rates lie.** ERPNext's generic charts carry the rate on the rows of the template. ERPNext's German set-up does not: there the rows of the Purchase Taxes and Charges Template name the tax accounts with the rate 0, and each item row names an Item Tax Template of the company ("19 %", "7 %", "0 %"), which maps each of those accounts to its rate; ERPNext derives the `item_tax_rate` of the item from it, and an invoice with only the document template and no item tax template gets a tax of 0.00. The pack reads the rate of such a row from what ERPNext computes with: the one rate other than 0 the company's item tax templates give its account (`site_values.with_item_rates`); an account they rate differently, such as the import turnover tax, has no rate and its template is not identified. The rate of an account (`Account.tax_rate`) is not read: ERPNext does not compute with it. A template whose rows all have the rate 0 is of the second kind (`site_values.rates_in_accounts`), and the item tax template of a rate is the one of the company that gives every account of the template the rate of its row where that row is at the rate, and 0 elsewhere (`site_values.item_templates`).
 
-**Where the rates lie.** ERPNext's default charts carry the rate on the rows of the template. The German localisation does not: there the rows of the Purchase Taxes and Charges Template name the tax accounts with the rate 0 (the rate lies in the account, `Account.tax_rate`), and each item row names an Item Tax Template of the company ("19 %", "7 %", "0 %"), which maps each of those accounts to its rate; ERPNext derives the `item_tax_rate` of the item from it, and an invoice with only the document template and no item tax template gets a tax of 0.00. The pack reads this from the data, not from names: a template whose rows all have the rate 0 and an account with a rate (`site_values.rates_in_accounts`) is of the second kind, and the item tax template of a rate is the one of the company that gives every account of the template the rate of its row where that row is at the rate, and 0 elsewhere (`site_values.item_templates`). The identification of the tax cases reads the rate of the row, and where that is 0 the rate of its account.
+**Which template a case takes.** The decision records where its template comes from (`tax_template_source`):
 
-**The tax rows.** A document with domestic tax gets one row per tax rate it prints, at the tax the document prints for that rate (a row of the charge type `Actual`), on the account of the row of the template that adds that rate, so that each rate reproduces the document exactly; the items of a rate must add up to what the document taxes at it (`vat_breakdown_differs` blocks the invoice otherwise). A reverse charge gets the two rows of the template at the rate of the parameter *Rate of the reverse charge* (19 by default; the document prints none), which add and deduct the same tax, so that the totals stay what the document prints. For a credit note the rows are negative.
+| Source | When |
+|---|---|
+| `tax_rule` | a Tax Rule of ERPNext gives the supplier a template on the day of the document (ERPNext's own party details, with the supplier's group, tax category and addresses), and that template posts the tax case |
+| `supplier` | among templates that post the same, the one the supplier's last invoice was booked with |
+| `only` | among templates that post the same, the first by name |
+| `rates` | the templates of the case post differently, and one way of posting has a row for every rate the document prints, such as one template per rate on a generic chart |
 
-Where the company carries its rates in item tax templates, the rows of the template stand as the company made them (rate 0, `On Net Total`) and each item gets the item tax template of its VAT rate (`item_tax_template`; the document template is not enough). The tax is then worked out by ERPNext for each rate, and the check `documents.totals_reproduce` compares it per rate with what the document prints, as well as the totals (`tax_by_rate` in the preview). A reverse charge of such a company keeps the rows of the template, with the item tax template of the rate of the parameter on every item. A draft is never made where an item has no item tax template for its rate: `item_tax_template_unknown` holds the document.
+Where none of these tells the templates of a case apart, or none posts the case, no invoice is made and the check `documents.tax_template_known` fails with the reason `tax_template_unknown` (the tax case), `tax_rate_unknown` (the rate) or `item_tax_template_unknown` (the rate, where the company carries its rates in item tax templates): the document is held with the reason that names what is missing, never booked with a tax of nil, and a person makes the template and has the document evaluated again. A wrong template is never chosen. The check protects the books: not even a person's confirmation makes the draft. On ERPNext's German set-up the cases domestic, intra-community acquisition and § 13b UStG are identified on SKR03, SKR04 and "Standard with numbers", the two services and the domestic reverse charge by the same template, because the standard templates post them identically.
+
+**The tax rows.** Where the company carries its rates in item tax templates, the rows of the template stand as the company made them (rate 0, `On Net Total`) and each item gets the item tax template of its rate (`item_tax_template`; the document template is not enough). Where the rates lie on the rows, a document at one rate gets the row of the template at that rate (`On Net Total`) and ERPNext works out its tax; a document at several rates gets one row per rate at the tax the document prints for it (`Actual`), because one template cannot give lines different rates, and the check `documents.tax_rates_known` makes such a draft a proposal (`tax_taken_as_printed`). The items of a rate must add up to what the document taxes at it (`vat_breakdown_differs` blocks the invoice otherwise). For a credit note the amounts are negative.
+
+**The rate of a reverse charge.** A reverse charge prints the rate 0, but the company owes the German rate, 19 % or the reduced 7 %, and ERPNext takes it from the item tax template of each line. So each line gets the item tax template of its German rate, never of the rate printed (`reverse_charge.py`, the fact `tax_line_rates`):
+
+| Where the rate comes from | When | The draft |
+|---|---|---|
+| the supplier's history (`history`) | every earlier line of the supplier on the same account, under a template of the same tax case, was booked with an item tax template of one rate | may be automatic |
+| the reading (`reading`) | the reading gives the line a rate other than 0 | a proposal |
+| the standard rate (`standard`) | nothing gives a rate | a proposal at 19 % |
+
+A proposal fails the check `documents.tax_rates_known` with the reason `reverse_charge_rate_proposed`, which names each line and its rate and says that the reduced rate may apply: a person confirms the rate or corrects the item tax template in the draft. Where the rates lie on the rows, the template's rows at the one rate of the lines add and deduct the tax; lines at different rates cannot share them and hold the invoice (`reverse_charge_rates_mixed`). A reverse charge adds and deducts the same tax, so its totals are what the document prints whatever the tax is: the check `documents.reverse_charge_posts` therefore reads the rows ERPNext works out and protects the books where the input tax added and the tax owed deducted are not the same amount above 0 (`reverse_charge_not_posted`).
+
+### The VAT category
+
+The VAT category the document prints (`vat_breakdown.category`, and the categories of the lines where the breakdown names none) decides what the seat of the issuer leaves open (`fixed_rules.py`):
+
+| Category | Issuer in Germany | Issuer in the EU | Issuer in a third country |
+|---|---|---|---|
+| standard (S, L, M) | domestic or no tax | domestic VAT of a foreign issuer: as by the seat | as by the seat |
+| zero (Z), exempt (E) | domestic or no tax | as by the seat | service, reverse charge (`third_country_rc`) |
+| reverse charge (AE), or the printed wording of § 13b UStG | domestic reverse charge (`domestic_rc`), fixed; held where the document also charges VAT (`vat_categories_mixed`) | as by the seat (`eu_goods` or `eu_service_rc`) | service, reverse charge (`third_country_rc`) |
+| intra-community supply (K) | held (`vat_category_contradicts_seat`) | as by the seat (`eu_goods` or `eu_service_rc`) | held (`vat_category_contradicts_seat`) |
+| export (G) | held (`vat_category_contradicts_seat`) | held (`vat_category_contradicts_seat`) | held: the company imports the goods and owes the import turnover tax to customs, which is not on the supplier's invoice (`third_country_goods_import_vat`) |
+| not subject (O) | domestic or no tax | as by the seat | service, reverse charge (`third_country_rc`) |
+
+"As by the seat" is the rule of the seat without a category: an issuer in the EU that prints no VAT leaves the model to tell goods (`eu_goods`) from a service (`eu_service_rc`); one that prints German VAT is held where the model answers goods. The domestic reverse charge is never offered to the model: only the rules fix it.
 
 ### Time and the cross-check
 
@@ -321,14 +355,14 @@ The three actions (`actions.py` declares them, `plans.py` makes their previews w
 **`documents.draft_invoice`** makes a Purchase Invoice with the docstatus 0 and nothing else:
 
 - the supplier the master data name (a supplier is never made or changed), the supplier's number and date, the currency, the posting date by the rule (the parameter *Post on the day the document arrived*; the date of the document otherwise), the due date the document gives (the posting date otherwise) and its payment terms in the remarks;
-- one item per line, with its account, and what the line prints kept apart: the list price (`price_list_rate`), the discount per unit (`discount_amount`) and the net price (`rate`), never an allowance folded into an amount. Where quantity, price and discount do not come to exactly the net amount at the precision of a rate, the line is one piece at its net amount and its description says what was printed. A charge on a line is named in its description. A discount of the whole document is the discount of the invoice (applied on the net total); a charge of the whole document, and a discount on a credit note, are not taken over and keep the invoice from being made;
+- one item per line, with its account, and what the line prints kept apart: the list price (`price_list_rate`), the discount per unit (`discount_amount`) and the net price (`rate`), never an allowance folded into an amount. Where quantity, price and discount do not come to exactly the net amount at the precision of a rate, the line is one piece at its net amount and its description says what was printed. A charge on a line is named in its description. A discount of the whole document is the discount of the invoice (applied on the net total), which ERPNext spreads over every item in proportion to its net amount; a discount of a document whose lines have several rates belongs to one rate on an e-invoice and is not taken over (`document_discount_several_rates`), nor are a charge of the whole document and a discount on a credit note, which keep the invoice from being made;
 - the tax rows of the tax case ([The tax template](#the-tax-template)), one per tax rate of the document, so that a document with several rates reproduces its breakdown;
 - a credit note is a return: its quantities are negative, the sign comes from the type of the document and never from what is printed;
 - a document settled without lines has one item per tax rate and account and the remark "The lines of the document were not taken over: one line per tax rate.";
 - the original files of the bundle are attached to the invoice (they leave the intake as attached files) and the record of the document as `document-record.json`;
 - the field `automation_decision` is set to the decision ([below](#the-field-on-the-purchase-invoice)).
 
-ERPNext must work out exactly the totals the document prints: the net total, the tax and the gross total. The preview works them out beforehand (`expected`, the net of the items less the discount and the tax of the rows, each rounded to the cent) and the check `documents.totals_reproduce` fails with both amounts where they differ; after the draft is made the totals ERPNext worked out are read back, and where they differ the draft is not made and the reason names both amounts. No rounding line is ever made. The draft is submitted only in the mode Automatic, when every check passed (the draft mechanism of [the engine](engine.md#draft-actions)).
+ERPNext must work out exactly the totals the document prints: the net total, the tax and the gross total. When the chain concludes, the invoice of the decision is made without being saved and ERPNext computes it (`actions_site.erpnext_values`, the fact `tax_computed`); the preview holds what ERPNext worked out: the totals (`expected`), the tax of each rate (`tax_by_rate`) and the tax of each account (`tax_posted`), or what ERPNext said where it could not. The check `documents.totals_reproduce` fails with both amounts where they differ from what the document prints, also for the tax of a rate; after the draft is made the totals ERPNext worked out are read back again, and where they differ the draft is not made and the reason names both amounts. No rounding line is ever made. The draft is submitted only in the mode Automatic, when every check passed (the draft mechanism of [the engine](engine.md#draft-actions)).
 
 **`documents.attach_to_invoice`** attaches a document seen before (the copy of an invoice, the same invoice in another form, the receipt of a refund that prints the number of its credit note) to the invoice that exists, with the record of the document, instead of booking it. A credit note of the tax alone that names the invoice before it is attached to that invoice (the invoice of the same supplier with that number) and a comment says that its tax case is reverse charge by the seat of the issuer: a proposal at the invoice, never a change of it. The action changes no invoice, and an invoice that is booked least of all. Undoing it gives the files back, where the invoice lets them go.
 
@@ -336,7 +370,7 @@ ERPNext must work out exactly the totals the document prints: the net total, the
 
 **`documents.file_away`** moves what is no invoice (a proforma invoice, an order confirmation, a reminder, anything else) to the folder Attachments with a comment that names the reason, and books nothing. Undoing it moves the files back.
 
-Parameters of `documents.draft_invoice`: *Post on the day the document arrived*, *Only propose* (the rule never acts on its own, whatever its mode), *Rate of the reverse charge* (19 if empty) and *Unit of measure* (Nos if empty).
+Parameters of `documents.draft_invoice`: *Post on the day the document arrived*, *Only propose* (the rule never acts on its own, whatever its mode) and *Unit of measure* (Nos if empty). The German rate of a reverse charge is no parameter: it comes from the supplier's history, else it is proposed ([The tax template](#the-tax-template)).
 
 ## Checks
 
@@ -354,7 +388,9 @@ Every check has a reason a person can act on, and a check whose input is missing
 | `documents.currency_is_company_currency` | `currency_differs` | books |
 | `documents.bundle_not_held` (all three actions) | `bundle_held` (with the code of the hold) | books |
 | `documents.attach_target_known` (attach) | `attach_target_missing` | books |
-| `documents.tax_template_known` | `tax_template_unknown` (the tax case), `tax_rate_unknown` (the rate) | only automation |
+| `documents.tax_template_known` | `tax_template_unknown` (the tax case), `tax_rate_unknown` (the rate), `item_tax_template_unknown` (the rate), `reverse_charge_rates_mixed` (the rates) | books |
+| `documents.reverse_charge_posts` | `reverse_charge_not_posted` (the input tax and the tax owed ERPNext works out) | books |
+| `documents.tax_rates_known` | `reverse_charge_rate_proposed` (each line and its rate), `tax_taken_as_printed` (the rates) | only automation |
 | `documents.automatic_allowed` | `proposal_only_rule` | only automation |
 
 The period is closed through the later of the day frozen in the accounts settings and the end of the latest submitted period closing voucher of the company. A document in a foreign currency is held in this package. The reason codes are part of the public contract.

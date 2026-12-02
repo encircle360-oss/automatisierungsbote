@@ -22,7 +22,7 @@ What the site gives the chain is `Reads`, so that everything here runs without a
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -40,7 +40,9 @@ from automatisierungsbote.packs.documents import (
 	history,
 	intake,
 	line_accounts,
+	plans,
 	record,
+	reverse_charge,
 	schema,
 	site_values,
 	supplier,
@@ -77,6 +79,12 @@ _MATCHES = tuple(
 	(reason.value, reason.value.replace("_", " ").capitalize()) for reason in supplier.MatchReason
 )
 _ASSIGNMENTS = ((line_accounts.State.ASSIGNED.value, "Assigned"), (line_accounts.State.HELD.value, "Held"))
+TEMPLATE_SOURCES = (
+	(site_values.TAX_RULE, "The Tax Rule of ERPNext for the supplier"),
+	(site_values.SUPPLIER, "The template the supplier's last invoice was booked with"),
+	(site_values.ONLY, "The one way the company posts the tax case"),
+	(site_values.RATES, "The template with a row for every rate the document prints"),
+)
 
 STAGE_FACTS = (
 	Fact("document_route", FactType.CODE, "What becomes of the document", choices=ROUTES),
@@ -100,6 +108,18 @@ STAGE_FACTS = (
 	Fact("tax_template_rows", FactType.TEXT, "The rows of the tax template of the tax case"),
 	Fact("tax_item_templates", FactType.TEXT, "The item tax template of each rate of the tax template"),
 	Fact("tax_template_missing", FactType.CODE, "The tax case no tax template was identified for"),
+	Fact(
+		"tax_template_source",
+		FactType.CODE,
+		"Where the tax template of the tax case comes from",
+		choices=TEMPLATE_SOURCES,
+	),
+	Fact("tax_computed", FactType.TEXT, "What ERPNext works out for the invoice of the document"),
+	Fact(
+		"tax_line_rates",
+		FactType.TEXT,
+		"The German rate of each line of a reverse charge and where it comes from",
+	),
 	Fact("assignment_state", FactType.CODE, "Whether the lines are assigned or held", choices=_ASSIGNMENTS),
 	Fact("assignment_reason", FactType.CODE, "Why the lines are held"),
 )
@@ -146,6 +166,12 @@ class Reads(Protocol):
 	def item_tax_templates(self, company: str) -> Sequence[site_values.ItemTaxTemplate]: ...
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]: ...
+
+	def tax_rule_template(self, company: str, supplier_name: str, day: date) -> str | None:
+		"""The purchase tax template ERPNext's Tax Rules give the supplier on the day, or None."""
+
+	def compute_invoice(self, preview: Mapping[str, object]) -> Mapping[str, object]:
+		"""What ERPNext works out for the invoice of a preview (`plans.worked_out` reads it), or `{"error": ...}`."""
 
 
 MOVED = "company_moved"
@@ -286,7 +312,10 @@ class _State:
 	context: line_accounts.Context
 	routed: Routed
 	identified: site_values.Identified
+	reads: Reads
 	item_templates: Sequence[site_values.ItemTaxTemplate] = ()
+	templates: Sequence[site_values.TaxTemplate] = ()
+	facts: Mapping[str, object] = field(default_factory=dict)
 
 
 def _bundle_files(facts: Mapping[str, object]) -> list[dict[str, object]]:
@@ -360,11 +389,18 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	context = line_accounts.Context()
 	identified = site_values.Identified({}, ())
 	items: Sequence[site_values.ItemTaxTemplate] = ()
+	templates: Sequence[site_values.TaxTemplate] = ()
 	ask = routed.route is Route.BOOK
 	if ask:
 		lines = reads.supplier_lines(match.supplier, company) if match.supplier else ()
-		identified = site_values.identify(reads.tax_templates(company), _last_templates(lines, structure))
 		items = reads.item_tax_templates(company)
+		templates = site_values.with_item_rates(reads.tax_templates(company), items)
+		identified = site_values.identify(
+			templates,
+			_last_templates(lines, structure),
+			_rule(reads, company, match.supplier, structure),
+			_printed_rates(structure),
+		)
 		context = line_accounts.Context(
 			chart=reads.chart(company),
 			supplier_lines=lines,
@@ -373,15 +409,39 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 			supplier=match.supplier,
 		)
 		made |= line_accounts.request_facts(prepared, context)
-	return Stage(made, _State(result, prepared, context, routed, identified, items), ask)
+	state = _State(result, prepared, context, routed, identified, reads, items, templates, {**facts, **made})
+	return Stage(made, state, ask)
+
+
+def _issued(structure: Mapping[str, object] | None) -> date | None:
+	try:
+		return date.fromisoformat(str((structure or {}).get("document", {}).get("issue_date")))  # type: ignore[union-attr]
+	except ValueError:
+		return None
+
+
+def _rule(
+	reads: Reads, company: str, supplier_name: str | None, structure: Mapping[str, object] | None
+) -> str | None:
+	"""The template ERPNext's Tax Rules give the supplier on the day of the document; none for an unknown supplier."""
+	day = _issued(structure)
+	return reads.tax_rule_template(company, supplier_name, day) if supplier_name and day else None
+
+
+def _printed_rates(structure: Mapping[str, object] | None) -> frozenset[Decimal]:
+	"""The rates other than 0 the VAT breakdown of the document prints."""
+	rates = (
+		fixed_rules.decimal_or_none(entry.get("rate"))
+		for entry in (structure or {}).get("vat_breakdown") or ()  # type: ignore[union-attr]
+	)
+	return frozenset(rate for rate in rates if rate is not None and rate > 0)
 
 
 def _last_templates(lines: Sequence[HistoryLine], structure: Mapping[str, object] | None) -> set[str]:
 	"""The tax template the supplier's latest earlier lines were booked with: a template is taken from among equivalent
 	ones when the supplier used it last, so that the same case compares as the same."""
-	try:
-		before = date.fromisoformat(str((structure or {}).get("document", {}).get("issue_date")))  # type: ignore[union-attr]
-	except ValueError:
+	before = _issued(structure)
+	if before is None:
 		return set()
 	latest = history.latest_tax_case(lines, before)
 	return {latest} if latest else set()
@@ -402,7 +462,7 @@ def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str)
 	case = assignment.tax_case
 	template = state.identified.templates.get(case) if case else None
 	missing = case if case in site_values.NEEDS_TEMPLATE and template is None else None
-	return found | {
+	concluded = found | {
 		"assignment_state": assignment.state.value,
 		"assignment_reason": assignment.reasons[0].code if assignment.reasons else None,
 		"tax_case": assignment.tax_case,
@@ -410,8 +470,36 @@ def conclude(state: _State, answer: Mapping[str, object] | None, answer_as: str)
 		"tax_template_rows": _rows_json(template) if template else None,
 		"tax_item_templates": _item_templates_json(template, state.item_templates) if template else None,
 		"tax_template_missing": missing,
+		"tax_template_source": state.identified.sources.get(case) if template and case else None,
+		"tax_line_rates": _line_rates(state, assignment, case),
 		"booked_lines": lines_json(assignment) if assignment.lines else None,
 	}
+	return concluded | _computed(state, concluded)
+
+
+def _line_rates(state: _State, assignment: line_accounts.Assignment, case: str | None) -> str | None:
+	"""The German rate of each line of a reverse charge (`reverse_charge.line_rates`); None for any other case."""
+	if case not in plans.REVERSE_CHARGE:
+		return None
+	templates = {
+		template.name: template
+		for template in state.templates
+		if case in site_values.CASES_OF.get(site_values.kind_of(template) or "", ())
+	}
+	before = _issued(state.result.structure)
+	rates = reverse_charge.line_rates(
+		assignment.lines, state.context.supplier_lines, before, templates, state.item_templates
+	)
+	return _dump(rates)
+
+
+def _computed(state: _State, concluded: Mapping[str, object]) -> dict[str, object]:
+	"""What ERPNext works out for the invoice the decision drafts (`Reads.compute_invoice`): the invoice of the facts
+	as the action would make it with its default parameters, which change no tax; none where it cannot be made."""
+	plan = plans.invoice({**state.facts, **concluded}, {})
+	if plan["blockers"] or plan["tax_problem"]:
+		return {"tax_computed": None}
+	return {"tax_computed": _dump(plain(state.reads.compute_invoice(plan)))}
 
 
 def _item_templates_json(

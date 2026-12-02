@@ -281,13 +281,24 @@ class TaxesEndToEndTest(TestCase):
 				],
 			}
 		)
+		from automatisierungsbote.tests import documents_taxes as taxes
+
 		text = json.dumps(schema.complete(two_rates()))
-		evaluated, _script = evaluate(value=two_rates(), answers=[text, text, two])
+		localised = Reads(
+			templates=taxes.LOCALISED, item_templates=taxes.item_templates(taxes.LOCALISED), lines=NINETEEN
+		)
+		evaluated, _script = evaluate(localised, value=two_rates(), answers=[text, text, two])
 		decision = evaluated.decision
 		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
-		self.assertEqual({row["tax_amount"] for row in decision.preview["tax_rows"]}, {"19.00", "3.50"})
+		self.assertEqual([item["item_tax_template"] for item in decision.preview["items"]], ["19 %", "7 %"])
 		self.assertEqual(decision.preview["expected"], decision.preview["totals"])
 		self.assertTrue(all(check.passed for check in decision.checks))
+		on_rows, _script = evaluate(value=two_rates(), answers=[text, text, two])
+		failed = [check.check for check in on_rows.decision.checks if not check.passed]
+		self.assertEqual(failed, ["documents.tax_rates_known"])
+		self.assertEqual(
+			{row["tax_amount"] for row in on_rows.decision.preview["tax_rows"]}, {"19.00", "3.50"}
+		)
 
 	def test_a_company_without_a_template_for_the_case_gets_a_proposal_that_names_it(self):
 		evaluated, _script = evaluate(Reads(templates=(), lines=NINETEEN))
