@@ -37,6 +37,7 @@ from automatisierungsbote.packs.documents.structure_templates import (
 	BankAccount,
 	CompanyMasterData,
 	Entity,
+	Place,
 )
 
 ON_NET_TOTAL = "On Net Total"
@@ -287,10 +288,13 @@ def chart_account(row: Mapping[str, object]) -> ChartAccount:
 
 
 def entity(
-	row: Mapping[str, object], addresses: Sequence[str] = (), accounts: Sequence[BankAccount] = ()
+	row: Mapping[str, object],
+	addresses: Sequence[str] = (),
+	accounts: Sequence[BankAccount] = (),
+	places: Sequence[Place] = (),
 ) -> Entity:
 	"""A company as the master data hold it, from the fields `company_name`, `tax_id`, `email`, `phone_no` and
-	`website`."""
+	`website`, with its addresses as lines and as places."""
 	return Entity(
 		str(row.get("company_name") or row.get("name") or ""),
 		vat_id=str(row.get("tax_id") or ""),
@@ -299,6 +303,7 @@ def entity(
 		website=str(row.get("website") or ""),
 		addresses=tuple(addresses),
 		bank_accounts=tuple(accounts),
+		places=tuple(places),
 	)
 
 

@@ -21,7 +21,7 @@ from automatisierungsbote.packs.documents import (
 )
 from automatisierungsbote.packs.documents.chain import Route
 from automatisierungsbote.packs.documents.history import NO_TAX
-from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData, Entity
+from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData, Entity, Place
 from automatisierungsbote.packs.documents.supplier import SupplierRecord
 from automatisierungsbote.tests import documents_data as data
 from automatisierungsbote.tests import documents_taxes as taxes
@@ -425,6 +425,53 @@ class MasterKindTest(TestCase):
 		self.assertEqual(self.kind({}, "not_printed"), "not_printed")
 		self.assertEqual(self.kind({"name": "Example Other Ltd"}), "neither")
 		self.assertEqual(self.kind({"name": "Example Trading GmbH"}, master=None), "neither")
+
+	def test_the_company_name_with_an_addition_at_an_address_of_the_company_is_the_company(self):
+		master = CompanyMasterData(
+			Entity(
+				COMPANY,
+				addresses=("Example Street 1, 12345 Example Town",),
+				places=(Place("Example Straße 1", "12345"),),
+			),
+			(Entity("Example Trading Holding GmbH"),),
+		)
+		named = "Example Trading GmbH (Ansprechpartner: Erika Example)"
+		at = {"street": "example str. 1", "postcode": "12345"}
+		self.assertEqual(self.kind({"name": named, **at}, master=master), "company")
+		self.assertEqual(self.kind({"name": named, **at, "postcode": "54321"}, master=master), "neither")
+		self.assertEqual(
+			self.kind({"name": named, "street": "Other Road 2", "postcode": "12345"}, master=master),
+			"neither",
+		)
+		self.assertEqual(self.kind({"name": named}, master=master), "neither")
+		self.assertEqual(self.kind({"name": "Erika Example", **at}, "person", master), "person")
+		self.assertEqual(self.kind({"name": "Example Tradingpost", **at}, master=master), "neither")
+
+	def test_only_an_addition_in_brackets_is_taken_for_the_company_and_another_name_that_begins_like_it_is_not(
+		self,
+	):
+		master = CompanyMasterData(Entity(COMPANY, places=(Place("Example Street 1", "12345"),)))
+		at = {"street": "Example Street 1", "postcode": "12345"}
+		self.assertEqual(self.kind({"name": "Example Trading Holding GmbH", **at}, master=master), "neither")
+		self.assertEqual(self.kind({"name": "Example Trading GmbH, Finance", **at}, master=master), "neither")
+		self.assertEqual(
+			self.kind({"name": "Example Trading GmbH [Finance]", **at}, master=master), "company"
+		)
+
+	def test_a_name_with_an_addition_that_begins_with_another_entity_of_the_group_is_not_the_company(self):
+		master = CompanyMasterData(
+			Entity(COMPANY, places=(Place("Example Street 1", "12345"),)),
+			(Entity("Example Trading Holding GmbH"),),
+		)
+		buyer = {
+			"name": "Example Trading Holding GmbH (c/o Finance)",
+			"street": "Example Street 1",
+			"postcode": "12345",
+		}
+		self.assertEqual(self.kind(buyer, master=master), "neither")
+		self.assertEqual(
+			self.kind({**buyer, "name": "Example Trading Holding GmbH"}, master=master), "other_group_entity"
+		)
 
 	def test_a_reading_without_a_buyer_or_an_addressee_is_no_company(self):
 		self.assertEqual(chain.master_kind({}, MASTER), "neither")

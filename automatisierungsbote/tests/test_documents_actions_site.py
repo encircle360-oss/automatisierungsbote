@@ -374,6 +374,41 @@ class DocumentsActions:
 			("150.00", "22.50", "172.50", {"19": "19.00", "7": "3.50"}),
 		)
 
+	def test_a_gross_amount_with_the_tax_included_gives_the_tax_the_document_prints(self):
+		item_templates = localised_company()
+		file = make_file()
+		rows = [
+			{
+				"account_head": row.account_head,
+				"description": row.description,
+				"cost_center": None,
+				"add_deduct_tax": "Add",
+				"category": "Total",
+				"charge_type": "On Net Total",
+				"rate": "0",
+				"included_in_print_rate": 1,
+			}
+			for row in frappe.get_doc("Purchase Taxes and Charges Template", LOCALISED_TEMPLATE).taxes
+		]
+		preview = self.preview(file)
+		for gross, net, tax in (("38.99", "32.76", "6.23"), ("9.99", "8.39", "1.60")):
+			with self.subTest(gross=gross):
+				plan = {
+					**preview["items"][0],
+					"price_list_rate": None,
+					"rate": gross,
+					"amount": gross,
+					"net_amount": net,
+					"item_tax_template": item_templates["19"],
+				}
+				found = actions_site.erpnext_values(
+					preview | {"tax_template": LOCALISED_TEMPLATE, "tax_rows": rows, "items": [plan]}
+				)
+				self.assertEqual(
+					(found["net"], found["vat"], found["gross"], found["by_rate"]),
+					(net, tax, gross, {"19": tax}),
+				)
+
 	def test_a_row_of_a_fixed_amount_counts_for_the_rate_it_stands_for(self):
 		file = make_file()
 		rows = [

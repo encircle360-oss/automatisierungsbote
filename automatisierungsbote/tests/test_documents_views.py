@@ -105,6 +105,14 @@ class InvoiceViewTest(TestCase):
 		self.assertEqual((read(tax.debit), read(tax.credit)), ("", "19.00 EUR"))
 		self.assertEqual((read(payable.debit), read(payable.credit)), ("119.00 EUR", ""))
 
+	def test_an_item_whose_tax_is_included_shows_the_net_amount_on_its_account(self):
+		preview = {
+			"items": [{"amount": "38.99", "net_amount": "32.76", "expense_account": "4930"}],
+			"currency": "EUR",
+		}
+		(item,) = views.describe_invoice(preview).voucher.lines
+		self.assertEqual(read(item.debit), "32.76 EUR")
+
 	def test_a_reverse_charge_shows_the_tax_it_adds_and_the_tax_it_deducts(self):
 		value = without_tax()
 		found, _ = made(value)

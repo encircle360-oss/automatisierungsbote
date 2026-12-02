@@ -103,6 +103,7 @@ BLOCKERS = {
 	plans.RETURN_DISCOUNT: "a discount of the whole document is not taken over on a credit note",
 	plans.DISCOUNT_SEVERAL_RATES: "a discount of the whole document over several tax rates is not taken over",
 	plans.VAT_BREAKDOWN: "the items of a tax rate do not add up to what the document taxes at it",
+	plans.LINE_AMOUNT_MISSING: "a line prints neither a net amount nor a net price",
 }
 ROUTE_TERMS = dict(chain.ROUTES)
 TYPE_TERMS = {
@@ -357,7 +358,8 @@ def _item_templates_by_rate(preview: Mapping[str, Any]) -> dict[str, str]:
 
 
 def _item_line(item: Mapping[str, Any], currency: object, supplier: str | None) -> Line:
-	amount = _amount(item.get("amount"))
+	"""The line of an item: its account gets the net amount, also where the item carries the gross amount."""
+	amount = _amount(item.get("net_amount") if item.get("net_amount") is not None else item.get("amount"))
 	shown = Money(abs(amount), _text(currency)) if amount is not None else None
 	debit = amount is None or amount >= 0
 	account = _text(item.get("expense_account"))

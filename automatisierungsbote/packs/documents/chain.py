@@ -21,6 +21,7 @@ decision are the whole input of its action.
 What the site gives the chain is `Reads`, so that everything here runs without a site."""
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -203,10 +204,41 @@ def addressee_company(
 	return (hits[0], ()) if len(hits) == 1 else (None, hits)
 
 
+def _street(value: object) -> str:
+	"""A street as it compares: without case and blanks, with "straße", "strasse" and "str." alike."""
+	text = "".join(str(value or "").casefold().replace("ß", "ss").split())
+	return text.replace("strasse", "str").replace("str.", "str")
+
+
+def _postcode(value: object) -> str:
+	return "".join(str(value or "").casefold().split())
+
+
+BRACKETED = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
+"""An addition to a name in round or square brackets, such as the person to contact."""
+
+
+def _company_with_addition(name: object, buyer: Mapping[str, object], master: CompanyMasterData) -> bool:
+	"""Whether the buyer is the company named with an addition in brackets, such as the person to contact: without
+	what is in brackets the buyer's name is the company's, and the street and postcode of the buyer are those of an
+	address of the company."""
+	if not isinstance(name, str) or not BRACKETED.search(name):
+		return False
+	own = supplier.normalise_name(master.company.name)
+	if not own or supplier.normalise_name(BRACKETED.sub(" ", name)) != own:
+		return False
+	street, postcode = _street(buyer.get("street")), _postcode(buyer.get("postcode"))
+	return bool(street and postcode) and any(
+		_street(place.street) == street and _postcode(place.postcode) == postcode
+		for place in master.company.places
+	)
+
+
 def master_kind(structure: Mapping[str, object], master: CompanyMasterData | None) -> str:
 	"""What the master data say the addressee is: `company` when the buyer printed is the company (by its VAT ID or its
-	name, legal form aside), `other_group_entity` when it is another entity of the group, the kind the reading gives
-	for a person or no addressee, and `neither` otherwise and without master data."""
+	name, legal form aside, or by its name with an addition in brackets at one of its addresses), `other_group_entity` when it is
+	another entity of the group, the kind the reading gives for a person or no addressee, and `neither` otherwise and
+	without master data."""
 	buyer = structure.get("buyer")
 	buyer = buyer if isinstance(buyer, Mapping) else {}
 	name = supplier.normalise_name(buyer.get("name"))
@@ -223,6 +255,8 @@ def master_kind(structure: Mapping[str, object], master: CompanyMasterData | Non
 			return fixed_rules.COMPANY
 		if any(same(entity) for entity in master.group):
 			return "other_group_entity"
+		if _company_with_addition(buyer.get("name"), buyer, master):
+			return fixed_rules.COMPANY
 	addressee = structure.get("addressee")
 	kind = addressee.get("kind") if isinstance(addressee, Mapping) else None
 	return kind if kind in ("person", "not_printed") else NEITHER
