@@ -267,6 +267,104 @@ class TestGross(TestCase):
 		self.assertEqual(run(reading).result("due_eq_gross_minus_prepaid").status, Status.NOT_CHECKABLE)
 
 
+def without_vat(**totals: str) -> dict:
+	"""A receipt over 120.00 that prints no VAT: no VAT total, no VAT row and lines without a rate, and the totals
+	given."""
+	reading = changed(
+		totals={"total_gross": "120.00", **totals},
+		vat_breakdown=[],
+		lines=[{"position": "1", "quantity": "1", "unit_net_price": "120.00", "line_net_amount": "120.00"}],
+	)
+	reading["payment"]["debited_iban"] = ""
+	return reading
+
+
+class TestNoVatPrinted(TestCase):
+	def test_a_gross_total_alone_is_usable(self):
+		checked = run(without_vat())
+		self.assertEqual(checked.result("net_plus_vat_eq_gross").status, Status.OK)
+		self.assertTrue(checked.usable)
+		self.assertTrue(checks.prints_no_vat(without_vat()))
+
+	def test_a_net_total_equal_to_the_gross_total_is_usable(self):
+		for totals in ({"total_net": "120.00"}, {"total_net": "-120.00", "total_gross": "120.00"}):
+			with self.subTest(totals=totals):
+				self.assertTrue(run(without_vat(**totals)).usable)
+
+	def test_a_vat_total_of_zero_without_a_net_total_is_usable(self):
+		self.assertTrue(run(without_vat(total_vat="0.00")).usable)
+		self.assertTrue(checks.prints_no_vat(without_vat(total_vat="0.00")))
+
+	def test_a_row_at_the_rate_zero_without_tax_prints_no_vat(self):
+		row = {"category": "", "rate": "0", "taxable_amount": "120.00", "tax_amount": "0.00"}
+		reading = without_vat()
+		reading["vat_breakdown"] = [row]
+		self.assertTrue(checks.prints_no_vat(reading))
+		self.assertTrue(run(reading).usable)
+		reading["vat_breakdown"] = [dict(row, tax_amount="")]
+		self.assertTrue(run(reading).usable)
+
+	def test_a_net_total_that_differs_from_the_gross_total_cannot_be_compared(self):
+		reading = without_vat(total_net="100.00")
+		reading["lines"][0].update(unit_net_price="100.00", line_net_amount="100.00")
+		checked = run(reading)
+		self.assertEqual(checked.result("net_plus_vat_eq_gross").status, Status.NOT_CHECKABLE)
+		self.assertFalse(checked.usable)
+		self.assertEqual(checked.blocking, ("not_checkable.net_plus_vat_eq_gross",))
+
+	def test_bases_of_rows_that_differ_from_the_gross_total_cannot_be_compared(self):
+		reading = without_vat()
+		reading["vat_breakdown"] = [{"rate": "0", "taxable_amount": "100.00", "tax_amount": "0.00"}]
+		self.assertFalse(run(reading).usable)
+
+	def test_a_vat_total_of_zero_and_a_different_net_total_fail_as_before(self):
+		result = run(without_vat(total_net="100.00", total_vat="0.00")).result("net_plus_vat_eq_gross")
+		self.assertEqual(result.status, Status.FAILED)
+
+	def test_a_document_that_prints_vat_anywhere_still_needs_its_totals(self):
+		taxed_row = {"rate": "19", "taxable_amount": "100.84", "tax_amount": "19.16"}
+		cases = {
+			"a vat total": without_vat(total_vat="19.16"),
+			"a row with a rate": changed(totals={"total_gross": "120.00"}, vat_breakdown=[{"rate": "19"}]),
+			"a row with tax": changed(totals={"total_gross": "120.00"}, vat_breakdown=[{"tax_amount": "1"}]),
+			"a taxed row": changed(totals={"total_gross": "120.00"}, vat_breakdown=[taxed_row]),
+			"a line with a rate": changed(totals={"total_gross": "120.00"}, vat_breakdown=[]),
+		}
+		for name, reading in cases.items():
+			with self.subTest(name):
+				self.assertFalse(checks.prints_no_vat(reading))
+				checked = run(reading)
+				self.assertEqual(checked.result("net_plus_vat_eq_gross").status, Status.NOT_CHECKABLE)
+				self.assertFalse(checked.usable)
+
+	def test_a_rate_or_a_vat_total_that_is_no_number_prints_vat(self):
+		self.assertFalse(checks.prints_no_vat(without_vat(total_vat="n/a")))
+		reading = without_vat()
+		reading["vat_breakdown"] = [{"rate": "x"}]
+		self.assertFalse(checks.prints_no_vat(reading))
+
+	def test_without_a_gross_total_nothing_can_be_compared(self):
+		reading = without_vat(total_gross="", total_net="120.00")
+		self.assertFalse(run(reading).usable)
+		self.assertFalse(run(without_vat(total_gross="")).usable)
+
+
+class TestBlocking(TestCase):
+	def test_a_usable_reading_has_nothing_that_blocks_it(self):
+		self.assertEqual(run(GOOD).blocking, ())
+
+	def test_the_failed_checks_block_a_reading(self):
+		checked = run(changed(totals__total_gross="180.00", totals__amount_due="130.00"))
+		self.assertEqual(checked.blocking, ("net_plus_vat_differs_from_gross",))
+
+	def test_totals_that_cannot_be_compared_are_named(self):
+		checked = run(changed(totals__total_gross="", totals__amount_due=""))
+		self.assertEqual(checked.blocking, ("not_checkable.net_plus_vat_eq_gross",))
+		self.assertTrue(is_name(checked.blocking[0]))
+		checked = run(changed(totals__total_gross="", totals__amount_due="", payment__due_date="1999"))
+		self.assertEqual(checked.blocking, ("date_not_iso", "not_checkable.net_plus_vat_eq_gross"))
+
+
 class TestIban(TestCase):
 	def test_a_known_iban_is_valid_with_or_without_blanks_and_in_any_case(self):
 		for iban in ("DE02120300000000202051", "de02 1203 0000 0000 2020 51", "GB82WEST12345698765432"):

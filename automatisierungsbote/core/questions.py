@@ -102,6 +102,9 @@ IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp")
 WHITESPACE = re.compile(r"\s+")
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 FENCED = re.compile(r"```(?:json)?[ \t]*\n(?P<body>.*)\n[ \t]*```", re.DOTALL)
+SURPLUS_CLOSING = re.compile(r"[\s}\]]*[}\]][\s}\]]*")
+"""What a tolerant reading drops after a complete JSON value: closing braces and brackets, and blanks."""
+SURPLUS_REPAIR = "surplus_closing"
 
 
 class InvalidQuestion(ValueError):
@@ -839,12 +842,29 @@ def _refuse_constant(name: str) -> object:
 	raise _NotJson(name)
 
 
-def _parse(text: str) -> object:
-	"""The JSON value of the whole text, with numbers as exact values; a fenced block around it is taken off."""
+def _body(text: str) -> str:
 	stripped = text.strip()
 	fenced = FENCED.fullmatch(stripped)
-	body = fenced["body"] if fenced else stripped
-	return json.loads(body, parse_float=Decimal, parse_constant=_refuse_constant, object_pairs_hook=_unique)
+	return fenced["body"] if fenced else stripped
+
+
+def _decoder() -> json.JSONDecoder:
+	return json.JSONDecoder(parse_float=Decimal, parse_constant=_refuse_constant, object_pairs_hook=_unique)
+
+
+def _parse(text: str) -> object:
+	"""The JSON value of the whole text, with numbers as exact values; a fenced block around it is taken off."""
+	return _decoder().decode(_body(text))
+
+
+def _parse_surplus(text: str) -> object:
+	"""The JSON value at the start of the text where only surplus closing braces or brackets follow it, as a model
+	sometimes writes one too many; anything else after the value is no JSON."""
+	body = _body(text)
+	value, end = _decoder().raw_decode(body)
+	if SURPLUS_CLOSING.fullmatch(body[end:]) is None:
+		raise _NotJson("more than a value")
+	return value
 
 
 def read_answer(question: Question, text: object, answer_as: str) -> Reading:
@@ -853,16 +873,23 @@ def read_answer(question: Question, text: object, answer_as: str) -> Reading:
 		return _invalid("answer_empty")
 	if len(text) > (RECORD_ANSWER_LIMIT if question.kind == QuestionKind.RECORD else ANSWER_LIMIT):
 		return _invalid("answer_too_long")
+	repairs: list[str] = []
 	try:
 		value = _parse(text)
 	except ValueError, RecursionError:
-		return _invalid("answer_not_json")
+		if not question.tolerant:
+			return _invalid("answer_not_json")
+		try:
+			value = _parse_surplus(text)
+		except ValueError, RecursionError:
+			return _invalid("answer_not_json")
+		repairs.append(SURPLUS_REPAIR)
 	if not isinstance(value, dict):
 		return _invalid("answer_not_an_object")
 	if question.kind in (QuestionKind.EXTRACTION, QuestionKind.RECORD):
 		try:
 			if question.kind == QuestionKind.RECORD:
-				return _read_record(question.fields, value, answer_as, question.tolerant)
+				return _read_record(question.fields, value, answer_as, question.tolerant, repairs)
 			return _read_fields(question.fields, value, answer_as)  # type: ignore[arg-type]
 		except CanonicalError:
 			return _invalid("answer_not_exact")
@@ -986,9 +1013,13 @@ class _Walk:
 
 
 def _read_record(
-	members: tuple[Member, ...], value: dict[str, object], answer_as: str, tolerant: bool
+	members: tuple[Member, ...],
+	value: dict[str, object],
+	answer_as: str,
+	tolerant: bool,
+	repairs: list[str] | None = None,
 ) -> Reading:
-	walk = _Walk(answer_as, tolerant)
+	walk = _Walk(answer_as, tolerant, repairs=list(repairs or ()))
 	read = _read_object(members, value, "", walk, False)
 	if isinstance(read, Reading):
 		return read

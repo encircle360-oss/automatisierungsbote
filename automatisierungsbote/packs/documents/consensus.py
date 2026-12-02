@@ -14,10 +14,13 @@ engine's, not a copy of it. Where the engine finds a contradiction, so does the 
 What the consensus adds is what a booking needs and a single question does not know:
 
 - A reading that fails its checks (`reading_checks`) is not usable. A reading that fails only the checks of its lines
-  is used without them.
+  is used without them. A reading of a document that prints no VAT gives the totals it does not print: the net total
+  is the gross total and the VAT total 0, which the consensus names among its `overrides` (`no_vat_printed`).
 - Rule A: at least one text reading and one reading of the page images are usable and none contradicts another in
   `CORE_FIELDS`. A money or identity value (`STRICT_FIELDS`) that only one kind of reading gives is not confirmed,
-  and a value a booking cannot do without (`REQUIRED_FIELDS`) that no reading gives is missing.
+  and a value a booking cannot do without (`REQUIRED_FIELDS`) that no reading gives is missing. An amount due or a
+  debited account that only one kind gives is left out instead (`DROPPABLE`), and VAT rows that only one kind gives
+  are taken where they reproduce the confirmed totals, each with an observation.
 - An e-invoice is the data where there is one. What the page says differently is an observation, not an error,
   unless the page readings agree with each other and contradict the e-invoice in the number, the date or the totals
   (`xml_differs_from_page`). A printed direct-debit statement wins over the payment code of the e-invoice.
@@ -42,7 +45,7 @@ from enum import StrEnum
 
 from automatisierungsbote.core.questions import QuestionKind
 from automatisierungsbote.core.readings import COMPARISONS, Given, Settlement, settle
-from automatisierungsbote.packs.documents import reading_checks, schema
+from automatisierungsbote.packs.documents import fixed_rules, reading_checks, schema
 from automatisierungsbote.packs.documents.reading_checks import Tolerances
 from automatisierungsbote.packs.documents.schema import Kind, Leaf, Many
 
@@ -95,6 +98,8 @@ CHARGE_IN_TOTALS = "charge_printed_in_totals"
 ACCOUNT_UNCONFIRMED = "account_unconfirmed"
 LINES_DROPPED = "reading_lines_dropped"
 EMBEDDED_UNUSABLE = "embedded_xml_unusable"
+VALUE_DROPPED = "unconfirmed_value_dropped"
+ROWS_FROM_ONE_KIND = "vat_rows_from_one_kind"
 OBSERVATIONS = (
 	PAGE_DIFFERS,
 	MEANS_FROM_STATEMENT,
@@ -102,12 +107,18 @@ OBSERVATIONS = (
 	ACCOUNT_UNCONFIRMED,
 	LINES_DROPPED,
 	EMBEDDED_UNUSABLE,
+	VALUE_DROPPED,
+	ROWS_FROM_ONE_KIND,
 )
 """What a consensus records without it being an error."""
 
 DIRECT_DEBIT = "direct_debit"
 EINVOICE, READINGS = "einvoice", "readings"
 STATEMENT = "printed_statement"
+NO_VAT_PRINTED = "no_vat_printed"
+"""Where a total of a document that prints no VAT comes from when it is not printed: the net total is the gross total
+and the VAT total is 0."""
+DERIVED_TOTALS = ("totals.total_net", "totals.total_vat")
 
 CORE_FIELDS = (
 	"document.type",
@@ -178,6 +189,18 @@ REQUIRED_FIELDS = (
 """Values at least one reading must give."""
 LISTS = ("vat_breakdown",)
 """Core lists: confirmed like a strict value."""
+DROPPABLE = ("totals.amount_due", "payment.debited_iban")
+"""Strict values nothing that is booked reads: one that only one kind of reading gives is left out of the settled
+document with the observation `unconfirmed_value_dropped` instead of holding it."""
+ROW_CHECKS = ("vat_sum_eq_total_vat", "vat_base_eq_total_net", "vat_base_x_rate")
+"""What VAT rows that only one kind of reading gives must reproduce of the totals both kinds give, to be taken."""
+DECIDING_CATEGORIES = (
+	fixed_rules.REVERSE_CHARGE_CATEGORY,
+	fixed_rules.INTRA_COMMUNITY_CATEGORY,
+	fixed_rules.EXPORT_CATEGORY,
+)
+"""The categories of a VAT row by which the fixed rules decide the tax case; such a row, like one with the wording of an
+exemption, is not taken from one kind of reading alone."""
 HOLD_FIELDS = (
 	"document.number",
 	"document.issue_date",
@@ -239,8 +262,9 @@ class Observation:
 
 @dataclass(frozen=True)
 class ReadingNote:
-	"""What became of a reading: whether it was usable, the codes of the core checks it failed, and whether it is
-	used without its lines because only they failed."""
+	"""What became of a reading: whether it was usable, why not (the codes of the core checks it failed, and
+	`not_checkable.net_plus_vat_eq_gross` where its totals could not be compared), and whether it is used without its
+	lines because only they failed."""
 
 	label: str
 	usable: bool
@@ -463,6 +487,7 @@ class _Read:
 	note: ReadingNote
 	further: int
 	lines: list[dict[str, str]]
+	derived: tuple[str, ...] = ()
 
 	@property
 	def usable(self) -> bool:
@@ -497,9 +522,34 @@ def _examine(label: str, given: Mapping[str, object], reference: date, tolerance
 	usable, dropped = checked.usable, False
 	if not usable and failed and set(failed) <= set(LINE_CHECKS):
 		usable, dropped, lines = True, True, []
-	codes = checked.codes if not usable else ()
+	codes = checked.blocking if not usable else ()
 	note = ReadingNote(label, usable, codes, dropped)
-	return _Read(label, kind_of(label), structure, canonical(structure), note, _further(structure), lines)
+	derived = _derive_totals(structure) if usable else ()
+	return _Read(
+		label, kind_of(label), structure, canonical(structure), note, _further(structure), lines, derived
+	)
+
+
+def _derive_totals(structure: dict[str, object]) -> tuple[str, ...]:
+	"""Fills the net total and the VAT total of a usable reading of a document that prints no VAT where the reading
+	does not print them, from its gross total; returns the paths it filled."""
+	if not reading_checks.prints_no_vat(structure):
+		return ()
+	totals = structure["totals"]
+	given = {"total_net": totals["total_gross"], "total_vat": "0.00"}  # type: ignore[index]
+	filled = [name for name in given if not totals[name].strip()]  # type: ignore[index]
+	for name in filled:
+		totals[name] = given[name]  # type: ignore[index]
+	return tuple(f"totals.{name}" for name in filled)
+
+
+def _derived_overrides(reads: Sequence[_Read]) -> dict[str, str]:
+	"""The totals no reading printed and every reading derived (`_derive_totals`)."""
+	return {
+		path: NO_VAT_PRINTED
+		for path in DERIVED_TOTALS
+		if reads and all(path in read.derived for read in reads)
+	}
 
 
 def _by_kind(reads: Sequence[_Read]) -> list[_Read]:
@@ -553,9 +603,12 @@ def _list_members(reads: Sequence[_Read], name: str) -> list[_Read]:
 	return [read for read in reads if read.canonical[name]]
 
 
-def _unconfirmed(reads: Sequence[_Read]) -> Reason | None:
-	"""A core value that is missing or given by too few readings, or None."""
+def _unconfirmed(reads: Sequence[_Read], allowed: frozenset[str] = frozenset()) -> Reason | None:
+	"""A core value that is missing or given by too few readings, or None; a value of `allowed` may be given by too
+	few."""
 	for path in (*STRICT_FIELDS, *PLAIN_FIELDS):
+		if path in allowed:
+			continue
 		paths = ALTERNATIVES.get(path, (path,))
 		members = [_members(reads, each) for each in paths]
 		strict = path in STRICT_FIELDS
@@ -567,9 +620,31 @@ def _unconfirmed(reads: Sequence[_Read]) -> Reason | None:
 			return Reason(CORE_FIELD_MISSING, path)
 	for name in LISTS:
 		members = _list_members(reads, name)
-		if members and not _confirmed(members, True):
+		if members and not _confirmed(members, True) and name not in allowed:
 			return Reason(CORE_FIELD_WEAK, name)
 	return None
+
+
+def _weak(reads: Sequence[_Read], path: str) -> bool:
+	"""Whether some readings give a strict value and not both kinds of reading."""
+	members = _members(reads, path)
+	return bool(members) and not _confirmed(members, True)
+
+
+def _rows_of_one_kind(
+	reads: Sequence[_Read], merged: Mapping[str, object], reference: date, tolerances: Tolerances
+) -> bool:
+	"""Whether only one kind of reading gives the VAT rows, and they may be taken: the rows add up to the VAT total and
+	the net total and are base times rate (`ROW_CHECKS`), and no row decides the tax case by its category or its
+	wording. The totals themselves must be confirmed by both kinds, which `_unconfirmed` asks before the rows."""
+	members = _list_members(reads, "vat_breakdown")
+	if not members or _confirmed(members, True):
+		return False
+	rows = merged["vat_breakdown"]
+	if any(row["category"] in DECIDING_CATEGORIES or row["exemption_reason"].strip() for row in rows):  # type: ignore[attr-defined]
+		return False
+	checked = reading_checks.check_reading(merged, reference, tolerances)
+	return all(checked.result(name).status == reading_checks.Status.OK for name in ROW_CHECKS)
 
 
 # ------------------------------------------------------------------------------------------------------ the rules
@@ -647,14 +722,14 @@ def _closing(
 			lines_reason = Reason(LINES_CHECKS_FAILED, ", ".join(checked.codes))
 		else:
 			return Consensus(
-				State.NOT_SETTLED, None, Reason(SETTLED_CHECKS_FAILED, ", ".join(checked.codes)), **extra
+				State.NOT_SETTLED, None, Reason(SETTLED_CHECKS_FAILED, ", ".join(checked.blocking)), **extra
 			)
 	bare = {**structure, "lines": []}
 	checked = reading_checks.check_reading(bare, reference, tolerances)
 	rate_lines = _rate_lines(bare)
 	if not checked.usable:
 		return Consensus(
-			State.NOT_SETTLED, None, Reason(SETTLED_CHECKS_FAILED, ", ".join(checked.codes)), **extra
+			State.NOT_SETTLED, None, Reason(SETTLED_CHECKS_FAILED, ", ".join(checked.blocking)), **extra
 		)
 	if not rate_lines:
 		return Consensus(State.NOT_SETTLED, None, Reason(NO_RATE_LINES, lines_reason.code), **extra)
@@ -829,13 +904,15 @@ def _from_einvoice(
 	_observations_against(data_read, usable, seen)
 	structure = copy.deepcopy(data_read.structure)
 	structure["lines"] = data_read.lines
-	overrides: dict[str, str] = {}
+	overrides = _derived_overrides([data_read])
 	_means(structure, usable, overrides, seen)
 	extra = {
 		"readings": notes,
 		"observations": tuple(_dedupe(seen)),
 		"data_source": EINVOICE,
-		"einvoice_fields": _filled(data_read.structure),
+		"einvoice_fields": tuple(
+			path for path in _filled(data_read.structure) if path not in data_read.derived
+		),
 		"overrides": overrides,
 	}
 	return _closing(
@@ -868,12 +945,20 @@ def _from_readings(
 	verdict = _verdict(usable, CORE_FIELDS)
 	if not verdict.settled:
 		return stopped(Reason(READINGS_DISAGREE, verdict.detail()))
-	weak = _unconfirmed(usable)
+	merged = structure_of(_merge([read.original() for read in usable]))
+	dropped = [path for path in DROPPABLE if _weak(usable, path)]
+	rows = _rows_of_one_kind(usable, merged, reference, tolerances)
+	weak = _unconfirmed(usable, frozenset(dropped) | ({"vat_breakdown"} if rows else frozenset()))
 	if weak is not None:
 		return stopped(weak)
-	merged = structure_of(_merge([read.original() for read in usable]))
+	for path in dropped:
+		section, name = path.split(".")
+		merged[section][name] = ""  # type: ignore[index]
+		seen.append(Observation(VALUE_DROPPED, path))
+	if rows:
+		seen.append(Observation(ROWS_FROM_ONE_KIND, "vat_breakdown"))
 	merged["payment"]["accounts"] = _confirmed_accounts(usable, seen)  # type: ignore[index]
-	overrides: dict[str, str] = {}
+	overrides = _derived_overrides(usable)
 	_means(merged, usable, overrides, seen)
 	lines, lines_reason = _settle_lines(usable, seen)
 	merged["lines"] = lines or []

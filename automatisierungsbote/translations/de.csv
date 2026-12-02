@@ -127,6 +127,7 @@ not set,nicht angegeben
 The parameters are not a JSON object whose numbers are exact; correct them as JSON.,Die Parameter sind kein JSON-Objekt mit exakten Zahlen; korrigieren Sie sie als JSON.
 {0}: {1} is not a number; write digits with at most one decimal point or comma.,{0}: {1} ist keine Zahl; schreiben Sie Ziffern mit höchstens einem Dezimalpunkt oder Dezimalkomma.
 {0}: {1} is neither on nor off.,{0}: {1} ist weder an noch aus.
+{reason}: {detail},{reason}: {detail}
 {0} is not a list of lines.,{0}: Das ist keine Liste von Zeilen.
 {0} is not a text.,{0}: Das ist kein Text.
 {0}: {1} is not one of the placeholders.,{0}: {1} ist keiner der Platzhalter.
