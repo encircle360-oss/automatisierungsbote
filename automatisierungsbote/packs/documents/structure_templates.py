@@ -230,6 +230,35 @@ def render_pages(facts: Facts) -> str:
 	return compose_pages(facts, _default(facts, "document_pages"))
 
 
+AGAIN_NOTE = "They are rendered at a lower resolution."
+"""What the second reading of the page images of a document without a text layer says of its images, after what the
+first says, so that its request is another one with the same rules in the same order."""
+
+
+def compose_pages_again(facts: Facts, request: Request) -> str:
+	"""The prompt of the second reading of the page images: the first one, with `AGAIN_NOTE` after what it says of
+	the images."""
+	head = request.content["document_pages"]
+	rules = _rules(request.guidance, request.content.get(COMPANY_FACT))
+	return f"{rules}\n\n{head} {AGAIN_NOTE} Fill what they show."
+
+
+def render_pages_again(facts: Facts) -> str:
+	"""The prompt of the second reading of the page images, with the default setup."""
+	return compose_pages_again(facts, _default(facts, "document_pages"))
+
+
+def has_text(facts: Facts, models: int) -> bool:
+	"""Whether the document has a text layer (`document_facts.page_facts` gives none for a scan or an image)."""
+	return facts.get("document_text") is not None
+
+
+def read_again(facts: Facts, models: int) -> bool:
+	"""Whether the page images are read a second time: a document without a text layer, of one model. With a second
+	model each model reads the pages once, and the two readings are the pair."""
+	return not has_text(facts, models) and models == 1
+
+
 def _master(facts: Facts) -> object:
 	return facts.get(COMPANY_FACT) or None
 
@@ -267,15 +296,17 @@ STRUCTURE_TEXT = PromptTemplate(
 )
 
 
-def page_images(load: Callable[[str], bytes]) -> Callable[[Facts], list[Image]]:
+def page_images(
+	load: Callable[[str], bytes], long_edge: int = pages.LONG_EDGE
+) -> Callable[[Facts], list[Image]]:
 	"""The images function of a template that reads the pages; `load(name)` returns the bytes of the file the fact
-	`document_file` names."""
+	`document_file` names, rendered at `long_edge` pixels."""
 
 	def images(facts: Facts) -> list[Image]:
 		name = facts.get("document_file")
 		if not isinstance(name, str) or not name:
 			raise ValueError("the file to read is named by the fact document_file")
-		rendered = pages.render(load(name))
+		rendered = pages.render(load(name), long_edge)
 		if not rendered.images:
 			raise ValueError(rendered.reason)
 		return [Image(number, pages.MEDIA_TYPE, data) for number, data in enumerate(rendered.images, 1)]
@@ -313,19 +344,28 @@ def einvoice_alone(facts: Facts) -> bool:
 def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptTemplate:
 	"""The one template of the pack that reads a document: a text reading and a reading of the page images of the same
 	question, which the engine asks of every model and settles on `consensus.ENGINE_FIELDS`; the consensus of the
-	pack (`consensus.py`) takes the rest from the stored readings. A file without a text layer has no text reading,
-	so it is not asked. `then` is the question that follows, the account of each line (`chain.py`)."""
+	pack (`consensus.py`) takes the rest from the stored readings. A file without a text layer (a scan, a photo) has no
+	text reading: it is read from its page images twice, by one model a second time at `pages.AGAIN_LONG_EDGE` with
+	`AGAIN_NOTE` (`pages_again`), by two models once each. `then` is the question that follows, the account of each
+	line (`chain.py`)."""
 	return PromptTemplate(
 		STRUCTURE_TEMPLATE,
 		STRUCTURE_VERSION,
 		("document_text", "document_file", "page_count", "page_total", COMPANY_FACT),
 		render_text,
 		answer=schema.record(),
-		required=("document_text", "document_file", "page_count"),
+		required=("document_file", "page_count"),
 		images=page_images(load),
 		readings=(
-			Reading(consensus.TEXT, render_text, compose=compose_text),
+			Reading(consensus.TEXT, render_text, compose=compose_text, when=has_text),
 			Reading(consensus.PAGES, render_pages, images=True, compose=compose_pages),
+			Reading(
+				consensus.PAGES_AGAIN,
+				render_pages_again,
+				images=page_images(load, pages.AGAIN_LONG_EDGE),
+				compose=compose_pages_again,
+				when=read_again,
+			),
 		),
 		core_fields=consensus.ENGINE_FIELDS,
 		title="Structure of a document, read from its text and its page images",

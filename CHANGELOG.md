@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- A document without a text layer (a scanned or photographed PDF, or a PNG, JPEG or WEBP file) is read twice from its page images instead of being left with a person: with one model a second time at a lower resolution (`pages_again`), with two models once by each. Both readings must be usable and agree as a text and a page reading must; the record names the data source `page_images`, and the decision shows a line that the document was read from its page images alone. A reading of a template may say when it is asked (`Reading(..., when=...)`) and may render images of its own (`Reading(..., images=function)`) ([Documents pack](docs/en/documents.md#readings-and-the-consensus), [Model steps](docs/en/model-steps.md#readings-and-a-second-model)).
+
 ### Fixed
 
 - A document that prints no VAT (no VAT total or one of 0, and no VAT row or line with a rate or a tax above 0), as the invoices of sellers of a third country, some invoices of the Union and small receipts print it, is no longer held with `readings_unusable` and an empty detail: a reading of it is usable where it prints its gross total and its net total is absent or the gross total. The totals it does not print are given for the steps that follow (net total the gross total, VAT total 0) and named in the record (`overrides`, `no_vat_printed`); the tax case decides what is booked as for any document, so a reverse charge adds and deducts the German tax and nothing is booked as input tax that the document does not print ([Documents pack](docs/en/documents.md#the-rules)).
