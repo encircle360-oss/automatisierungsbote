@@ -143,7 +143,7 @@ class AboutBlockTest(IntegrationTestCase):
 		with in_german():
 			markup = about_block.render()
 		self.assertIn("Automatisierungsbote ist freie Software (AGPL-3.0) der encircle360 GmbH", markup)
-		self.assertIn("Ohne Gewähr. Im Aufbau", markup)
+		self.assertIn("Ohne Gewähr. Wer sie betreibt", markup)
 		for _label, url in about.links("de"):
 			with self.subTest(url=url):
 				self.assertIn(f'href="{url}"', markup)

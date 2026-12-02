@@ -33,7 +33,7 @@ SERVICES = ("encircle360.com", "https://encircle360.com/?ref=automatisierungsbot
 GERMAN = {
 	"title": f"Automatisierungsbote {__version__}",
 	"licence": "Automatisierungsbote ist freie Software (AGPL-3.0) der encircle360 GmbH und aller Mitwirkenden.",
-	"disclaimer": "Ohne Gewähr. Im Aufbau: noch nichts davon ist einsatzbereit.",
+	"disclaimer": "Ohne Gewähr. Wer sie betreibt, bleibt für jede Buchung verantwortlich, die sie vorschlägt oder vornimmt.",
 	"services": "Einführung, Betrieb und Unterstützung: encircle360.com",
 }
 GERMAN_LINKS = [
