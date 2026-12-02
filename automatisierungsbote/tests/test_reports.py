@@ -30,6 +30,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 )
 from automatisierungsbote.tests.test_automation_decision import make_note, proposal
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
 REPORTS = ("Automatic Postings by Month", "Open Money in Transit", "Shadow Comparison", "Rule Register")

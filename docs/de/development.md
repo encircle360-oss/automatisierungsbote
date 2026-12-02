@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 210775d2f69ff6781c852a239ef447f5ea303509bb4e4c2f54b992ae9da35f20 -->
+<!-- translated from docs/en/development.md sha256 cda895d5a0f072f53c158b4bb8a6a8c107cbbb6f36b1b81ce28a419d6d87d99e -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -17,6 +17,7 @@ python3.14 -m venv .venv
 
 - **Ohne Bench:** `pytest --cov` führt die Tests der Module ohne Frappe aus (Kern, Pakete und der Kasten „Über Automatisierungsbote“) und die Tests, die die Dateien der App, das Menü, die Übersetzungen und die Dokumentation lesen. Zeilen und Zweige der Module ohne Frappe sind zu 100 % abgedeckt, und darunter schlägt der Lauf fehl. Ohne Bench laufen nur die Testdateien, die unter `testpaths` in `pyproject.toml` stehen; eine neue Testdatei eines Moduls ohne Frappe wird deshalb dort eingetragen.
 - **Mit Bench:** `bench --site <site> run-tests --app automatisierungsbote` führt alle Tests aus, auch die des Desks in `automatisierungsbote/tests/test_desk.py`. Eine Bench braucht eine Datenbank und mehrere Gigabyte Speicher; der CI-Job „Frappe site (ERPNext v16)“ baut eine aus Frappe und ERPNext `version-16`, installiert die App auf einer frischen Site, migriert, führt die Tests aus, entfernt die App und prüft die Site ohne sie.
+- **Ein Site-Test hinterlässt die Site, wie er sie vorgefunden hat.** Frappe rollt zurück, was eine Testklasse angelegt hat, erst am Ende der Klasse, und die Reihenfolge der Testmodule ist die, in der das Dateisystem sie auflistet, und die ist von Rechner zu Rechner verschieden. Jedes Modul mit Site-Tests erklärt deshalb `setUpModule, tearDownModule = helpers.site_guard()`: Das Modul schlägt fehl, wenn es Zeilen der DocTypes der App, der Dokumente, Dateien und Felder, die die Tests um sie herum anlegen, oder der Kommentare, Versionen und Fehlerprotokolle hinterlässt; `test_site_test_files.py` prüft, dass jedes Modul ihn erklärt. Ein Test, dessen Schritte committen, etwa eine Anfrage über die HTTP-Schicht oder ein Worker in einer eigenen Verbindung, rollt nach jedem Test seiner Klasse zurück (`helpers.roll_back_each_test`) und meldet jede Zeile, die er committet, an, sobald er sie anlegt (`helpers.remove_when_done`). Ein Fehlerprotokoll bleibt trotz Rollback bestehen, deshalb löscht ein Test, der eines auslöst, es wieder. Ein Test, der zählt, liest nur, was er selbst angelegt hat, seine eigene Firma, Regel oder sein eigenes Dokument, und nicht die ganze Tabelle. Eine Testklasse erbt nie die Tests einer anderen Testklasse: Frappe würde das Einrichten der zweiten Klasse und damit ihren Rollback überspringen; Tests, die zweimal laufen, etwa ohne und mit einer Eigenschaft, stehen in einer Klasse ohne Basis, die zwei Testklassen übernehmen.
 
 ## Linter
 

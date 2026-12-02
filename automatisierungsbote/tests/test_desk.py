@@ -13,6 +13,9 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils.change_log import get_versions
 
 from automatisierungsbote import about, about_block
+from automatisierungsbote.tests.helpers import site_guard
+
+setUpModule, tearDownModule = site_guard()
 
 MODULE = "Automatisierungsbote"
 READER = "automatisierungsbote-reader@example.com"

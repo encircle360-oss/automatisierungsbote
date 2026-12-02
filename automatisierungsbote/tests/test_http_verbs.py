@@ -12,6 +12,8 @@ from frappe.tests import IntegrationTestCase
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import COMPANY, user
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 BASE = "/api/method/automatisierungsbote."
 REFUSED = "Not permitted"
 

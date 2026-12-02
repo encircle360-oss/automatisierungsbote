@@ -26,6 +26,8 @@ from automatisierungsbote.guard import writing
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, make_rule, user
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
 SETTINGS = "Automation Company Settings"
@@ -316,12 +318,13 @@ class DeliveryTest(EngineTestCase):
 	automation never fails that delivery."""
 
 	def setUp(self):
+		helpers.roll_back_each_test(self)
 		super().setUp()
 		self.token = helpers.api_token(user("accounts_manager"))
 
 	def assert_delivered(self, response):
 		self.assertEqual(response.status, 200, response.text)
-		name = response.json["data"]["name"]
+		name = helpers.remove_when_done(self, "Bank Transaction", response.json["data"]["name"])
 		self.assertEqual(frappe.db.get_value("Bank Transaction", name, "docstatus"), 1)
 		return name
 
@@ -625,9 +628,13 @@ def _evaluate_in_own_connection(site: str, sites_path: str, name: str, barrier, 
 
 
 class ConcurrencyTest(EngineTestCase):
+	def setUp(self):
+		helpers.roll_back_each_test(self)
+		super().setUp()
+
 	def test_two_workers_evaluating_the_same_transaction_at_once_record_one_decision(self):
-		transaction_rule("Proposal")
-		name = transaction()
+		helpers.remove_when_done(self, RULE, transaction_rule("Proposal").name)
+		name = helpers.remove_when_done(self, "Bank Transaction", transaction())
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the workers read the transaction in their own connections
 		results: list = [None, None]
 		barrier = threading.Barrier(2)
@@ -642,6 +649,8 @@ class ConcurrencyTest(EngineTestCase):
 			thread.start()
 		for thread in threads:
 			thread.join()
+		for row in decisions_about(name):
+			helpers.remove_when_done(self, DECISION, row.name)
 		self.assertEqual(sorted(result is None for result in results), [False, True], results)
 		self.assertEqual(len(decisions_about(name)), 1)
 
@@ -1463,12 +1472,20 @@ def _hold_in_own_connection(site: str, sites_path: str, record: str, held, relea
 
 
 class RecheckConcurrencyTest(RecheckTestCase):
-	"""Workers in connections of their own, on data the test commits; the company stops evaluating at the end."""
+	"""Workers in connections of their own, on data the test commits; the company of the test and all it holds are
+	removed at the end."""
+
+	def setUp(self):
+		helpers.roll_back_each_test(self)
+		super().setUp()
+		helpers.remove_when_done(self, "Company", self.company)
+		helpers.remove_when_done(self, SETTINGS, self.company)
 
 	def tearDown(self):
 		frappe.db.rollback()
-		frappe.db.set_value(SETTINGS, self.company, "evaluation_enabled", 0)
-		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the committed company no longer evaluates
+		for doctype in (RULE, "Bank Transaction", DECISION):
+			for name in frappe.get_all(doctype, {"company": self.company}, pluck="name"):
+				helpers.remove_when_done(self, doctype, name)
 		super().tearDown()
 
 	def test_two_workers_sweeping_at_once_record_one_new_generation(self):

@@ -36,6 +36,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	transaction_state,
 )
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 DECISION = "Automation Decision"
 SETTINGS = "Automation Company Settings"
 

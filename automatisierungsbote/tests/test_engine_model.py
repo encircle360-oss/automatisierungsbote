@@ -17,7 +17,14 @@ import frappe
 from automatisierungsbote import decisions, engine, flow_adapter, reports, rules, site_registry
 from automatisierungsbote.core.gate import GateVerdict
 from automatisierungsbote.tests import pack
-from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, make_flow_model, user
+from automatisierungsbote.tests.helpers import (
+	COMPANY,
+	OTHER_COMPANY,
+	as_user,
+	make_flow_model,
+	site_guard,
+	user,
+)
 from automatisierungsbote.tests.test_engine import (
 	DECISION,
 	MARKER,
@@ -29,6 +36,8 @@ from automatisierungsbote.tests.test_engine import (
 	transaction_rule,
 )
 from automatisierungsbote.tests.test_flow_adapter import StubTransport
+
+setUpModule, tearDownModule = site_guard()
 
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 

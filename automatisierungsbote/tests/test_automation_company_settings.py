@@ -13,6 +13,8 @@ from automatisierungsbote.automatisierungsbote.doctype.automation_company_settin
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import OTHER_COMPANY, as_user, make_user, user
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 SETTINGS = "Automation Company Settings"
 
 

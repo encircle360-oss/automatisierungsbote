@@ -6,9 +6,11 @@ a rule made from such a decision; with every refusal and its code.
 
 It uses the invented company, accounts and acting user of the accounting pack's own site tests."""
 
+import ast
 import json
 import sys
 from dataclasses import replace
+from pathlib import Path
 from unittest import mock
 
 import frappe
@@ -18,6 +20,7 @@ from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool 
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days
 
+import automatisierungsbote
 from automatisierungsbote import __version__, decisions, engine, reports, rules, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings.bank_posting_settings import (
 	create_starter_version,
@@ -55,6 +58,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	transaction_state,
 )
 from automatisierungsbote.tests.test_engine_accounting import fee_rule
+
+setUpModule, tearDownModule = helpers.site_guard()
 
 BANK_TRANSACTION = "Bank Transaction"
 DECISION = "Automation Decision"
@@ -186,12 +191,31 @@ class ProviderTestCase(IntegrationTestCase):
 		self.assertTrue(str(caught.exception))
 
 
+def imports_of_bankbote() -> list[str]:
+	"""The modules of the app that import Bankbote, read from their source."""
+	found = []
+	for path in sorted(Path(automatisierungsbote.__file__).parent.rglob("*.py")):
+		for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+			names = (
+				[alias.name for alias in node.names]
+				if isinstance(node, ast.Import)
+				else [node.module or ""]
+				if isinstance(node, ast.ImportFrom)
+				else []
+			)
+			if any(name.split(".")[0] == "bankbote" for name in names):
+				found.append(path.name)
+	return found
+
+
 class DescribeTest(ProviderTestCase):
-	def test_the_hook_names_the_provider_and_bankbote_is_not_installed(self):
-		self.assertNotIn("bankbote", frappe.get_installed_apps())
+	def test_the_hook_names_the_provider_and_nothing_of_the_app_imports_bankbote(self):
 		self.assertIn(PATH, frappe.get_hooks("bankbote_reconciliation_providers"))
 		self.assertIs(frappe.get_attr(PATH), PROVIDER)
-		self.assertNotIn("bankbote", sys.modules)
+		self.assertEqual(imports_of_bankbote(), [])
+		if "bankbote" not in frappe.get_installed_apps():
+			# On a site without Bankbote, as in the CI, the provider runs without it being loaded at all.
+			self.assertNotIn("bankbote", sys.modules)
 
 	def test_the_provider_describes_itself(self):
 		described = PROVIDER.describe()
@@ -466,6 +490,9 @@ class EveryProposalShownTest(ProviderTestCase):
 				frappe.throw("Invented refusal 4712")
 			return presentation(name)
 
+		for name in (broken, thrown):
+			# Error Log is a MyISAM table: a rollback does not take its rows back.
+			self.addCleanup(frappe.db.delete, "Error Log", {"method": bankbote.NOT_SHOWN_TITLE.format(name)})
 		messages_before = len(frappe.local.message_log)
 		with mock.patch.object(decisions, "presentation", side_effect=failing):
 			rows = self.rows(row, broken_row, thrown_row)

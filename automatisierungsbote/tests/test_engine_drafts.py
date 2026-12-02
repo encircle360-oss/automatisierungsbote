@@ -15,7 +15,7 @@ import frappe
 from automatisierungsbote import decisions, engine, rules, site_registry
 from automatisierungsbote.core.results import Agreement, Comparison, Reason
 from automatisierungsbote.tests import pack
-from automatisierungsbote.tests.helpers import as_user, user
+from automatisierungsbote.tests.helpers import as_user, site_guard, user
 from automatisierungsbote.tests.test_computed_trigger import SHOWN
 from automatisierungsbote.tests.test_engine import (
 	DECISION,
@@ -26,6 +26,8 @@ from automatisierungsbote.tests.test_engine import (
 	transaction,
 	transaction_rule,
 )
+
+setUpModule, tearDownModule = site_guard()
 
 PERSON = "automatisierungsbote-reviewer@example.com"
 

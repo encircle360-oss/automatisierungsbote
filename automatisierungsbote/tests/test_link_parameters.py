@@ -25,6 +25,8 @@ from automatisierungsbote.tests.test_engine import (
 	transaction_rule,
 )
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 RULE = "Automation Rule"
 DECISION = "Automation Decision"
 NOT_LISTED = ["Bank", "Cash", "Receivable", "Payable"]

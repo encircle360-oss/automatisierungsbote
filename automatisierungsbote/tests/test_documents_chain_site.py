@@ -24,6 +24,8 @@ from automatisierungsbote.tests.test_documents_intake_site import (
 	make_file,
 )
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 TEXT = "Rechnung RE-2026-0042 Beispiel Handel GmbH ueber 119,00 EUR"
 
 
@@ -86,10 +88,12 @@ class ChainSiteTest(IntakeTestCase):
 			chain_site.file_bytes(name)
 
 
-class EngineReadsTheIntakeTest(IntakeTestCase):
+class EngineReadsTheIntake:
 	"""The engine acts as the acting user of the company. A file of the intake is private and belongs to whoever put it
 	there, usually a bookkeeper, so the acting user reads it because it is a case of the company it acts for, and
-	reads nothing else through this path that it could not read anyway."""
+	reads nothing else through this path that it could not read anyway. Run by two test classes of their own, without
+	and with the property Protect Attached Files of Purchase Invoice, so that Frappe sets up each and rolls back what
+	each made."""
 
 	protected = False
 
@@ -158,7 +162,11 @@ class EngineReadsTheIntakeTest(IntakeTestCase):
 			chain_site.file_bytes(lead)
 
 
-class EngineReadsTheIntakeProtectedTest(EngineReadsTheIntakeTest):
+class EngineReadsTheIntakeTest(EngineReadsTheIntake, IntakeTestCase):
+	"""The engine reads the intake of a site that lets the files of submitted documents be changed."""
+
+
+class EngineReadsTheIntakeProtectedTest(EngineReadsTheIntake, IntakeTestCase):
 	protected = True
 
 

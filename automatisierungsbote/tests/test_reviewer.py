@@ -16,6 +16,8 @@ from automatisierungsbote.tests.helpers import COMPANY, as_user, user
 from automatisierungsbote.tests.test_automation_decision import make_note, nothing, proposal, released_rule
 from automatisierungsbote.tests.test_reports import REPORTS, report
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 DECISION, RULE = "Automation Decision", "Automation Rule"
 SETTINGS = "Automation Company Settings"
 

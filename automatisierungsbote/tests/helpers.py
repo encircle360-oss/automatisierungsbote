@@ -1,9 +1,13 @@
-"""Test data and an HTTP client for the Frappe tests.
+"""Test data, an HTTP client and the guard of the site for the Frappe tests.
 
 An invented company, users for each role of the app and of ERPNext, the acting user and its settings, and rules of
 the test pack. Requests run through Frappe's WSGI application in threads with a connection of their own, so the data
-they need is committed first; every name is looked up before it is made, so a second run finds it."""
+they need is committed first; every name is looked up before it is made, so a second run finds it.
 
+Every module of site tests leaves the site as it found it (`site_guard`): Frappe rolls back what a test class made
+when the class ends, and a row that a step of a test commits is registered with `remove_when_done` as it is made."""
+
+import json
 import threading
 from contextlib import contextmanager
 from unittest import mock
@@ -204,3 +208,105 @@ def request(method: str, path: str, token: str | None = None, **kwargs) -> Respo
 		thread.join()
 	frappe.db.rollback()
 	return results[0]
+
+
+# The DocTypes whose rows a module of site tests leaves as it found them: those of the app and the documents, files,
+# fields and records the tests make around them. A row a module leaves behind changes what the modules after it count.
+WATCHED = (
+	"Automation Rule",
+	"Automation Rule Condition",
+	"Automation Decision",
+	"Automation Decision Check",
+	"Automation Company Settings",
+	"Bank Posting Stop Counterparty",
+	"Company",
+	"Note",
+	"ToDo",
+	"Bank Transaction",
+	"Purchase Invoice",
+	"Journal Entry",
+	"Payment Entry",
+	"File",
+	"Attachment Queue",
+	"Custom Field",
+	"Property Setter",
+	"Comment",
+	"Version",
+	"Error Log",
+	"Deleted Document",
+)
+SINGLES = ("Bank Posting Settings",)
+
+
+def _site_rows() -> dict[str, list]:
+	rows: dict[str, list] = {doctype: frappe.get_all(doctype, pluck="name") for doctype in WATCHED}
+	for doctype in SINGLES:
+		rows[doctype] = [
+			f"{field}={value}"
+			for field, value in frappe.db.sql(
+				"select field, value from `tabSingles` where doctype = %s", doctype
+			)
+		]
+	return rows
+
+
+def site_guard():
+	"""`setUpModule` and `tearDownModule` of a module of site tests: the module fails when it leaves the site with
+	rows of the watched DocTypes that were not there before it, or without rows that were, so that a leak is caught in
+	the module that makes it and not in a later one whose counts it changes. The data every site test stands on
+	(`make_data`) is made first, so that the first module on a fresh site does not count it as left behind."""
+	before: dict[str, set] = {}
+
+	def set_up() -> None:
+		make_data()
+		before.update({doctype: set(names) for doctype, names in _site_rows().items()})
+
+	def tear_down() -> None:
+		# What is still open counts too: the first commit of the next module would keep it.
+		after = _site_rows()
+		frappe.db.rollback()
+		changed = {}
+		for doctype, names in after.items():
+			added, removed = sorted(set(names) - before[doctype]), sorted(before[doctype] - set(names))
+			if added or removed:
+				changed[doctype] = {"added": added, "removed": removed}
+		if changed:
+			raise AssertionError(f"The module leaves the site changed: {json.dumps(changed, indent=1)}")
+
+	return set_up, tear_down
+
+
+def roll_back_each_test(test) -> None:
+	"""Rolls back what the test leaves in the open transaction when it ends, which Frappe does only at the end of the
+	class: in a class whose tests commit, the commit of a later test would otherwise keep what the tests before it
+	made. Only for a class whose own data is committed before its tests, such as `make_data`."""
+	test.addCleanup(frappe.db.rollback)
+
+
+def remove_when_done(test, doctype: str, name: str) -> str:
+	"""Registers a row that a step of the test commits, such as a request or a worker in a connection of its own, which
+	no rollback takes back: when the test ends, what the test left open is rolled back, the row is deleted with its
+	child rows and the versions and comments about it, without the controller, which refuses to delete a decision or a
+	submitted document (a company goes through its controller), and the deletion is committed. Rows go in the reverse order of their registration, so a row
+	made from another goes before it. Only for a class whose own data is committed before its tests. Returns the name."""
+	test.addCleanup(_remove_committed, doctype, name)
+	return name
+
+
+def _remove_committed(doctype: str, name: str) -> None:
+	frappe.db.rollback()
+	if frappe.db.exists(doctype, name):
+		if doctype == "Company":
+			# The controller of a company also deletes the accounts, cost centers and warehouses it made.
+			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
+			frappe.db.delete(
+				"Comment",
+				{"comment_type": "Deleted", "reference_doctype": doctype, "subject": f"{doctype} {name}"},
+			)
+		else:
+			for table in frappe.get_meta(doctype).get_table_fields():
+				frappe.db.delete(table.options, {"parent": name, "parenttype": doctype})
+			frappe.db.delete(doctype, {"name": name})
+	frappe.db.delete("Version", {"ref_doctype": doctype, "docname": name})
+	frappe.db.delete("Comment", {"reference_doctype": doctype, "reference_name": name})
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the row was committed, so its removal is too

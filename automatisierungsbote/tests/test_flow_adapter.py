@@ -19,6 +19,8 @@ from automatisierungsbote.core.questions import Field, Image, Many, Question, Qu
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import make_flow_model, user
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 # The library loads its table of models from the network on its first import unless told to use its own copy.
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
