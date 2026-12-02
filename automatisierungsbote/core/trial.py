@@ -172,7 +172,7 @@ def run_case(
 			if not read.valid:
 				return result("", "model_answer_invalid", made)
 			given.append(Given(label, read.facts))  # type: ignore[arg-type]
-	settled = settle(questions[0].kind, answer_as, given, template.core_fields)
+	settled = settle(questions[0].kind, answer_as, given, template.core_fields, template.ignored_fields)
 	if not settled.settled:
 		return result("", "readings_disagree", made)
 	new = answer_text(settled.facts, answer_as)

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 8ee837221db523f12405b309c00568f005c803d77e8904bbb1e950732d5d61dc -->
+<!-- translated from docs/en/documents.md sha256 f1160bf9ed73ceabfd8d6681cf498058d9c629bde5a230c06986e55cd7fb7e8c -->
 <!-- translated from docs/en/documents.md sha256 452f9c070bad894b9fdf489ef558cd4e3b4a0ff8c4d00aa68712154f38e4fb3f -->
 # Paket Belege
 
@@ -207,7 +207,7 @@ Die Anfrage hat die Grenzen 32000 Ausgabe-Token und 600 Sekunden: Ein Modell, da
 
 ### Die Antwort
 
-Die Antwort ist ein toleranter Record: der Steuerfall (einer der Werte, die die Regeln erlauben, oder `unknown`), eine Begründung und je Zeile ein Eintrag mit `line`, `account` (der Schlüssel eines angebotenen Kontos: seine Nummer, oder sein Name, wo es keine hat; leer hält die Zeile), `asset` (`yes`, `no` oder `unknown`: ob die Zeile ein langlebiges bewegliches Gut ist; nur die Anlagenregel braucht es) und eine Begründung. Eine Zahl für einen Text und ein Wort außerhalb einer geschlossenen Liste werden repariert und festgehalten; jede andere Abweichung ist keine gültige Antwort.
+Die Antwort ist ein toleranter Record: der Steuerfall (einer der Werte, die die Regeln erlauben, oder `unknown`), eine Begründung und je Zeile ein Eintrag mit `line`, `account` (der Schlüssel eines angebotenen Kontos: seine Nummer, oder sein Name, wo es keine hat; leer hält die Zeile), `asset` (`yes`, `no` oder `unknown`: ob die Zeile ein langlebiges bewegliches Gut ist; nur die Anlagenregel braucht es) und eine Begründung. Eine Zahl für einen Text und ein Wort außerhalb einer geschlossenen Liste werden repariert und festgehalten; jede andere Abweichung ist keine gültige Antwort. Mit einem zweiten Modell sichern sich die Antworten, wo sie im Steuerfall und in Nummer, Konto und Anlage-Antwort jeder Zeile übereinstimmen; die Begründungen (`tax_reason` und die Begründung jeder Zeile) zählen nicht (`line_accounts.EXPLANATIONS`), und die gesicherte Antwort behält die des ersten Modells.
 
 ### Feste Regeln nach der Antwort
 

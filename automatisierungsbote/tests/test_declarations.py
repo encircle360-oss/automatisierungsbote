@@ -759,6 +759,10 @@ class ValidationTest(TestCase):
 
 
 class IgnoredFieldsDeclarationTest(TestCase):
+	def assertRefused(self, factory, *arguments, **keywords):
+		with self.assertRaises(InvalidEntry):
+			factory(*arguments, **keywords)
+
 	def test_a_template_names_the_fields_below_its_lists_that_do_not_count(self):
 		record = Record(
 			(
