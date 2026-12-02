@@ -1034,33 +1034,44 @@ class ConfirmDespiteScenarioTest(ScenarioTestCase):
 
 class StructuredFieldScenarioTest(ScenarioTestCase):
 	"""A payment service transfer paired by the transport's structured field of the bank reference. The field is a
-	Custom Field that the test makes before anything else and removes after rolling everything else back, because
-	changing a table commits."""
+	Custom Field of the transport; where the site does not have it, the test makes it before anything else and
+	removes it after rolling everything else back, because changing a table commits. That sync of the table drops the
+	indexes the app made on Bank Transaction, so they are made again at the end."""
+
+	FIELD = f"Bank Transaction-{BANK_REFERENCE_FIELD}"
 
 	@classmethod
 	def setUpClass(cls):
 		from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 
 		frappe.db.rollback()
-		create_custom_field(
-			"Bank Transaction",
-			{
-				"fieldname": BANK_REFERENCE_FIELD,
-				"fieldtype": "Data",
-				"label": "Bank reference of the service",
-			},
-		)
-		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the field is made before the data of the test
+		cls.made_field = not frappe.db.exists("Custom Field", cls.FIELD)
+		if cls.made_field:
+			create_custom_field(
+				"Bank Transaction",
+				{
+					"fieldname": BANK_REFERENCE_FIELD,
+					"fieldtype": "Data",
+					"label": "Bank reference of the service",
+				},
+			)
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the field is made before the data of the test
 		super().setUpClass()
 
 	@classmethod
 	def tearDownClass(cls):
 		frappe.db.rollback()
-		name = f"Bank Transaction-{BANK_REFERENCE_FIELD}"
-		if frappe.db.exists("Custom Field", name):
-			frappe.delete_doc("Custom Field", name, force=True, ignore_permissions=True)
-		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the field is removed after the data is rolled back
-		frappe.clear_cache(doctype="Bank Transaction")
+		if cls.made_field:
+			feed = {"comment_type": "Deleted", "subject": f"Custom Field {cls.FIELD}"}
+			earlier = set(frappe.get_all("Comment", feed, pluck="name"))
+			frappe.delete_doc(
+				"Custom Field", cls.FIELD, force=True, ignore_permissions=True, delete_permanently=True
+			)
+			for comment in set(frappe.get_all("Comment", feed, pluck="name")) - earlier:
+				frappe.db.delete("Comment", comment)
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the field is removed after the data is rolled back
+			frappe.clear_cache(doctype="Bank Transaction")
+			site.make_indexes()
 		super().tearDownClass()
 
 	def test_a_payment_service_transfer_paired_by_the_structured_field(self):

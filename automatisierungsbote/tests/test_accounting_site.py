@@ -2451,9 +2451,10 @@ class TaxAccountSuggestionTest(AccountingSiteTestCase):
 		self.assertEqual(rules_module.parameter_suggestions("bank.fee", COMPANY, "[]"), {"suggestions": {}})
 
 
-class IndexTest(AccountingSiteTestCase):
+class IndexTest(IntegrationTestCase):
 	"""The indexes the app makes are its own: making them again outside an install or a migrate, as after a sync of the
-	table dropped them, records no Property Setter on ERPNext's DocTypes."""
+	table dropped them, records no Property Setter on ERPNext's DocTypes. Changing a table commits, so the class makes
+	no data of its own that the commit would keep."""
 
 	def test_making_the_indexes_again_records_no_property_setter(self):
 		frappe.db.sql_ddl("alter table `tabBank Transaction` drop index if exists `bank_party_iban_index`")
