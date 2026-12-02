@@ -67,20 +67,6 @@ def fee_rule():
 	)
 
 
-def company_settings() -> None:
-	if not frappe.db.exists(SETTINGS, COMPANY):
-		frappe.get_doc(
-			{
-				"doctype": SETTINGS,
-				"company": COMPANY,
-				"evaluation_enabled": 1,
-				"evaluate_from": add_days(DAY, -30),
-				"automatic_allowed": 0,
-				"acting_user": ACTOR,
-			}
-		).insert(ignore_permissions=True)
-
-
 class AccountingScenarioTestCase(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
@@ -88,7 +74,17 @@ class AccountingScenarioTestCase(IntegrationTestCase):
 		helpers.make_data()
 		set_up_the_company()
 		save_settings()
-		company_settings()
+		if not frappe.db.exists(SETTINGS, COMPANY):
+			frappe.get_doc(
+				{
+					"doctype": SETTINGS,
+					"company": COMPANY,
+					"evaluation_enabled": 1,
+					"evaluate_from": add_days(DAY, -30),
+					"automatic_allowed": 0,
+					"acting_user": ACTOR,
+				}
+			).insert(ignore_permissions=True)
 
 	def setUp(self):
 		patcher = mock.patch("frappe.enqueue")
@@ -250,6 +246,7 @@ class PartyPaymentScenarioTest(AccountingScenarioTestCase):
 
 
 RESTRICTED = "automatisierungsbote-restricted@example.com"
+ACCESS_SAVEPOINT = "acting_user_access"
 
 
 def restricted_user() -> str:
@@ -274,10 +271,11 @@ class ActingUserAccessTest(AccountingScenarioTestCase):
 
 	def setUp(self):
 		super().setUp()
-		company_settings()
+		frappe.db.savepoint(ACCESS_SAVEPOINT)
 
 	def tearDown(self):
-		frappe.db.rollback()
+		frappe.db.rollback(save_point=ACCESS_SAVEPOINT)
+		frappe.clear_cache(user=RESTRICTED)
 		super().tearDown()
 
 	def test_the_settings_refuse_an_acting_user_who_cannot_read_the_accounts_of_the_company(self):
