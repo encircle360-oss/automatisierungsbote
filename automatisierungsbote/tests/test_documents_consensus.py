@@ -279,9 +279,36 @@ class AgreementTest(TestCase):
 class ConfirmationTest(TestCase):
 	def test_a_money_value_only_one_kind_of_reading_gives_is_not_confirmed(self):
 		one, other = document(), document()
-		other["totals"]["amount_due"] = "119.00"
+		other["totals"]["total_vat"] = ""
 		result = settle_pair(one, other)
-		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "totals.amount_due"))
+		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "totals.total_vat"))
+
+	def test_an_amount_due_only_one_kind_of_reading_gives_is_left_out_and_observed(self):
+		for text, pages in (("119.00", ""), ("", "119.00")):
+			with self.subTest(text=text):
+				one, other = document(totals__amount_due=text), document(totals__amount_due=pages)
+				result = settle_pair(one, other)
+				self.assertEqual(result.state, State.SETTLED, result.reason)
+				self.assertEqual(result.structure["totals"]["amount_due"], "")
+				self.assertEqual(result.observations, (c.Observation(c.VALUE_DROPPED, "totals.amount_due"),))
+
+	def test_a_debited_account_only_one_kind_of_reading_gives_is_left_out_and_the_means_stays(self):
+		one = document()
+		one["payment"].update(means="direct_debit", debited_iban="DE89 XXXX XXXX XXXX XX30 00")
+		other = document()
+		other["payment"]["means"] = "direct_debit"
+		result = settle_pair(one, other)
+		self.assertEqual(result.state, State.SETTLED, result.reason)
+		self.assertEqual(result.structure["payment"]["debited_iban"], "")
+		self.assertEqual(result.structure["payment"]["means"], "direct_debit")
+		self.assertIn(c.Observation(c.VALUE_DROPPED, "payment.debited_iban"), result.observations)
+
+	def test_a_value_both_kinds_give_is_kept_without_an_observation(self):
+		one = document(totals__amount_due="119.00")
+		one["payment"]["debited_iban"] = "DE89 XXXX XXXX XXXX XX30 00"
+		result = settle_pair(one, copy.deepcopy(one))
+		self.assertEqual((result.structure["totals"]["amount_due"], result.observations), ("119.00", ()))
+		self.assertEqual(c.DROPPABLE, ("totals.amount_due", "payment.debited_iban"))
 
 	def test_a_value_both_kinds_give_is_confirmed(self):
 		one = document()
@@ -310,11 +337,54 @@ class ConfirmationTest(TestCase):
 		result = settle_pair(document(document__currency=""), document(document__currency=""))
 		self.assertEqual(result.state, State.SETTLED)
 
-	def test_the_vat_breakdown_needs_both_kinds_of_reading(self):
+	def test_vat_rows_one_kind_gives_are_taken_where_they_reproduce_the_totals_both_give(self):
 		other = document()
 		other["vat_breakdown"] = []
-		result = settle_pair(document(), other)
-		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
+		for one, two in ((document(), other), (other, document())):
+			result = settle_pair(one, two)
+			self.assertEqual(result.state, State.SETTLED, result.reason)
+			self.assertEqual(len(result.structure["vat_breakdown"]), 1)
+			self.assertEqual(result.observations, (c.Observation(c.ROWS_FROM_ONE_KIND, "vat_breakdown"),))
+
+	def test_a_row_at_the_rate_zero_of_one_kind_is_taken_for_a_document_that_prints_no_vat(self):
+		one = receipt()
+		one["vat_breakdown"] = [
+			{
+				"category": "zero",
+				"rate": "0",
+				"taxable_amount": "120.00",
+				"tax_amount": "0.00",
+				"exemption_reason": "",
+			}
+		]
+		result = settle_pair(one, receipt())
+		self.assertEqual(result.state, State.SETTLED, result.reason)
+		self.assertEqual(result.structure["vat_breakdown"][0]["rate"], "0")
+
+	def test_vat_rows_of_one_kind_are_held_where_they_cannot_reproduce_the_totals(self):
+		other = document()
+		other["vat_breakdown"] = []
+		no_tax = document()
+		no_tax["vat_breakdown"][0]["tax_amount"] = ""
+		no_rate = document()
+		no_rate["vat_breakdown"][0]["rate"] = ""
+		for name, one in (("no tax", no_tax), ("no rate", no_rate)):
+			with self.subTest(name):
+				self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
+
+	def test_vat_rows_of_one_kind_that_decide_the_tax_case_are_held(self):
+		for change in (
+			{"category": "reverse_charge"},
+			{"category": "intra_community"},
+			{"category": "export"},
+			{"exemption_reason": "Steuerschuldnerschaft des Leistungsempfängers"},
+		):
+			with self.subTest(change=change):
+				one = document()
+				one["vat_breakdown"][0].update(change)
+				other = document()
+				other["vat_breakdown"] = []
+				self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
 
 	def test_a_document_without_a_vat_breakdown_is_settled_when_no_reading_gives_one(self):
 		one = document()
