@@ -316,6 +316,26 @@ class OutcomeTest(TestCase):
 			texts[2], "Only 1 earlier rows of this counterparty were booked; a proposal needs 2."
 		)
 
+	def test_a_question_that_could_not_be_put_names_the_class_of_the_error_and_for_a_permission_where_to_look(
+		self,
+	):
+		def said(detail: str) -> str:
+			reasons = (Reason("model_no_answer"), Reason("model_prompt_failed", detail))
+			view = shown(stored(None, outcome=Outcome.NONE, reasons=reasons))
+			return view["happened"][1]["text"]
+
+		denied = said("follow_up: PermissionError")
+		self.assertIn("PermissionError", denied)
+		self.assertIn("acting user", denied)
+		self.assertIn("User Permissions", denied)
+		self.assertEqual(
+			said("follow_up: RuntimeError"),
+			"The follow-up question of the model step was not asked: preparing it failed (RuntimeError).",
+		)
+		for detail in ("follow_up", "render", "images"):
+			with self.subTest(detail=detail):
+				self.assertEqual(said(detail), CORE_REASONS["model_prompt_failed"])
+
 	def test_a_candidate_names_the_facts_that_are_not_known(self):
 		view = shown(
 			stored(

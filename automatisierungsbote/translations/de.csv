@@ -190,6 +190,7 @@ The acting user {0} does not exist.,Der handelnde Benutzer {0} existiert nicht.
 The acting user {0} is disabled.,Der handelnde Benutzer {0} ist deaktiviert.
 The acting user {0} is not a system user.,Der handelnde Benutzer {0} ist kein Systembenutzer.
 The acting user {0} lacks the role Automatisierungsbote.,Dem handelnden Benutzer {0} fehlt die Rolle Automatisierungsbote.
+"The acting user {0} may not read the account {1} of the company {2}, which the engine reads for every invoice and payment it prepares. Give the user a role that reads accounts, such as Accounts User, and where User Permissions restrict the user to other companies, a User Permission for {2} or no restriction.","Der handelnde Benutzer {0} darf das Konto {1} des Unternehmens {2} nicht lesen, das die Engine für jede Rechnung und jede Zahlung liest, die sie vorbereitet. Geben Sie dem Benutzer eine Rolle, die Konten liest, etwa Accounts User, und, wo Benutzerberechtigungen ihn auf andere Unternehmen beschränken, eine Benutzerberechtigung für {2} oder keine Beschränkung."
 The action built no preview with exact values.,Die Aktion hat keine Vorschau mit exakten Werten erstellt.
 The action did not name the document it created.,Die Aktion hat das erzeugte Dokument nicht genannt.
 The company {0} does not exist.,Das Unternehmen {0} existiert nicht.
@@ -598,6 +599,8 @@ The model did not answer in time.,Das Modell hat nicht rechtzeitig geantwortet.
 "The model step gave no answer that can be used, so a person decides.","Der Modellschritt gab keine verwendbare Antwort, daher entscheidet ein Mensch."
 The model step was not asked: facts it needs are not known ({detail}).,"Der Modellschritt wurde nicht gefragt: Fakten, die er braucht, sind nicht bekannt ({detail})."
 The model step was not asked: its question could not be put.,Der Modellschritt wurde nicht gefragt: Seine Frage ließ sich nicht stellen.
+"The follow-up question of the model step was not asked: the acting user of the company may not read what it needs ({detail}). Look at the roles and the User Permissions of the acting user: it reads the accounts of the company, so it needs a role such as Accounts User and, where User Permissions restrict it to other companies, a User Permission for this company too.","Die Folgefrage des Modellschritts wurde nicht gestellt: Der handelnde Benutzer des Unternehmens darf nicht lesen, was sie braucht ({detail}). Sehen Sie sich die Rollen und die Benutzerberechtigungen des handelnden Benutzers an: Er liest die Konten des Unternehmens, braucht also eine Rolle wie Accounts User und, wo Benutzerberechtigungen ihn auf andere Unternehmen beschränken, auch eine Benutzerberechtigung für dieses Unternehmen."
+The follow-up question of the model step was not asked: preparing it failed ({detail}).,Die Folgefrage des Modellschritts wurde nicht gestellt: Ihre Vorbereitung ist fehlgeschlagen ({detail}).
 The model step was not asked: no model is set up for it.,Der Modellschritt wurde nicht gefragt: Für ihn ist kein Modell eingerichtet.
 The model step was not asked: the acting user may not use the model.,Der Modellschritt wurde nicht gefragt: Der handelnde Benutzer darf das Modell nicht verwenden.
 The model step was not asked: the model does not take images.,Der Modellschritt wurde nicht gefragt: Das Modell verarbeitet keine Bilder.
@@ -1776,5 +1779,12 @@ The German rate of a reverse charge is proposed and not known from the supplier'
 "The tax of each rate ({detail}) is taken as the document prints it, because one tax template cannot rate the lines differently. Check it.","Die Steuer jedes Satzes ({detail}) wird so übernommen, wie der Beleg sie druckt, weil eine Steuervorlage die Zeilen nicht unterschiedlich besteuern kann. Prüfen Sie sie."
 a discount of the whole document over several tax rates is not taken over,ein Nachlass auf den ganzen Beleg über mehrere Steuersätze wird nicht übernommen
 Domestic reverse charge (§ 13b UStG),Inländischer Reverse Charge (§ 13b UStG)
+The document prints its VAT or why it charges none,"Der Beleg weist seine Umsatzsteuer aus oder sagt, warum er keine berechnet"
+The document prints its VAT.,Der Beleg weist seine Umsatzsteuer aus.
+"The document prints no VAT and does not say why; the tax case is {detail}. Confirm that the seller charges no VAT, or enter the VAT the document shows.","Der Beleg weist keine Umsatzsteuer aus und sagt nicht, warum; der Steuerfall ist {detail}. Bestätigen Sie, dass der Verkäufer keine Umsatzsteuer berechnet, oder tragen Sie die Umsatzsteuer ein, die der Beleg zeigt."
+"The document prints no VAT, and the supplier's latest invoices were booked without tax.","Der Beleg weist keine Umsatzsteuer aus, und die letzten Rechnungen des Lieferanten wurden ohne Steuer gebucht."
+The document prints no VAT; the tax case {detail} decides the tax.,Der Beleg weist keine Umsatzsteuer aus; der Steuerfall {detail} entscheidet die Steuer.
+The document says why it charges no VAT ({detail}).,"Der Beleg sagt, warum er keine Umsatzsteuer berechnet ({detail})."
+"The tax ({detail}) is worked out from the gross total and the rate, which an invoice of a small amount may print alone. Check it.","Die Steuer ({detail}) ist aus der Bruttosumme und dem Steuersatz errechnet, die eine Kleinbetragsrechnung allein ausweisen darf. Prüfen Sie sie."
 How the document was read,Wie der Beleg gelesen wurde
 "From its page images alone, read twice: the file has no text layer","Allein aus seinen Seitenbildern, zweimal gelesen: Die Datei hat keine Textebene"

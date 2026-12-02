@@ -213,9 +213,19 @@ class NotAskedTest(TestCase):
 		decision = asking(
 			Script(FIRST, SUPPLIER), registry=chain_registry(lead(then=follow_up(prepare=failing)))
 		)
-		self.assertEqual(decision.reasons[-1], Reason("model_prompt_failed", "follow_up"))
+		self.assertEqual(decision.reasons[-1], Reason("model_prompt_failed", "follow_up: RuntimeError"))
 		self.assertEqual(decision.facts["kind"], "supplier")
 		self.assertEqual(decision.model_call.answer, ModelAnswer.NO_ANSWER)
+
+	def test_a_stage_the_acting_user_may_not_prepare_names_the_class_of_the_error_and_never_its_message(self):
+		def refused(facts, given):
+			raise PermissionError("the account of an example supplier")
+
+		decision = asking(
+			Script(FIRST, SUPPLIER), registry=chain_registry(lead(then=follow_up(prepare=refused)))
+		)
+		self.assertEqual(decision.reasons[-1], Reason("model_prompt_failed", "follow_up: PermissionError"))
+		self.assertNotIn("example supplier", json.dumps([reason.detail for reason in decision.reasons]))
 
 	def test_a_stage_that_is_no_stage_or_has_no_canonical_facts_is_a_reason(self):
 		for result in (None, {SEEN: "x"}, Stage({SEEN: object()})):

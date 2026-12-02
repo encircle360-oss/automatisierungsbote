@@ -18,6 +18,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 
 from automatisierungsbote import decisions, engine, rules, site_registry
+from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.evaluation import StepFailed
 from automatisierungsbote.core.jobs import ATTEMPT_LIMIT, job_limits, question_seconds
 from automatisierungsbote.core.questions import TIMEOUT_LIMIT
@@ -879,6 +880,7 @@ class SweepTest(EngineTestCase):
 				{
 					"unevaluated",
 					"failed",
+					"accounts_unreadable",
 					"errors",
 					"left_for_person",
 					"waiting_for_provider",
@@ -1178,6 +1180,15 @@ class RecheckTest(RecheckTestCase):
 			self.assertEqual(engine.health(self.company)["left_for_person"], 1)
 			with self.scheduled():
 				self.assertEqual(engine.run_sweep(self.company)["rechecked"], 1)
+
+	def test_the_health_counts_a_decision_whose_follow_up_question_failed_with_the_class_of_the_error(self):
+		name = self.waiting("Proposal")
+		row = decisions_about(name)[0].name
+		for detail, failed in (("follow_up", 0), ("follow_up: PermissionError", 1)):
+			reasons = [{"code": "model_prompt_failed", "detail": detail}]
+			frappe.db.set_value(DECISION, row, "reasons", canonical_json(reasons), update_modified=False)
+			with self.subTest(detail=detail), as_user(user("manager")):
+				self.assertEqual(engine.health(self.company)["failed"], failed)
 
 	def test_a_document_out_of_the_scope_of_its_company_is_not_evaluated_again(self):
 		name = self.waiting("Proposal")
