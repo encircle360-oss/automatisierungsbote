@@ -560,6 +560,23 @@
 			}
 		},
 		{
+			"kind": "check",
+			"name": "documents.vat_printed",
+			"pack": "documents",
+			"declaration": {
+				"type": "Check",
+				"name": "documents.vat_printed",
+				"evaluate": "vat_printed",
+				"actions": [
+					"documents.draft_invoice"
+				],
+				"title": "The document prints its VAT or why it charges none",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
 			"kind": "prompt template",
 			"name": "documents.line_accounts",
 			"pack": "documents",

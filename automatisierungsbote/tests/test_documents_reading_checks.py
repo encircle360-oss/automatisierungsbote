@@ -325,10 +325,10 @@ class TestNoVatPrinted(TestCase):
 		taxed_row = {"rate": "19", "taxable_amount": "100.84", "tax_amount": "19.16"}
 		cases = {
 			"a vat total": without_vat(total_vat="19.16"),
-			"a row with a rate": changed(totals={"total_gross": "120.00"}, vat_breakdown=[{"rate": "19"}]),
+			"a row with a rate": changed(totals={"total_gross": "300.00"}, vat_breakdown=[{"rate": "19"}]),
 			"a row with tax": changed(totals={"total_gross": "120.00"}, vat_breakdown=[{"tax_amount": "1"}]),
 			"a taxed row": changed(totals={"total_gross": "120.00"}, vat_breakdown=[taxed_row]),
-			"a line with a rate": changed(totals={"total_gross": "120.00"}, vat_breakdown=[]),
+			"a line with a rate": changed(totals={"total_gross": "300.00"}, vat_breakdown=[]),
 		}
 		for name, reading in cases.items():
 			with self.subTest(name):
@@ -598,3 +598,73 @@ class TestVerdict(TestCase):
 		self.assertEqual(checks.amount("1234.50"), Decimal("1234.50"))
 		self.assertIsNone(checks.amount("abc"))
 		self.assertIsNone(checks.amount(""))
+
+
+def small_amount(rows=({"rate": "19"},), **totals: str) -> dict:
+	"""A receipt of a domestic seller over 11.90 in EUR that prints the gross total and the rate of 19 % alone, as an
+	invoice of a small amount may."""
+	reading = changed(
+		totals={"total_gross": "11.90", **totals},
+		vat_breakdown=list(rows),
+		lines=[{"position": "1", "quantity": "1", "line_net_amount": "11.90", "vat_rate": "19"}],
+	)
+	reading["seller"]["country"] = "DE"
+	reading["payment"]["debited_iban"] = ""
+	return reading
+
+
+class TestSmallAmount(TestCase):
+	def test_a_gross_total_and_one_rate_of_a_domestic_seller_are_usable(self):
+		for rows in (({"rate": "19"},), (), ({"rate": "19.00", "category": "standard"},)):
+			with self.subTest(rows=rows):
+				reading = small_amount(rows)
+				self.assertEqual(checks.small_amount_rate(reading), Decimal(19))
+				self.assertTrue(run(reading).usable)
+		self.assertEqual(checks.small_amount_rate(small_amount(total_gross="250.00")), Decimal(19))
+		self.assertEqual(checks.small_amount_rate(small_amount(total_gross="-11.90")), Decimal(19))
+
+	def test_the_seat_is_the_printed_country_or_else_the_vat_id(self):
+		reading = small_amount()
+		reading["seller"].update(country="", vat_id="DE123456789")
+		self.assertEqual(checks.small_amount_rate(reading), Decimal(19))
+
+	def test_anything_else_is_not_a_small_amount_and_its_totals_cannot_be_compared(self):
+		def seller(**values):
+			reading = small_amount()
+			reading["seller"].update(values)
+			return reading
+
+		def document(**values):
+			reading = small_amount()
+			reading["document"].update(values)
+			return reading
+
+		def line_rate(rate):
+			reading = small_amount()
+			reading["lines"][0]["vat_rate"] = rate
+			return reading
+
+		cases = {
+			"above the limit": small_amount(total_gross="250.01"),
+			"no gross total": small_amount(total_gross=""),
+			"a gross total of 0": small_amount(total_gross="0.00"),
+			"a net total": small_amount(total_net="10.00"),
+			"a vat total": small_amount(total_vat="1.90"),
+			"a base": small_amount(({"rate": "19", "taxable_amount": "10.00"},)),
+			"a tax": small_amount(({"rate": "19", "tax_amount": "1.90"},)),
+			"two rows": small_amount(({"rate": "19"}, {"rate": "19"})),
+			"two rates": small_amount(({"rate": "19"}, {"rate": "7"})),
+			"a line at another rate": line_rate("7"),
+			"a rate of 0": small_amount(({"rate": "0"},)) | {"lines": []},
+			"a rate that is no number": line_rate("x"),
+			"a foreign seller": seller(country="AT"),
+			"no seat": seller(country="", vat_id=""),
+			"an unclear seat": seller(country="DE", vat_id="ATU12345678"),
+			"another currency": document(currency="USD"),
+			"no currency": document(currency=""),
+		}
+		for name, reading in cases.items():
+			with self.subTest(name):
+				self.assertIsNone(checks.small_amount_rate(reading))
+				if name not in ("a vat total", "a tax", "a rate of 0"):
+					self.assertFalse(run(reading).usable)
