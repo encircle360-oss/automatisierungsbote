@@ -740,3 +740,32 @@ class ShadowColumnsTest(TestCase):
 			for shown in (text, german[text]):
 				with self.subTest(text=shown):
 					self.assertTrue(self.fits(gate["width"], shown.format(999, 999)), gate["width"])
+
+
+class ModelUseAskedAgainTest(TestCase):
+	def test_an_answer_asked_again_counts_both_requests_and_their_tokens(self):
+		from automatisierungsbote.core.decision import ModelCall
+		from automatisierungsbote.records.reports import model_use
+		from automatisierungsbote.tests.test_evaluation_readings import (
+			FIRST,
+			STEP,
+			SUPPLIER,
+			Script,
+			asking,
+			classification,
+		)
+
+		decision = asking(classification(), STEP, Script(FIRST, "no JSON", SUPPLIER, tokens=(900, 12)))
+		call: ModelCall = decision.model_call
+		content = {"model_call": {"readings": [item.content() for item in call.readings]}}
+		(row,) = model_use(
+			[
+				{
+					"creation": datetime(2026, 12, 2),
+					"rule_key": "x",
+					"rule_version": 1,
+					"canonical_json": json.dumps(content),
+				}
+			]
+		)
+		self.assertEqual((row["requests"], row["tokens_in"], row["tokens_out"]), (2, 1800, 24))

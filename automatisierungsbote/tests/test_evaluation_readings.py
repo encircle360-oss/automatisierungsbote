@@ -21,6 +21,7 @@ from automatisierungsbote.core.questions import (
 	RawAnswer,
 	Record,
 )
+from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import FactType, PromptTemplate, Reading
 from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import ModelStep
@@ -537,7 +538,7 @@ class ReuseTest(TestCase):
 		)
 
 	def test_a_stored_answer_that_was_invalid_stays_invalid_without_asking(self):
-		before = asking(classification(), STEP, Script(FIRST, "no JSON"))
+		before = asking(classification(), STEP, Script(FIRST, "no JSON", "no JSON"))
 		again = asking(classification(), STEP, None, previous=stored(before.model_call))
 		self.assertEqual(again.reasons[-1], Reason("model_answer_invalid", "answer_not_json"))
 
@@ -670,3 +671,112 @@ class UnprovenModelsTest(TestCase):
 		decision = self.decide(rule(), Mode.AUTOMATIC, FIRST)
 		self.assertEqual((decision.mode, decision.execute), (Mode.AUTOMATIC, True))
 		self.assertNotIn("gate_not_met_for_models", codes(decision))
+
+
+class AskedAgainTest(TestCase):
+	"""An answer that does not read is asked once more, the same request; both attempts are recorded."""
+
+	def test_an_answer_that_does_not_read_is_asked_once_more_and_the_second_counts(self):
+		for broken in ("no JSON", "[]"):
+			with self.subTest(broken=broken):
+				script = Script(FIRST, broken, SUPPLIER, tokens=(900, 12))
+				decision = asking(classification(), STEP, script)
+				self.assertEqual(len(script.questions), 2)
+				self.assertEqual(script.questions[0], script.questions[1])
+				call = decision.model_call
+				self.assertEqual(call.answer, ModelAnswer.VALID)
+				first, second = call.readings
+				self.assertEqual(
+					(first.name, first.answer, first.raw_answer, first.reason),
+					("text", ModelAnswer.NO_ANSWER, broken, "model_answer_invalid"),
+				)
+				self.assertEqual(
+					(second.name, second.answer, second.raw_answer), ("text", ModelAnswer.VALID, SUPPLIER)
+				)
+				self.assertEqual(
+					[(item.tokens_in, item.tokens_out) for item in call.readings], [(900, 12), (900, 12)]
+				)
+				self.assertEqual((call.duration_ms, call.raw_answer), (200, SUPPLIER))
+				self.assertEqual(decision.facts["party_kind"], "supplier")
+
+	def test_two_answers_that_do_not_read_end_as_today(self):
+		script = Script(FIRST, "no JSON", "still no JSON")
+		decision = asking(classification(), STEP, script)
+		self.assertEqual(len(script.questions), 2)
+		self.assertEqual(decision.reasons[-1], Reason("model_answer_invalid", "answer_not_json"))
+		self.assertEqual(
+			[item.raw_answer for item in decision.model_call.readings], ["no JSON", "still no JSON"]
+		)
+
+	def test_nothing_else_is_asked_again(self):
+		cases = {
+			"an answer the question does not allow": '{"answer": "nobody"}',
+			"a truncated answer": ('{"answer": "sup', "model_answer_truncated"),
+			"a timeout": ("", "model_timeout"),
+		}
+		for name, answer in cases.items():
+			with self.subTest(name):
+				script = Script(FIRST, answer, SUPPLIER)
+				asking(classification(), STEP, script)
+				self.assertEqual(len(script.questions), 1)
+
+	def test_with_two_models_each_reading_is_asked_again_once_and_settles(self):
+		first = Script(FIRST, "no JSON", SUPPLIER)
+		second = Script(SECOND, SUPPLIER)
+		decision = asking(classification(), STEP, first, second)
+		self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
+		self.assertEqual(
+			[(item.model, item.answer) for item in decision.model_call.readings],
+			[(FIRST, ModelAnswer.NO_ANSWER), (FIRST, ModelAnswer.VALID), (SECOND, ModelAnswer.VALID)],
+		)
+
+	def test_a_stored_call_is_read_again_from_its_last_attempt_and_never_asked(self):
+		before = asking(classification(), STEP, Script(FIRST, "no JSON", SUPPLIER))
+		script = Script(FIRST)
+		again = asking(classification(), STEP, script, previous=stored(before.model_call))
+		self.assertEqual(script.questions, [])
+		self.assertEqual(again.model_call.answer, ModelAnswer.VALID)
+		self.assertEqual([item.answer for item in again.model_call.readings], [ModelAnswer.VALID])
+		self.assertTrue(again.model_call.readings[0].reused)
+		failed = asking(classification(), STEP, Script(FIRST, "no JSON", "no JSON"))
+		again = asking(classification(), STEP, script, previous=stored(failed.model_call))
+		self.assertEqual(script.questions, [])
+		self.assertEqual(again.reasons[-1], Reason("model_answer_invalid", "answer_not_json"))
+
+
+def comparable_upper(given, sent):
+	"""Brings every reading to a comparable form: the seller in capitals, noted as a repair where it changed."""
+	brought = []
+	for item in given:
+		facts = dict(item.facts)
+		seller = facts.get("doc.seller")
+		if isinstance(seller, str) and seller != seller.upper():
+			facts["doc.seller"] = seller.upper()
+			facts["doc.repaired"] = [*facts.get("doc.repaired", ()), "comparable.seller"]
+			facts["doc.repairs"] = facts.get("doc.repairs", 0) + 1
+		brought.append(Given(item.label, facts))
+	return brought
+
+
+class ComparableTest(TestCase):
+	def test_a_template_brings_its_readings_to_a_comparable_form_before_they_are_settled(self):
+		template = recording(readings=READINGS, tolerant=True, comparable=comparable_upper)
+		script = Script(FIRST, '{"seller": "Example Ltd"}', '{"seller": "EXAMPLE LTD"}')
+		decision = asking(template, RECORD_STEP, script)
+		self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
+		self.assertEqual(decision.facts["doc.seller"], "EXAMPLE LTD")
+		self.assertEqual(decision.facts["doc.repaired"], ["text:comparable.seller"])
+		self.assertEqual(decision.model_call.readings[0].raw_answer, '{"seller": "Example Ltd"}')
+
+	def test_without_the_form_the_readings_disagree(self):
+		script = Script(FIRST, '{"seller": "Example Ltd"}', '{"seller": "EXAMPLE LTD"}')
+		decision = asking(recording(readings=READINGS), RECORD_STEP, script)
+		self.assertEqual(decision.reasons[-1], Reason("readings_disagree", "text vs image: seller"))
+
+	def test_a_form_that_fails_leaves_the_readings_as_they_were(self):
+		def broken(given, sent):
+			raise RuntimeError("Example Ltd")
+
+		script = Script(FIRST, '{"seller": "Example Ltd"}', '{"seller": "Example Ltd"}')
+		decision = asking(recording(readings=READINGS, comparable=broken), RECORD_STEP, script)
+		self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
