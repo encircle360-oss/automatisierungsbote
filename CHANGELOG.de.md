@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 60b876908e631efedb5932356b524c40c7ba21c86717345c5473f3f5e0dbb57c -->
+<!-- translated from CHANGELOG.md sha256 9dabd3f564aed6ad6b2dd05f67ea44e21c04bf4deccef7451c3da443c1ef53e1 -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
@@ -12,6 +12,17 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Hinzugefügt
 
 - Bilder im README, in beiden Sprachen: die Entscheidungen, ein offener Vorschlag zu einer Bankzeile, ein eingegangener Beleg mit dem Entwurf seiner Eingangsrechnung, eine Regel, die Einstellungen eines Unternehmens, der Schattenvergleich und das Hochladen von Belegen, gemacht aus erfundenen Daten von `automatisierungsbote/tests/readme_pictures/` (ein Seed, der den Stand durch die echte Engine baut, ohne ein Modell zu fragen, und ein Skript, das die Bilder mit einem Browser ohne Fenster aufnimmt) ([Bilder des README](docs/de/development.md#bilder-des-readme)).
+- Der inländische Reverse Charge (`domestic_rc`, § 13b Abs. 2 UStG, etwa Bauleistungen): Ein deutscher Aussteller, dessen Beleg einen Reverse Charge nennt (Umsatzsteuerkategorie AE oder der Wortlaut des § 13b UStG), bucht mit der Vorlage des § 13b UStG, die auf beiden Arten von Kontenrahmen erkannt wird, und wird mit `tax_template_unknown` gehalten, wo das Unternehmen keine hat ([Paket Belege](docs/de/documents.md#die-umsatzsteuerkategorie)).
+- Die Umsatzsteuerkategorie, die der Beleg druckt, entscheidet, was der Sitz des Ausstellers offen lässt: Ware, die ein Aussteller in einem Drittland ausführt, wird wegen der Einfuhrumsatzsteuer gehalten (`third_country_goods_import_vat`), und eine Kategorie, die nicht vom Sitz kommen kann, hält den Beleg (`vat_category_contradicts_seat`) ([Paket Belege](docs/de/documents.md#die-umsatzsteuerkategorie)).
+- Die Prüfungen `documents.reverse_charge_posts`, die die Bücher schützt, wo ein Reverse Charge nicht dieselbe Steuer über 0 addieren und abziehen würde, und `documents.tax_rates_known`, die einen Entwurf zum Vorschlag macht, wo der deutsche Satz einer Zeile vorgeschlagen oder die Steuer wie gedruckt übernommen ist ([Paket Belege](docs/de/documents.md#prüfungen)).
+- Die Entscheidung hält fest, woher ihre Steuervorlage kommt (`tax_template_source`: eine Steuerregel von ERPNext, die letzte Rechnung des Lieferanten, die eine Art zu buchen oder die Sätze, die der Beleg druckt) ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
+
+### Geändert
+
+- ERPNext rechnet jede Steuer und jede Summe der Rechnung aus, die eine Entscheidung entwirft: Die Rechnung wird gemacht, ohne sie zu speichern, wenn die Kette schließt, und die Vorschau, die Prüfung je Satz und der Vergleicher lesen, was ERPNext ausgerechnet hat (`tax_computed`), statt einer eigenen Rechnung ([Paket Belege](docs/de/documents.md#aktionen)).
+- Die Steuervorlage wird an den Zeilen der Vorlage und den Artikelsteuervorlagen des Unternehmens erkannt, und eine Steuerregel von ERPNext für den Lieferanten gilt; der Satz eines Kontos (`Account.tax_rate`), mit dem ERPNext nicht rechnet, wird nicht mehr gelesen ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
+- Wo die Sätze an den Zeilen der Vorlage liegen, bekommt ein Beleg zu einem Satz die Zeile dieses Satzes, und ERPNext rechnet ihre Steuer aus; ein Beleg zu mehreren Sätzen behält die Steuer wie gedruckt und ist ein Vorschlag.
+- Der Parameter *Satz des Reverse Charge* von `documents.draft_invoice` entfällt: Der deutsche Satz jeder Zeile eines Reverse Charge kommt aus früheren Rechnungen des Lieferanten auf demselben Konto, sonst wird er zum Regelsatz vorgeschlagen, den eine Person bestätigt ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
 
 ### Behoben
 
@@ -26,6 +37,8 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Der Schattenvergleich bringt seine Überschriften und das Urteil der Schwelle in seinen Spalten unter, das Urteil in kurzen Worten (bestanden, oder wie viele von wie vielen übereinstimmen); die Schwelle einer Regel zählt eine Schattenentscheidung in der Einzahl ([Schattenvergleich](docs/de/reports.md#schattenvergleich)).
 - Die Startregeln schreiben die Bemerkung eines Belegs ohne den Schlüssel einer Regel (`Bankgebühr, Banktransaktion {bank_transaction}, Automatisierungsbote`); der Beleg verweist auf die Entscheidung, die die Regel nennt. Unternehmen, die sie geladen haben, wird die neue Startversion angeboten. Was ein Dokument nicht angibt, heißt „Im Dokument nicht angegeben: …“ statt „Nicht bekannt: …“ ([Buchhaltungspaket](docs/de/accounting.md#startregeln)).
 - Der Modellschritt einer Entscheidung nennt seine Frage mit ihrem Titel, Schlüssel und Version daneben, und zeigt, was an das Modell gesendet wurde, zugeklappt und mit den Beschriftungen der Fakten.
+- Ein Reverse Charge (innergemeinschaftlicher Erwerb, Leistung aus der Union oder einem Drittland) eines Unternehmens, dessen Sätze in Artikelsteuervorlagen liegen, wurde ohne Steuer entworfen: Jede Zeile bekommt jetzt die Artikelsteuervorlage ihres deutschen Satzes, nie die des Satzes 0, den der Beleg druckt.
+- Ein Rabatt des ganzen Belegs ließ den Entwurf scheitern, weil er als Text bei ERPNext ankam; ein Rabatt eines Belegs, dessen Zeilen mehrere Sätze haben, wird gehalten (`document_discount_several_rates`), weil ERPNext ihn auf jeden Satz verteilen würde.
 
 ## [0.9.0] - 2026-12-01
 

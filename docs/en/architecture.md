@@ -87,6 +87,10 @@ The directory `automatisierungsbote/packs/documents/` is the start of a second p
 | A domestic issuer | `domestic_issuer` | `domestic` or `no_tax` |
 | Reverse charge by the seat in the Union | `reverse_charge_eu` | `eu_goods` or `eu_service_rc` |
 | Reverse charge by the seat in a third country | `reverse_charge_third_country` | `third_country_rc` |
+| A domestic issuer names a reverse charge (category AE or the wording of § 13b UStG) | `reverse_charge_domestic` | `domestic_rc` fixed |
+| A domestic issuer names a reverse charge and charges VAT in the same document | `vat_categories_mixed` | hold |
+| A third-country issuer exports goods (category G): the import turnover tax is owed to customs | `third_country_goods_import_vat` | hold |
+| An intra-community supply (K) not from the Union, or an export (G) not from a third country | `vat_category_contradicts_seat` | hold |
 | A foreign issuer prints domestic VAT: it is cost and never input tax; the model only tells goods from a service | `foreign_issuer_domestic_vat` | Union: `domestic`, `eu_goods` or `eu_service_rc`; third country: `third_country_rc` (a service) or `third_country_goods`; nothing is fixed |
 | Goods from a foreign seller with domestic VAT printed, answered as `domestic`, `eu_goods` or `third_country_goods`, except `domestic` where the invoice names a domestic tax number or VAT ID; the detail `origin` says `eu` or `third`. For a third-country seller (import scheme for small consignments, marketplace as deemed supplier) the treatment for a business recipient is not settled | `foreign_goods_domestic_vat` | hold after the answer, no input tax |
 | The VAT breakdown has a rate or an amount that is no number | `vat_unreadable` | hold |

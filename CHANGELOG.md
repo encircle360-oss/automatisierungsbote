@@ -9,6 +9,17 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 ### Added
 
 - Pictures in the README, in both languages: the decisions, an open proposal for a bank row, an incoming document with its draft purchase invoice, a rule, the settings of a company, the shadow comparison and the upload of documents, made from invented data by `automatisierungsbote/tests/readme_pictures/` (a seed that builds the state through the real engine without asking a model, and a script that takes the pictures with a headless browser) ([Pictures of the README](docs/en/development.md#pictures-of-the-readme)).
+- The domestic reverse charge (`domestic_rc`, § 13b Abs. 2 UStG, such as construction services): a German issuer whose document names a reverse charge (VAT category AE or the wording of § 13b UStG) books with the template of § 13b UStG, which is identified on both chart kinds, and is held with `tax_template_unknown` where the company has none ([Documents pack](docs/en/documents.md#the-vat-category)).
+- The VAT category the document prints decides what the seat of the issuer leaves open: goods a third-country issuer exports are held for the import turnover tax (`third_country_goods_import_vat`), and a category that cannot come from the seat holds the document (`vat_category_contradicts_seat`) ([Documents pack](docs/en/documents.md#the-vat-category)).
+- The checks `documents.reverse_charge_posts`, which protects the books where a reverse charge would not add and deduct the same tax above 0, and `documents.tax_rates_known`, which makes a draft a proposal where the German rate of a line is proposed or the tax is taken as printed ([Documents pack](docs/en/documents.md#checks)).
+- The decision records where its tax template comes from (`tax_template_source`: a Tax Rule of ERPNext, the supplier's last invoice, the one way of posting, or the rates the document prints) ([Documents pack](docs/en/documents.md#the-tax-template)).
+
+### Changed
+
+- ERPNext works out every tax and total of the invoice a decision drafts: the invoice is made without being saved when the chain concludes, and the preview, the per-rate check and the comparer read what ERPNext worked out (`tax_computed`) instead of an own calculation ([Documents pack](docs/en/documents.md#actions)).
+- The tax template is identified by the rows of the template and the company's item tax templates, and a Tax Rule of ERPNext for the supplier is honoured; the rate of an account (`Account.tax_rate`), which ERPNext does not compute with, is no longer read ([Documents pack](docs/en/documents.md#the-tax-template)).
+- Where the rates lie on the rows of the template, a document at one rate gets the row of that rate and ERPNext works out its tax; a document at several rates keeps the tax as printed and is a proposal.
+- The parameter *Rate of the reverse charge* of `documents.draft_invoice` is gone: the German rate of each line of a reverse charge comes from the supplier's earlier invoices on the same account, else it is proposed at the standard rate for a person to confirm ([Documents pack](docs/en/documents.md#the-tax-template)).
 
 ### Fixed
 
@@ -23,6 +34,8 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The Shadow Comparison fits its headings and the verdict of the gate into their columns, with the verdict in short words (passed, or how many of how many agree); the gate of a rule counts one shadow decision in the singular ([Shadow Comparison](docs/en/reports.md#shadow-comparison)).
 - The starter rules write the remark of a voucher without the key of a rule (`Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote`); the voucher links the decision, which names the rule. Companies that loaded them are offered the new starter version. What a document does not give reads "Not given in the document: …" instead of "Not known: …" ([Accounting pack](docs/en/accounting.md#starter-rules)).
 - The model step of a decision names its question by its title, with the key and version beside it, and shows what was sent to the model folded and labelled by the facts.
+- A reverse charge (intra-community acquisition, service of the Union or of a third country) of a company whose rates lie in item tax templates was drafted without tax: each line now gets the item tax template of its German rate, never of the rate 0 the document prints.
+- A discount of the whole document made the draft fail, because it reached ERPNext as text; a discount of a document whose lines have several rates is held (`document_discount_several_rates`), because ERPNext would spread it over every rate.
 
 ## [0.9.0] - 2026-12-01
 
