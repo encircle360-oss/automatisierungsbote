@@ -468,6 +468,9 @@ class EveryProposalShownTest(ProviderTestCase):
 				frappe.throw("Invented refusal 4712")
 			return presentation(name)
 
+		for name in (broken, thrown):
+			# Error Log is a MyISAM table: a rollback does not take its rows back.
+			self.addCleanup(frappe.db.delete, "Error Log", {"method": bankbote.NOT_SHOWN_TITLE.format(name)})
 		messages_before = len(frappe.local.message_log)
 		with mock.patch.object(decisions, "presentation", side_effect=failing):
 			rows = self.rows(row, broken_row, thrown_row)

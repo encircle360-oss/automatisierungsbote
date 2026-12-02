@@ -187,6 +187,7 @@ class CrossCheckTest(RuleTestCase):
 
 class ImmutabilityTest(RuleTestCase):
 	def setUp(self):
+		helpers.roll_back_each_test(self)
 		super().setUp()
 		self.rule = reload(make_rule(new_key(), release=True))
 
@@ -228,6 +229,7 @@ class ImmutabilityTest(RuleTestCase):
 		self.assert_unchanged()
 
 	def test_rest_cannot_change_cancel_or_delete_a_released_rule(self):
+		helpers.remove_when_done(self, "Automation Rule", self.rule.name)
 		token = helpers.api_token(user("manager"))
 		path = f"/api/resource/Automation Rule/{self.rule.name}"
 		for body in ({"mode": "Automatic"}, {"state": "Suspended"}, {"parameters": '{"description": "x"}'}):
@@ -718,6 +720,10 @@ class ParameterFormTest(RuleTestCase):
 
 
 class ReasonTest(RuleTestCase):
+	def setUp(self):
+		helpers.roll_back_each_test(self)
+		super().setUp()
+
 	def test_the_reason_of_each_change_is_on_the_rule_and_in_its_version_log(self):
 		rule = reload(make_rule(new_key(), release=True))
 		with as_user(user("manager")):
@@ -747,6 +753,8 @@ class ReasonTest(RuleTestCase):
 			"Version", filters={"ref_doctype": "Automation Rule", "docname": rule.name}, pluck="name", limit=1
 		)[0]
 		draft = make_rule(new_key())
+		helpers.remove_when_done(self, "Automation Rule", rule.name)
+		helpers.remove_when_done(self, "Automation Rule", draft.name)
 		for key in ("system_manager", "manager"):
 			with self.subTest(user=key), as_user(user(key)):
 				with self.assertRaises((frappe.ValidationError, frappe.PermissionError)):

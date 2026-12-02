@@ -203,8 +203,12 @@ def _write_in_own_connection(site: str, sites_path: str, note: str, barrier, res
 
 
 class ConcurrencyTest(DecisionTestCase):
+	def setUp(self):
+		helpers.roll_back_each_test(self)
+		super().setUp()
+
 	def test_two_connections_writing_the_same_decision_at_once_record_it_once(self):
-		note = make_note()
+		note = helpers.remove_when_done(self, "Note", make_note())
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the threads read the note in their own connections
 		results: list = [None, None]
 		barrier = threading.Barrier(2)
@@ -219,12 +223,15 @@ class ConcurrencyTest(DecisionTestCase):
 			thread.start()
 		for thread in threads:
 			thread.join()
+		for name in frappe.get_all(DECISION, {"subject_type": "Note", "subject": note}, pluck="name"):
+			helpers.remove_when_done(self, DECISION, name)
 		self.assertEqual(sorted(result == "exists" for result in results), [False, True], results)
 		self.assertEqual(frappe.db.count(DECISION, {"subject_type": "Note", "subject": note}), 1)
 
 
 class GuardTest(DecisionTestCase):
 	def setUp(self):
+		helpers.roll_back_each_test(self)
 		super().setUp()
 		self.note = make_note()
 		self.name = decisions.record(nothing(self.note), company=COMPANY)
@@ -256,6 +263,8 @@ class GuardTest(DecisionTestCase):
 		self.assert_unchanged()
 
 	def test_rest_cannot_make_change_or_delete_a_decision_for_any_role(self):
+		helpers.remove_when_done(self, "Note", self.note)
+		helpers.remove_when_done(self, DECISION, self.name)
 		for key in ("manager", "system_manager", "accounts_manager"):
 			token = helpers.api_token(user(key))
 			with self.subTest(user=key):

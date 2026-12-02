@@ -109,9 +109,11 @@ class CanonicalFormTest(IntegrityTestCase):
 
 class ShadowComparisonTest(IntegrityTestCase):
 	def setUp(self):
+		helpers.roll_back_each_test(self)
 		super().setUp()
 		self.rule = shadow_rule()
-		self.name = decisions.record(proposal(make_note(), self.rule), company=COMPANY)
+		self.note = make_note()
+		self.name = decisions.record(proposal(self.note, self.rule), company=COMPANY)
 
 	def stored(self):
 		return frappe.get_doc(DECISION, self.name)
@@ -185,6 +187,12 @@ class ShadowComparisonTest(IntegrityTestCase):
 		self.assertEqual(self.stored().shadow_agreement, "Unknown")
 
 	def test_nobody_records_a_comparison_from_outside(self):
+		for doctype, name in (
+			("Automation Rule", self.rule.name),
+			("Note", self.note),
+			(DECISION, self.name),
+		):
+			helpers.remove_when_done(self, doctype, name)
 		self.assertNotIn(decisions.record_shadow_comparison, frappe.whitelisted)
 		with as_user("Administrator"), self.assertRaises(frappe.ValidationError):
 			frappe.client.set_value(DECISION, self.name, "shadow_agreement", "Agreed")

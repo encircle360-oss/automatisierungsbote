@@ -4,7 +4,8 @@ An invented company, users for each role of the app and of ERPNext, the acting u
 the test pack. Requests run through Frappe's WSGI application in threads with a connection of their own, so the data
 they need is committed first; every name is looked up before it is made, so a second run finds it.
 
-Every module of site tests leaves the site as it found it, which `site_guard` checks."""
+Every module of site tests leaves the site as it found it (`site_guard`): Frappe rolls back what a test class made
+when the class ends, and a row that a step of a test commits is registered with `remove_when_done` as it is made."""
 
 import json
 import threading
@@ -273,3 +274,39 @@ def site_guard():
 			raise AssertionError(f"The module leaves the site changed: {json.dumps(changed, indent=1)}")
 
 	return set_up, tear_down
+
+
+def roll_back_each_test(test) -> None:
+	"""Rolls back what the test leaves in the open transaction when it ends, which Frappe does only at the end of the
+	class: in a class whose tests commit, the commit of a later test would otherwise keep what the tests before it
+	made. Only for a class whose own data is committed before its tests, such as `make_data`."""
+	test.addCleanup(frappe.db.rollback)
+
+
+def remove_when_done(test, doctype: str, name: str) -> str:
+	"""Registers a row that a step of the test commits, such as a request or a worker in a connection of its own, which
+	no rollback takes back: when the test ends, what the test left open is rolled back, the row is deleted with its
+	child rows and the versions and comments about it, without the controller, which refuses to delete a decision or a
+	submitted document (a company goes through its controller), and the deletion is committed. Rows go in the reverse order of their registration, so a row
+	made from another goes before it. Only for a class whose own data is committed before its tests. Returns the name."""
+	test.addCleanup(_remove_committed, doctype, name)
+	return name
+
+
+def _remove_committed(doctype: str, name: str) -> None:
+	frappe.db.rollback()
+	if frappe.db.exists(doctype, name):
+		if doctype == "Company":
+			# The controller of a company also deletes the accounts, cost centers and warehouses it made.
+			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
+			frappe.db.delete(
+				"Comment",
+				{"comment_type": "Deleted", "reference_doctype": doctype, "subject": f"{doctype} {name}"},
+			)
+		else:
+			for table in frappe.get_meta(doctype).get_table_fields():
+				frappe.db.delete(table.options, {"parent": name, "parenttype": doctype})
+			frappe.db.delete(doctype, {"name": name})
+	frappe.db.delete("Version", {"ref_doctype": doctype, "docname": name})
+	frappe.db.delete("Comment", {"reference_doctype": doctype, "reference_name": name})
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the row was committed, so its removal is too
