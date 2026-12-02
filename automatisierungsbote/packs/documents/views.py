@@ -7,6 +7,7 @@ typed values (`core/display.py`), which the site translates and formats for the 
 read from the facts and the preview of the decision alone, so that a decision reads the same later as it did when it was
 made. Every text is listed in `TEXTS`, which the translations are checked against."""
 
+import json
 from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
@@ -26,6 +27,7 @@ from automatisierungsbote.core.display import (
 	VoucherView,
 )
 from automatisierungsbote.packs.documents import chain, checks, plans, record, site_values
+from automatisierungsbote.packs.documents import facts as consensus_facts
 
 INVOICE = "Purchase Invoice"
 SUPPLIER = "Supplier"
@@ -61,6 +63,9 @@ DOCUMENT_ROWS = (
 	("What becomes of the document", "document_route"),
 	("Why the document is held for a person", "hold_reason"),
 )
+HOLD_DETAIL = "{reason}: {detail}"
+READING_REASONS = consensus_facts.REASON_TITLES
+"""The words of a hold for a reason of the readings, which the record of the document details."""
 QUEUE_ROW = "Entry of the upload queue"
 COMPANY_ROW = "Company of the document"
 CANDIDATES_ROW = "Companies the document may be addressed to"
@@ -127,6 +132,8 @@ TEXTS = (
 	NONE_FILES,
 	DOCUMENT,
 	*(label for label, _key in DOCUMENT_ROWS),
+	HOLD_DETAIL,
+	*READING_REASONS.values(),
 	QUEUE_ROW,
 	COMPANY_ROW,
 	CANDIDATES_ROW,
@@ -395,6 +402,29 @@ def _kind(value: object) -> Term | None:
 	return Term(word.replace("_", " ").capitalize()) if word else None
 
 
+def _record_detail(found: Mapping[str, object], code: str) -> str:
+	"""The detail of the reason the record of the document gives, where it is the reason `code`."""
+	try:
+		stored = json.loads(str(found.get("document_record") or "null"))
+	except ValueError:
+		return ""
+	reason = stored.get("reason") if isinstance(stored, dict) else None
+	if not isinstance(reason, dict) or reason.get("code") != code:
+		return ""
+	return _text(reason.get("detail")) or ""
+
+
+def hold_reason(found: Mapping[str, object]) -> object | None:
+	"""Why the document is held, as a person reads it: a reason of the readings in words, with the field or the check
+	the record of the document names; any other reason as its code; None where none is given."""
+	code = _text(found.get("hold_reason"))
+	if code is None or code not in READING_REASONS:
+		return code
+	reason = Term(READING_REASONS[code])
+	detail = _record_detail(found, code)
+	return Sentence(HOLD_DETAIL, {"reason": reason, "detail": detail}) if detail else reason
+
+
 def describe_document(facts: Mapping[str, object]) -> DocumentView:
 	"""The file a decision is about: what the readings made of it, which route it takes and why it is held, and its
 	summary for the list."""
@@ -407,7 +437,7 @@ def describe_document(facts: Mapping[str, object]) -> DocumentView:
 		"seller_name": _text(facts.get("seller_name")),
 		"total_gross": _money(facts.get("total_gross"), currency),
 		"document_route": _term(facts.get("document_route"), ROUTE_TERMS),
-		"hold_reason": _text(facts.get("hold_reason")),
+		"hold_reason": hold_reason(facts),
 	}
 	rows = tuple(Row(label, values[key]) for label, key in DOCUMENT_ROWS if values[key] is not None)
 	if facts.get("routed_from"):

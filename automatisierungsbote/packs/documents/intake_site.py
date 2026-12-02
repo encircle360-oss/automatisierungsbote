@@ -343,9 +343,11 @@ def note_on_entry(decision: Any, method: str | None = None) -> None:
 		facts = json.loads(decision.facts or "{}")
 		if facts.get("document_route") != "hold":
 			return
-		reason = facts.get("hold_reason") or facts.get("bundle_hold") or ""
-		from automatisierungsbote.packs.documents import plans
+		from automatisierungsbote.core.display import Formatter, text
+		from automatisierungsbote.packs.documents import plans, views
 
+		shown = views.hold_reason(facts)
+		reason = text(shown, Formatter(translate=frappe._)) if shown else facts.get("bundle_hold") or ""
 		frappe.get_doc(QUEUE, entry[1]).add_comment("Info", frappe._(plans.QUEUE_HELD_COMMENT).format(reason))
 	except frappe.QueryDeadlockError:
 		raise
