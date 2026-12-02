@@ -15,8 +15,10 @@ How two answers are compared, and what the settled answer is made of, is a prope
   different lengths contradict each other unless one of them is empty. The settled answer takes, for each field, the
   first value any reading gives.
 
-A template may name the fields that count (`core`); a difference elsewhere does not unsettle the answer, and the
-settled answer takes the value of the first reading that gives one.
+A template may name the fields that count (`core`), and the fields that do not (`ignored`, where `*` stands for the
+index of a list entry, as in `lines.*.reason`), such as an explanation in free words that two models never write the
+same; a difference elsewhere does not unsettle the answer, and the settled answer takes the value of the first reading
+that gives one, in the order the readings are named.
 
 Pure, without Frappe."""
 
@@ -88,6 +90,24 @@ def in_core(path: str, core: tuple[str, ...] | None) -> bool:
 	"""Whether a path of a field counts: without a declared core every field does; otherwise the path is one of the
 	names or lies below one of them."""
 	return core is None or any(path == name or path.startswith(f"{name}.") for name in core)
+
+
+def ignored_path(path: str, ignored: Iterable[str]) -> bool:
+	"""Whether a path lies at or below one of the ignored fields; `*` in a field matches the index of a list entry."""
+	parts = path.split(".")
+	for pattern in ignored:
+		wanted = pattern.split(".")
+		if len(wanted) <= len(parts) and all(
+			part == want or (want == "*" and part.isdigit())
+			for part, want in zip(parts, wanted, strict=False)
+		):
+			return True
+	return False
+
+
+def counts(path: str, core: tuple[str, ...] | None, ignored: Iterable[str] = ()) -> bool:
+	"""Whether a difference at a path counts: it lies in the core (`in_core`) and in no ignored field."""
+	return in_core(path, core) and not ignored_path(path, ignored)
 
 
 def _is_list(value: object) -> bool:
@@ -194,10 +214,15 @@ COMPARISONS: Mapping[QuestionKind, Comparison] = {
 
 
 def settle(
-	kind: QuestionKind, answer_as: str, given: Sequence[Given], core: tuple[str, ...] | None = None
+	kind: QuestionKind,
+	answer_as: str,
+	given: Sequence[Given],
+	core: tuple[str, ...] | None = None,
+	ignored: tuple[str, ...] = (),
 ) -> Settlement:
 	"""Whether the valid answers of the readings settle the answer, and then the answer they settle on. One reading
-	settles it as it is. Several settle it when no two of them contradict each other in a field that counts."""
+	settles it as it is. Several settle it when no two of them contradict each other in a field that counts
+	(`counts`)."""
 	if not given:
 		raise ValueError("there is no reading to settle")
 	if len(given) == 1:
@@ -209,7 +234,7 @@ def settle(
 			fields = tuple(
 				path
 				for path in comparison.differences(one.facts, other.facts, answer_as)
-				if in_core(path, core)
+				if counts(path, core, ignored)
 			)
 			if fields:
 				disagreements.append(Disagreement(one.label, other.label, fields))

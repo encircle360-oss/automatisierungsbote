@@ -205,7 +205,7 @@ The request has the limits 32000 output tokens and 600 seconds: a model that rea
 
 ### The answer
 
-The answer is a tolerant record: the tax case (one of the values the rules allow, or `unknown`), a reason, and one entry per line with `line`, `account` (the key of an offered account: its number, or its name where it has none; empty holds the line), `asset` (`yes`, `no` or `unknown`: whether the line is a durable movable good; only the asset rule needs it) and a reason. A number given for a text and a word outside a closed list are repaired and recorded; every other deviation is no valid answer.
+The answer is a tolerant record: the tax case (one of the values the rules allow, or `unknown`), a reason, and one entry per line with `line`, `account` (the key of an offered account: its number, or its name where it has none; empty holds the line), `asset` (`yes`, `no` or `unknown`: whether the line is a durable movable good; only the asset rule needs it) and a reason. A number given for a text and a word outside a closed list are repaired and recorded; every other deviation is no valid answer. With a second model the answers settle where they agree in the tax case and in the number, account and asset answer of every line; the reasons (`tax_reason` and the reason of each line) do not count (`line_accounts.EXPLANATIONS`), and the settled answer keeps those of the first model.
 
 ### Fixed rules after the answer
 

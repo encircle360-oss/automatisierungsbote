@@ -2622,6 +2622,7 @@
 				"images": null,
 				"readings": [],
 				"core_fields": null,
+				"ignored_fields": [],
 				"blocks": [
 					"bank_row",
 					"bank_company",
@@ -2757,6 +2758,7 @@
 				"images": null,
 				"readings": [],
 				"core_fields": null,
+				"ignored_fields": [],
 				"blocks": [],
 				"guidance": "",
 				"compose": null,

@@ -747,7 +747,9 @@ def _model_step(
 	)
 	if done.reason is not None:
 		return unanswered(done.reason, done)
-	settled = settle(done.first.kind, step.answer_as, done.given, template.core_fields)  # type: ignore[union-attr]
+	settled = settle(
+		done.first.kind, step.answer_as, done.given, template.core_fields, template.ignored_fields
+	)  # type: ignore[union-attr]
 	if not settled.settled:
 		return unanswered(Reason("readings_disagree", settled.detail()), done)
 	answer = {**settled.facts, **_derived(template, facts, settled.facts, step.answer_as, guard)}
@@ -806,7 +808,7 @@ def _follow_up(
 	)
 	second = None
 	if done.reason is None:
-		again = settle(done.first.kind, then.answer_as, done.given, follow.core_fields)  # type: ignore[union-attr]
+		again = settle(done.first.kind, then.answer_as, done.given, follow.core_fields, follow.ignored_fields)  # type: ignore[union-attr]
 		if not again.settled:
 			done.reason = Reason("readings_disagree", f"{then.answer_as}: {again.detail()}")
 		else:

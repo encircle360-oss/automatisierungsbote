@@ -13,6 +13,7 @@ from automatisierungsbote.core.readings import (
 	Disagreement,
 	Given,
 	Settlement,
+	counts,
 	in_core,
 	model_set_identity,
 	settle,
@@ -266,6 +267,38 @@ class CoreFieldsTest(TestCase):
 		b = given("image", number="RE-2", seller__name="Example Ltd")
 		result = settle(QuestionKind.RECORD, "invoice", [a, b], core=("number",))
 		self.assertEqual(result.disagreements[0].fields, ("number",))
+
+
+class IgnoredFieldsTest(TestCase):
+	IGNORED = ("note", "lines.*.reason")
+
+	def test_a_path_that_matches_an_ignored_field_does_not_count(self):
+		for path in ("note", "note.text", "lines.0.reason", "lines.12.reason", "lines.3.reason.part"):
+			with self.subTest(path=path):
+				self.assertFalse(counts(path, None, self.IGNORED))
+		for path in ("notes", "lines.0.account", "lines", "lines.x.reason", "lines.0", "reason"):
+			with self.subTest(path=path):
+				self.assertTrue(counts(path, None, self.IGNORED))
+		self.assertFalse(counts("seller.name", ("number",), ()))
+		self.assertTrue(counts("number", ("number",), self.IGNORED))
+
+	def test_readings_that_differ_only_in_ignored_fields_settle_on_the_first_reading(self):
+		a = given("text#1", total=D(1), note="first words", lines=lines({"net": D(5), "reason": "because"}))
+		b = given("text#2", total=D(1), note="other words", lines=lines({"net": D(5), "reason": "why not"}))
+		self.assertFalse(settle(QuestionKind.RECORD, "invoice", [a, b]).settled)
+		result = settle(QuestionKind.RECORD, "invoice", [a, b], ignored=self.IGNORED)
+		self.assertEqual(result.facts, a.facts)
+		result = settle(QuestionKind.RECORD, "invoice", [b, a], ignored=self.IGNORED)
+		self.assertEqual(result.facts, b.facts)
+
+	def test_a_difference_in_a_field_that_counts_names_only_the_fields_that_count(self):
+		a = given("text#1", total=D(1), note="first words", lines=lines({"net": D(5), "reason": "because"}))
+		b = given("text#2", total=D(2), note="other words", lines=lines({"net": D(6), "reason": "why not"}))
+		result = settle(QuestionKind.RECORD, "invoice", [a, b], ignored=self.IGNORED)
+		self.assertEqual(result.disagreements[0].fields, ("total", "lines.0.net"))
+		c = given("text#2", total=D(1), lines=lines({"net": D(5)}, {"net": D(6)}))
+		result = settle(QuestionKind.RECORD, "invoice", [a, c], ignored=self.IGNORED)
+		self.assertEqual(result.disagreements[0].fields, ("lines",))
 
 
 class SeveralReadingsTest(TestCase):

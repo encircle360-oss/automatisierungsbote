@@ -758,6 +758,38 @@ class ValidationTest(TestCase):
 				self.assertRefused(PromptTemplate, "t", 1, (), render, **changes)
 
 
+class IgnoredFieldsDeclarationTest(TestCase):
+	def assertRefused(self, factory, *arguments, **keywords):
+		with self.assertRaises(InvalidEntry):
+			factory(*arguments, **keywords)
+
+	def test_a_template_names_the_fields_below_its_lists_that_do_not_count(self):
+		record = Record(
+			(
+				Field("reason", FactType.TEXT),
+				Many("lines", (Field("net", FactType.NUMBER), Field("reason", FactType.TEXT))),
+			)
+		)
+		declared = PromptTemplate(
+			"t", 1, (), render, answer=record, ignored_fields=["reason", "lines.*.reason"]
+		)
+		self.assertEqual(declared.ignored_fields, ("reason", "lines.*.reason"))
+		self.assertEqual(PromptTemplate("t", 1, (), render, answer=record).ignored_fields, ())
+		for changes in (
+			{"answer": Classification(("a", "b")), "ignored_fields": ("reason",)},
+			{"answer": None, "ignored_fields": ("reason",)},
+			{"answer": record, "ignored_fields": "reason"},
+			{"answer": record, "ignored_fields": ("Reason",)},
+			{"answer": record, "ignored_fields": ("*",)},
+			{"answer": record, "ignored_fields": ("lines.**.reason",)},
+			{"answer": record, "ignored_fields": ("lines..reason",)},
+			{"answer": record, "ignored_fields": ("reason", "reason")},
+			{"answer": record, "ignored_fields": (1,)},
+		):
+			with self.subTest(changes=changes):
+				self.assertRefused(PromptTemplate, "t", 1, (), render, **changes)
+
+
 class TemplateEvidenceAndImagesTest(TestCase):
 	def test_a_template_may_declare_images_and_evidence_for_facts_it_sends(self):
 		def pages(facts):

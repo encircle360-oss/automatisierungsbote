@@ -9,13 +9,15 @@ from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.canonical import freeze
-from automatisierungsbote.core.readings import Given
+from automatisierungsbote.core.questions import QuestionKind
+from automatisierungsbote.core.readings import Given, settle
 from automatisierungsbote.packs.documents import (
 	chain,
 	consensus,
 	duplicates,
 	fixed_rules,
 	line_accounts,
+	plans,
 	record,
 	schema,
 )
@@ -795,3 +797,47 @@ class SmallReceiptAddresseeTest(TestCase):
 		for buyer in (elsewhere, {"name": "Example Other Ltd"}):
 			with self.subTest(buyer=buyer):
 				self.assertEqual(self.route(buyer, "not_printed"), ("hold", "addressee_not_company"))
+
+
+class TwoModelsAccountTest(TestCase):
+	"""Two models answer the account question; what is booked must agree, the explanations need not."""
+
+	@staticmethod
+	def answer(tax_case="domestic", account="4930", asset="no", tax_reason="r", reason="r"):
+		return {
+			"assignment.tax_case": tax_case,
+			"assignment.tax_reason": tax_reason,
+			"assignment.lines": [{"line": "1", "account": account, "asset": asset, "reason": reason}],
+		}
+
+	@staticmethod
+	def settled(*answers):
+		template = line_accounts.TEMPLATE
+		given = [Given(f"text#{number}", answer) for number, answer in enumerate(answers, 1)]
+		return settle(QuestionKind.RECORD, "assignment", given, template.core_fields, template.ignored_fields)
+
+	def test_models_that_differ_only_in_their_explanations_settle_on_the_first_and_the_draft_is_made(self):
+		first = self.answer(tax_reason="Domestic seller with German VAT.", reason="Office paper.")
+		second = self.answer(tax_reason="The seller charges 19 % VAT.", reason="Paper for the office.")
+		result = self.settled(first, second)
+		self.assertTrue(result.settled)
+		self.assertEqual(result.facts["assignment.tax_reason"], "Domestic seller with German VAT.")
+		self.assertEqual(result.facts["assignment.lines"][0]["reason"], "Office paper.")
+		stage, _ = run()
+		found = chain.conclude(stage.state, result.facts, "assignment")
+		self.assertEqual((found["assignment_state"], found["tax_case"]), ("assigned", "domestic"))
+		preview = plans.invoice({**stage.facts, **found, **facts()}, {})
+		self.assertEqual([item["expense_account"] for item in preview["items"]], [OFFICE.name])
+		self.assertEqual(preview["blockers"], [])
+
+	def test_models_that_differ_in_what_is_booked_do_not_settle_and_name_only_that(self):
+		for changes, field in (
+			({"account": "4910"}, "lines.0.account"),
+			({"asset": "yes"}, "lines.0.asset"),
+			({"tax_case": "no_tax"}, "tax_case"),
+		):
+			with self.subTest(field=field):
+				result = self.settled(
+					self.answer(), self.answer(tax_reason="other", reason="other", **changes)
+				)
+				self.assertEqual(result.detail(), f"text#1 vs text#2: {field}")

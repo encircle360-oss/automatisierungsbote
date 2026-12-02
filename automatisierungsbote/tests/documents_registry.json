@@ -748,6 +748,10 @@
 				"images": null,
 				"readings": [],
 				"core_fields": null,
+				"ignored_fields": [
+					"tax_reason",
+					"lines.*.reason"
+				],
 				"blocks": [
 					"rule_sheet",
 					"document_summary",
@@ -2304,6 +2308,7 @@
 					"document.currency",
 					"addressee.kind"
 				],
+				"ignored_fields": [],
 				"blocks": [
 					"document_text",
 					"document_pages",

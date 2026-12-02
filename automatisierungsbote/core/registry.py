@@ -899,6 +899,7 @@ class PromptTemplate:
 	images: Callable[[Facts], Sequence[Image]] | None = None
 	readings: tuple[Reading, ...] = ()
 	core_fields: tuple[str, ...] | None = None
+	ignored_fields: tuple[str, ...] = ()
 	blocks: tuple[str, ...] = ()
 	guidance: str = ""
 	compose: Callable[[Facts, Request], str] | None = None
@@ -1030,6 +1031,16 @@ class PromptTemplate:
 			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "derivation", self.derive)
 		object.__setattr__(self, "derives", derives)
 
+	def _check_ignored(self, owner: str) -> None:
+		if isinstance(self.ignored_fields, str) or not isinstance(self.ignored_fields, Iterable):
+			raise InvalidEntry(f"the fields that do not count of {owner} are not a list of names")
+		ignored = tuple(self.ignored_fields)
+		if ignored and not isinstance(self.answer, Extraction | Record):
+			raise InvalidEntry(f"only an extraction or a record has fields that do not count: {owner}")
+		if not all(_ignored_name(name) for name in ignored) or len(set(ignored)) != len(ignored):
+			raise InvalidEntry(f"{owner} names each field that does not count once, as a path of plain names")
+		object.__setattr__(self, "ignored_fields", ignored)
+
 	def _check_readings(self, owner: str) -> None:
 		if isinstance(self.readings, str) or not isinstance(self.readings, Iterable):
 			raise InvalidEntry(f"the readings of {owner} are not a list of readings")
@@ -1041,6 +1052,7 @@ class PromptTemplate:
 		if any(item.images is True for item in readings) and self.images is None:
 			raise InvalidEntry(f"{owner} has a reading with images but declares no images")
 		object.__setattr__(self, "readings", readings)
+		self._check_ignored(owner)
 		if self.core_fields is None:
 			return
 		if not isinstance(self.answer, Extraction | Record):
@@ -1053,6 +1065,14 @@ class PromptTemplate:
 		if not core or not all(is_name(name) for name in core) or len(set(core)) != len(core):
 			raise InvalidEntry(f"{owner} names at least one field that counts, each a plain name, once")
 		object.__setattr__(self, "core_fields", core)
+
+
+def _ignored_name(value: object) -> bool:
+	"""A path of plain names, where a part may be `*` for the index of a list entry, but not the first."""
+	if not isinstance(value, str):
+		return False
+	head, *rest = value.split(".")
+	return is_name(head) and all(part == "*" or is_name(part) for part in rest)
 
 
 @dataclass(frozen=True)

@@ -700,6 +700,11 @@ FACTS = (*REQUEST_FACTS, *GATE_FACTS)
 FACT_KEYS = tuple(fact.key for fact in REQUEST_FACTS)
 REQUIRED = ("line_items", "tax_decision", "account_chart")
 
+EXPLANATIONS = ("tax_reason", "lines.*.reason")
+"""The explanations of an answer, free words two models never write the same: two answers that agree in the tax case
+and in the number, account and asset answer of every line settle, and the settled answer keeps the explanations of
+the model named first."""
+
 TEMPLATE = PromptTemplate(
 	TEMPLATE_NAME,
 	1,
@@ -713,6 +718,7 @@ TEMPLATE = PromptTemplate(
 	title=TITLE,
 	max_tokens=MAX_TOKENS,
 	timeout_seconds=TIMEOUT_SECONDS,
+	ignored_fields=EXPLANATIONS,
 )
 
 
