@@ -21,6 +21,7 @@ decision are the whole input of its action.
 What the site gives the chain is `Reads`, so that everything here runs without a site."""
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -210,19 +211,19 @@ def _postcode(value: object) -> str:
 	return "".join(str(value or "").casefold().split())
 
 
-def _company_with_addition(
-	words: tuple[str, ...], buyer: Mapping[str, object], master: CompanyMasterData
-) -> bool:
-	"""Whether the buyer is the company named with an addition, such as the person to contact: the words of the
-	company's name lead the words of the buyer's name, the name of no other entity of the group leads them as far, and
-	the street and postcode of the buyer are those of an address of the company."""
-	own = supplier.normalise_name(master.company.name)
-	if not own or len(words) <= len(own) or words[: len(own)] != own:
+BRACKETED = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
+"""An addition to a name in round or square brackets, such as the person to contact."""
+
+
+def _company_with_addition(name: object, buyer: Mapping[str, object], master: CompanyMasterData) -> bool:
+	"""Whether the buyer is the company named with an addition in brackets, such as the person to contact: without
+	what is in brackets the buyer's name is the company's, and the street and postcode of the buyer are those of an
+	address of the company."""
+	if not isinstance(name, str) or not BRACKETED.search(name):
 		return False
-	for entity in master.group:
-		other = supplier.normalise_name(entity.name)
-		if other and len(other) >= len(own) and words[: len(other)] == other:
-			return False
+	own = supplier.normalise_name(master.company.name)
+	if not own or supplier.normalise_name(BRACKETED.sub(" ", name)) != own:
+		return False
 	street, postcode = _street(buyer.get("street")), _postcode(buyer.get("postcode"))
 	return bool(street and postcode) and any(
 		_street(place.street) == street and _postcode(place.postcode) == postcode
@@ -232,7 +233,7 @@ def _company_with_addition(
 
 def master_kind(structure: Mapping[str, object], master: CompanyMasterData | None) -> str:
 	"""What the master data say the addressee is: `company` when the buyer printed is the company (by its VAT ID or its
-	name, legal form aside, or by its name with an addition at one of its addresses), `other_group_entity` when it is
+	name, legal form aside, or by its name with an addition in brackets at one of its addresses), `other_group_entity` when it is
 	another entity of the group, the kind the reading gives for a person or no addressee, and `neither` otherwise and
 	without master data."""
 	buyer = structure.get("buyer")
@@ -251,7 +252,7 @@ def master_kind(structure: Mapping[str, object], master: CompanyMasterData | Non
 			return fixed_rules.COMPANY
 		if any(same(entity) for entity in master.group):
 			return "other_group_entity"
-		if _company_with_addition(name, buyer, master):
+		if _company_with_addition(buyer.get("name"), buyer, master):
 			return fixed_rules.COMPANY
 	addressee = structure.get("addressee")
 	kind = addressee.get("kind") if isinstance(addressee, Mapping) else None
