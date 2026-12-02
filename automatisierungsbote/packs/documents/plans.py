@@ -25,7 +25,9 @@ blocker stays (`vat_breakdown_differs`, `line_amount_missing`).
 (and within a cent of it unrounded), the item carries the gross amount and the tax rows are included in it
 (`included_in_print_rate`, `tax_included`), as ERPNext books a gross amount: it works out the net amount from the gross
 and the tax as the difference, which is the tax the document prints. Only where the net amount comes back from the gross
-whatever way it is rounded.
+whatever way it is rounded, and never with a row of a fixed amount (`Actual`), which ERPNext does not include in a gross
+amount: the tax of an invoice of a small amount, worked out from its gross total (`from_gross`), keeps such a row where
+the rates lie on the rows, and is booked from its gross total where they lie in item tax templates.
 
 **The totals.** Nothing here works out a tax or a total: the preview names the tax template, the rows and the item tax
 template of each item, and ERPNext works out the rest. The site makes the invoice of the preview without saving it and
@@ -534,6 +536,8 @@ def _include_tax(
 	rows = structure.get("vat_breakdown") or ()
 	totals = structure.get("totals") or {}
 	if case in REVERSE_CHARGE or not tax.rows or tax.as_printed or tax.problem or tax.blockers:
+		return False
+	if any(row.get("charge_type") == "Actual" for row in tax.rows):
 		return False
 	if (
 		len(rows) != 1
