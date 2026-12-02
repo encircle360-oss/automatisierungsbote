@@ -26,6 +26,8 @@ from automatisierungsbote.guard import writing
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, make_rule, user
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
 SETTINGS = "Automation Company Settings"

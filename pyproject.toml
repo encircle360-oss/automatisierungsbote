@@ -180,6 +180,7 @@ testpaths = [
     "automatisierungsbote/tests/test_about_files.py",
     "automatisierungsbote/tests/test_app_files.py",
     "automatisierungsbote/tests/test_doctype_files.py",
+    "automatisierungsbote/tests/test_site_test_files.py",
     "automatisierungsbote/tests/test_menu.py",
     "automatisierungsbote/tests/test_report_files.py",
     "automatisierungsbote/tests/test_translations.py",

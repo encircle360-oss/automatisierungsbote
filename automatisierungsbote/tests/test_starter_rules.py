@@ -29,6 +29,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	set_up_the_company,
 )
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 RULE = "Automation Rule"
 LOADED = (
 	"transfer",

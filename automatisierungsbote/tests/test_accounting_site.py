@@ -27,6 +27,9 @@ from automatisierungsbote.automatisierungsbote.doctype.bank_posting_settings imp
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import site
+from automatisierungsbote.tests.helpers import site_guard
+
+setUpModule, tearDownModule = site_guard()
 
 COMPANY = "Example Trading GmbH"
 ABBR = "EXT"

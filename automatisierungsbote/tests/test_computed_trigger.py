@@ -7,8 +7,10 @@ from frappe.utils import add_days, getdate, today
 
 from automatisierungsbote import decisions, engine, reports
 from automatisierungsbote.tests import pack
-from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, user
+from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, site_guard, user
 from automatisierungsbote.tests.test_engine import EngineTestCase, transaction, transaction_rule
+
+setUpModule, tearDownModule = site_guard()
 
 DECISION = "Automation Decision"
 SHOWN = {

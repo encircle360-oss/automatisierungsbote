@@ -23,6 +23,8 @@ from automatisierungsbote.records.decisions import read_confirmation
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import COMPANY, as_user, make_rule, user
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 DECISION = "Automation Decision"
 
 

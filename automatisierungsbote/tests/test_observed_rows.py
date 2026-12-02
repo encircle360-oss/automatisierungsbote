@@ -11,6 +11,7 @@ from frappe.utils import add_days, getdate, today
 from automatisierungsbote import rules, site_registry
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
+from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	CLERK,
 	COMPANY,
@@ -30,6 +31,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	restrict,
 	transaction,
 )
+
+setUpModule, tearDownModule = site_guard()
 
 TRIGGER = "bank.transaction_submitted"
 SEEN_IBAN = "DE54123456780000000014"

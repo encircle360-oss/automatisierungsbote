@@ -14,6 +14,8 @@ from automatisierungsbote.packs.accounting.choice_template import CANDIDATE_CHOI
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import COMPANY, as_user, user
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 SETTINGS = "Automation Company Settings"
 BANK_COMPANY = "bank_company"
 

@@ -8,6 +8,8 @@ from automatisierungsbote import install
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import user
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 RULE, DECISION, SETTINGS = "Automation Rule", "Automation Decision", "Automation Company Settings"
 CHECKED = ("read", "write", "create", "delete", "submit", "cancel", "amend")
 MATRIX = {

@@ -10,6 +10,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 
 from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, record
 from automatisierungsbote.tests import documents_files as invented
+from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	COMPANY,
 	DAY,
@@ -25,6 +26,8 @@ from automatisierungsbote.tests.test_documents_site import (
 	supplier,
 	tax_template,
 )
+
+setUpModule, tearDownModule = site_guard()
 
 FILE = "File"
 INVOICE = "Purchase Invoice"

@@ -21,6 +21,8 @@ from automatisierungsbote.records.values import parse_object
 from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import as_user, make_rule, user
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 
 def new_key() -> str:
 	return f"test.r{frappe.generate_hash(length=10)}"

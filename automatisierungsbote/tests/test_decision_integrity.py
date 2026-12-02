@@ -21,6 +21,8 @@ from automatisierungsbote.tests import helpers, pack
 from automatisierungsbote.tests.helpers import COMPANY, as_user, user
 from automatisierungsbote.tests.test_automation_decision import make_note, nothing, proposal, released_rule
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 DECISION = "Automation Decision"
 ALIKE = Reason("booked_alike")
 

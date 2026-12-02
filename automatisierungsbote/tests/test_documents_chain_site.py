@@ -24,6 +24,8 @@ from automatisierungsbote.tests.test_documents_intake_site import (
 	make_file,
 )
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 TEXT = "Rechnung RE-2026-0042 Beispiel Handel GmbH ueber 119,00 EUR"
 
 

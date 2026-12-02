@@ -67,6 +67,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	iban as invented_iban,
 )
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
 SETTINGS = "Automation Company Settings"

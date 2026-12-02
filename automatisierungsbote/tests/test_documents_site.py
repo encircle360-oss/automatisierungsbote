@@ -17,6 +17,7 @@ from automatisierungsbote.packs.documents.history import (
 	summarise,
 )
 from automatisierungsbote.packs.documents.supplier import MatchReason, SupplierReading
+from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	ABBR,
 	BANK,
@@ -30,6 +31,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	make,
 	make_account,
 )
+
+setUpModule, tearDownModule = site_guard()
 
 SUPPLIES = "Example Documents Supplies GmbH"
 PAPER = "Beispiel Papier Handel AG"

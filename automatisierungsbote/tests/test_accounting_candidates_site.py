@@ -8,6 +8,7 @@ import frappe
 from frappe.utils import add_days
 
 from automatisierungsbote.packs.accounting import candidates
+from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_history_site import booked
 from automatisierungsbote.tests.test_accounting_site import (
 	COMPANY,
@@ -19,6 +20,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	party_with_iban,
 	transaction,
 )
+
+setUpModule, tearDownModule = site_guard()
 
 SETTINGS = "Automation Company Settings"
 PROVIDER = "bank.candidates"

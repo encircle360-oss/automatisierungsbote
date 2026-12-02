@@ -20,6 +20,8 @@ from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.test_engine import MARKER, SETTINGS, EngineTestCase
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 FILE = "File"
 DECISION = "Automation Decision"
 ISOLATION = "intake_test"

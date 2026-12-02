@@ -10,6 +10,7 @@ from decimal import Decimal
 import frappe
 
 from automatisierungsbote.packs.accounting import site
+from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	ACTOR,
 	COMPANY,
@@ -26,6 +27,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	transaction,
 	transaction_state,
 )
+
+setUpModule, tearDownModule = site_guard()
 
 ACTION = "bank.tax_payment"
 LAST_MONTH = DAY.replace(day=1) - timedelta(days=1)

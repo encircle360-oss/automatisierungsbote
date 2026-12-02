@@ -56,6 +56,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 )
 from automatisierungsbote.tests.test_engine_accounting import fee_rule
 
+setUpModule, tearDownModule = helpers.site_guard()
+
 BANK_TRANSACTION = "Bank Transaction"
 DECISION = "Automation Decision"
 RULE = "Automation Rule"

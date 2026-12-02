@@ -7,7 +7,10 @@ from unittest import mock
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.transactions import rollback_to
+
+setUpModule, tearDownModule = site_guard()
 
 
 def note(title: str) -> str:

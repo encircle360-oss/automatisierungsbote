@@ -14,6 +14,7 @@ from frappe.utils import add_days
 
 from automatisierungsbote.packs.accounting import site
 from automatisierungsbote.packs.accounting.actions.history_proposal import HISTORY_PROPOSAL, IBAN_KNOWN
+from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	ACTOR,
 	COMPANY,
@@ -32,6 +33,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	transaction,
 	transaction_state,
 )
+
+setUpModule, tearDownModule = site_guard()
 
 SUPPLIER = "Example History Supplies"
 

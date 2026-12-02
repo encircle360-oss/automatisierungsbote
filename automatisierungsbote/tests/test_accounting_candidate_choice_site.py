@@ -13,6 +13,7 @@ from automatisierungsbote.packs.accounting.actions.candidate_choice import (
 	CANDIDATE_CHOICE,
 	NOT_OTHER_PARTY,
 )
+from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	ACTOR,
 	COMPANY,
@@ -28,6 +29,8 @@ from automatisierungsbote.tests.test_accounting_site import (
 	transaction,
 	transaction_state,
 )
+
+setUpModule, tearDownModule = site_guard()
 
 SETTINGS = "Automation Company Settings"
 PROVIDER = "bank.candidates"
