@@ -930,6 +930,40 @@ class TolerantRecordTest(TestCase):
 	def test_a_required_value_that_a_repair_emptied_is_still_missing(self):
 		self.assertEqual(tolerant({**self.BASE, "number": "null"}), Reading(None, "field_missing.number"))
 
+	def test_surplus_closing_brackets_after_a_complete_answer_are_dropped_and_recorded(self):
+		whole = json.dumps({**self.BASE, "colour": "red"})
+		for text in (whole + "}", whole + " }\n", whole + "]}", "```json\n" + whole + "}\n```"):
+			with self.subTest(text=text):
+				facts = tolerant(text).facts
+				self.assertEqual(facts["doc.repaired"], ("surplus_closing", "dropped_key.colour"))
+				self.assertEqual(facts["doc.repairs"], Decimal(2))
+				self.assertEqual(facts["doc.number"], "7")
+		self.assertEqual(tolerant(json.dumps(self.BASE) + "}").facts["doc.repaired"], ("surplus_closing",))
+
+	def test_nothing_else_after_an_answer_is_repaired(self):
+		whole = json.dumps(self.BASE)
+		for text in (
+			whole + "} x",
+			whole + "{",
+			whole + ",",
+			whole + whole,
+			"}" + whole,
+			whole[:-1],
+			'{"number": "7", "number": "8"}}',
+			'{"number": NaN}}',
+		):
+			with self.subTest(text=text[:40]):
+				self.assertEqual(tolerant(text), Reading(None, "answer_not_json"))
+		self.assertEqual(tolerant("[]}"), Reading(None, "answer_not_an_object"))
+
+	def test_surplus_closing_brackets_hold_an_answer_that_is_not_tolerant(self):
+		self.assertEqual(
+			tolerant(json.dumps(self.BASE) + "}", tolerant=False), Reading(None, "answer_not_json")
+		)
+		self.assertEqual(
+			read_answer(classification(), '{"answer": "fee"}}', "doc"), Reading(None, "answer_not_json")
+		)
+
 	def test_everything_else_stays_strict(self):
 		cases = (
 			({**self.BASE, "seller": "q"}, "field_invalid.seller"),
