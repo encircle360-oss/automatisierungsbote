@@ -212,3 +212,51 @@ class DeclarationTest(TestCase):
 					self.assertIsNotNone(sentence, name)
 		self.assertIsNone(checks.explain("no_such_code", ""))
 		self.assertEqual(checks.explain("supplier_matched", "SUP-1").values, {"detail": "SUP-1"})
+
+
+class ReverseChargeChecksTest(TestCase):
+	def test_a_reverse_charge_must_add_and_deduct_the_same_tax_that_is_not_nil(self):
+		posted = [
+			{"account": "1577", "add_deduct": "Add", "amount": "57.00"},
+			{"account": "1787", "add_deduct": "Deduct", "amount": "57.00"},
+		]
+		for case in ("eu_goods", "eu_service_rc", "third_country_rc", "domestic_rc"):
+			with self.subTest(case=case):
+				self.assertEqual(
+					code(checks.REVERSE_CHARGE, preview={"tax_case": case, "tax_posted": posted}),
+					(True, "reverse_charge_posts"),
+				)
+				for wrong in ([], posted[:1], [posted[0], {**posted[1], "amount": "56.00"}], None):
+					self.assertEqual(
+						code(checks.REVERSE_CHARGE, preview={"tax_case": case, "tax_posted": wrong}),
+						(False, "reverse_charge_not_posted"),
+					)
+		self.assertEqual(
+			code(checks.REVERSE_CHARGE, preview={"tax_case": "domestic"}), (True, "reverse_charge_not_owed")
+		)
+		returned = [{**row, "amount": "-" + row["amount"]} for row in posted]
+		self.assertTrue(
+			result(checks.REVERSE_CHARGE, preview={"tax_case": "eu_goods", "tax_posted": returned}).passed
+		)
+
+	def test_a_rate_that_is_proposed_or_tax_taken_as_printed_turns_the_draft_into_a_proposal(self):
+		known = [{"line": "1", "rate": "19", "source": "history"}]
+		self.assertEqual(code(checks.RATES, preview={"rate_sources": known}), (True, "tax_rates_known"))
+		self.assertEqual(code(checks.RATES, preview={}), (True, "tax_rates_known"))
+		proposed = [
+			*known,
+			{"line": "2", "rate": "19", "source": "standard"},
+			{"line": "3", "rate": "7", "source": "reading"},
+		]
+		found = result(checks.RATES, preview={"rate_sources": proposed})
+		self.assertEqual((found.passed, found.reason.code), (False, "reverse_charge_rate_proposed"))
+		self.assertEqual(found.reason.detail, "line 2: 19 % (standard rate), line 3: 7 % (as read)")
+		printed = result(
+			checks.RATES, preview={"tax_as_printed": True, "tax_by_rate": [{"rate": "19"}, {"rate": "7"}]}
+		)
+		self.assertEqual(
+			(printed.passed, printed.reason.code, printed.reason.detail),
+			(False, "tax_taken_as_printed", "19 %, 7 %"),
+		)
+		only = {name: proposal for name, _function, _actions, proposal in checks.CHECKS}
+		self.assertEqual((only[checks.REVERSE_CHARGE], only[checks.RATES]), (False, True))
