@@ -9,7 +9,7 @@ from automatisierungsbote.packs.documents import checks, plans
 from automatisierungsbote.packs.documents.history import NO_TAX
 from automatisierungsbote.packs.documents.supplier import SupplierRecord
 from automatisierungsbote.tests.test_documents_chain import Reads, answered
-from automatisierungsbote.tests.test_documents_consensus import receipt, small_receipt
+from automatisierungsbote.tests.test_documents_consensus import document, receipt, small_receipt
 from automatisierungsbote.tests.test_documents_line_accounts import earlier
 from automatisierungsbote.tests.test_documents_plans import localised, made
 
@@ -374,3 +374,53 @@ class SmallAmountDraftTest(TestCase):
 
 	def test_a_document_that_prints_its_tax_is_not_worked_out(self):
 		self.assertFalse(PREVIEW["tax_from_gross"])
+
+
+def till_receipt(**changes):
+	"""A till receipt of a domestic seller over 119.00 EUR that names no buyer."""
+	value = document(document__type="receipt", **changes)
+	value["buyer"] = {**value["buyer"], "name": "", "vat_id": ""}
+	value["addressee"] = {**value["addressee"], "kind": "not_printed", "name_as_printed": ""}
+	return value
+
+
+class SmallAmountReceiptTest(TestCase):
+	def test_a_receipt_that_names_no_recipient_is_drafted_for_the_company_but_a_person_confirms_it(self):
+		found, preview = made(till_receipt())
+		self.assertEqual(found["document_route"], "book")
+		addressee = checks.addressee_is_company(found, preview)
+		self.assertEqual(
+			(addressee.passed, addressee.reason.code), (True, "recipient_not_printed_small_amount")
+		)
+		verdict = checks.recipient_printed(found, preview)
+		self.assertEqual((verdict.passed, verdict.reason.code), (False, "no_recipient_printed"))
+		only = {name: flag for name, _function, _actions, flag in checks.CHECKS}
+		self.assertTrue(only[checks.RECIPIENT_PRINTED])
+		self.assertFalse(only[checks.ADDRESSEE])
+
+	def test_a_receipt_without_a_number_is_drafted_without_a_bill_number_but_a_person_confirms_it(self):
+		found, preview = made(till_receipt(document__number=""))
+		self.assertEqual(found["document_route"], "book")
+		self.assertFalse(preview["bill_no"])
+		verdict = checks.number_printed(found, preview)
+		self.assertEqual((verdict.passed, verdict.reason.code), (False, "no_number_printed"))
+		only = {name: flag for name, _function, _actions, flag in checks.CHECKS}
+		self.assertTrue(only[checks.NUMBER_PRINTED])
+
+	def test_a_document_that_names_its_recipient_and_its_number_passes(self):
+		self.assertEqual(code(checks.RECIPIENT_PRINTED), (True, "recipient_printed"))
+		self.assertEqual(code(checks.NUMBER_PRINTED), (True, "number_printed"))
+		self.assertEqual(code(checks.ADDRESSEE), (True, "addressee_is_company"))
+
+	def test_a_recipient_that_is_not_printed_on_anything_else_still_fails_the_addressee(self):
+		for stored in (None, "not json", "[]"):
+			with self.subTest(stored=stored):
+				found = result(checks.ADDRESSEE, {"addressee_kind": "not_printed", "document_record": stored})
+				self.assertEqual((found.passed, found.reason.code), (False, "addressee_not_company"))
+				self.assertEqual(
+					code(checks.RECIPIENT_PRINTED, {"document_record": stored}),
+					(False, "no_recipient_printed"),
+				)
+				self.assertEqual(
+					code(checks.NUMBER_PRINTED, {"document_record": stored}), (False, "no_number_printed")
+				)

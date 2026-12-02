@@ -6,7 +6,7 @@ check digits."""
 from decimal import Decimal
 
 import frappe
-from frappe.utils import add_days
+from frappe.utils import add_days, getdate
 
 from automatisierungsbote.packs.documents import chain_site, documents_site, site_values
 from automatisierungsbote.packs.documents.history import (
@@ -269,9 +269,20 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 
 	def test_a_purchase_invoice_that_is_not_cancelled_is_seen_by_the_number_the_supplier_printed(self):
 		name = purchase_invoice(PAPER, DAY, [(self.office, 10)], bill_no="RE-SEEN-1")
+		unnumbered = purchase_invoice(PAPER, DAY, [(self.office, 12)])
 		seen = {item.ref: item for item in documents_site.seen_documents(COMPANY)}
 		self.assertEqual((seen[name].number, seen[name].document_type), ("RE-SEEN-1", "invoice"))
 		self.assertIn(f"supplier:{PAPER}", seen[name].sellers)
+		self.assertEqual(seen[unnumbered].number, "")
+		self.assertEqual(
+			(seen[unnumbered].day, seen[unnumbered].gross),
+			(
+				getdate(DAY),
+				Decimal(str(frappe.db.get_value("Purchase Invoice", unnumbered, "grand_total"))).quantize(
+					Decimal("0.01")
+				),
+			),
+		)
 
 	def test_the_chain_reads_the_tax_templates_the_chart_and_the_company(self):
 		tax_template()

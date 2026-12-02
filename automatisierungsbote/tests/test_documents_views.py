@@ -342,6 +342,11 @@ class OtherViewsTest(TestCase):
 				shown = {row.label: read(row.value) for row in views.describe_document(facts).rows}
 				self.assertEqual(shown["Why the document is held for a person"], expected)
 
+	def test_a_document_that_is_no_invoice_but_asks_for_a_payment_says_so(self):
+		shown = views.hold_reason({"hold_reason": chain.PAYMENT_ASKED})
+		self.assertEqual(shown, Term(views.PAYMENT_ASKED_TEXT))
+		self.assertIn(views.PAYMENT_ASKED_TEXT, views.TEXTS)
+
 	def test_a_hold_without_a_detail_or_of_another_kind_shows_what_there_is(self):
 		record = json.dumps({"reason": {"code": "core_field_weak", "detail": ""}})
 		other = json.dumps({"reason": {"code": "readings_disagree", "detail": "x"}})

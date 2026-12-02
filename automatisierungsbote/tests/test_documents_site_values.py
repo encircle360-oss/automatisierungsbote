@@ -1,6 +1,7 @@
 """What a row of the site means to the chain: the tax case a template books, the template of a document, an account
 of the chart, the master data of the company and a purchase invoice seen before. Every name and amount is invented."""
 
+from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
@@ -248,9 +249,19 @@ class RowsTest(TestCase):
 	def test_an_invoice_that_exists_is_a_document_seen_with_the_keys_of_its_seller(self):
 		record = SupplierRecord("SUP-1", "Example Supplier GmbH", "DE123456789", ())
 		seen = values.seen_document(
-			{"name": "PINV-1", "supplier": "SUP-1", "bill_no": "RE-7", "is_return": 0}, record
+			{
+				"name": "PINV-1",
+				"supplier": "SUP-1",
+				"bill_no": "RE-7",
+				"is_return": 0,
+				"bill_date": date(2026, 3, 2),
+				"posting_date": date(2026, 3, 4),
+				"grand_total": 119.0,
+			},
+			record,
 		)
 		self.assertEqual((seen.ref, seen.number, seen.document_type), ("PINV-1", "RE-7", "invoice"))
+		self.assertEqual((seen.day, seen.gross), (date(2026, 3, 2), Decimal("119.00")))
 		self.assertTrue({"supplier:SUP-1", "vat_id:de123456789", "name:examplesuppliergmbh"} <= seen.sellers)
 		reading = {
 			"seller": {"vat_id": "DE 123 456 789", "name": "other"},
@@ -259,11 +270,14 @@ class RowsTest(TestCase):
 		self.assertEqual(duplicates.find_duplicate(reading, [seen]).code.value, "duplicate_document")
 
 	def test_a_return_is_a_credit_note_and_a_supplier_the_site_does_not_know_has_only_its_own_key(self):
-		seen = values.seen_document({"name": "PINV-2", "supplier": "SUP-9", "is_return": 1}, None)
+		seen = values.seen_document(
+			{"name": "PINV-2", "supplier": "SUP-9", "is_return": 1, "posting_date": date(2026, 3, 4)}, None
+		)
 		self.assertEqual(
 			(seen.document_type, seen.number, seen.sellers),
 			("credit_note", "", frozenset({"supplier:SUP-9"})),
 		)
+		self.assertEqual((seen.day, seen.gross), (date(2026, 3, 4), None))
 
 
 def unrated(templates):
