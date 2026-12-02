@@ -532,9 +532,13 @@ class ReverseChargeTest(TestCase):
 
 
 class DocumentDiscountTest(TestCase):
-	def test_a_discount_of_a_document_of_several_rates_is_held_because_erpnext_spreads_it_over_every_rate(self):
+	def test_a_discount_of_a_document_of_several_rates_is_held_because_erpnext_spreads_it_over_every_rate(
+		self,
+	):
 		value = two_rates()
-		value["totals"].update(allowances="10.00", total_net="140.00", total_vat="20.60", total_gross="160.60")
+		value["totals"].update(
+			allowances="10.00", total_net="140.00", total_vat="20.60", total_gross="160.60"
+		)
 		value["vat_breakdown"][0].update(taxable_amount="90.00", tax_amount="17.10")
 		_found, preview = made(value, answer=two_accounts())
 		self.assertIn("document_discount_several_rates", preview["blockers"])

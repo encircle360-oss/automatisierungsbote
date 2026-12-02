@@ -68,6 +68,10 @@ NO_LINES = "no_lines"
 LINES_HELD = "lines_held"
 DOCUMENT_CHARGE = "document_charge"
 RETURN_DISCOUNT = "return_discount"
+DISCOUNT_SEVERAL_RATES = "document_discount_several_rates"
+"""A discount of the whole document over lines of several rates: ERPNext spreads a discount of the invoice over every
+item in proportion to its net amount, while the discount of an e-invoice belongs to one rate, so the tax of each rate
+would not be the document's."""
 NO_STRUCTURE = "structure_missing"
 
 TAX_CHANGE = "tax_change_proposal"
@@ -408,6 +412,8 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		blockers.append(DOCUMENT_CHARGE)
 	if allowances and sign < 0:
 		blockers.append(RETURN_DISCOUNT)
+	if allowances and len({_decimal(item.get("vat_rate")) for item in items}) > 1:
+		blockers.append(DISCOUNT_SEVERAL_RATES)
 	signed = credit_notes.signed_totals(structure) or {}
 	tax = taxes(facts, parameters, structure, items, sign, bool(allowances))
 	blockers += tax.blockers
