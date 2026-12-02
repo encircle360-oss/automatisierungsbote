@@ -50,6 +50,8 @@ CORE_CHECKS = (
 	"documents_counted",
 )
 """The checks whose failure makes a reading unusable."""
+TOTALS_CHECK = "net_plus_vat_eq_gross"
+"""The check a reading must pass, not only not fail, to be usable: its totals must add up."""
 INFO_CHECKS = ("line_arithmetic",)
 """The checks that only warn."""
 FAIL_CODES: dict[str, tuple[str, ...]] = {
@@ -176,7 +178,14 @@ class Checked:
 	def usable(self) -> bool:
 		"""Whether the reading may take part in a consensus: no core check failed, and net plus VAT could be
 		compared with the gross total."""
-		return not self.failed and self.result("net_plus_vat_eq_gross").status == Status.OK
+		return not self.failed and self.result(TOTALS_CHECK).status == Status.OK
+
+	@property
+	def blocking(self) -> tuple[str, ...]:
+		"""Why the reading is not usable: the reason codes of the failed core checks, and
+		`not_checkable.net_plus_vat_eq_gross` where the totals could not be compared; none for a usable reading."""
+		unchecked = self.result(TOTALS_CHECK).status == Status.NOT_CHECKABLE
+		return self.codes + ((f"{NOT_CHECKABLE}.{TOTALS_CHECK}",) if unchecked else ())
 
 
 def amount(text: str) -> Decimal | None:
@@ -259,6 +268,14 @@ class _Reading:
 	def line_tolerance(self) -> Decimal:
 		return self.tolerances.cent * max(1, len(self.lines))
 
+	def prints_no_vat(self) -> bool:
+		"""Whether the reading prints no VAT: no VAT total or one of 0, no VAT row with a rate or a tax amount, and no
+		line with a rate, other than 0. A rate or an amount that is no number counts as printed."""
+		vat = [self.data["totals"]["total_vat"]]  # type: ignore[index]
+		vat += [row[key] for row in self.rows for key in ("rate", "tax_amount")]
+		vat += [line["vat_rate"] for line in self.lines]
+		return all(not text.strip() or amount(text) == 0 for text in vat)
+
 
 def _result(check: str, holds: bool | None, where: tuple[str, ...] = (), code: str = "") -> CheckResult:
 	if holds is None:
@@ -331,11 +348,25 @@ def _net_plus_vat_eq_gross(reading: _Reading) -> CheckResult:
 	rounding = reading.totals["rounding"] or Decimal(0)
 	cent = reading.tolerances.cent
 	if net is None or vat is None:
-		return _result("net_plus_vat_eq_gross", None)
+		return _without_vat(reading)
 	holds = reading.near(net + vat, gross, cent)
 	if holds is False and rounding:
 		holds = reading.near(net + vat + rounding, gross, cent)
 	return _result("net_plus_vat_eq_gross", holds, ("totals.total_gross",))
+
+
+def _without_vat(reading: _Reading) -> CheckResult:
+	"""The totals of a reading that prints no VAT and gives no net total, or no VAT total: they add up where the gross
+	total is given and the net total, or else the bases of the VAT rows, is absent or the gross total. A net total that
+	differs from the gross total of such a reading leaves the VAT unread, so nothing can be compared."""
+	gross = reading.totals["total_gross"]
+	if gross is None or not reading.prints_no_vat():
+		return _result("net_plus_vat_eq_gross", None)
+	net = reading.totals["total_net"]
+	net = net if net is not None else reading.row_sum("taxable_amount")
+	if net is not None and not reading.near(net, gross, reading.tolerances.cent):
+		return _result("net_plus_vat_eq_gross", None)
+	return _result("net_plus_vat_eq_gross", True)
 
 
 def _due_eq_gross_minus_prepaid(reading: _Reading) -> CheckResult:
@@ -483,6 +514,12 @@ CHECKS: dict[str, Callable[[_Reading], CheckResult]] = {
 	"documents_counted": _documents_counted,
 	"line_arithmetic": _line_arithmetic,
 }
+
+
+def prints_no_vat(reading: Mapping[str, object]) -> bool:
+	"""Whether a reading prints no VAT (`_Reading.prints_no_vat`); a reading that lacks parts of the structure is
+	completed first."""
+	return _Reading(schema.complete(reading), DEFAULT.earliest, DEFAULT).prints_no_vat()
 
 
 def check_reading(

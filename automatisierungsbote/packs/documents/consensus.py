@@ -14,7 +14,8 @@ engine's, not a copy of it. Where the engine finds a contradiction, so does the 
 What the consensus adds is what a booking needs and a single question does not know:
 
 - A reading that fails its checks (`reading_checks`) is not usable. A reading that fails only the checks of its lines
-  is used without them.
+  is used without them. A reading of a document that prints no VAT gives the totals it does not print: the net total
+  is the gross total and the VAT total 0, which the consensus names among its `overrides` (`no_vat_printed`).
 - Rule A: at least one text reading and one reading of the page images are usable and none contradicts another in
   `CORE_FIELDS`. A money or identity value (`STRICT_FIELDS`) that only one kind of reading gives is not confirmed,
   and a value a booking cannot do without (`REQUIRED_FIELDS`) that no reading gives is missing.
@@ -108,6 +109,10 @@ OBSERVATIONS = (
 DIRECT_DEBIT = "direct_debit"
 EINVOICE, READINGS = "einvoice", "readings"
 STATEMENT = "printed_statement"
+NO_VAT_PRINTED = "no_vat_printed"
+"""Where a total of a document that prints no VAT comes from when it is not printed: the net total is the gross total
+and the VAT total is 0."""
+DERIVED_TOTALS = ("totals.total_net", "totals.total_vat")
 
 CORE_FIELDS = (
 	"document.type",
@@ -239,8 +244,9 @@ class Observation:
 
 @dataclass(frozen=True)
 class ReadingNote:
-	"""What became of a reading: whether it was usable, the codes of the core checks it failed, and whether it is
-	used without its lines because only they failed."""
+	"""What became of a reading: whether it was usable, why not (the codes of the core checks it failed, and
+	`not_checkable.net_plus_vat_eq_gross` where its totals could not be compared), and whether it is used without its
+	lines because only they failed."""
 
 	label: str
 	usable: bool
@@ -463,6 +469,7 @@ class _Read:
 	note: ReadingNote
 	further: int
 	lines: list[dict[str, str]]
+	derived: tuple[str, ...] = ()
 
 	@property
 	def usable(self) -> bool:
@@ -497,9 +504,34 @@ def _examine(label: str, given: Mapping[str, object], reference: date, tolerance
 	usable, dropped = checked.usable, False
 	if not usable and failed and set(failed) <= set(LINE_CHECKS):
 		usable, dropped, lines = True, True, []
-	codes = checked.codes if not usable else ()
+	codes = checked.blocking if not usable else ()
 	note = ReadingNote(label, usable, codes, dropped)
-	return _Read(label, kind_of(label), structure, canonical(structure), note, _further(structure), lines)
+	derived = _derive_totals(structure) if usable else ()
+	return _Read(
+		label, kind_of(label), structure, canonical(structure), note, _further(structure), lines, derived
+	)
+
+
+def _derive_totals(structure: dict[str, object]) -> tuple[str, ...]:
+	"""Fills the net total and the VAT total of a usable reading of a document that prints no VAT where the reading
+	does not print them, from its gross total; returns the paths it filled."""
+	if not reading_checks.prints_no_vat(structure):
+		return ()
+	totals = structure["totals"]
+	given = {"total_net": totals["total_gross"], "total_vat": "0.00"}  # type: ignore[index]
+	filled = [name for name in given if not totals[name].strip()]  # type: ignore[index]
+	for name in filled:
+		totals[name] = given[name]  # type: ignore[index]
+	return tuple(f"totals.{name}" for name in filled)
+
+
+def _derived_overrides(reads: Sequence[_Read]) -> dict[str, str]:
+	"""The totals no reading printed and every reading derived (`_derive_totals`)."""
+	return {
+		path: NO_VAT_PRINTED
+		for path in DERIVED_TOTALS
+		if reads and all(path in read.derived for read in reads)
+	}
 
 
 def _by_kind(reads: Sequence[_Read]) -> list[_Read]:
@@ -647,14 +679,14 @@ def _closing(
 			lines_reason = Reason(LINES_CHECKS_FAILED, ", ".join(checked.codes))
 		else:
 			return Consensus(
-				State.NOT_SETTLED, None, Reason(SETTLED_CHECKS_FAILED, ", ".join(checked.codes)), **extra
+				State.NOT_SETTLED, None, Reason(SETTLED_CHECKS_FAILED, ", ".join(checked.blocking)), **extra
 			)
 	bare = {**structure, "lines": []}
 	checked = reading_checks.check_reading(bare, reference, tolerances)
 	rate_lines = _rate_lines(bare)
 	if not checked.usable:
 		return Consensus(
-			State.NOT_SETTLED, None, Reason(SETTLED_CHECKS_FAILED, ", ".join(checked.codes)), **extra
+			State.NOT_SETTLED, None, Reason(SETTLED_CHECKS_FAILED, ", ".join(checked.blocking)), **extra
 		)
 	if not rate_lines:
 		return Consensus(State.NOT_SETTLED, None, Reason(NO_RATE_LINES, lines_reason.code), **extra)
@@ -829,13 +861,15 @@ def _from_einvoice(
 	_observations_against(data_read, usable, seen)
 	structure = copy.deepcopy(data_read.structure)
 	structure["lines"] = data_read.lines
-	overrides: dict[str, str] = {}
+	overrides = _derived_overrides([data_read])
 	_means(structure, usable, overrides, seen)
 	extra = {
 		"readings": notes,
 		"observations": tuple(_dedupe(seen)),
 		"data_source": EINVOICE,
-		"einvoice_fields": _filled(data_read.structure),
+		"einvoice_fields": tuple(
+			path for path in _filled(data_read.structure) if path not in data_read.derived
+		),
 		"overrides": overrides,
 	}
 	return _closing(
@@ -873,7 +907,7 @@ def _from_readings(
 		return stopped(weak)
 	merged = structure_of(_merge([read.original() for read in usable]))
 	merged["payment"]["accounts"] = _confirmed_accounts(usable, seen)  # type: ignore[index]
-	overrides: dict[str, str] = {}
+	overrides = _derived_overrides(usable)
 	_means(merged, usable, overrides, seen)
 	lines, lines_reason = _settle_lines(usable, seen)
 	merged["lines"] = lines or []
