@@ -6,7 +6,12 @@ from unittest import TestCase
 
 from automatisierungsbote.core.registry import Check
 from automatisierungsbote.packs.documents import checks, plans
-from automatisierungsbote.tests.test_documents_plans import made
+from automatisierungsbote.packs.documents.history import NO_TAX
+from automatisierungsbote.packs.documents.supplier import SupplierRecord
+from automatisierungsbote.tests.test_documents_chain import Reads, answered
+from automatisierungsbote.tests.test_documents_consensus import receipt, small_receipt
+from automatisierungsbote.tests.test_documents_line_accounts import earlier
+from automatisierungsbote.tests.test_documents_plans import localised, made
 
 DRAFT_FACTS, PREVIEW = made()
 
@@ -260,3 +265,110 @@ class ReverseChargeChecksTest(TestCase):
 		)
 		only = {name: proposal for name, _function, _actions, proposal in checks.CHECKS}
 		self.assertEqual((only[checks.REVERSE_CHARGE], only[checks.RATES]), (False, True))
+
+
+def domestic_receipt(*rows):
+	"""The receipt of a domestic seller over 120.00 that prints no VAT, with the VAT rows given."""
+	value = receipt()
+	value["seller"].update(country="DE", vat_id="DE123456789")
+	value["vat_breakdown"] = [
+		{"category": "", "rate": "0", "taxable_amount": "", "tax_amount": "", "exemption_reason": "", **row}
+		for row in rows
+	]
+	return value
+
+
+NO_TAX_BEFORE = tuple(earlier(day, tax_case=NO_TAX) for day in (1, 2, 3))
+
+
+class VatPrintedTest(TestCase):
+	def test_today_the_gate_and_every_other_check_let_a_domestic_receipt_without_vat_be_drafted(self):
+		found, preview = made(domestic_receipt())
+		self.assertEqual(
+			[found[key] for key in ("tax_case_is_latest", "account_is_majority", "fixed_rules_respected")],
+			[True, True, True],
+		)
+		for name, function, actions, _only in checks.CHECKS:
+			if plans.DRAFT_INVOICE in actions and name != checks.VAT_PRINTED:
+				with self.subTest(name=name):
+					self.assertTrue(function(found, preview).passed, name)
+		self.assertEqual(preview["tax_rows"], [])
+
+	def test_a_domestic_receipt_that_prints_no_vat_is_a_proposal_a_person_confirms(self):
+		for answer in (answered(), answered(tax_case="no_tax")):
+			with self.subTest(answer=answer["assignment.tax_case"]):
+				found, preview = made(domestic_receipt(), answer=answer)
+				verdict = checks.vat_printed(found, preview)
+				self.assertEqual((verdict.passed, verdict.reason.code), (False, "no_vat_printed"))
+				self.assertEqual(verdict.reason.detail, answer["assignment.tax_case"])
+		only = {name: flag for name, _function, _actions, flag in checks.CHECKS}
+		self.assertTrue(only[checks.VAT_PRINTED])
+		self.assertEqual(
+			checks.explain("no_vat_printed", "domestic").text, checks.SENTENCES["no_vat_printed"]
+		)
+
+	def test_a_receipt_that_names_why_it_charges_no_vat_passes(self):
+		for row in (
+			{"category": "exempt"},
+			{"category": "not_subject"},
+			{"exemption_reason": "Kein Ausweis von Umsatzsteuer, da Kleinunternehmer"},
+		):
+			with self.subTest(row=row):
+				found, preview = made(domestic_receipt(row))
+				verdict = checks.vat_printed(found, preview)
+				self.assertEqual((verdict.passed, verdict.reason.code), (True, "vat_exemption_printed"))
+
+	def test_a_supplier_booked_without_tax_before_passes_where_the_case_is_no_tax(self):
+		reads = Reads(lines=NO_TAX_BEFORE)
+		found, preview = made(domestic_receipt(), reads=reads, answer=answered(tax_case="no_tax"))
+		self.assertTrue(found["tax_case_is_latest"])
+		verdict = checks.vat_printed(found, preview)
+		self.assertEqual((verdict.passed, verdict.reason.code), (True, "no_tax_as_before"))
+		found, preview = made(domestic_receipt(), reads=reads, answer=answered())
+		self.assertFalse(checks.vat_printed(found, preview).passed)
+
+	def test_a_document_that_prints_its_vat_or_a_reverse_charge_passes(self):
+		self.assertEqual(code(checks.VAT_PRINTED), (True, "vat_printed"))
+		third = receipt()
+		found, preview = made(
+			third,
+			reads=Reads(suppliers=(SupplierRecord("SUP-0002", "Example Supplier Inc", "", ()),)),
+			answer=answered(tax_case="third_country_rc"),
+		)
+		verdict = checks.vat_printed(found, preview)
+		self.assertEqual((verdict.passed, verdict.reason.code), (True, "vat_left_to_tax_case"))
+
+	def test_without_a_record_the_check_fails(self):
+		verdict = result(checks.VAT_PRINTED, {"document_record": None})
+		self.assertEqual((verdict.passed, verdict.reason.code), (False, "no_vat_printed"))
+
+
+class SmallAmountDraftTest(TestCase):
+	def test_the_tax_worked_out_from_the_gross_total_is_taken_as_it_is_and_a_person_confirms_it(self):
+		found, preview = made(small_receipt("10.00", line_net="10.00"))
+		self.assertEqual(preview["totals"], {"net": "8.40", "vat": "1.60", "gross": "10.00"})
+		(row,) = preview["tax_rows"]
+		self.assertEqual((row["charge_type"], row["tax_amount"], row["for_rate"]), ("Actual", "1.60", "19"))
+		self.assertTrue(preview["tax_from_gross"])
+		self.assertFalse(preview["tax_as_printed"])
+		verdict = checks.tax_rates_known(found, preview)
+		self.assertEqual(
+			(verdict.passed, verdict.reason.code, verdict.reason.detail),
+			(False, "tax_worked_out_from_gross", "19 %"),
+		)
+		self.assertTrue(checks.totals_reproduce(found, preview).passed)
+		self.assertEqual(checks.vat_printed(found, preview).reason.code, "vat_printed")
+
+	def test_where_the_rates_lie_in_item_tax_templates_a_cent_erpnext_works_out_otherwise_holds_the_draft(
+		self,
+	):
+		computed = '{"net": "8.40", "vat": "1.59", "gross": "9.99", "by_rate": {"19": "1.59"}, "rows": []}'
+		found, preview = made(
+			small_receipt("10.00", line_net="10.00"), reads=localised(), tax_computed=computed
+		)
+		self.assertTrue(preview["tax_from_gross"])
+		self.assertEqual(checks.tax_rates_known(found, preview).reason.code, "tax_worked_out_from_gross")
+		self.assertFalse(checks.totals_reproduce(found, preview).passed)
+
+	def test_a_document_that_prints_its_tax_is_not_worked_out(self):
+		self.assertFalse(PREVIEW["tax_from_gross"])
