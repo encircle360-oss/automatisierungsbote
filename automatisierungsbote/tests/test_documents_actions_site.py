@@ -98,9 +98,10 @@ def make_file(name: str = "rechnung.pdf") -> str:
 PROTECTED = ("Purchase Invoice", "Sales Invoice", "Payment Entry", "Journal Entry", "Bank Transaction")
 
 
-class DocumentsActionsSiteTest(AccountingSiteTestCase):
-	"""The actions with the DocType property Protect Attached Files off; `ProtectedDocumentsActionsSiteTest` runs every
-	test again with it on for the DocTypes of the books."""
+class DocumentsActions:
+	"""The tests of the actions, run by `DocumentsActionsSiteTest` with the DocType property Protect Attached Files off
+	and again by `ProtectedDocumentsActionsSiteTest` with it on for the DocTypes of the books. Each is a test class of
+	its own, so that Frappe sets up each and rolls back what each made."""
 
 	protected = False
 
@@ -742,7 +743,11 @@ class DocumentsActionsSiteTest(AccountingSiteTestCase):
 		self.assertTrue(frappe.get_meta(INVOICE).has_field(field))
 
 
-class ProtectedDocumentsActionsSiteTest(DocumentsActionsSiteTest):
+class DocumentsActionsSiteTest(DocumentsActions, AccountingSiteTestCase):
+	"""The actions on a site that lets the files of submitted documents be changed."""
+
+
+class ProtectedDocumentsActionsSiteTest(DocumentsActions, AccountingSiteTestCase):
 	"""The same tests on a site that keeps its accounting evidence unchangeable: a File that hangs on a submitted
 	Purchase Invoice can no longer be moved, changed or deleted, a new File can still be added."""
 
