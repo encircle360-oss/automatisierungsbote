@@ -14,6 +14,11 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days
 
 from automatisierungsbote import decisions, engine, rules, site_registry
+from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings import (
+	automation_company_settings,
+)
+from automatisierungsbote.core.evaluation import StepFailed
+from automatisierungsbote.packs.documents import chain_site
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import as_user, make_rule, user
 from automatisierungsbote.tests.test_accounting_site import (
@@ -24,11 +29,14 @@ from automatisierungsbote.tests.test_accounting_site import (
 	CUSTOMER_IBAN,
 	DAY,
 	GIRO,
+	SUPPLIER,
 	account,
+	acting_as,
 	exact,
 	iban,
 	invoice,
 	ledger,
+	make_user,
 	party_with_iban,
 	save_settings,
 	set_up_the_company,
@@ -59,6 +67,20 @@ def fee_rule():
 	)
 
 
+def company_settings() -> None:
+	if not frappe.db.exists(SETTINGS, COMPANY):
+		frappe.get_doc(
+			{
+				"doctype": SETTINGS,
+				"company": COMPANY,
+				"evaluation_enabled": 1,
+				"evaluate_from": add_days(DAY, -30),
+				"automatic_allowed": 0,
+				"acting_user": ACTOR,
+			}
+		).insert(ignore_permissions=True)
+
+
 class AccountingScenarioTestCase(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
@@ -66,17 +88,7 @@ class AccountingScenarioTestCase(IntegrationTestCase):
 		helpers.make_data()
 		set_up_the_company()
 		save_settings()
-		if not frappe.db.exists(SETTINGS, COMPANY):
-			frappe.get_doc(
-				{
-					"doctype": SETTINGS,
-					"company": COMPANY,
-					"evaluation_enabled": 1,
-					"evaluate_from": add_days(DAY, -30),
-					"automatic_allowed": 0,
-					"acting_user": ACTOR,
-				}
-			).insert(ignore_permissions=True)
+		company_settings()
 
 	def setUp(self):
 		patcher = mock.patch("frappe.enqueue")
@@ -235,3 +247,68 @@ class PartyPaymentScenarioTest(AccountingScenarioTestCase):
 			(preview["action"], preview["voucher"]["invoice"], "references" in preview["voucher"]),
 			("bank.invoice_payment", sale, False),
 		)
+
+
+RESTRICTED = "automatisierungsbote-restricted@example.com"
+
+
+def restricted_user() -> str:
+	"""An acting user with the roles of the job that a User Permission restricts to another company."""
+	make_user(RESTRICTED, ["Accounts User", "Automatisierungsbote"])
+	if not frappe.db.exists("User Permission", {"user": RESTRICTED, "allow": "Company"}):
+		frappe.get_doc(
+			{
+				"doctype": "User Permission",
+				"user": RESTRICTED,
+				"allow": "Company",
+				"for_value": helpers.OTHER_COMPANY,
+				"apply_to_all_doctypes": 1,
+			}
+		).insert(ignore_permissions=True)
+	return RESTRICTED
+
+
+class ActingUserAccessTest(AccountingScenarioTestCase):
+	"""An acting user who may not read the accounts of its company fails every case on its way to be booked, so the
+	settings refuse it, the health names the company and the settings form says so."""
+
+	def setUp(self):
+		super().setUp()
+		company_settings()
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def test_the_settings_refuse_an_acting_user_who_cannot_read_the_accounts_of_the_company(self):
+		for acting in (restricted_user(), user("acting")):
+			with self.subTest(user=acting), self.assertRaises(frappe.ValidationError) as caught:
+				frappe.get_doc(SETTINGS, COMPANY).update({"acting_user": acting}).save(
+					ignore_permissions=True
+				)
+			self.assertIn(COMPANY, str(caught.exception))
+			self.assertIn("User Permission", str(caught.exception))
+		frappe.get_doc(SETTINGS, COMPANY).update({"acting_user": ACTOR}).save(ignore_permissions=True)
+
+	def test_the_health_and_the_settings_form_name_a_company_whose_acting_user_lost_the_accounts(self):
+		with as_user(user("manager")):
+			self.assertEqual(engine.health(COMPANY)["accounts_unreadable"], [])
+			self.assertEqual(automation_company_settings.acting_user_access(COMPANY), "")
+		frappe.db.set_value(SETTINGS, COMPANY, "acting_user", restricted_user())
+		with as_user(user("manager")):
+			self.assertEqual(engine.health(COMPANY)["accounts_unreadable"], [COMPANY])
+			self.assertIn(COMPANY, automation_company_settings.acting_user_access(COMPANY))
+		with as_user(user("plain")), self.assertRaises(frappe.PermissionError):
+			automation_company_settings.acting_user_access(COMPANY)
+
+	def test_erpnext_refuses_the_tax_rule_template_to_such_a_user_and_the_step_names_the_class(self):
+		reads = chain_site.SiteReads()
+		with acting_as(ACTOR):
+			reads.tax_rule_template(COMPANY, SUPPLIER, DAY)
+		with acting_as(restricted_user()), self.assertRaises(StepFailed) as caught:
+			engine._step(
+				"Purchase Invoice:example",
+				"follow_up",
+				lambda: reads.tax_rule_template(COMPANY, SUPPLIER, DAY),
+			)
+		self.assertEqual((caught.exception.step, caught.exception.error), ("follow_up", "PermissionError"))
