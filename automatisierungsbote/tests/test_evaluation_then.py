@@ -11,7 +11,7 @@ from automatisierungsbote.core.conditions import Row
 from automatisierungsbote.core.decision import Decision, InvalidDecision, ModelCall, ReadingRecord, StoredCall
 from automatisierungsbote.core.evaluation import Case, evaluate_case
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
-from automatisierungsbote.core.questions import Classification
+from automatisierungsbote.core.questions import Classification, Field, Many, Record
 from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import (
 	Fact,
@@ -191,6 +191,43 @@ class AskedTest(TestCase):
 		self.assertEqual(decision.model_call.answer, ModelAnswer.NO_ANSWER)
 		self.assertEqual(decision.model_call.then.answer, ModelAnswer.NO_ANSWER)
 		self.assertFalse(decision.facts[OK])
+
+
+class ExplanationsTest(TestCase):
+	"""Two models that agree in what counts settle the follow-up, whatever words each uses to explain it."""
+
+	ANSWER = Record(
+		(
+			Field("answer", FactType.CODE, values=("yes", "no")),
+			Field("why", FactType.TEXT, required=False),
+			Many("items", (Field("value", FactType.CODE), Field("why", FactType.TEXT, required=False))),
+		)
+	)
+
+	def registry(self):
+		second = follow(answer=self.ANSWER, ignored_fields=("why", "items.*.why"))
+		return chain_registry(second=second)
+
+	@staticmethod
+	def said(answer, why, value="a", item_why="it is"):
+		return json.dumps({"answer": answer, "why": why, "items": [{"value": value, "why": item_why}]})
+
+	def test_answers_that_differ_only_in_their_explanations_settle_on_the_first_model(self):
+		first = Script(FIRST, SUPPLIER, self.said("yes", "one reason", item_why="first words"))
+		second = Script(SECOND, SUPPLIER, self.said("yes", "another reason", item_why="other words"))
+		decision = asking(first, second, registry=self.registry())
+		self.assertEqual(decision.model_call.then.answer, ModelAnswer.VALID)
+		self.assertEqual(decision.facts["second.why"], "one reason")
+		self.assertEqual(decision.facts["second.items"][0]["why"], "first words")
+		self.assertEqual(decision.model_call.model, f"{FIRST} + {SECOND}")
+
+	def test_answers_that_differ_in_what_counts_do_not_settle_and_name_only_that(self):
+		first = Script(FIRST, SUPPLIER, self.said("yes", "one reason", value="a"))
+		second = Script(SECOND, SUPPLIER, self.said("yes", "another reason", value="b"))
+		decision = asking(first, second, registry=self.registry())
+		self.assertEqual(
+			decision.reasons[-1], Reason("readings_disagree", "second: text#1 vs text#2: items.0.value")
+		)
 
 
 class NotAskedTest(TestCase):
