@@ -226,6 +226,58 @@ class RoutedDocumentTest(IntakeTestCase):
 		self.assertIn("model_provider_waiting", [reason["code"] for reason in json.loads(decision.reasons)])
 
 
+def png() -> bytes:
+	"""A photo of a receipt: an image file without any text layer."""
+	import io
+
+	from PIL import Image
+
+	buffer = io.BytesIO()
+	Image.new("RGB", (600, 800), "white").save(buffer, "PNG")
+	return buffer.getvalue()
+
+
+class ImagesAloneTest(IntakeTestCase):
+	"""A scan or a photo has no text layer: it is read twice from its page images, and the record says so."""
+
+	def setUp(self):
+		super().setUp()
+		os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+		if not frappe.db.exists("DocType", flow_adapter.FLOW_MODEL):
+			self.skipTest("this Frappe has no Flow module")
+		frappe.db.set_value("Automation Company Settings", self.company, "model", make_flow_model())
+		with as_user(user("manager")):
+			for key in documents_rules.load_starter_rules(self.company)["loaded"]:
+				frappe.get_doc("Automation Rule", {"rule_key": key, "docstatus": 0}).submit()
+		self.gateway = Gateway(schema.complete(documents_data.reading()))
+		for patcher in (
+			mock.patch.object(flow_adapter, "completion", side_effect=self.gateway),
+			mock.patch.object(flow_adapter, "_vision_accepted", return_value=True),
+		):
+			patcher.start()
+			self.addCleanup(patcher.stop)
+
+	def test_a_scan_and_a_photo_are_read_twice_from_their_page_images(self):
+		folder = self.folder(f"{intake.INTAKE}/{self.company}")
+		for file_name, content in (("scan.pdf", invented.pdf([""])), ("photo.png", png())):
+			with self.subTest(file=file_name):
+				self.gateway.requests.clear()
+				with as_user(user("accounts_user")), self.scheduled():
+					name = make_file(file_name, folder, content)
+				decision = frappe.get_doc("Automation Decision", engine.evaluate("File", name))
+				facts = json.loads(decision.facts)
+				self.assertIsNone(facts["document_text"])
+				structure = [
+					r for r in self.gateway.requests if r["max_tokens"] == structure_templates.MAX_TOKENS
+				]
+				self.assertEqual(len(structure), 2)
+				self.assertNotEqual(structure[0]["messages"], structure[1]["messages"])
+				call = json.loads(decision.canonical_json)["model_call"]
+				self.assertEqual([item["reading"] for item in call["readings"]], ["pages", "pages_again"])
+				record = json.loads(facts["document_record"])
+				self.assertEqual((record["state"], record["data_source"]), ("settled", "page_images"))
+
+
 class StarterRulesSiteTest(IntakeTestCase):
 	def test_the_starter_rules_load_as_drafts_in_the_mode_shadow_and_a_second_load_changes_nothing(self):
 		from automatisierungsbote import documents_rules

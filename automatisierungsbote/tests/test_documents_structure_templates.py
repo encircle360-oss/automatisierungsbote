@@ -270,11 +270,57 @@ class TestOneTemplateWithTwoReadings(TestCase):
 	def test_it_declares_a_text_reading_and_a_reading_of_the_images(self):
 		template = templates.structure(load)
 		self.assertEqual((template.name, template.version), ("documents.structure", 1))
-		self.assertEqual([(r.name, r.images) for r in template.readings], [("text", False), ("pages", True)])
+		self.assertEqual(
+			[(r.name, r.images is True) for r in template.readings],
+			[("text", False), ("pages", True), ("pages_again", False)],
+		)
+		self.assertTrue(callable(template.readings[2].images))
 		self.assertEqual(template.answer.fields, schema.record().fields)
 		self.assertEqual(template.core_fields, consensus.ENGINE_FIELDS)
-		self.assertEqual(template.required, ("document_text", "document_file", "page_count"))
+		self.assertEqual(template.required, ("document_file", "page_count"))
 		self.assertTrue(set(template.required) <= set(template.facts))
+
+	def test_a_document_with_a_text_layer_is_read_from_its_text_and_its_pages(self):
+		template = templates.structure(load)
+		sent = {"document_text": "Invoice RE-1", "document_file": "file-1", "page_count": 2}
+		for models in (1, 2):
+			self.assertEqual([r.name for r in template.readings_for(sent, models)], ["text", "pages"])
+
+	def test_a_document_without_a_text_layer_is_read_twice_from_its_pages_with_one_model(self):
+		template = templates.structure(load)
+		sent = {"document_file": "file-1", "page_count": 2}
+		self.assertEqual([r.name for r in template.readings_for(sent, 1)], ["pages", "pages_again"])
+		self.assertEqual([r.name for r in template.readings_for(sent, 2)], ["pages"])
+		self.assertEqual(
+			[r.name for r in template.readings_for({**sent, "document_text": None}, 1)],
+			["pages", "pages_again"],
+		)
+
+	def test_the_second_reading_of_the_pages_is_another_request(self):
+		template = templates.structure(load)
+		sent = {"document_file": "file-1", "page_count": 2}
+		questions = evaluation._questions(template, sent, {}, isolated)
+		self.assertEqual(len(questions), 2)
+		first, again = questions
+		self.assertEqual([image.page for image in again.images], [1, 2])
+		self.assertEqual(
+			[image.data for image in again.images],
+			list(pages.render(FILES["file-1"], pages.AGAIN_LONG_EDGE).images),
+		)
+		self.assertNotEqual([image.data for image in first.images], [image.data for image in again.images])
+		self.assertNotEqual(first.prompt, again.prompt)
+		self.assertIn(templates.AGAIN_NOTE, again.prompt)
+		self.assertNotIn(templates.AGAIN_NOTE, first.prompt)
+		rules, _ = first.prompt.split("The 2 images")
+		self.assertTrue(again.prompt.startswith(rules))
+		self.assertEqual(first.facts_sent, again.facts_sent)
+
+	def test_a_file_without_pages_is_not_asked_either_way(self):
+		template = templates.structure(lambda name: b"not a document")
+		self.assertEqual(
+			evaluation._questions(template, {"document_file": "x", "page_count": 1}, {}, isolated).code,
+			"model_prompt_failed",
+		)
 
 	def test_the_registry_takes_it(self):
 		registry = Registry()
@@ -284,7 +330,7 @@ class TestOneTemplateWithTwoReadings(TestCase):
 	def test_each_reading_renders_its_own_request_and_only_the_pages_send_images(self):
 		template = templates.structure(load)
 		sent = {"document_text": "Invoice RE-1", "document_file": "file-1", "page_count": 2}
-		text, pages_reading = template.readings
+		text, pages_reading, _again = template.readings
 		self.assertIn("The text layer of the PDF follows", text.render(sent))
 		self.assertIn("The 2 images are all pages", pages_reading.render(sent))
 		self.assertEqual(len(template.images(sent)), 2)
