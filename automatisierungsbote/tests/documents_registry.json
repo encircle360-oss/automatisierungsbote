@@ -2228,14 +2228,16 @@
 						"name": "text",
 						"render": "render_text",
 						"images": false,
-						"compose": "compose_text"
+						"compose": "compose_text",
+						"when": null
 					},
 					{
 						"type": "Reading",
 						"name": "pages",
 						"render": "render_pages",
 						"images": true,
-						"compose": "compose_pages"
+						"compose": "compose_pages",
+						"when": null
 					}
 				],
 				"core_fields": [
