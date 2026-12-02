@@ -9,7 +9,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core.context import Mode, Setup
 from automatisierungsbote.core.questions import Choice, Evidence
-from automatisierungsbote.core.registry import PromptTemplate
+from automatisierungsbote.core.registry import PromptTemplate, Reading
 from automatisierungsbote.core.setups import Entry
 from automatisierungsbote.core.trial import (
 	DEFAULT_CASES,
@@ -247,6 +247,16 @@ class RunCaseTest(TestCase):
 	def test_two_models_that_differ_give_no_answer(self):
 		result = trial(Script(FIRST, SUPPLIER), second=Script(SECOND, OTHER))
 		self.assertEqual((result.new_answer, result.new_reason, result.calls), ("", "readings_disagree", 2))
+
+	def test_only_the_readings_whose_condition_holds_are_asked_again(self):
+		readings = (
+			Reading("text"),
+			Reading("again", when=lambda facts, models: models == 1),
+		)
+		alone = Script(FIRST, SUPPLIER, SUPPLIER)
+		self.assertEqual(trial(alone, made=template(readings=readings)).calls, 2)
+		first, second = Script(FIRST, SUPPLIER), Script(SECOND, SUPPLIER)
+		self.assertEqual(trial(first, made=template(readings=readings), second=second).calls, 2)
 
 	def test_a_question_that_cannot_be_made_is_no_new_answer_and_asks_nothing(self):
 		made = PromptTemplate(

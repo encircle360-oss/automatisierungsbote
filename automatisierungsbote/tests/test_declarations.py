@@ -710,6 +710,32 @@ class ValidationTest(TestCase):
 		self.assertRefused(PromptTemplate, "t", 1, (), render, readings=(Reading("image", images=True),))
 		self.assertRefused(Reading, "image", images="yes")
 
+	def test_a_reading_may_render_images_of_its_own(self):
+		def pages(facts):
+			return []
+
+		own = Reading("again", images=pages)
+		self.assertIs(own.images, pages)
+		declared = PromptTemplate("t", 1, (), render, readings=(Reading("text"), own))
+		self.assertEqual(declared.readings, (Reading("text"), own))
+		self.assertRefused(Reading, "again", images=42)
+
+	def test_a_reading_may_say_when_it_is_asked(self):
+		def alone(facts, models):
+			return models == 1 and not facts.get("text")
+
+		text = Reading("text", when=lambda facts, models: bool(facts.get("text")))
+		again = Reading("again", when=alone)
+		declared = PromptTemplate("t", 1, ("text",), render, readings=(text, Reading("other"), again))
+		self.assertEqual(declared.readings_for({"text": "x"}, 1), (text, Reading("other")))
+		self.assertEqual(declared.readings_for({}, 1), (Reading("other"), again))
+		self.assertEqual(declared.readings_for({}, 2), (Reading("other"),))
+		self.assertEqual(declared.effective_readings(), (text, Reading("other"), again))
+		plain = PromptTemplate("plain", 1, (), render)
+		self.assertEqual(plain.readings_for({}, 2), (Reading("text"),))
+		self.assertIsNone(Reading("text").when)
+		self.assertRefused(Reading, "text", when="always")
+
 	def test_a_template_names_the_fields_that_count_for_the_agreement_of_its_readings(self):
 		record = Record((Field("number", FactType.CODE), Many("lines", (Field("net", FactType.NUMBER),))))
 		declared = PromptTemplate("t", 1, (), render, answer=record, core_fields=["number", "lines"])
