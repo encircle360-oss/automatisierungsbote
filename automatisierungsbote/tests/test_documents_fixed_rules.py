@@ -36,6 +36,16 @@ def codes(decisions):
 	return [decision.code for decision in decisions]
 
 
+def till_receipt(addressee="not_printed"):
+	"""A till receipt of a domestic seller over 23.80 EUR that names no buyer."""
+	value = reading(addressee=addressee, net="20.00", tax="3.80")
+	value["document"]["type"] = "receipt"
+	value["buyer"] = {"name": "", "vat_id": ""}
+	value["addressee"] = {"kind": addressee, "name_as_printed": ""}
+	value["totals"]["total_gross"] = "23.80"
+	return value
+
+
 class ReadingTest(TestCase):
 	def test_a_section_or_a_list_that_is_not_an_object_or_a_list_is_empty(self):
 		self.assertEqual(rules.section({"seller": "x"}, "seller"), {})
@@ -252,6 +262,47 @@ class BeforeTheModelTest(TestCase):
 		result = fixed_rules(reading(addressee=""), "company")
 		self.assertFalse(result.held)
 		self.assertEqual(fixed_rules(reading(addressee=""), "person").decisions[0].detail["reading"], "none")
+
+	def test_a_receipt_of_a_small_amount_that_names_no_recipient_is_not_held_for_the_addressee(self):
+		for kind in ("not_printed", ""):
+			with self.subTest(kind=kind):
+				result = fixed_rules(till_receipt(addressee=kind), "not_printed")
+				self.assertFalse(result.held)
+				self.assertEqual(result.codes, (Code.DOMESTIC_ISSUER,))
+		self.assertTrue(rules.small_amount(till_receipt()))
+		self.assertFalse(rules.buyer_printed(till_receipt()))
+
+	def test_anything_else_without_a_recipient_is_held_as_before(self):
+		def changed(**values):
+			value = till_receipt()
+			for path, new in values.items():
+				section, name = path.split("__")
+				value[section][name] = new
+			return value
+
+		cases = {
+			"above the limit": changed(totals__total_gross="250.01"),
+			"a gross total of 0": changed(totals__total_gross="0.00"),
+			"no gross total": changed(totals__total_gross=""),
+			"a gross total that is no number": changed(totals__total_gross="x"),
+			"a foreign seller": changed(seller__country="AT", seller__vat_id="ATU12345678"),
+			"an unclear seat": changed(seller__country="DE", seller__vat_id="ATU12345678"),
+			"another currency": changed(document__currency="USD"),
+			"a credit note": changed(document__type="credit_note"),
+			"a buyer who is someone else": changed(buyer__name="Other Buyer GmbH"),
+			"a buyer's VAT ID": changed(buyer__vat_id="DE111111111"),
+		}
+		for name, value in cases.items():
+			with self.subTest(name):
+				result = fixed_rules(value, "not_printed")
+				self.assertEqual(result.codes, (Code.ADDRESSEE_NOT_COMPANY,))
+		self.assertEqual(fixed_rules(till_receipt(), "person").codes, (Code.ADDRESSEE_NOT_COMPANY,))
+		self.assertEqual(
+			fixed_rules(till_receipt(addressee="person"), "not_printed").codes, (Code.ADDRESSEE_NOT_COMPANY,)
+		)
+		self.assertEqual(
+			rules.small_amount(till_receipt(), replace(DEFAULTS, small_amount_limit=Decimal(10))), False
+		)
 
 	def test_a_domestic_issuer_may_choose_domestic_or_no_tax(self):
 		result = fixed_rules(reading(), "company")

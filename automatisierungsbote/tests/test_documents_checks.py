@@ -1,15 +1,20 @@
 """The checks of the documents pack: each passes or fails with a reason a person can act on, and a check whose input is
 missing fails. The class of each check says whether it protects the books or only bars automation."""
 
+import copy
+import json
+from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.registry import Check
-from automatisierungsbote.packs.documents import checks, plans
+from automatisierungsbote.packs.documents import chain, checks, consensus, duplicates, plans
 from automatisierungsbote.packs.documents.history import NO_TAX
 from automatisierungsbote.packs.documents.supplier import SupplierRecord
-from automatisierungsbote.tests.test_documents_chain import Reads, answered
-from automatisierungsbote.tests.test_documents_consensus import receipt, small_receipt
+from automatisierungsbote.tests.test_documents_chain import Reads, answered, run
+from automatisierungsbote.tests.test_documents_chain import facts as chain_facts
+from automatisierungsbote.tests.test_documents_consensus import document, receipt, small_receipt
 from automatisierungsbote.tests.test_documents_line_accounts import earlier
 from automatisierungsbote.tests.test_documents_plans import localised, made
 
@@ -201,7 +206,13 @@ class DeclarationTest(TestCase):
 		self.assertTrue(all(isinstance(item, Check) and item.title for item in declared.values()))
 		self.assertEqual(
 			sorted(name for name, item in declared.items() if item.confirmation_only),
-			[checks.AUTOMATIC, checks.RATES, checks.VAT_PRINTED],
+			[
+				checks.AUTOMATIC,
+				checks.NUMBER_PRINTED,
+				checks.RECIPIENT_PRINTED,
+				checks.RATES,
+				checks.VAT_PRINTED,
+			],
 		)
 		self.assertEqual(
 			declared[checks.BUNDLE].actions, (plans.DRAFT_INVOICE, plans.ATTACH_TO_INVOICE, plans.FILE_AWAY)
@@ -378,3 +389,108 @@ class SmallAmountDraftTest(TestCase):
 
 	def test_a_document_that_prints_its_tax_is_not_worked_out(self):
 		self.assertFalse(PREVIEW["tax_from_gross"])
+
+
+def till_receipt(**changes):
+	"""A till receipt of a domestic seller over 119.00 EUR that names no buyer."""
+	value = document(document__type="receipt", **changes)
+	value["buyer"] = {**value["buyer"], "name": "", "vat_id": ""}
+	value["addressee"] = {**value["addressee"], "kind": "not_printed", "name_as_printed": ""}
+	return value
+
+
+class SmallAmountReceiptTest(TestCase):
+	def test_a_receipt_that_names_no_recipient_is_drafted_for_the_company_but_a_person_confirms_it(self):
+		found, preview = made(till_receipt())
+		self.assertEqual(found["document_route"], "book")
+		addressee = checks.addressee_is_company(found, preview)
+		self.assertEqual(
+			(addressee.passed, addressee.reason.code), (True, "recipient_not_printed_small_amount")
+		)
+		verdict = checks.recipient_printed(found, preview)
+		self.assertEqual((verdict.passed, verdict.reason.code), (False, "no_recipient_printed"))
+		only = {name: flag for name, _function, _actions, flag in checks.CHECKS}
+		self.assertTrue(only[checks.RECIPIENT_PRINTED])
+		self.assertFalse(only[checks.ADDRESSEE])
+
+	def test_a_receipt_without_a_number_is_drafted_without_a_bill_number_but_a_person_confirms_it(self):
+		found, preview = made(till_receipt(document__number=""))
+		self.assertEqual(found["document_route"], "book")
+		self.assertFalse(preview["bill_no"])
+		verdict = checks.number_printed(found, preview)
+		self.assertEqual((verdict.passed, verdict.reason.code), (False, "no_number_printed"))
+		only = {name: flag for name, _function, _actions, flag in checks.CHECKS}
+		self.assertTrue(only[checks.NUMBER_PRINTED])
+
+	def test_a_document_that_names_its_recipient_and_its_number_passes(self):
+		self.assertEqual(code(checks.RECIPIENT_PRINTED), (True, "recipient_printed"))
+		self.assertEqual(code(checks.NUMBER_PRINTED), (True, "number_printed"))
+		self.assertEqual(code(checks.ADDRESSEE), (True, "addressee_is_company"))
+
+	def test_a_recipient_that_is_not_printed_on_anything_else_still_fails_the_addressee(self):
+		for stored in (None, "not json", "[]"):
+			with self.subTest(stored=stored):
+				found = result(checks.ADDRESSEE, {"addressee_kind": "not_printed", "document_record": stored})
+				self.assertEqual((found.passed, found.reason.code), (False, "addressee_not_company"))
+				self.assertEqual(
+					code(checks.RECIPIENT_PRINTED, {"document_record": stored}),
+					(False, "no_recipient_printed"),
+				)
+				self.assertEqual(
+					code(checks.NUMBER_PRINTED, {"document_record": stored}), (False, "no_number_printed")
+				)
+
+
+def scanned(first, again=None, reads=None):
+	"""A scan without a text layer, read twice from its page images (`pages` and `pages_again`), through to the
+	draft: its facts and its preview."""
+	again = copy.deepcopy(first) if again is None else again
+	given = [consensus.given_of("pages", first), consensus.given_of("pages_again", again)]
+	stage, _ = run(reads or Reads(), given=given)
+	found = {**stage.facts, **chain.conclude(stage.state, answered(), "assignment"), **chain_facts()}
+	found |= {"company_currency": "EUR", "books_closed_through": None}
+	return found, plans.invoice(found, {})
+
+
+class ScannedSmallReceiptTest(TestCase):
+	"""A till receipt of a small amount that is a scan: no text reading, two readings of its page images."""
+
+	def record(self, found):
+		return json.loads(found["document_record"])
+
+	def test_a_scan_that_names_no_recipient_goes_on_and_a_person_confirms_it(self):
+		found, preview = scanned(till_receipt())
+		self.assertEqual((found["document_route"], found["hold_reason"]), ("book", None))
+		self.assertEqual(self.record(found)["data_source"], consensus.PAGE_IMAGES)
+		self.assertTrue(checks.addressee_is_company(found, preview).passed)
+		self.assertEqual(code(checks.RECIPIENT_PRINTED, found, preview), (False, "no_recipient_printed"))
+
+	def test_a_scan_without_a_number_settles_without_one_and_a_person_confirms_it(self):
+		without = till_receipt(document__number="")
+		for first, again in ((without, None), (till_receipt(), without), (without, till_receipt())):
+			with self.subTest(
+				first=first["document"]["number"], again=(again or first)["document"]["number"]
+			):
+				found, preview = scanned(first, again)
+				record = self.record(found)
+				self.assertEqual((record["state"], record["document"]["document"]["number"]), ("settled", ""))
+				self.assertEqual(found["document_route"], "book")
+				self.assertFalse(preview["bill_no"])
+				self.assertEqual(code(checks.NUMBER_PRINTED, found, preview), (False, "no_number_printed"))
+				dropped = {"code": "unconfirmed_value_dropped", "field": "document.number", "detail": ""}
+				self.assertEqual(dropped in record["observations"], again is not None)
+
+	def test_a_scan_without_a_number_is_found_again_by_seller_date_and_gross_total(self):
+		earlier_one = duplicates.SeenDocument(
+			"PINV-0007", frozenset({"supplier:SUP-0001"}), "", "invoice", date(2026, 3, 2), Decimal("119.00")
+		)
+		found, _preview = scanned(till_receipt(document__number=""), reads=Reads(seen=(earlier_one,)))
+		self.assertEqual((found["document_route"], found["duplicate_of"]), ("attach", "PINV-0007"))
+		other_day = replace(earlier_one, day=date(2026, 3, 3))
+		found, _preview = scanned(till_receipt(document__number=""), reads=Reads(seen=(other_day,)))
+		self.assertEqual(found["document_route"], "book")
+
+	def test_a_scanned_notice_with_an_amount_is_held_for_a_person(self):
+		found, _preview = scanned(document(document__type="other"))
+		self.assertEqual((found["document_route"], found["hold_reason"]), ("hold", chain.PAYMENT_ASKED))
+		self.assertEqual(self.record(found)["data_source"], consensus.PAGE_IMAGES)

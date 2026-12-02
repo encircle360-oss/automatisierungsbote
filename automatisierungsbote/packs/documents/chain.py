@@ -56,6 +56,9 @@ from automatisierungsbote.packs.documents.supplier import SupplierMatch, Supplie
 BOOK_TYPES = ("invoice", "receipt", "credit_note")
 """The types of document that are booked as a purchase invoice."""
 FILE_AWAY_TYPES = ("proforma", "order_confirmation", "reminder", "other")
+PAYMENT_ASKED = "no_invoice_asks_payment"
+"""The hold of a document of the type `other` that asks for a payment, such as a fee or contribution notice: it is no
+invoice, and filing it away would lose the expense, so a person books it."""
 """The types of document that are no invoice: they are filed away with their reason and nothing is booked."""
 
 
@@ -279,6 +282,8 @@ def route_of(
 	if not result.settled or result.structure is None:
 		return Routed(Route.HOLD, result.reason.code if result.reason else consensus.NO_READING)
 	kind = schema_type(result.structure)
+	if kind == "other" and _asks_payment(result.structure):
+		return Routed(Route.HOLD, PAYMENT_ASKED)
 	if kind in FILE_AWAY_TYPES:
 		return Routed(Route.FILE_AWAY)
 	if kind not in BOOK_TYPES:
@@ -296,6 +301,13 @@ def route_of(
 		first = next(item for item in prepared.rules.decisions if item.effect is fixed_rules.Effect.HOLD)
 		return Routed(Route.HOLD, first.code.value)
 	return Routed(Route.BOOK)
+
+
+def _asks_payment(structure: Mapping[str, object]) -> bool:
+	"""Whether the document prints a gross total or an amount due above 0."""
+	totals = fixed_rules.section(structure, "totals")
+	amounts = (fixed_rules.decimal_or_none(totals.get(name)) for name in ("total_gross", "amount_due"))
+	return any(amount is not None and amount != 0 for amount in amounts)
 
 
 def schema_type(structure: Mapping[str, object]) -> str:

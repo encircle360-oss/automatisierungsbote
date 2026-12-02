@@ -328,8 +328,27 @@ class OtherRoutesTest(TestCase):
 		)
 		for kind in chain.FILE_AWAY_TYPES:
 			with self.subTest(kind=kind):
-				stage, _ = run(Reads(seen=seen), value=document(document__type=kind))
+				value = (
+					document(("0.00",), document__type=kind)
+					if kind == "other"
+					else document(document__type=kind)
+				)
+				stage, _ = run(Reads(seen=seen), value=value)
 				self.assertEqual((stage.facts["document_route"], stage.ask), ("file_away", False))
+
+	def test_a_document_that_is_no_invoice_but_asks_for_a_payment_is_held_for_a_person(self):
+		stage, _ = run(value=document(document__type="other"))
+		self.assertEqual(
+			(stage.facts["document_route"], stage.facts["hold_reason"], stage.ask),
+			("hold", chain.PAYMENT_ASKED, False),
+		)
+		self.assertTrue(chain._asks_payment({"totals": {"total_gross": "0.00", "amount_due": "45.00"}}))
+		self.assertTrue(chain._asks_payment({"totals": {"total_gross": "-12.00"}}))
+		self.assertFalse(chain._asks_payment({"totals": {"total_gross": "0.00", "amount_due": "x"}}))
+		for kind in ("proforma", "order_confirmation", "reminder"):
+			with self.subTest(kind=kind):
+				stage, _ = run(value=document(document__type=kind))
+				self.assertEqual(stage.facts["document_route"], "file_away")
 
 	def test_a_correction_is_held_for_a_person(self):
 		stage, _ = run(value=document(document__type="correction"))
@@ -744,3 +763,35 @@ class PrintedRatesTest(TestCase):
 		self.assertEqual(chain._printed_rates(structure), frozenset({Decimal(19)}))
 		self.assertEqual(chain._printed_rates(None), frozenset())
 		self.assertIsNone(chain._rule(Reads(rule="VAT 19"), COMPANY, "SUP-0001", {"document": {}}))
+
+
+class SmallReceiptAddresseeTest(TestCase):
+	"""The buyer a till receipt prints, or does not print, as the master data judge it."""
+
+	MASTER = CompanyMasterData(
+		Entity(COMPANY, vat_id="DE999999999", places=(Place("Example Street 1", "12345"),)),
+		(Entity("Example Holding GmbH", vat_id="DE888888888"),),
+	)
+
+	def receipt(self, buyer, kind):
+		value = document(document__type="receipt")
+		value["buyer"] = {**value["buyer"], "name": "", "vat_id": "", **buyer}
+		value["addressee"] = {**value["addressee"], "kind": kind, "name_as_printed": ""}
+		return value
+
+	def route(self, buyer, kind):
+		stage, _ = run(Reads(master=self.MASTER), value=self.receipt(buyer, kind))
+		return stage.facts["document_route"], stage.facts["hold_reason"]
+
+	def test_a_receipt_without_a_buyer_is_booked_for_the_company(self):
+		self.assertEqual(self.route({}, "not_printed"), ("book", None))
+
+	def test_the_company_named_with_an_addition_at_its_address_is_the_company_as_before(self):
+		buyer = {"name": f"{COMPANY} (Kasse 2)", "street": "Example Street 1", "postcode": "12345"}
+		self.assertEqual(self.route(buyer, "company"), ("book", None))
+
+	def test_a_printed_buyer_that_is_not_the_company_is_held_even_where_the_reading_takes_no_addressee(self):
+		elsewhere = {"name": f"{COMPANY} (Kasse 2)", "street": "Other Road 2", "postcode": "54321"}
+		for buyer in (elsewhere, {"name": "Example Other Ltd"}):
+			with self.subTest(buyer=buyer):
+				self.assertEqual(self.route(buyer, "not_printed"), ("hold", "addressee_not_company"))

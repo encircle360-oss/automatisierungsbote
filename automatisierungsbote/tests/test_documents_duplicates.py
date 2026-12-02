@@ -1,6 +1,8 @@
 """A document seen again: the same seller and the same number is attached to the document that exists and never booked
 again, whichever way the seller is named, and an invoice and a credit note of one number are held."""
 
+from datetime import date
+from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.packs.documents.duplicates import (
@@ -84,7 +86,9 @@ class DuplicateTest(TestCase):
 		)
 
 	def test_a_document_without_a_number_cannot_be_checked(self):
-		result = find_duplicate(reading(number=" "), [seen("PINV-0001", number="")])
+		above = reading(number=" ")
+		above["totals"]["total_gross"] = "300.00"
+		result = find_duplicate(above, [seen("PINV-0001", number="")])
 		self.assertEqual((result.code, result.effect), (Code.DUPLICATE_NOT_CHECKABLE, Effect.NONE))
 
 	def test_an_invoice_and_a_credit_note_of_one_number_are_held(self):
@@ -99,3 +103,51 @@ class DuplicateTest(TestCase):
 	def test_two_credit_notes_of_one_number_are_a_copy(self):
 		credit_note = seen("PINV-0002", kind="credit_note")
 		self.assertEqual(find_duplicate(reading(kind="credit_note"), [credit_note]).effect, Effect.ATTACH)
+
+
+def unnumbered(gross="119.00", day="2026-03-02", **named):
+	"""A receipt of a small amount without a number, as the reading gives it."""
+	value = reading(**named)
+	value["document"].update(number="", type="receipt", issue_date=day)
+	value["totals"]["total_gross"] = gross
+	return value
+
+
+def seen_on(ref, day, gross, number=""):
+	return SeenDocument(
+		ref, seller_keys(reading()), number, "invoice", date.fromisoformat(day), Decimal(gross)
+	)
+
+
+class SmallAmountWithoutNumberTest(TestCase):
+	def test_a_receipt_without_a_number_is_known_by_its_seller_its_date_and_its_gross_total(self):
+		found = find_duplicate(unnumbered(), [seen_on("PINV-1", "2026-03-02", "119.00")])
+		self.assertEqual(
+			(found.code, found.effect, found.detail["attach_to"]),
+			(Code.DUPLICATE_DOCUMENT, Effect.ATTACH, "PINV-1"),
+		)
+		found = find_duplicate(unnumbered("-119.00"), [seen_on("PINV-1", "2026-03-02", "-119.00")])
+		self.assertEqual(found.code, Code.DUPLICATE_DOCUMENT)
+
+	def test_another_date_another_amount_another_seller_or_the_document_itself_is_none(self):
+		others = [
+			seen_on("PINV-1", "2026-03-03", "119.00"),
+			seen_on("PINV-2", "2026-03-02", "119.01"),
+			SeenDocument(
+				"PINV-3", frozenset({"name:other"}), "", "invoice", date(2026, 3, 2), Decimal("119.00")
+			),
+			SeenDocument("PINV-4", seller_keys(reading()), "", "invoice"),
+		]
+		self.assertEqual(find_duplicate(unnumbered(), others).code, Code.NOT_A_DUPLICATE)
+		mine = [seen_on("PINV-9", "2026-03-02", "119.00")]
+		self.assertEqual(find_duplicate(unnumbered(), mine, own_ref="PINV-9").code, Code.NOT_A_DUPLICATE)
+
+	def test_a_document_without_a_number_that_is_no_small_amount_cannot_be_checked(self):
+		for value in (unnumbered("250.01"), unnumbered(day="soon")):
+			with self.subTest(gross=value["totals"]["total_gross"]):
+				found = find_duplicate(value, [seen_on("PINV-1", "2026-03-02", "250.01")])
+				self.assertEqual(found.code, Code.DUPLICATE_NOT_CHECKABLE)
+
+	def test_a_document_seen_without_date_or_amount_is_one_of_a_number(self):
+		self.assertEqual(SeenDocument("PINV-1", frozenset(), "RE-1").day, None)
+		self.assertEqual(SeenDocument("PINV-1", frozenset(), "RE-1").gross, None)

@@ -277,6 +277,29 @@ class ImagesAloneTest(IntakeTestCase):
 				record = json.loads(facts["document_record"])
 				self.assertEqual((record["state"], record["data_source"]), ("settled", "page_images"))
 
+	def scan(self, reading: dict) -> dict:
+		"""The facts of the decision about a scan whose two readings of the page images give `reading`."""
+		self.gateway.answer = json.dumps(schema.complete(reading))
+		with as_user(user("accounts_user")), self.scheduled():
+			name = make_file("scan.pdf", self.folder(f"{intake.INTAKE}/{self.company}"), invented.pdf([""]))
+		decision = frappe.get_doc("Automation Decision", engine.evaluate("File", name))
+		return json.loads(decision.facts)
+
+	def test_a_scanned_till_receipt_without_a_recipient_or_a_number_goes_on_to_be_booked(self):
+		receipt = documents_data.reading(kind="receipt", number="")
+		receipt["buyer"] = {"name": "", "vat_id": ""}
+		receipt["addressee"] = {"kind": "not_printed", "name_as_printed": ""}
+		facts = self.scan(receipt)
+		record = json.loads(facts["document_record"])
+		self.assertEqual(
+			(record["data_source"], record["document"]["document"]["number"]), ("page_images", "")
+		)
+		self.assertEqual((facts["document_route"], facts["hold_reason"]), ("book", None))
+
+	def test_a_scanned_notice_that_asks_for_a_payment_is_held_for_a_person(self):
+		facts = self.scan(documents_data.reading(kind="other"))
+		self.assertEqual((facts["document_route"], facts["hold_reason"]), ("hold", "no_invoice_asks_payment"))
+
 
 class StarterRulesSiteTest(IntakeTestCase):
 	def test_the_starter_rules_load_as_drafts_in_the_mode_shadow_and_a_second_load_changes_nothing(self):

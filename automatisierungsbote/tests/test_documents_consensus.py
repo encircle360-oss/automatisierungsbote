@@ -1032,8 +1032,8 @@ class ImagesAloneTest(TestCase):
 		self.assertEqual(result.reason, Reason(c.READING_KIND_MISSING, "text"))
 
 	def test_a_strict_value_only_one_page_reading_gives_is_not_confirmed(self):
-		other = document(document__number="")
-		result = read_twice(document(), other)
+		other = document(("300.00",), document__number="")
+		result = read_twice(document(("300.00",)), other)
 		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "document.number"))
 
 	def test_page_readings_that_contradict_each_other_hold_the_document(self):
@@ -1069,3 +1069,46 @@ class ImagesAloneTest(TestCase):
 		result = read_twice(one, document())
 		self.assertEqual(result.structure["payment"]["accounts"], [])
 		self.assertIn(c.Observation(c.ACCOUNT_UNCONFIRMED, "payment.accounts"), result.observations)
+
+
+class SmallAmountWithoutNumberTest(TestCase):
+	"""An invoice of a small amount needs no number (§ 33 UStDV): a till receipt of a domestic seller in EUR up to 250."""
+
+	def test_no_number_does_not_stop_the_consensus(self):
+		for kind in ("receipt", "invoice"):
+			with self.subTest(kind=kind):
+				value = document(document__number="", document__type=kind)
+				result = settle_pair(value, copy.deepcopy(value))
+				self.assertEqual(result.state, State.SETTLED, result.reason)
+				self.assertEqual(result.structure["document"]["number"], "")
+				self.assertEqual(result.observations, ())
+
+	def test_a_number_one_kind_of_reading_gives_is_left_out_and_observed(self):
+		result = settle_pair(document(), document(document__number=""))
+		self.assertEqual(result.state, State.SETTLED, result.reason)
+		self.assertEqual(result.structure["document"]["number"], "")
+		self.assertEqual(result.observations, (c.Observation(c.VALUE_DROPPED, "document.number"),))
+
+	def test_a_number_both_kinds_give_is_kept(self):
+		result = settle_pair()
+		self.assertEqual(result.structure["document"]["number"], "RE-2026-0042")
+
+	def test_anything_else_without_a_number_is_held_as_before(self):
+		cases = {
+			"above the limit": {"nets": ("210.09",)},
+			"a foreign seller": {"seller__country": "AT", "seller__vat_id": "ATU12345678"},
+			"another currency": {"document__currency": "USD"},
+			"a credit note": {"document__type": "credit_note"},
+		}
+		for name, changes in cases.items():
+			with self.subTest(name):
+				missing = document(document__number="", **changes)
+				self.assertEqual(
+					settle_pair(missing, copy.deepcopy(missing)).reason,
+					Reason(c.CORE_FIELD_MISSING, "document.number"),
+				)
+				weak = document(document__number="", **changes)
+				self.assertEqual(
+					settle_pair(document(**changes), weak).reason,
+					Reason(c.CORE_FIELD_WEAK, "document.number"),
+				)

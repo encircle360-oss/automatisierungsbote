@@ -10,7 +10,9 @@ public contract and is never renamed, and string details; no decision carries fr
 
 The rules and what they rest on:
 
-- The addressee must be the company (UStAE 15.2a Abs. 3 Satz 1).
+- The addressee must be the company (UStAE 15.2a Abs. 3 Satz 1). An invoice of a small amount need not name the
+  recipient (§ 33 UStDV): a domestic till receipt or invoice in EUR up to 250 that names no buyer is not held for it;
+  a check of the draft has a person confirm that it belongs to the company.
 - The seat of the issuer decides reverse charge (§ 3a Abs. 2, § 13b Abs. 1, 2 Nr. 1, Abs. 5 Satz 1 UStG): the printed
   address first, the country of the VAT ID where no country is printed. Where both name different regions, the seat is
   unclear and the document is held.
@@ -53,6 +55,11 @@ NO_COUNTRY_PREFIXES = frozenset({"EU"})
 
 LOW_VALUE_LIMIT = Decimal("800")
 """The net price per piece up to which a durable movable good is an expense (§ 6 Abs. 2 EStG)."""
+SMALL_AMOUNT_LIMIT = Decimal(250)
+SMALL_AMOUNT_CURRENCY = "EUR"
+SMALL_AMOUNT_TYPES = ("invoice", "receipt")
+"""An invoice of a small amount (§ 33 UStDV): up to 250 EUR gross, which need name neither the recipient nor a number."""
+NOT_PRINTED = "not_printed"
 HARDWARE_USEFUL_LIFE_YEARS = 1
 """The useful life of a device of the ministry list (BMF letter of 22 February 2022, Rz. 1.1)."""
 
@@ -259,6 +266,8 @@ class Parameters:
 	domestic_vat_id_pattern: str = DOMESTIC_VAT_ID_PATTERN
 	domestic_tax_number_pattern: str = DOMESTIC_TAX_NUMBER_PATTERN
 	asset_account: Callable[[str], bool] = is_asset_account
+	small_amount_limit: Decimal = SMALL_AMOUNT_LIMIT
+	small_amount_currency: str = SMALL_AMOUNT_CURRENCY
 
 
 DEFAULTS = Parameters()
@@ -414,6 +423,42 @@ def domestic_tax_id(reading: Mapping[str, object], params: Parameters = DEFAULTS
 	)
 
 
+def small_amount(reading: Mapping[str, object], params: Parameters = DEFAULTS) -> bool:
+	"""Whether the document is an invoice of a small amount (§ 33 UStDV): an invoice or a receipt of a domestic seller
+	(the seat is not unclear) in EUR with a gross total above 0 and up to the limit."""
+	document = section(reading, "document")
+	seat = seat_of(reading, params)
+	gross = decimal_or_none(section(reading, "totals").get("total_gross"))
+	return (
+		text(document, "type") in SMALL_AMOUNT_TYPES
+		and text(document, "currency").upper() == params.small_amount_currency
+		and not seat.conflict
+		and seat.country == params.home_country
+		and gross is not None
+		and 0 < abs(gross) <= params.small_amount_limit
+	)
+
+
+def buyer_printed(reading: Mapping[str, object]) -> bool:
+	"""Whether the document prints a buyer, by name or by VAT ID."""
+	buyer = section(reading, "buyer")
+	return bool(text(buyer, "name") or text(buyer, "vat_id"))
+
+
+def unnamed_small_amount(
+	reading: Mapping[str, object], master_kind: str, params: Parameters = DEFAULTS
+) -> bool:
+	"""Whether the document is an invoice of a small amount that names no recipient: no buyer is printed, and neither
+	the master data nor the reading take the addressee for anything but not printed."""
+	read_kind = text(section(reading, "addressee"), "kind")
+	return (
+		master_kind == NOT_PRINTED
+		and read_kind in ("", NOT_PRINTED)
+		and not buyer_printed(reading)
+		and small_amount(reading, params)
+	)
+
+
 def vat_charged(reading: Mapping[str, object]) -> bool:
 	"""Whether a row of the VAT breakdown charges tax: a rate above 0 and an amount other than 0."""
 	for row in rows(reading, "vat_breakdown"):
@@ -513,7 +558,8 @@ def fixed_rules(reading: Mapping[str, object], master_kind: str, params: Paramet
 	"""What is decided before the model is asked. `master_kind` is what the company's master data say the addressee
 	is: `company`, `other_group_entity`, `person`, `neither` or `not_printed`."""
 	read_kind = text(section(reading, "addressee"), "kind")
-	if master_kind != COMPANY or (read_kind and read_kind != COMPANY):
+	unnamed = unnamed_small_amount(reading, master_kind, params)
+	if not unnamed and (master_kind != COMPANY or (read_kind and read_kind != COMPANY)):
 		return Rules((hold(Code.ADDRESSEE_NOT_COMPANY, master=master_kind, reading=read_kind or "none"),))
 	hardware = tuple(
 		number for number, line in enumerate(rows(reading, "lines"), 1) if is_hardware(line, params)
