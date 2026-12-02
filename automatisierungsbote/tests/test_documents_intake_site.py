@@ -578,14 +578,26 @@ class QueueTest(IntakeTestCase):
 		held = SimpleNamespace(
 			subject_type=FILE,
 			subject=file,
-			facts=json.dumps({"document_route": "hold", "hold_reason": "readings_disagree"}),
+			facts=json.dumps(
+				{
+					"document_route": "hold",
+					"hold_reason": "readings_disagree",
+					"document_record": json.dumps(
+						{"reason": {"code": "readings_disagree", "detail": "text vs pages: document.number"}}
+					),
+				}
+			),
 		)
 		intake_site.note_on_entry(held)
 		comments = frappe.get_all(
 			"Comment", {"reference_doctype": QUEUE, "reference_name": entry}, pluck="content"
 		)
 		self.assertEqual(len(comments), 1)
-		self.assertIn("readings_disagree", comments[0])
+		self.assertIn(
+			frappe._("The readings contradict each other in a core field")
+			+ ": text vs pages: document.number",
+			comments[0],
+		)
 		booked = SimpleNamespace(
 			subject_type=FILE, subject=file, facts=json.dumps({"document_route": "book"})
 		)

@@ -2,12 +2,13 @@
 dates, totals, items with account and amount and tax rows, what is attached where, and what is wrong. Rendered as the
 site renders it, with the texts in English. Every text is listed for translation."""
 
+import json
 from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.core.display import Formatter, Link, Money, Reference, Term, render, text
-from automatisierungsbote.packs.documents import chain, plans, site_values, views
+from automatisierungsbote.core.display import Formatter, Link, Money, Reference, Sentence, Term, render, text
+from automatisierungsbote.packs.documents import chain, consensus, plans, site_values, views
 from automatisierungsbote.tests import documents_taxes as taxes
 from automatisierungsbote.tests.test_documents_consensus import document
 from automatisierungsbote.tests.test_documents_plans import (
@@ -305,10 +306,71 @@ class OtherViewsTest(TestCase):
 	def test_a_document_that_is_held_says_why_and_what_is_not_known(self):
 		view = views.describe_document({"document_route": "hold", "hold_reason": "readings_disagree"})
 		shown = {row.label: read(row.value) for row in view.rows}
-		self.assertEqual(shown["Why the document is held for a person"], "readings_disagree")
+		self.assertEqual(
+			shown["Why the document is held for a person"],
+			"The readings contradict each other in a core field",
+		)
 		self.assertEqual(shown["What becomes of the document"], "Hold for a person")
 		self.assertEqual(len(view.unknown), 4)
 		self.assertEqual(render(view.headline, F), "Document not stated")
+
+	def test_a_hold_for_a_reading_reason_names_the_field_or_the_check_the_record_gives(self):
+		cases = {
+			"core_field_weak": (
+				"totals.amount_due",
+				"A core value is given by too few readings: totals.amount_due",
+			),
+			"readings_unusable": (
+				"text: not_checkable.net_plus_vat_eq_gross; pages: not_checkable.net_plus_vat_eq_gross",
+				"No reading passes its checks: text: not_checkable.net_plus_vat_eq_gross; "
+				"pages: not_checkable.net_plus_vat_eq_gross",
+			),
+		}
+		for code, (detail, expected) in cases.items():
+			with self.subTest(code=code):
+				facts = {
+					"document_route": "hold",
+					"hold_reason": code,
+					"document_record": json.dumps({"reason": {"code": code, "detail": detail}}),
+				}
+				self.assertEqual(
+					views.hold_reason(facts),
+					Sentence(
+						views.HOLD_DETAIL, {"reason": Term(views.READING_REASONS[code]), "detail": detail}
+					),
+				)
+				shown = {row.label: read(row.value) for row in views.describe_document(facts).rows}
+				self.assertEqual(shown["Why the document is held for a person"], expected)
+
+	def test_a_hold_without_a_detail_or_of_another_kind_shows_what_there_is(self):
+		record = json.dumps({"reason": {"code": "core_field_weak", "detail": ""}})
+		other = json.dumps({"reason": {"code": "readings_disagree", "detail": "x"}})
+		cases = (
+			(
+				{"hold_reason": "core_field_weak", "document_record": record},
+				Term(views.READING_REASONS["core_field_weak"]),
+			),
+			(
+				{"hold_reason": "core_field_weak", "document_record": other},
+				Term(views.READING_REASONS["core_field_weak"]),
+			),
+			(
+				{"hold_reason": "core_field_weak", "document_record": "not json"},
+				Term(views.READING_REASONS["core_field_weak"]),
+			),
+			(
+				{"hold_reason": "core_field_weak", "document_record": "[]"},
+				Term(views.READING_REASONS["core_field_weak"]),
+			),
+			({"hold_reason": "seat_unclear", "document_record": record}, "seat_unclear"),
+			({"document_record": record}, None),
+		)
+		for facts, expected in cases:
+			with self.subTest(facts=facts):
+				self.assertEqual(views.hold_reason(facts), expected)
+		self.assertEqual(set(views.READING_REASONS), set(consensus.REASONS))
+		self.assertIn(views.HOLD_DETAIL, views.TEXTS)
+		self.assertTrue(set(views.READING_REASONS.values()) <= set(views.TEXTS))
 
 	def test_a_document_that_came_through_the_upload_queue_links_its_entry(self):
 		view = views.describe_document({"document_route": "hold", "queue_entry": "a1b2c3"})
