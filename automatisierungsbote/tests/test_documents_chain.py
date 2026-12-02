@@ -25,7 +25,7 @@ from automatisierungsbote.packs.documents.structure_templates import CompanyMast
 from automatisierungsbote.packs.documents.supplier import SupplierRecord
 from automatisierungsbote.tests import documents_data as data
 from automatisierungsbote.tests import documents_taxes as taxes
-from automatisierungsbote.tests.test_documents_consensus import REFERENCE, document
+from automatisierungsbote.tests.test_documents_consensus import REFERENCE, document, receipt
 from automatisierungsbote.tests.test_documents_line_accounts import CHART, OFFICE, earlier
 
 THREE = tuple(earlier(day, tax_case="Domestic Input Tax") for day in (1, 2, 3))
@@ -548,6 +548,46 @@ class ConcludeTest(TestCase):
 		found = chain.conclude(stage.state, None, "assignment")
 		self.assertEqual(set(found), set(chain.GATE_KEYS))
 		self.assertFalse(found["fixed_rules_respected"] and found["account_is_majority"])
+
+
+class NoVatPrintedTest(TestCase):
+	"""A receipt that prints its gross total and no VAT, as a seller of a third country or a small domestic seller
+	issues it."""
+
+	def plan(self, value, tax_case, supplier=SUPPLIER):
+		stage, reads = run(Reads(suppliers=(supplier,)), value=value)
+		found = chain.conclude(stage.state, answered(tax_case=tax_case), "assignment")
+		self.assertEqual(found["assignment_state"], "assigned", found["assignment_reason"])
+		return stage, reads.planned[-1]
+
+	def test_a_receipt_of_a_third_country_is_a_reverse_charge_with_totals_that_add_up(self):
+		stage, preview = self.plan(
+			receipt(), "third_country_rc", SupplierRecord("SUP-0002", "Example Supplier Inc", "", ())
+		)
+		self.assertEqual(
+			(stage.facts["document_route"], stage.state.prepared.rules.tax_case), ("book", "third_country_rc")
+		)
+		self.assertEqual(
+			(stage.facts["total_net"], stage.facts["total_vat"]), (Decimal("120.00"), Decimal("0.00"))
+		)
+		self.assertEqual(preview["totals"], {"net": "120.00", "vat": "0.00", "gross": "120.00"})
+		self.assertEqual({row["add_deduct_tax"] for row in preview["tax_rows"]}, {"Add", "Deduct"})
+		self.assertEqual(preview["tax_by_rate"], [])
+		loaded = record.load(stage.facts["document_record"])
+		self.assertEqual(
+			loaded["overrides"], {"totals.total_net": "no_vat_printed", "totals.total_vat": "no_vat_printed"}
+		)
+
+	def test_a_domestic_receipt_without_vat_books_no_input_tax(self):
+		domestic = receipt()
+		domestic["seller"].update(country="DE", vat_id="DE123456789")
+		stage, _reads = run(value=domestic)
+		self.assertEqual(stage.state.prepared.rules.tax_choices, ("domestic", "no_tax"))
+		for tax_case in ("domestic", "no_tax"):
+			with self.subTest(tax_case=tax_case):
+				_stage, preview = self.plan(domestic, tax_case)
+				self.assertEqual((preview["tax_rows"], preview["tax_by_rate"]), ([], []))
+				self.assertEqual(preview["totals"], {"net": "120.00", "vat": "0.00", "gross": "120.00"})
 
 
 class HelpersTest(TestCase):

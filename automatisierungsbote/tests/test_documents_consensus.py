@@ -279,9 +279,36 @@ class AgreementTest(TestCase):
 class ConfirmationTest(TestCase):
 	def test_a_money_value_only_one_kind_of_reading_gives_is_not_confirmed(self):
 		one, other = document(), document()
-		other["totals"]["amount_due"] = "119.00"
+		other["totals"]["total_vat"] = ""
 		result = settle_pair(one, other)
-		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "totals.amount_due"))
+		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "totals.total_vat"))
+
+	def test_an_amount_due_only_one_kind_of_reading_gives_is_left_out_and_observed(self):
+		for text, pages in (("119.00", ""), ("", "119.00")):
+			with self.subTest(text=text):
+				one, other = document(totals__amount_due=text), document(totals__amount_due=pages)
+				result = settle_pair(one, other)
+				self.assertEqual(result.state, State.SETTLED, result.reason)
+				self.assertEqual(result.structure["totals"]["amount_due"], "")
+				self.assertEqual(result.observations, (c.Observation(c.VALUE_DROPPED, "totals.amount_due"),))
+
+	def test_a_debited_account_only_one_kind_of_reading_gives_is_left_out_and_the_means_stays(self):
+		one = document()
+		one["payment"].update(means="direct_debit", debited_iban="DE89 XXXX XXXX XXXX XX30 00")
+		other = document()
+		other["payment"]["means"] = "direct_debit"
+		result = settle_pair(one, other)
+		self.assertEqual(result.state, State.SETTLED, result.reason)
+		self.assertEqual(result.structure["payment"]["debited_iban"], "")
+		self.assertEqual(result.structure["payment"]["means"], "direct_debit")
+		self.assertIn(c.Observation(c.VALUE_DROPPED, "payment.debited_iban"), result.observations)
+
+	def test_a_value_both_kinds_give_is_kept_without_an_observation(self):
+		one = document(totals__amount_due="119.00")
+		one["payment"]["debited_iban"] = "DE89 XXXX XXXX XXXX XX30 00"
+		result = settle_pair(one, copy.deepcopy(one))
+		self.assertEqual((result.structure["totals"]["amount_due"], result.observations), ("119.00", ()))
+		self.assertEqual(c.DROPPABLE, ("totals.amount_due", "payment.debited_iban"))
 
 	def test_a_value_both_kinds_give_is_confirmed(self):
 		one = document()
@@ -310,11 +337,54 @@ class ConfirmationTest(TestCase):
 		result = settle_pair(document(document__currency=""), document(document__currency=""))
 		self.assertEqual(result.state, State.SETTLED)
 
-	def test_the_vat_breakdown_needs_both_kinds_of_reading(self):
+	def test_vat_rows_one_kind_gives_are_taken_where_they_reproduce_the_totals_both_give(self):
 		other = document()
 		other["vat_breakdown"] = []
-		result = settle_pair(document(), other)
-		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
+		for one, two in ((document(), other), (other, document())):
+			result = settle_pair(one, two)
+			self.assertEqual(result.state, State.SETTLED, result.reason)
+			self.assertEqual(len(result.structure["vat_breakdown"]), 1)
+			self.assertEqual(result.observations, (c.Observation(c.ROWS_FROM_ONE_KIND, "vat_breakdown"),))
+
+	def test_a_row_at_the_rate_zero_of_one_kind_is_taken_for_a_document_that_prints_no_vat(self):
+		one = receipt()
+		one["vat_breakdown"] = [
+			{
+				"category": "zero",
+				"rate": "0",
+				"taxable_amount": "120.00",
+				"tax_amount": "0.00",
+				"exemption_reason": "",
+			}
+		]
+		result = settle_pair(one, receipt())
+		self.assertEqual(result.state, State.SETTLED, result.reason)
+		self.assertEqual(result.structure["vat_breakdown"][0]["rate"], "0")
+
+	def test_vat_rows_of_one_kind_are_held_where_they_cannot_reproduce_the_totals(self):
+		other = document()
+		other["vat_breakdown"] = []
+		no_tax = document()
+		no_tax["vat_breakdown"][0]["tax_amount"] = ""
+		no_rate = document()
+		no_rate["vat_breakdown"][0]["rate"] = ""
+		for name, one in (("no tax", no_tax), ("no rate", no_rate)):
+			with self.subTest(name):
+				self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
+
+	def test_vat_rows_of_one_kind_that_decide_the_tax_case_are_held(self):
+		for change in (
+			{"category": "reverse_charge"},
+			{"category": "intra_community"},
+			{"category": "export"},
+			{"exemption_reason": "Steuerschuldnerschaft des Leistungsempfängers"},
+		):
+			with self.subTest(change=change):
+				one = document()
+				one["vat_breakdown"][0].update(change)
+				other = document()
+				other["vat_breakdown"] = []
+				self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
 
 	def test_a_document_without_a_vat_breakdown_is_settled_when_no_reading_gives_one(self):
 		one = document()
@@ -473,6 +543,109 @@ class LinesTest(TestCase):
 		)
 		in_totals["vat_breakdown"][0].update(taxable_amount="110.00", tax_amount="20.90")
 		self.assertEqual(settle_pair(with_lines_, in_totals).reason.code, c.LINES_DISAGREE)
+
+
+def receipt(**totals):
+	"""The receipt of a seller of a third country over one line of 120.00 that prints no VAT: no VAT total, no VAT
+	row, no rate on its line, and of the totals only those given (the gross total unless changed)."""
+	value = document(("120.00",), seller__country="US", seller__vat_id="")
+	value["vat_breakdown"] = []
+	value["lines"][0].update(vat_rate="", vat_category="")
+	value["totals"] = schema.complete({})["totals"] | {"total_gross": "120.00", **totals}
+	return value
+
+
+class NoVatPrintedTest(TestCase):
+	def test_a_gross_total_alone_settles_with_the_net_total_taken_from_it(self):
+		result = settle_pair(receipt(), receipt())
+		self.assertEqual(result.state, State.SETTLED, result.reason)
+		totals = result.structure["totals"]
+		self.assertEqual(
+			(totals["total_net"], totals["total_vat"], totals["total_gross"]), ("120.00", "0.00", "120.00")
+		)
+		self.assertEqual(
+			result.overrides, {"totals.total_net": c.NO_VAT_PRINTED, "totals.total_vat": c.NO_VAT_PRINTED}
+		)
+		self.assertEqual([note.usable for note in result.readings], [True, True])
+
+	def test_a_total_one_reading_prints_is_taken_as_printed(self):
+		printed = receipt(total_net="120.00")
+		for one, other in ((printed, receipt()), (receipt(), printed)):
+			result = settle_pair(one, other)
+			self.assertEqual(result.state, State.SETTLED, result.reason)
+			self.assertEqual(result.structure["totals"]["total_net"], "120.00")
+			self.assertEqual(result.overrides, {"totals.total_vat": c.NO_VAT_PRINTED})
+		result = settle_pair(receipt(total_vat="0.00"), receipt())
+		self.assertEqual(result.overrides, {"totals.total_net": c.NO_VAT_PRINTED})
+		both = receipt(total_net="120.00", total_vat="0.00")
+		self.assertEqual(settle_pair(both, copy.deepcopy(both)).overrides, {})
+
+	def test_a_receipt_without_lines_gets_one_line_at_the_rate_zero(self):
+		one = receipt()
+		one["lines"] = []
+		result = settle_pair(one, copy.deepcopy(one))
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(result.rate_lines, (c.RateLine("", "0", "120.00", "0"),))
+
+	def test_lines_that_do_not_add_up_to_the_gross_total_are_left_out(self):
+		one = receipt()
+		one["lines"][0].update(line_net_amount="100.00", unit_net_price="100.00")
+		result = settle_pair(one, copy.deepcopy(one))
+		self.assertEqual(result.state, State.WITHOUT_LINES)
+		self.assertEqual(result.reason, Reason(c.LINES_CHECKS_FAILED, "lines_differ_from_total_net"))
+
+	def test_a_net_total_that_differs_from_the_gross_total_leaves_the_reading_unusable_and_says_why(self):
+		differing = receipt(total_net="100.00")
+		differing["lines"][0].update(unit_net_price="100.00", line_net_amount="100.00")
+		result = settle_pair(differing, receipt())
+		self.assertEqual(result.reason, Reason(c.READING_KIND_MISSING, "text"))
+		self.assertEqual(result.readings[0].failed, ("not_checkable.net_plus_vat_eq_gross",))
+
+	def test_totals_that_cannot_be_compared_are_named_where_no_reading_is_usable(self):
+		taxed = receipt()
+		taxed["vat_breakdown"] = [
+			{"category": "standard", "rate": "19", "taxable_amount": "", "tax_amount": ""}
+		]
+		taxed = schema.complete(taxed)
+		result = settle_pair(taxed, copy.deepcopy(taxed))
+		self.assertEqual(
+			result.reason,
+			Reason(
+				c.READINGS_UNUSABLE,
+				"text: not_checkable.net_plus_vat_eq_gross; pages: not_checkable.net_plus_vat_eq_gross",
+			),
+		)
+
+	def test_a_settled_document_whose_totals_cannot_be_compared_says_so(self):
+		value = c.structure_of({})
+		result = c._closing(value, None, REFERENCE, reading_checks.DEFAULT, {"readings": ()})
+		self.assertEqual(
+			result.reason, Reason(c.SETTLED_CHECKS_FAILED, "not_checkable.net_plus_vat_eq_gross")
+		)
+
+	def test_a_gross_total_that_is_missing_stays_unusable(self):
+		missing = receipt(total_gross="", total_net="120.00", total_vat="0.00")
+		self.assertEqual(settle_pair(missing, receipt()).reason, Reason(c.READING_KIND_MISSING, "text"))
+
+	def test_an_einvoice_that_prints_no_vat_names_what_it_does_not_give(self):
+		xml = receipt()
+		xml["_meta"] = {"syntax": "CII", "type_code": "380", "means_codes": [], "means_undefined": False}
+		result = c.settle_document([], REFERENCE, einvoice=xml)
+		self.assertEqual(result.state, State.SETTLED, result.reason)
+		self.assertEqual(result.structure["totals"]["total_net"], "120.00")
+		self.assertIn("totals.total_gross", result.einvoice_fields)
+		self.assertNotIn("totals.total_net", result.einvoice_fields)
+		self.assertNotIn("totals.total_vat", result.einvoice_fields)
+		self.assertEqual(
+			result.overrides, {"totals.total_net": c.NO_VAT_PRINTED, "totals.total_vat": c.NO_VAT_PRINTED}
+		)
+
+	def test_an_einvoice_whose_totals_cannot_be_compared_says_so(self):
+		xml = receipt(total_net="100.00")
+		xml["lines"][0].update(unit_net_price="100.00", line_net_amount="100.00")
+		xml["_meta"] = {"syntax": "CII", "type_code": "380", "means_codes": [], "means_undefined": False}
+		result = settle_pair(einvoice=xml)
+		self.assertEqual(result.reason, Reason(c.XML_UNREADABLE, "not_checkable.net_plus_vat_eq_gross"))
 
 
 class PaymentTest(TestCase):

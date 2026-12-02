@@ -47,6 +47,8 @@ _REASONS = (
 	(consensus.LINES_CHECKS_FAILED, "The lines do not add up to the totals"),
 	(consensus.NO_RATE_LINES, "Without lines the VAT breakdown gives no line per tax rate"),
 )
+REASON_TITLES = dict(_REASONS)
+"""The words of each reason of the consensus."""
 _TYPES = tuple((word, word.replace("_", " ").capitalize()) for word in schema.TYPES)
 _ADDRESSEES = tuple((word, word.replace("_", " ").capitalize()) for word in schema.ADDRESSEE_KINDS)
 _MEANS = tuple((word, word.replace("_", " ").capitalize()) for word in schema.MEANS)
