@@ -123,6 +123,9 @@ PREVIEW_CHECK = "engine.preview"
 """The check that fails when the action of the one matching rule builds no usable preview."""
 FAILURE_CODES = frozenset({"fact_provider_failed", "rule_invalid", "execution_failed"})
 """The reason codes of a decision that mark something that went wrong, rather than something the rules decided."""
+FAILED_STEPS = frozenset({("model_prompt_failed", "follow_up")})
+"""The reasons whose detail names a step of a pack that raised, as `<step>: <class of the error>`, by code and step; a
+detail of the step alone is a step that gave nothing usable."""
 LOG_FIELDS = (
 	"subject",
 	"generation",
@@ -652,10 +655,14 @@ def _call(
 	)
 
 
-def _staged(then: Then, facts: Mapping[str, object], given: Sequence[Given], guard: Guard) -> Stage | None:
-	"""What the follow-up question makes of the settled answer, or None where its preparation fails or gives no stage."""
-	ok, stage = _attempt(guard, "follow_up", partial(then.prepare, facts, given))
-	return stage if ok and isinstance(stage, Stage) else None
+def _staged(then: Then, facts: Mapping[str, object], given: Sequence[Given], guard: Guard) -> Stage | Reason:
+	"""What the follow-up question makes of the settled answer, or the reason it is not asked: its preparation raised,
+	named with the class of the error, or gave no stage."""
+	try:
+		stage = guard("follow_up", partial(then.prepare, facts, given))
+	except StepFailed as failed:
+		return Reason("model_prompt_failed", f"{failed.step}: {failed.error}")
+	return stage if isinstance(stage, Stage) else Reason("model_prompt_failed", "follow_up")
 
 
 def _declared_facts(
@@ -746,9 +753,9 @@ def _follow_up(
 	follow = registry.prompt_template(then.template)
 	merged = freeze({**facts, **answer})
 	stage = _staged(then, merged, lead.given, guard)
-	if stage is None:
+	if isinstance(stage, Reason):
 		call = _call(template, step.template_version, identities, lead, ModelAnswer.NO_ANSWER)
-		return _Asked(answer, call, Reason("model_prompt_failed", "follow_up"))  # type: ignore[arg-type]
+		return _Asked(answer, call, stage)  # type: ignore[arg-type]
 	added = _declared_facts(then, guard, "follow_up", lambda: stage.facts)
 	if added is None:
 		call = _call(template, step.template_version, identities, lead, ModelAnswer.NO_ANSWER)

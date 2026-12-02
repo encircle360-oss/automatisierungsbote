@@ -60,6 +60,7 @@ from automatisierungsbote import (
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	acting_user,
 	model_of,
+	unreadable_account,
 )
 from automatisierungsbote.core import provider_retry
 from automatisierungsbote.core.canonical import freeze
@@ -67,6 +68,7 @@ from automatisierungsbote.core.decision import Decision, StoredCall, Subject
 from automatisierungsbote.core.drafts import DraftState, Step, plan, rejection
 from automatisierungsbote.core.evaluation import (
 	ENGINE_EVENTS,
+	FAILED_STEPS,
 	FAILURE_CODES,
 	Case,
 	Evaluated,
@@ -1936,12 +1938,22 @@ def run_sweep(company: str) -> dict:
 	}
 
 
+def _accounts_unreadable(companies: list[str]) -> list[str]:
+	"""The companies whose acting user may not read their accounts, as they are now."""
+	found = []
+	for name in companies:
+		user = frappe.db.get_value(SETTINGS, name, "acting_user")
+		if user and unreadable_account(name, user):
+			found.append(name)
+	return found
+
+
 @frappe.whitelist()
 def health(company: str | None = None) -> dict:
 	"""For the workspace: the documents in scope still without a decision (before the triggers' own filters), the
-	decisions of the last day that name a failure, the evaluations of the last day that failed outright, and the
-	open decisions the sweep no longer looks at because they are past the age limit, which wait for a person. For the
-	manager."""
+	decisions of the last day that name a failure, also a step of a pack that raised, the evaluations of the last day
+	that failed outright, the open decisions the sweep no longer looks at because they are past the age limit, which
+	wait for a person, and the companies whose acting user may not read their accounts. For the manager."""
 	access.only_managers()
 	registry = site_registry.registry()
 	companies = (
@@ -1967,7 +1979,11 @@ def health(company: str | None = None) -> dict:
 	failed = frappe.get_all(
 		DECISION,
 		filters={"company": ["in", companies or [""]], "creation": [">", since]},
-		or_filters=[["reasons", "like", f'%"code":"{code}"%'] for code in sorted(FAILURE_CODES)],
+		or_filters=[["reasons", "like", f'%"code":"{code}"%'] for code in sorted(FAILURE_CODES)]
+		+ [
+			["reasons", "like", f'%"code":"{code}","detail":"{step}: %']
+			for code, step in sorted(FAILED_STEPS)
+		],
 		pluck="name",
 	)
 	errors = frappe.db.count("Error Log", {"method": ERROR_TITLE, "creation": [">", since]})
@@ -1980,6 +1996,7 @@ def health(company: str | None = None) -> dict:
 	return {
 		"unevaluated": unevaluated,
 		"failed": len(failed),
+		"accounts_unreadable": _accounts_unreadable(companies),
 		"errors": errors,
 		"left_for_person": left_for_person,
 		"waiting_for_provider": waiting,

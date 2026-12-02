@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 6fac4cb61d80505c1ad87a45327a2f6076c559803508f56531b6ee1f94ccce6c -->
+<!-- translated from docs/en/operation.md sha256 6f820e934e38e5876a6af1521d91945b135c440e4d4947a0cd6b8b6541ef7bf6 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -19,7 +19,7 @@ Accounts Manager, Accounts User und Auditor lesen Regeln und Entscheidungen; der
 
 Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 
-1. Einen handelnden Benutzer anlegen: einen Systembenutzer, aktiv, mit der Rolle Automatisierungsbote und den Rollen, die die Aktionen der Pakete brauchen, um ihre Dokumente zu erzeugen; das Paket Buchhaltung braucht Accounts User. Ihn benutzt allein die App; er ist nicht der Administrator.
+1. Einen handelnden Benutzer anlegen: einen Systembenutzer, aktiv, mit der Rolle Automatisierungsbote und den Rollen, die die Aktionen der Pakete brauchen, um ihre Dokumente zu erzeugen; das Paket Buchhaltung braucht Accounts User. Wo Benutzerberechtigungen den Benutzer auf einzelne Unternehmen beschränken, braucht er eine Benutzerberechtigung für jedes Unternehmen, für das er handelt: Die Einstellungen weisen einen Benutzer zurück, der die Konten des Unternehmens nicht lesen kann. Ihn benutzt allein die App; er ist nicht der Administrator.
 2. Den handelnden Benutzer und den Tag eintragen, ab dem Dokumente ausgewertet werden, und Dokumente auswerten einschalten.
 3. Automatische Ausführung erlauben ausgeschaltet lassen, bis sich Regeln im Schattenbetrieb bewährt haben. Solange es aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag.
 4. Modellschritte nur mit einem Flow Model des Flow-Moduls von Frappe erlauben. Eine Site ohne Flow-Modul bietet kein Modell an, und Modellschritte bleiben aus. Welches Modell verwendet wird, und damit, wohin die Fakten gehen, die eine Vorlage sendet, wählt der Betreiber. Ein zweites Modell, optional, lässt eine Antwort nur zählen, wenn beide Modelle übereinstimmen; die Trefferquoten-Schwelle zählt dann je Menge der Modelle ([Modellschritte](model-steps.md#lesungen-und-ein-zweites-modell)).

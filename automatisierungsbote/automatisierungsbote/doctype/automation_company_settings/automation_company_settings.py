@@ -15,6 +15,10 @@ from automatisierungsbote.core.lifecycle import ENGINE
 from automatisierungsbote.records.settings import NOT_ALLOWED, AccountOfUser, acting_user_problem
 
 FLOW_MODEL = "Flow Model"
+SETTINGS = "Automation Company Settings"
+DEFAULT_ACCOUNTS = ("default_payable_account", "default_receivable_account")
+"""The accounts of a company the engine reads as the acting user through ERPNext's party accounts, which check the
+permission of the session user even where the app asks ERPNext to ignore permissions."""
 
 
 class AutomationCompanySettings(Document):
@@ -42,6 +46,9 @@ class AutomationCompanySettings(Document):
 			frappe.throw(_(messages.EVALUATION_NEEDS))
 		if self.acting_user:
 			check_acting_user(self.acting_user)
+			problem = account_problem(self.company, self.acting_user)
+			if problem:
+				frappe.throw(problem)
 		self.check_model()
 		model_setup.prepare(self)
 
@@ -122,6 +129,34 @@ def check_acting_user(name: str) -> None:
 	problem = acting_user_problem(account)
 	if problem:
 		frappe.throw(_(messages.ACTING_USER_PROBLEMS[problem]).format(name))
+
+
+def unreadable_account(company: str, user: str) -> str | None:
+	"""The first default account of the company that the user may not read, as ERPNext asks it (`select` for a user
+	who has only that), or None."""
+	values = frappe.db.get_value("Company", company, DEFAULT_ACCOUNTS, as_dict=True) or {}
+	ptype = "select" if frappe.only_has_select_perm("Account", user=user) else "read"
+	for field in DEFAULT_ACCOUNTS:
+		account = values.get(field)
+		if account and not frappe.has_permission("Account", ptype, account, user=user):
+			return account
+	return None
+
+
+def account_problem(company: str, user: str) -> str:
+	"""Why the user cannot do the job of the acting user in the company for lack of a permission, in the language of
+	the person; empty when it can."""
+	account = unreadable_account(company, user)
+	return _(messages.ACCOUNT_UNREADABLE).format(user, account, company) if account else ""
+
+
+@frappe.whitelist()
+def acting_user_access(company: str) -> str:
+	"""For the form: why the acting user of the company, as it is set now, cannot read its accounts; empty when it can
+	or none is set. Permissions change after the settings were saved, so the form asks each time it is shown."""
+	frappe.has_permission(SETTINGS, "read", company, throw=True)
+	user = frappe.db.get_value(SETTINGS, company, "acting_user")
+	return account_problem(company, user) if user else ""
 
 
 def acting_user(company: str) -> str:
