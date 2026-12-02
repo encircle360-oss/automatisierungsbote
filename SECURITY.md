@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes are made on the branch `main` and the newest release. Older versions are not maintained. Automatisierungsbote is under construction and not ready for production.
+Security fixes are made on the branch `main` and the newest release. Older versions are not maintained. Automatisierungsbote is before 1.0, and its first production use is still ahead.
 
 ## Reporting a vulnerability
 

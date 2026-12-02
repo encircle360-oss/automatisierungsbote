@@ -1,6 +1,6 @@
 # Contributing to Automatisierungsbote
 
-Issues and pull requests are welcome. Automatisierungsbote is a Frappe app that is meant to automate business transactions in ERPNext by rules; it is under construction. This page describes how a contribution works and which rules apply. The rules apply to people and coding agents alike, see [AGENTS.md](AGENTS.md).
+Issues and pull requests are welcome. Automatisierungsbote is a Frappe app that is meant to automate business transactions in ERPNext by rules; it is before 1.0, and its first production use is still ahead. This page describes how a contribution works and which rules apply. The rules apply to people and coding agents alike, see [AGENTS.md](AGENTS.md).
 
 ## Reporting problems and ideas
 
