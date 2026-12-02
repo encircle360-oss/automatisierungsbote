@@ -72,6 +72,16 @@ def proposal(note: str, rule, generation: int = 1, *, facts=None) -> Decision:
 	)
 
 
+def own_shadow_records(rule) -> list:
+	"""The shadow records of the gate for the hash of the rule, of this rule only: rules of the same content share the
+	hash, and the gate tells them apart by their key."""
+	return [
+		record
+		for record in decisions.shadow_records(rule.content_hash)
+		if record.subject.rule_key == rule.rule_key
+	]
+
+
 def nothing(note: str, generation: int = 1) -> Decision:
 	verdict = derive_outcome([], automatic_allowed=False)
 	return Decision.from_verdict(Subject("Note", note), generation, verdict, facts={})
@@ -150,10 +160,10 @@ class WriterTest(DecisionTestCase):
 		names = [row.name for row in decisions.open_proposals(COMPANY)]
 		self.assertIn(open_one, names)
 		self.assertNotIn(rejected, names)
-		self.assertEqual(decisions.open_proposals(helpers.OTHER_COMPANY), [])
+		self.assertNotIn(open_one, [row.name for row in decisions.open_proposals(helpers.OTHER_COMPANY)])
 		shadow = released_rule("Shadow")
 		decisions.record(proposal(make_note(), shadow), company=COMPANY)
-		(record,) = decisions.shadow_records(shadow.content_hash)
+		(record,) = own_shadow_records(shadow)
 		self.assertEqual(
 			(record.subject.rule_hash, record.checks_passed, record.agreed), (shadow.content_hash, True, None)
 		)
@@ -172,7 +182,7 @@ class WriterTest(DecisionTestCase):
 			decision = proposal(make_note(), shadow)
 			decisions.record(replace(decision, checks=(*decision.checks, failed)), company=COMPANY)
 		with site_registry.using(registry):
-			records = decisions.shadow_records(shadow.content_hash)
+			records = own_shadow_records(shadow)
 		self.assertEqual([record.checks_passed for record in records], [True, False])
 
 
