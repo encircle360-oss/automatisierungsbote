@@ -428,6 +428,17 @@ class MasterKindTest(TestCase):
 		self.assertEqual(self.kind({"name": "Erika Example", **at}, "person", master), "person")
 		self.assertEqual(self.kind({"name": "Example Tradingpost", **at}, master=master), "neither")
 
+	def test_only_an_addition_in_brackets_is_taken_for_the_company_and_another_name_that_begins_like_it_is_not(
+		self,
+	):
+		master = CompanyMasterData(Entity(COMPANY, places=(Place("Example Street 1", "12345"),)))
+		at = {"street": "Example Street 1", "postcode": "12345"}
+		self.assertEqual(self.kind({"name": "Example Trading Holding GmbH", **at}, master=master), "neither")
+		self.assertEqual(self.kind({"name": "Example Trading GmbH, Finance", **at}, master=master), "neither")
+		self.assertEqual(
+			self.kind({"name": "Example Trading GmbH [Finance]", **at}, master=master), "company"
+		)
+
 	def test_a_name_with_an_addition_that_begins_with_another_entity_of_the_group_is_not_the_company(self):
 		master = CompanyMasterData(
 			Entity(COMPANY, places=(Place("Example Street 1", "12345"),)),
