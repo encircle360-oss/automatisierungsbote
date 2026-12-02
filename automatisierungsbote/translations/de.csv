@@ -1619,6 +1619,7 @@ the document attached to the invoice {invoice},"der Beleg, angehängt an die Rec
 "the document filed away: it is a {kind}, not an invoice","der Beleg abgelegt: Er ist ein {kind}, keine Rechnung"
 the document has no lines to book,der Beleg hat keine Zeilen zu buchen
 the items of a tax rate do not add up to what the document taxes at it,"die Positionen eines Steuersatzes ergeben nicht, was der Beleg zu ihm besteuert"
+a line prints neither a net amount nor a net price,eine Position nennt weder einen Nettobetrag noch einen Nettopreis
 the record of the document is missing,der Datensatz des Belegs fehlt
 "the tax case proposed at the invoice {number} of {supplier}, which a credit note of the tax alone names","der Steuerfall, vorgeschlagen an der Rechnung {number} von {supplier}, die eine reine Steuer-Gutschrift nennt"
 Follow-up Question,Folgefrage

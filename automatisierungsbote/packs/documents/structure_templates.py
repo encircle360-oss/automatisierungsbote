@@ -111,9 +111,18 @@ class BankAccount:
 
 
 @dataclass(frozen=True)
+class Place:
+	"""Where an address of the master data lies: its street with the house number and its postcode, as entered."""
+
+	street: str
+	postcode: str
+
+
+@dataclass(frozen=True)
 class Entity:
 	"""The company or another entity of its group, as the master data hold it. Every value but the name is
-	optional."""
+	optional. `places` are the street and postcode of each of its addresses, which only the comparison of a buyer
+	reads; the model is told the addresses as lines."""
 
 	name: str
 	vat_id: str = ""
@@ -123,6 +132,7 @@ class Entity:
 	website: str = ""
 	addresses: tuple[str, ...] = ()
 	bank_accounts: tuple[BankAccount, ...] = ()
+	places: tuple[Place, ...] = ()
 
 
 @dataclass(frozen=True)

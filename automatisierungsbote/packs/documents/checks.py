@@ -246,12 +246,13 @@ _SOURCES = {plans.STANDARD_SOURCE: "standard rate", "reading": "as read"}
 
 def tax_rates_known(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	"""Passes where the rate of every line is known: a reverse charge whose rates the supplier's earlier invoices give,
-	and tax ERPNext works out. A rate that is proposed, or tax taken as the document prints it, needs a person."""
+	the one rate a document prints for a line without one, and tax ERPNext works out. A rate that is proposed, or tax
+	taken as the document prints it, needs a person."""
 	sources = preview.get("rate_sources")
 	proposed = [
 		f"line {entry.get('line')}: {entry.get('rate')} % ({_SOURCES.get(str(entry.get('source')), entry.get('source'))})"
 		for entry in (sources if isinstance(sources, list) else ())
-		if isinstance(entry, Mapping) and entry.get("source") != "history"
+		if isinstance(entry, Mapping) and entry.get("source") not in ("history", plans.BREAKDOWN_SOURCE)
 	]
 	if proposed:
 		return _result(RATES, False, "", "reverse_charge_rate_proposed", ", ".join(proposed))

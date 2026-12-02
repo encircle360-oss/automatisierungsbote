@@ -26,7 +26,7 @@ from automatisierungsbote.packs.documents import (
 	site_values,
 )
 from automatisierungsbote.packs.documents.history import HistoryLine
-from automatisierungsbote.packs.documents.structure_templates import BankAccount, CompanyMasterData
+from automatisierungsbote.packs.documents.structure_templates import BankAccount, CompanyMasterData, Place
 from automatisierungsbote.packs.documents.supplier import SupplierRecord
 
 FILE = "File"
@@ -111,19 +111,18 @@ def master_data(company: str) -> CompanyMasterData | None:
 		pluck="parent",
 		parent_doctype=ADDRESS,
 	)
-	addresses = (
-		[
-			_address_line(address)
-			for address in frappe.get_all(
-				ADDRESS,
-				filters={"name": ["in", links], "disabled": 0},
-				fields=["address_line1", "address_line2", "pincode", "city", "country"],
-				order_by="name",
-			)
-		]
+	found = (
+		frappe.get_all(
+			ADDRESS,
+			filters={"name": ["in", links], "disabled": 0},
+			fields=["address_line1", "address_line2", "pincode", "city", "country"],
+			order_by="name",
+		)
 		if links
 		else []
 	)
+	addresses = [_address_line(address) for address in found]
+	places = [Place(address.address_line1 or "", address.pincode or "") for address in found]
 	accounts = [
 		BankAccount(row.iban or row.bank_account_no, row.bank or "")
 		for row in frappe.get_all(
@@ -134,7 +133,7 @@ def master_data(company: str) -> CompanyMasterData | None:
 		)
 		if row.iban or row.bank_account_no
 	]
-	own = site_values.entity(dict(rows[company]), addresses, accounts)
+	own = site_values.entity(dict(rows[company]), addresses, accounts, places)
 	group = [
 		site_values.entity(dict(row))
 		for name, row in rows.items()
