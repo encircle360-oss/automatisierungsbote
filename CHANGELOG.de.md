@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 ba167d8f8f621a0b2fed5e5e0c4ab7f75469639e38bc50e2c460111e0a4ac71f -->
+<!-- translated from CHANGELOG.md sha256 acd1bca9738cc2ca2d7d7d2a8948fcd63a4a9416cae107253f7174993b445bcf -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
@@ -8,6 +8,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Die Site-Tests hinterlassen die Site, wie sie sie vorgefunden haben, sodass ein Test, der zählt, nicht mehr davon abhängt, in welcher Reihenfolge das Dateisystem die Testmodule auflistet oder was frühere Läufe hinterlassen haben: Tests, die über eine Anfrage oder einen eigenen Worker committen, entfernten nichts von dem, was sie committet hatten, zwei Testklassen, die die Tests einer anderen Klasse übernahmen, wurden nie zurückgerollt, ein Test der strukturierten Bankreferenz löschte dieses Feld auch auf einer Site, auf der der Transport es angelegt hatte, und die Tests der Schwelle zählten die Schattenentscheidungen jeder Regel gleichen Inhalts. Jedes Modul mit Site-Tests schlägt jetzt fehl, wenn es Zeilen hinterlässt ([Entwicklung](docs/de/development.md#tests)).
 
 ## [0.10.0] - 2026-12-02
 
