@@ -1,12 +1,11 @@
-<!-- translated from docs/en/documents.md sha256 c3b917e034f9a3838d6ff83ba5c2c413807f34f9b98fa04865c18ca28dc9e56e -->
-<!-- translated from docs/en/documents.md sha256 452f9c070bad894b9fdf489ef558cd4e3b4a0ff8c4d00aa68712154f38e4fb3f -->
+<!-- translated from docs/en/documents.md sha256 2cd71fbe69782f815df2b5a0d3ad3f25b4e32957ef1a89e64fa775fc7397a13e -->
 # Paket Belege
 
 [English](../en/documents.md)
 
 Das Paket Belege (`automatisierungsbote/packs/documents/`) ist die Kette von einer Datei, die im Eingangsordner ankommt, bis zur Eingangsrechnung. Diese Seite beschreibt die ganze Kette: den Eingang (die Ordner, wie eine Datei zum Fall wird, zu welchem Unternehmen und welchem Tag sie gehört, wie Dateien, die zusammen ankommen, ein Fall sind), wie die Lesungen eines Belegs zu einem Datensatz gesichert werden, das Konto jeder Zeile, die zwei Fragen als eine Kette und was die Aktionen, die Prüfungen, der Vergleicher und die Starterregeln daraus machen, mit dem, was eine Person bei jedem Ausgang sieht.
 
-Das Paket heißt „Documents“ („Belege“ auf Deutsch). Es ist in `packs/documents/__init__.py` registriert, das in einer Funktion je Teil der Kette nennt, was der Teil erklärt (`intake_declarations` für den Eingang), sodass ein Teil hinzukommt, indem seine Funktion in `declarations` genannt wird. Es erklärt den Auslöser `documents.file_received`, die Faktenquellen `documents.intake` und `documents.document`, die Prompt-Vorlagen `documents.structure` und `documents.line_accounts` und die Kontextbausteine beider (`question_declarations`); eine Aktion, Prüfung oder Regel erklärt es noch nicht.
+Das Paket heißt „Documents“ („Belege“ auf Deutsch). Es ist in `packs/documents/__init__.py` registriert, das in einer Funktion je Teil der Kette nennt, was der Teil erklärt (`intake_declarations` für den Eingang), sodass ein Teil hinzukommt, indem seine Funktion in `declarations` genannt wird. Es erklärt den Auslöser `documents.file_received`, die Faktenquellen `documents.intake` und `documents.document`, die Prompt-Vorlagen `documents.structure` und `documents.line_accounts` und die Kontextbausteine beider (`question_declarations`), und die Aktionen, die die Rechnung entwerfen, einen Beleg anhängen und ihn ablegen, mit ihren Prüfungen und dem Vergleicher (`action_declarations`: [Aktionen](#aktionen), [Prüfungen](#prüfungen), [Der Vergleicher](#der-vergleicher)); seine Regeln sind die [Starterregeln](#die-starterregeln), die ein Unternehmen lädt.
 
 ## Die Ordner
 

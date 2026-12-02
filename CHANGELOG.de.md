@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 41291dfc7bc82884487ee24fdb178dfbb9e69c25fa78b1d1a4b390abede827d2 -->
+<!-- translated from CHANGELOG.md sha256 4ec759f491c24c8c9484df15c1188c4688f2056f3d38e7815854b28e38ad35d0 -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
@@ -8,6 +8,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Geändert
+
+- Der Stand im README und die Übersichten der Dokumentation sagen, was die App heute tut, wie ihre Tests sie abdecken und was vor 1.0 zu erwarten ist.
 
 ### Behoben
 
