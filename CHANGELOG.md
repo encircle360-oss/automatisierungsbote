@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- The box About Automatisierungsbote no longer says that nothing in the app is ready for use: its second line now says that whoever runs the app stays responsible for every entry it proposes or makes, as the disclaimer of the README does.
+
 ## [0.11.1] - 2026-12-02
 
 ### Changed
