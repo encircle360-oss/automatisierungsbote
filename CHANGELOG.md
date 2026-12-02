@@ -8,6 +8,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ### Fixed
 
+- An acting user who cannot read the accounts of its company is refused by the settings, named above the form and in the health of the engine (`accounts_unreadable`), and a follow-up question whose preparation raised names the class of the error, for a permission error with where to look, and counts in `failed` of the health ([Data model](docs/en/data-model.md#automation-company-settings)).
 - The site tests leave the site as they found it, so that a test that counts no longer fails depending on the order the file system lists the test modules in or on what earlier runs left: tests that commit through a request or a worker of their own removed nothing of what they committed, two test classes that took over the tests of another class were never rolled back, a test of the structured bank reference deleted that field also on a site whose transport had made it, and the gate tests counted the shadow decisions of every rule of the same content. Each module of site tests now fails when it leaves rows behind ([Development](docs/en/development.md#tests)).
 
 ## [0.10.0] - 2026-12-02

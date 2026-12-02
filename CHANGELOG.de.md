@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 acd1bca9738cc2ca2d7d7d2a8948fcd63a4a9416cae107253f7174993b445bcf -->
+<!-- translated from CHANGELOG.md sha256 7efc186c346662451f8f6c9cf17bd3cb7916653d15b04ab51b25d02992379687 -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
@@ -11,6 +11,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Behoben
 
+- Einen handelnden Benutzer, der die Konten seines Unternehmens nicht lesen kann, weisen die Einstellungen zurück, das Formular nennt ihn oben und der Zustand der Engine (`accounts_unreadable`), und eine Folgefrage, deren Vorbereitung einen Fehler auslöste, nennt die Klasse des Fehlers, bei einem Berechtigungsfehler mit dem Ort, an dem nachzusehen ist, und zählt in `failed` des Zustands ([Datenmodell](docs/de/data-model.md#automation-company-settings)).
 - Die Site-Tests hinterlassen die Site, wie sie sie vorgefunden haben, sodass ein Test, der zählt, nicht mehr davon abhängt, in welcher Reihenfolge das Dateisystem die Testmodule auflistet oder was frühere Läufe hinterlassen haben: Tests, die über eine Anfrage oder einen eigenen Worker committen, entfernten nichts von dem, was sie committet hatten, zwei Testklassen, die die Tests einer anderen Klasse übernahmen, wurden nie zurückgerollt, ein Test der strukturierten Bankreferenz löschte dieses Feld auch auf einer Site, auf der der Transport es angelegt hatte, und die Tests der Schwelle zählten die Schattenentscheidungen jeder Regel gleichen Inhalts. Jedes Modul mit Site-Tests schlägt jetzt fehl, wenn es Zeilen hinterlässt ([Entwicklung](docs/de/development.md#tests)).
 
 ## [0.10.0] - 2026-12-02

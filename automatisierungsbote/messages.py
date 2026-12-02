@@ -116,6 +116,13 @@ ACTING_USER_PROBLEMS = {
 	"engine_role_missing": "The acting user {0} lacks the role Automatisierungsbote.",
 }
 
+# The acting user {0} may not read the account {1} of the company {2}.
+ACCOUNT_UNREADABLE = (
+	"The acting user {0} may not read the account {1} of the company {2}, which the engine reads for every invoice "
+	"and payment it prepares. Give the user a role that reads accounts, such as Accounts User, and where User "
+	"Permissions restrict the user to other companies, a User Permission for {2} or no restriction."
+)
+
 # The problems of a rule against the registry (core.rules.RuleProblem), with what it is about as {0}; a problem of
 # the conditions is put into CONDITION_PLACE with its group and row.
 RELEASE_PROBLEMS = {

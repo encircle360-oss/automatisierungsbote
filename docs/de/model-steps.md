@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 dcefcf3a0130ff8972ada4ea8836f1874f9dafe0b4d7163a3533f298715837a6 -->
+<!-- translated from docs/en/model-steps.md sha256 c9c2ca16f6e83b93574e311275a085bd3f75aa297a39548c32b47a0c8769bea7 -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -188,7 +188,7 @@ Eine Entscheidung ohne gültige Antwort nennt den Grund `model_no_answer` und ei
 | `model_steps_not_allowed` | die Einstellungen des Unternehmens erlauben keine Modellschritte |
 | `model_facts_missing` | ein Fakt, den die Vorlage verlangt, ist unbekannt oder leer; das Detail nennt ihn |
 | `model_choices_unknown` | der Parameter oder Fakt einer Auswahl ist keine Liste erlaubter Werte |
-| `model_prompt_failed` | die Schwärzung oder das Erzeugen des Prompts der Vorlage ist fehlgeschlagen |
+| `model_prompt_failed` | die Schwärzung oder das Erzeugen des Prompts der Vorlage ist fehlgeschlagen, oder die Stufe einer Folgefrage; wo die Stufe einen Fehler auslöste, nennt das Detail den Schritt und die Klasse des Fehlers, etwa `follow_up: PermissionError`, nie seine Meldung, und ein Berechtigungsfehler wird mit dem Ort angezeigt, an dem nachzusehen ist: den Rollen und Benutzerberechtigungen des handelnden Benutzers |
 | `model_setup_invalid` | die gespeicherte Einrichtung der Frage lässt sich nicht lesen; das Detail nennt die Frage |
 | `flow_missing` | die Site hat kein Flow-Modul |
 | `model_not_configured` | das Unternehmen nennt kein Modell, das Flow Model existiert nicht, ist für Embeddings gedacht oder lässt sich nicht auflösen |
