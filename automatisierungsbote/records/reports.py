@@ -27,7 +27,7 @@ from decimal import Decimal
 from automatisierungsbote.core.display import Formatter
 from automatisierungsbote.core.gate import GateVerdict
 from automatisierungsbote.core.registry import Registry
-from automatisierungsbote.messages import GATE_COUNTS, GATE_PASSED, GATE_REASONS
+from automatisierungsbote.messages import GATE_REASONS, REPORT_GATE_COUNTS, REPORT_GATE_PASSED
 from automatisierungsbote.records.presentation import comparison_basis, document_amount, proposal_headline
 
 NO_SINGLE_RULE = "No single rule"
@@ -90,13 +90,13 @@ POSTING_COLUMNS = (
 SHADOW_COLUMNS = (
 	_column("rule_key", "Rule Key", "Data", width=200),
 	_column("rule_version", "Version", "Int", width=80),
-	_column("rule", "Rule", "Link", "Automation Rule", 160),
+	_column("rule", "Rule", "Link", "Automation Rule", 220),
 	_column("basis", "Basis of the Comparison", "Data", width=260),
-	_column("shadow", "Shadow Decisions", "Int"),
-	_column("agreed", "Agreed", "Int", width=90),
-	_column("disagreed", "Disagreed", "Int", width=90),
-	_column("pending", "Pending", "Int", width=90),
-	_column("gate", "Hit-Rate Gate", "Data", width=280),
+	_column("shadow", "Shadow Decisions", "Int", width=200),
+	_column("agreed", "Agreed", "Int", width=150),
+	_column("disagreed", "Disagreed", "Int", width=110),
+	_column("pending", "Pending", "Int", width=110),
+	_column("gate", "Hit-Rate Gate", "Data", width=260),
 	_column("gate_reasons", "Why Not", "Data", width=320),
 )
 DISAGREEMENT_COLUMNS = (
@@ -360,13 +360,14 @@ def postings(
 
 
 def gate_texts(verdict: GateVerdict | None, translate: Callable[[str], str]) -> tuple[str, str]:
-	"""The verdict of the hit-rate gate in the words the rule shows, and the reasons it does not pass."""
+	"""The verdict of the hit-rate gate in short words that fit the column of the report, and the reasons it does not
+	pass, which the rule's own dialog says in sentences."""
 	if verdict is None:
 		return "", ""
 	if verdict.passed:
-		return translate(GATE_PASSED), ""
+		return translate(REPORT_GATE_PASSED), ""
 	reasons = "; ".join(translate(GATE_REASONS.get(reason.code, reason.code)) for reason in verdict.reasons)
-	return translate(GATE_COUNTS).format(verdict.counted, verdict.agreed), reasons
+	return translate(REPORT_GATE_COUNTS).format(verdict.counted, verdict.agreed), reasons
 
 
 def _shadow_decisions(decisions: Iterable[Mapping[str, object]]) -> list[Mapping[str, object]]:

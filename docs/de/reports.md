@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 5642bbd543c2505326fab06de42e27485bd2bd0e7c6e09799236cd262d6ffe64 -->
+<!-- translated from docs/en/reports.md sha256 80a80ff0be9739f5939251e084bc653bdd63af1cc38232b0d8395f1508b30100 -->
 # Auswertungen
 
 [English](../en/reports.md)
@@ -82,7 +82,7 @@ Ohne Abweichungen auflisten gibt es eine Zeile je Regelschlüssel und Version:
 | Schattenentscheidungen | die Schattenentscheidungen der Version im Zeitraum |
 | Übereinstimmend, Abweichend | die, deren Vergleich mit dem Getanen übereinstimmte oder abwich |
 | Ausstehend | die noch nicht verglichenen und die, deren Vergleich zurückgenommen wurde |
-| Trefferquoten-Schwelle, Warum nicht | das Urteil der Schwelle für die Version, wie es die Aktion Trefferquoten-Schwelle an der Regel zeigt, über alle ihre Schattenentscheidungen und nicht nur die des Zeitraums: ob sie besteht oder die Zahlen, auf denen es beruht, und der Grund jeder Bedingung, die nicht erfüllt ist |
+| Trefferquoten-Schwelle, Warum nicht | das Urteil der Schwelle für die Version, wie die Aktion Trefferquoten-Schwelle an der Regel es fällt, über alle ihre Schattenentscheidungen und nicht nur die des Zeitraums, in kurzen Worten, die in die Spalte passen (bestanden, oder wie viele von wie vielen übereinstimmen), und der Grund jeder Bedingung, die nicht erfüllt ist |
 
 Unter jeder Version folgt eine Zeile je Grundlage ihrer abweichenden Entscheidungen, die häufigste zuerst, mit dem Satz, den der Vergleicher des Pakets für sie gibt (ihrem Code, wo er keinen gibt), und der Zahl der Entscheidungen.
 

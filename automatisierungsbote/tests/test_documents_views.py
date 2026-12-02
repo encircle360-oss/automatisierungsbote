@@ -7,7 +7,8 @@ from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.display import Formatter, Link, Money, Reference, Term, render, text
-from automatisierungsbote.packs.documents import chain, plans, views
+from automatisierungsbote.packs.documents import chain, plans, site_values, views
+from automatisierungsbote.tests import documents_taxes as taxes
 from automatisierungsbote.tests.test_documents_consensus import document
 from automatisierungsbote.tests.test_documents_plans import (
 	chain_template,
@@ -52,10 +53,14 @@ class InvoiceViewTest(TestCase):
 		)
 		self.assertEqual(shown["Tax case"], "Domestic input tax")
 		self.assertEqual(shown["Tax template"], "Domestic Input Tax")
-		item, tax = view.voucher.lines
+		item, tax, payable = view.voucher.lines
 		self.assertEqual(
 			(read(item.account), read(item.debit), read(item.credit), read(item.party)),
 			("4930 - Office supplies - MH", "100.00 EUR", "", "SUP-0001"),
+		)
+		self.assertEqual(
+			(read(payable.account), read(payable.debit), read(payable.credit), read(payable.party)),
+			("payable account of the supplier", "", "119.00 EUR", "SUP-0001"),
 		)
 		self.assertEqual(
 			(read(tax.account), read(tax.debit)), ("1576 - Abziehbare Vorsteuer 19 % - EXT", "19.00 EUR")
@@ -72,18 +77,20 @@ class InvoiceViewTest(TestCase):
 
 	def test_a_credit_note_shows_its_amounts_on_the_credit_side(self):
 		_found, preview = made(document(document__type="credit_note"))
-		item, tax = views.describe_invoice(preview).voucher.lines
+		item, tax, payable = views.describe_invoice(preview).voucher.lines
 		self.assertEqual((read(item.debit), read(item.credit)), ("", "100.00 EUR"))
 		self.assertEqual((read(tax.debit), read(tax.credit)), ("", "19.00 EUR"))
+		self.assertEqual((read(payable.debit), read(payable.credit)), ("119.00 EUR", ""))
 
 	def test_a_reverse_charge_shows_the_tax_it_adds_and_the_tax_it_deducts(self):
 		value = without_tax()
 		found, _ = made(value)
 		found |= chain_template("eu_service_rc")
 		view = views.describe_invoice(plans.invoice(found, {}))
-		_item, add, deduct = view.voucher.lines
+		_item, add, deduct, payable = view.voucher.lines
 		self.assertEqual((read(add.debit), read(add.credit)), ("19.00 EUR", ""))
 		self.assertEqual((read(deduct.debit), read(deduct.credit)), ("", "19.00 EUR"))
+		self.assertEqual((read(payable.debit), read(payable.credit)), ("", "100.00 EUR"))
 
 	def test_the_tax_of_each_rate_and_the_item_tax_template_of_its_items_are_told(self):
 		_found, preview = made(two_rates(), reads=localised(), answer=two_accounts())
@@ -98,8 +105,76 @@ class InvoiceViewTest(TestCase):
 	def test_a_document_with_two_rates_shows_a_tax_row_for_each(self):
 		_found, preview = made(two_rates(), answer=two_accounts())
 		view = views.describe_invoice(preview)
-		self.assertEqual(len(view.voucher.lines), 4)
+		self.assertEqual(len(view.voucher.lines), 5)
 		self.assertEqual(rows(view)["Grand total"], "172.50 EUR")
+		self.assert_balanced(view)
+
+	def test_where_the_rates_lie_in_item_tax_templates_each_tax_account_shows_the_tax_it_gets(self):
+		_found, preview = made(two_rates(), reads=localised(), answer=two_accounts())
+		view = views.describe_invoice(preview)
+		taxes = {
+			read(line.account): read(line.debit)
+			for line in view.voucher.lines
+			if "Vorsteuer" in read(line.account)
+		}
+		self.assertEqual(
+			taxes,
+			{
+				"1576 - Abziehbare Vorsteuer 19 % - EXT": "19.00 EUR",
+				"1571 - Abziehbare Vorsteuer 7 % - EXT": "3.50 EUR",
+			},
+		)
+		self.assertNotIn("0.00 EUR", [read(line.debit) for line in view.voucher.lines])
+		self.assertEqual(read(view.voucher.lines[-1].credit), "172.50 EUR")
+		self.assert_balanced(view)
+
+	def test_a_reverse_charge_where_the_rates_lie_in_item_tax_templates_adds_and_deducts_its_tax(self):
+		found, _ = made(without_tax(), reads=localised())
+		template = site_values.identify(taxes.LOCALISED).templates["eu_service_rc"]
+		found |= {
+			"tax_case": "eu_service_rc",
+			"tax_template": template.name,
+			"tax_template_rows": chain._rows_json(template),
+			"tax_item_templates": chain._item_templates_json(template, taxes.item_templates(taxes.LOCALISED)),
+			"tax_template_missing": None,
+		}
+		view = views.describe_invoice(plans.invoice(found, {}))
+		amounts = sorted(
+			(read(line.debit), read(line.credit))
+			for line in view.voucher.lines
+			if "13b" in read(line.account)
+		)
+		self.assertEqual(amounts, [("", "19.00 EUR"), ("19.00 EUR", "")])
+		self.assert_balanced(view)
+
+	def test_a_decision_recorded_before_the_tax_of_each_account_shows_its_tax_rows_as_they_were(self):
+		preview = {
+			"currency": "EUR",
+			"expected": {"net": "100.00", "gross": "119.00"},
+			"tax_rows": [
+				{"account_head": "1576", "rate": "19", "add_deduct_tax": "Add"},
+				{"account_head": "1577", "tax_amount": "-5.00", "add_deduct_tax": "Add"},
+			],
+		}
+		_payable, rate, negative = (
+			views.describe_invoice(preview).voucher.lines[-1],
+			*views.describe_invoice(preview).voucher.lines[:2],
+		)
+		self.assertEqual((read(rate.debit), read(rate.credit)), ("19.00 EUR", ""))
+		self.assertEqual((read(negative.debit), read(negative.credit)), ("", "5.00 EUR"))
+
+	def assert_balanced(self, view) -> None:
+		def total(side: str) -> Decimal:
+			return sum(
+				(
+					getattr(line, side).amount
+					for line in view.voucher.lines
+					if getattr(line, side) is not None
+				),
+				Decimal(0),
+			)
+
+		self.assertEqual(total("debit"), total("credit"))
 
 	def test_an_unknown_supplier_is_shown_with_the_name_and_the_vat_id_to_enter(self):
 		_found, preview = made()

@@ -181,7 +181,7 @@ class ContractTest(IntegrationTestCase):
 		self.assertIn("drop_params", inspect.getsource(litellm.completion))
 		self.assertIsInstance(litellm.supports_response_schema(model="custom/example-model-1"), bool)
 		self.assertIsInstance(flow_adapter._temperature_accepted("custom/example-model-1"), bool)
-		self.assertIn("model", inspect.signature(litellm.supports_vision).parameters)
+		self.assertIn("model", inspect.signature(litellm.get_model_info).parameters)
 		self.assertEqual(flow_adapter.CUT, "length")
 
 	def test_the_call_reads_the_text_of_an_answer_without_reaching_a_model(self):
@@ -392,12 +392,33 @@ class AdapterTest(IntegrationTestCase):
 	def test_the_library_decides_what_takes_images_and_an_unknown_model_is_tried(self):
 		import litellm
 
-		with mock.patch.object(litellm, "supports_vision", return_value=True):
-			self.assertTrue(flow_adapter._vision_accepted("example/vision-model"))
-		with mock.patch.object(litellm, "supports_vision", return_value=False):
-			self.assertFalse(flow_adapter._vision_accepted("example/text-model"))
-		with mock.patch.object(litellm, "supports_vision", side_effect=RuntimeError("unknown model")):
-			self.assertTrue(flow_adapter._vision_accepted("example/unknown-model"))
+		for info, accepted in (
+			({"supports_vision": True}, True),
+			({"supports_vision": False}, False),
+			({"supports_vision": None}, True),
+			({}, True),
+			(RuntimeError("unknown model"), True),
+		):
+			with (
+				self.subTest(info=info),
+				mock.patch.object(
+					litellm,
+					"get_model_info",
+					side_effect=info if isinstance(info, Exception) else None,
+					return_value=None if isinstance(info, Exception) else info,
+				),
+			):
+				self.assertEqual(flow_adapter._vision_accepted("example/some-model"), accepted)
+
+	def test_a_model_the_library_has_no_entry_for_is_sent_the_images(self):
+		# The real library: it says "no images" for a model it does not know, which is not knowing that it takes none.
+		self.assertTrue(flow_adapter._vision_accepted("example/unknown-model-that-no-table-lists"))
+		name = make_flow_model(model_id="example/unknown-model-that-no-table-lists")
+		page = Image(1, "image/png", b"\x89PNG invented page")
+		raw = self.ask(name, question(images=(page,)))
+		self.assertEqual(raw.failure, "")
+		(request,) = self.transport.requests
+		self.assertEqual(request["messages"][1]["content"][1]["image_url"]["url"], page.data_url())
 
 	def test_the_extra_params_of_a_model_apply_but_never_to_what_bounds_the_call(self):
 		name = make_flow_model(

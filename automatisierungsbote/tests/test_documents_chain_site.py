@@ -12,7 +12,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 
 from automatisierungsbote import documents_rules, documents_upload, engine, flow_adapter
 from automatisierungsbote.packs.documents import chain_site, intake, schema, structure_templates
-from automatisierungsbote.tests import documents_data
+from automatisierungsbote.tests import documents_data, helpers
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.helpers import as_user, make_flow_model, user
 from automatisierungsbote.tests.test_documents_intake_site import (
@@ -39,6 +39,23 @@ class ChainSiteTest(IntakeTestCase):
 		self.assertEqual((found["page_total"], found["page_count"]), (1, 1))
 		self.assertIn(self.company, found["company_master_data"])
 		self.assertEqual(found["document_received"], frappe.get_doc(FILE, name).creation.date())
+
+	def test_the_group_the_model_is_told_of_is_the_group_of_the_company_and_not_every_company_of_the_site(
+		self,
+	):
+		"""The other companies of a site may be strangers to each other, as the clients of a bookkeeper are: only the
+		companies under the same parent company are the group, and a company without one has none."""
+		from automatisierungsbote.tests.test_engine import MARKER
+
+		marker = MARKER["value"]
+		parent = helpers.make_company(f"Gruppe {marker} Holding GmbH", marker[:3].upper() + "H")
+		sister = helpers.make_company(f"Schwester {marker} GmbH", marker[:3].upper() + "S")
+		frappe.db.set_value("Company", parent, "is_group", 1)
+		for name in (self.company, sister):
+			frappe.db.set_value("Company", name, "parent_company", parent)
+		told = chain_site.master_data(self.company)
+		self.assertEqual(sorted(entity.name for entity in told.group), sorted([parent, sister]))
+		self.assertEqual(chain_site.master_data(self.other).group, ())
 
 	def test_a_bundle_of_an_xml_alone_has_no_file_to_read(self):
 		name = make_file("rechnung.xml", self.folder_of_the_company(), invented.cii())

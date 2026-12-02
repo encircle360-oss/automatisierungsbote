@@ -144,9 +144,30 @@ def report_texts() -> set[str]:
 	return names | set(reports.TEXTS) | set(sheet.TEXTS) | set(transit.TEXTS)
 
 
-def translations() -> dict[str, str]:
+def rows() -> list[list[str]]:
 	with TRANSLATIONS.open(encoding="utf-8", newline="") as file:
-		return dict(csv.reader(file))
+		return list(csv.reader(file))
+
+
+def translations() -> dict[str, str]:
+	"""The rows without a context: the text everywhere the app shows it."""
+	return {row[0]: row[1] for row in rows() if len(row) == 2}
+
+
+def in_context() -> dict[tuple[str, str], str]:
+	"""The rows with a context, by text and context: Frappe takes them before a row of any app without one."""
+	return {(row[0], row[2]): row[1] for row in rows() if len(row) == 3}
+
+
+def field_labels() -> set[tuple[str, str]]:
+	"""Each label of a field of the app's DocTypes with its DocType, the context the desk translates it in."""
+	found = set()
+	for path in DOCTYPES.glob("*/*.json"):
+		definition = json.loads(path.read_text(encoding="utf-8"))
+		found |= {
+			(field["label"], definition["name"]) for field in definition["fields"] if field.get("label")
+		}
+	return found
 
 
 def menu_texts() -> set[str]:
@@ -263,10 +284,25 @@ class TranslationsTest(TestCase):
 		)
 
 	def test_no_row_is_empty_or_twice(self):
-		with TRANSLATIONS.open(encoding="utf-8", newline="") as file:
-			rows = list(csv.reader(file))
-		self.assertEqual([row for row in rows if len(row) != 2 or not all(part.strip() for part in row)], [])
-		self.assertEqual(len(rows), len({row[0] for row in rows}))
+		found = rows()
+		self.assertEqual(
+			[row for row in found if len(row) not in (2, 3) or not all(part.strip() for part in row)], []
+		)
+		self.assertEqual(len(found), len({(row[0], row[2] if len(row) == 3 else "") for row in found}))
+
+	def test_every_label_of_a_field_has_a_row_in_the_context_of_its_doctype(self):
+		"""The desk translates the label of a field in the context of its DocType; a row there wins over a row without
+		context of any other app installed beside this one, whose translation of a short text such as "Outcome" may
+		mean something else."""
+		self.assertTrue(field_labels())
+		self.assertEqual(sorted(field_labels() - in_context().keys()), [])
+		self.assertEqual(sorted(in_context().keys() - field_labels()), [])
+
+	def test_the_group_of_a_condition_fits_its_column(self):
+		self.assertEqual(in_context()[("Condition Group", "Automation Rule Condition")], "Gruppe")
+
+	def test_the_outcome_of_a_decision_in_german(self):
+		self.assertEqual(in_context()[("Outcome", "Automation Decision")], "Ergebnisklasse")
 
 	def test_every_row_translates_a_text_of_the_app(self):
 		"""A row whose English text the app no longer has is removed with it."""

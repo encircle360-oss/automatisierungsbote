@@ -56,7 +56,7 @@ A template sends the pages of a document with its text by declaring `images=func
 
 The adapter puts the prompt and then the images, in the order given, into the user message as image parts, and the instructions say how many pages follow. The decision records for each image its page, its media type and the SHA-256 of its bytes (`question.images`), never the bytes. An answer never changes what is sent: the images are what the template declared for the facts of the case.
 
-A model that the library knows to take no images is not called and gives the reason `model_images_unsupported`; a model it does not know is tried, and a provider that refuses the images gives `model_provider_error`.
+A model whose entry in the library says it takes no images is not called and gives the reason `model_images_unsupported`; a model the library has no entry for (a new model, one hosted by the operator, an alias of a gateway), or whose entry does not say, is sent the images, as the operator who set it up expects, and a provider that refuses them gives `model_provider_error`. The pages reading never falls back to text: where no images can be sent, it is no reading, with its reason, and the document is not settled.
 
 ## Limits of a call
 

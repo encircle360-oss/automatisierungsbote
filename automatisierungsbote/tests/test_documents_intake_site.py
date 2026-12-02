@@ -386,6 +386,20 @@ class EvaluationTest(IntakeTestCase):
 		self.assertEqual([item for item in scheduled if item[1] == name], [])
 		self.assertEqual(len(self.decisions(name)), 1)
 
+	def test_the_decision_names_the_file_by_its_name_and_links_it_only_for_who_may_read_it(self):
+		from automatisierungsbote import decisions
+
+		folder = self.upload_folder()
+		with self.scheduled():
+			name = make_file("rechnung-0815.pdf", folder)
+		engine.evaluate(FILE, name, 1)
+		(row,) = frappe.get_all(DECISION, filters={"subject_type": FILE, "subject": name}, pluck="name")
+		link = decisions.presentation(row)["document"]["link"]
+		self.assertEqual((link["name"], link["label"], link["readable"]), (name, "rechnung-0815.pdf", True))
+		with helpers.as_user(helpers.user("reviewer")):
+			link = decisions.presentation(row)["document"]["link"]
+		self.assertEqual((link["name"], link["label"], link["readable"]), (name, None, False))
+
 	def test_an_xml_that_cannot_be_read_is_a_fact_of_the_bundle(self):
 		folder = self.upload_folder()
 		with self.scheduled():

@@ -504,7 +504,7 @@ No voucher is linked to the row yet.,Mit der Zeile ist noch kein Beleg verknüpf
 No voucher is proposed.,Kein Beleg vorgeschlagen.
 No voucher is proposed: {reason},Kein Beleg vorgeschlagen: {reason}
 "Not evaluated, because no voucher was proposed: {0}","Nicht ausgewertet, weil kein Beleg vorgeschlagen wurde: {0}"
-Not known: {facts},Nicht bekannt: {facts}
+Not given in the document: {facts},Im Dokument nicht angegeben: {facts}
 Not known: {field}.,Nicht bekannt: {field}.
 Not reconciled elsewhere,Nicht anderweitig abgeglichen
 Nothing is proposed.,Es wird nichts vorgeschlagen.
@@ -710,14 +710,14 @@ Bank fees,Bankgebühren
 Wage tax,Lohnsteuer
 Social security contributions,Sozialversicherungsbeiträge
 Net wages,Nettolöhne
-"Transfer between own accounts, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Umbuchung zwischen eigenen Konten, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Payment service transfer, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Umbuchung mit dem Zahlungsdienst, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Payment of {invoice}, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Zahlung von {invoice}, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Bankgebühr, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Interest, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Zinsen, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Wage tax, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Lohnsteuer, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Social security contributions, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Sozialversicherungsbeiträge, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Net wages, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Nettolöhne, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Transfer between own accounts, Bank Transaction {bank_transaction}, Automatisierungsbote","Umbuchung zwischen eigenen Konten, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Payment service transfer, Bank Transaction {bank_transaction}, Automatisierungsbote","Umbuchung mit dem Zahlungsdienst, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Payment of {invoice}, Bank Transaction {bank_transaction}, Automatisierungsbote","Zahlung von {invoice}, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote","Bankgebühr, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Interest, Bank Transaction {bank_transaction}, Automatisierungsbote","Zinsen, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Wage tax, Bank Transaction {bank_transaction}, Automatisierungsbote","Lohnsteuer, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Social security contributions, Bank Transaction {bank_transaction}, Automatisierungsbote","Sozialversicherungsbeiträge, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Net wages, Bank Transaction {bank_transaction}, Automatisierungsbote","Nettolöhne, Banktransaktion {bank_transaction}, Automatisierungsbote"
 "The prompt template {0} declares no answer, so no rule can ask it.","Die Prompt-Vorlage {0} legt keine Antwort fest, daher kann keine Regel sie fragen."
 The parameter {0} is not a list of the values the model may choose from.,"Der Parameter {0} ist keine Liste der Werte, aus denen das Modell wählen darf."
 "The answer cannot take the name {0}, because the trigger declares a fact of that name.","Die Antwort kann nicht {0} heißen, weil der Auslöser einen Fakt dieses Namens kennt."
@@ -1023,7 +1023,7 @@ Creditor ID From the Description,Gläubiger-ID aus der Beschreibung
 A row without a creditor ID of its own is matched to the payees by the creditor ID after CRED in its description.,Eine Zeile ohne eigene Gläubiger-ID wird den Zahlungsempfängern über die Gläubiger-ID nach CRED in ihrer Beschreibung zugeordnet.
 "A payment of one party that no open invoice fits is posted on account, without an invoice. Without it, such a payment waits for its invoice: it is proposed, and the sweep looks at the row again.","Eine Zahlung einer Partei, zu der keine offene Rechnung passt, wird ohne Rechnung auf das Konto der Partei gebucht. Ohne diesen Haken wartet eine solche Zahlung auf ihre Rechnung: Sie wird vorgeschlagen, und der Durchlauf sieht die Zeile erneut an."
 Allow Payment on Account,Zahlung auf Konto erlauben
-"Customer payment, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Kundenzahlung, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Customer payment, Bank Transaction {bank_transaction}, Automatisierungsbote","Kundenzahlung, Banktransaktion {bank_transaction}, Automatisierungsbote"
 Days a Payment May Follow Its Invoice,"Tage, die eine Zahlung nach ihrer Rechnung kommen darf"
 Days an Invoice May Follow Its Payment,"Tage, die eine Rechnung nach ihrer Zahlung datiert sein darf"
 Every invoice paid lies within the dates the rule allows.,"Jede bezahlte Rechnung liegt in dem Zeitraum, den die Regel erlaubt."
@@ -1045,7 +1045,7 @@ Payment to a supplier of the counterparty's account,Zahlung an einen Lieferanten
 Payment to the party of the counterparty,Zahlung an die Partei der Gegenseite
 Phrases of the Current Month,Begriffe für den laufenden Monat
 "Phrases that stand for the month of the row's date, one per line, each matched as whole words, whatever the case. They tell apart open invoices of the same amount, as of a monthly fee; empty, a few common English and German phrases.","Begriffe, die für den Monat des Datums der Zeile stehen, einer je Zeile, jeweils als ganze Wörter und ohne Rücksicht auf Groß- und Kleinschreibung. Sie unterscheiden offene Rechnungen gleichen Betrags, etwa einer Monatsgebühr; leer, einige übliche englische und deutsche Begriffe."
-"Supplier payment, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Lieferantenzahlung, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Supplier payment, Bank Transaction {bank_transaction}, Automatisierungsbote","Lieferantenzahlung, Banktransaktion {bank_transaction}, Automatisierungsbote"
 The counterparty's account belongs to a party this action does not pay: {party_type}.,"Das Konto der Gegenseite gehört zu einer Partei, die diese Aktion nicht bezahlt: {party_type}."
 The counterparty's account belongs to {party} in the master data.,Das Konto der Gegenseite gehört in den Stammdaten zu {party}.
 The invoice is paid in part: {amount} of {outstanding}.,Die Rechnung wird zum Teil bezahlt: {amount} von {outstanding}.
@@ -1075,18 +1075,18 @@ Also load: {0},Auch laden: {0}
 Clearing Account,Verrechnungskonto
 "Every payment received with the event code T0006 and every refund with T1107 on the payment service's Bank Account is then posted to the account chosen, also the payment of a real customer, which so never reaches the customer's invoice. Load this rule only for a company that passes money of others through its payment service account and is not paid by its customers through the service.","Jeder Zahlungseingang mit dem Ereigniscode T0006 und jede Rückzahlung mit T1107 auf dem Bankkonto des Zahlungsdienstes wird dann auf das gewählte Konto gebucht, auch die Zahlung eines echten Kunden, die so nie dessen Rechnung erreicht. Laden Sie diese Regel nur für ein Unternehmen, das Geld anderer über sein Konto beim Zahlungsdienst weiterleitet und von seinen Kunden nicht über den Dienst bezahlt wird."
 Every starter rule the settings allow is loaded as a draft in the mode Shadow. The rules below are loaded only when you choose them.,"Jede Startregel, die die Einstellungen erlauben, wird als Entwurf im Modus Schatten geladen. Die Regeln unten werden nur geladen, wenn Sie sie wählen."
-"Fee of the payment service, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Gebühr des Zahlungsdienstes, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Fee of the payment service, Bank Transaction {bank_transaction}, Automatisierungsbote","Gebühr des Zahlungsdienstes, Banktransaktion {bank_transaction}, Automatisierungsbote"
 Fees of the payment service,Gebühren des Zahlungsdienstes
 Largest Amount Without a Person,Höchstbetrag ohne Bestätigung
 Largest amount of the rule,Höchstbetrag der Regel
 Load,Laden
 Money of others passed through the payment service,Über den Zahlungsdienst weitergeleitetes Fremdgeld
-"Money of others passed through, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Weitergeleitetes Fremdgeld, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Money of others passed through, Bank Transaction {bank_transaction}, Automatisierungsbote","Weitergeleitetes Fremdgeld, Banktransaktion {bank_transaction}, Automatisierungsbote"
 Post Deposits,Zahlungseingänge buchen
 Post Deposits or Post Withdrawals of the rule,Zahlungseingänge buchen oder Zahlungsausgänge buchen der Regel
 Post Withdrawals,Zahlungsausgänge buchen
 Posting to a fixed account,Buchung auf ein festes Konto
-"Returned direct debit, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Rücklastschrift, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Returned direct debit, Bank Transaction {bank_transaction}, Automatisierungsbote","Rücklastschrift, Banktransaktion {bank_transaction}, Automatisierungsbote"
 "Returned direct debit, proposed only","Rücklastschrift, nur als Vorschlag"
 "Returned direct debits, proposed only","Rücklastschriften, nur als Vorschlag"
 Rows that come in are posted to the account.,Zahlungseingänge werden auf das Konto gebucht.
@@ -1138,7 +1138,7 @@ Solidarity Surcharge Account,Konto Solidaritätszuschlag
 Solidarity surcharge on corporation tax,Solidaritätszuschlag zur Körperschaftsteuer
 Solidarity surcharge on wage tax,Solidaritätszuschlag zur Lohnsteuer
 Tax office and municipality,Finanzamt und Gemeinde
-"Taxes, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Steuern, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Taxes, Bank Transaction {bank_transaction}, Automatisierungsbote","Steuern, Banktransaktion {bank_transaction}, Automatisierungsbote"
 The late payment charges of the tax office.,Die Säumniszuschläge des Finanzamts.
 The payment clears the posted liabilities of {role} for {period} exactly: {amount}.,Die Zahlung gleicht die gebuchten Verbindlichkeiten von {role} für {period} genau aus: {amount}.
 The prepayments of corporation tax for a quarter of the year of the row.,Die Vorauszahlungen der Körperschaftsteuer für ein Quartal des Jahres der Zeile.
@@ -1198,7 +1198,7 @@ Oldest Booking in Days,Älteste Buchung in Tagen
 "How many days before the row an earlier booking may lie to count; empty, 400.","Wie viele Tage vor der Zeile eine frühere Buchung liegen darf, um zu zählen; leer, 400."
 Party or account of the earlier bookings may be booked,Partei oder Konto der früheren Buchungen darf gebucht werden
 IBAN of the party in the master data,IBAN der Partei in den Stammdaten
-"As booked before, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Wie zuvor gebucht, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"As booked before, Bank Transaction {bank_transaction}, Automatisierungsbote","Wie zuvor gebucht, Banktransaktion {bank_transaction}, Automatisierungsbote"
 "The latest {count} earlier rows of this counterparty were all booked this way, the latest on {date}.","Die letzten {count} früheren Zeilen dieser Gegenseite wurden alle so gebucht, die letzte am {date}."
 Booked on {date} with {voucher} for {row}.,Gebucht am {date} mit {voucher} für {row}.
 Only {count} earlier rows of this counterparty were booked; a proposal needs {needed}.,Nur {count} frühere Zeilen dieser Gegenseite wurden gebucht; ein Vorschlag braucht {needed}.
@@ -1278,10 +1278,10 @@ Bank: model confirms the proposal,Bank: Modell bestätigt den Vorschlag
 Bank: invoice number in the text,Bank: Rechnungsnummer im Text
 "Bank: transfer, payroll or account","Bank: Umbuchung, Lohn oder Konto"
 Bank: choice among candidates,Bank: Auswahl unter Kandidaten
-"Model confirms the proposal, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Modell bestätigt den Vorschlag, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Invoice number in the text, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Rechnungsnummer im Text, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Transfer, payroll or account, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Umbuchung, Lohn oder Konto, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
-"Choice among candidates, Bank Transaction {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}","Auswahl unter Kandidaten, Banktransaktion {bank_transaction}, Automatisierungsbote {rule_key} v{rule_version}"
+"Model confirms the proposal, Bank Transaction {bank_transaction}, Automatisierungsbote","Modell bestätigt den Vorschlag, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Invoice number in the text, Bank Transaction {bank_transaction}, Automatisierungsbote","Rechnungsnummer im Text, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Transfer, payroll or account, Bank Transaction {bank_transaction}, Automatisierungsbote","Umbuchung, Lohn oder Konto, Banktransaktion {bank_transaction}, Automatisierungsbote"
+"Choice among candidates, Bank Transaction {bank_transaction}, Automatisierungsbote","Auswahl unter Kandidaten, Banktransaktion {bank_transaction}, Automatisierungsbote"
 "Candidate {n} is the proposal of the rules, which books nothing of its own: a person confirms it.","Kandidat {n} ist der Vorschlag der Regeln, der von sich aus nichts bucht: eine Person bestätigt ihn."
 Chosen party or account may be booked,Gewählte Partei oder gewähltes Konto darf gebucht werden
 IBAN of the chosen party in the master data,IBAN der gewählten Partei in den Stammdaten
@@ -1646,3 +1646,117 @@ Try the Model Provider Again,Modellanbieter erneut versuchen
 "The provider of the model could not be reached or was busy.","Der Anbieter des Modells war nicht erreichbar oder ausgelastet."
 "Waiting for the provider of the model: the case is tried again by itself ({detail}).","Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail})."
 "The provider of the model could not be reached in every attempt ({detail}), so a person decides; Try the Model Provider Again in the settings of the company tries every such case again.","Der Anbieter des Modells war bei keinem Versuch erreichbar ({detail}), daher entscheidet eine Person; Modellanbieter erneut versuchen in den Einstellungen des Unternehmens versucht jeden solchen Fall erneut."
+payable account of the supplier,Verbindlichkeitenkonto des Lieferanten
+Acting User,Handelnder Benutzer,Automation Company Settings
+Allow Automatic Execution,Automatische Ausführung erlauben,Automation Company Settings
+Allow Model Steps,Modellschritte erlauben,Automation Company Settings
+Company,Unternehmen,Automation Company Settings
+Evaluate Documents,Dokumente auswerten,Automation Company Settings
+Evaluate From,Auswerten ab,Automation Company Settings
+Model,Modell,Automation Company Settings
+Model Setup,Modell-Einrichtung,Automation Company Settings
+Model Steps,Modellschritte,Automation Company Settings
+Second Model,Zweites Modell,Automation Company Settings
+Basis of the Comparison,Grundlage des Vergleichs,Automation Decision
+Canonical Form,Kanonische Form,Automation Decision
+Check Results,Prüfergebnisse,Automation Decision
+Company,Unternehmen,Automation Decision
+Compared At,Verglichen am,Automation Decision
+Compared Document,Verglichenes Dokument,Automation Decision
+Compared Document Type,Typ des verglichenen Dokuments,Automation Decision
+Content Hash,Inhalts-Hash,Automation Decision
+Digest,Prüfsumme,Automation Decision
+Document,Dokument,Automation Decision
+Document Type,Dokumententyp,Automation Decision
+Duration in Milliseconds,Dauer in Millisekunden,Automation Decision
+Effective Mode,Wirksamer Modus,Automation Decision
+Evaluation,Auswertung,Automation Decision
+Executed,Ausgeführt,Automation Decision
+Facts Sent,Gesendete Fakten,Automation Decision
+Facts Used,Verwendete Fakten,Automation Decision
+Facts and Checks,Fakten und Prüfungen,Automation Decision
+Handling,Bearbeitung,Automation Decision
+Integrity,Unversehrtheit,Automation Decision
+Model,Modell,Automation Decision
+Model Answer,Antwort des Modells,Automation Decision
+Model Step,Modellschritt,Automation Decision
+Origin,Herkunft,Automation Decision
+Outcome,Ergebnisklasse,Automation Decision
+Own Values,Eigene Werte,Automation Decision
+Preview,Vorschau,Automation Decision
+Prompt Template,Prompt-Vorlage,Automation Decision
+Proposed Action,Vorgeschlagene Aktion,Automation Decision
+Raw Answer,Rohantwort,Automation Decision
+Reason for the Review,Begründung der Prüfung,Automation Decision
+Reason for the Undo,Begründung der Rücknahme,Automation Decision
+Reasons,Begründungen,Automation Decision
+Result,Ergebnis,Automation Decision
+Result Document,Erzeugtes Dokument,Automation Decision
+Result Type,Typ des erzeugten Dokuments,Automation Decision
+Reviewed At,Bearbeitet am,Automation Decision
+Reviewed By,Bearbeitet von,Automation Decision
+Rule,Regel,Automation Decision
+Rule Key,Regelschlüssel,Automation Decision
+Shadow Agreement,Übereinstimmung im Schattenbetrieb,Automation Decision
+Shadow Comparison,Schattenvergleich,Automation Decision
+Template Version,Version der Vorlage,Automation Decision
+Undo,Rückgängig machen,Automation Decision
+Undone At,Rückgängig gemacht am,Automation Decision
+Undone By,Rückgängig gemacht von,Automation Decision
+Version,Version,Automation Decision
+Detail,Detail,Automation Decision Check
+Name of the Check,Name der Prüfung,Automation Decision Check
+Passed,Bestanden,Automation Decision Check
+Reason Code,Begründungscode,Automation Decision Check
+Action,Aktion,Automation Rule
+Additional Checks,Zusätzliche Prüfungen,Automation Rule
+Amended From,Berichtigung von,Automation Rule
+Answer As,Antwort als,Automation Rule
+Company,Unternehmen,Automation Rule
+Conditions,Bedingungen,Automation Rule
+Content Hash,Inhalts-Hash,Automation Rule
+Model Step,Modellschritt,Automation Rule
+Parameters,Parameter,Automation Rule
+Prompt Template,Prompt-Vorlage,Automation Rule
+Reason for the Last Change,Begründung der letzten Änderung,Automation Rule
+Rule Key,Regelschlüssel,Automation Rule
+Rule Mode,Regelmodus,Automation Rule
+Rule State,Regelzustand,Automation Rule
+Template Version,Version der Vorlage,Automation Rule
+Title,Titel,Automation Rule
+Trigger,Auslöser,Automation Rule
+Version,Version,Automation Rule
+What It Does,Was sie tut,Automation Rule
+What Starts It,Was sie auslöst,Automation Rule
+Comparison,Vergleich,Automation Rule Condition
+Condition Group,Gruppe,Automation Rule Condition
+Fact,Fakt,Automation Rule Condition
+Second Value,Zweiter Wert,Automation Rule Condition
+Value,Wert,Automation Rule Condition
+Advanced: Patterns of Invoice Numbers,Erweitert: Muster der Rechnungsnummern,Bank Posting Settings
+Bank Account of the Payment Service,Bankkonto des Zahlungsdienstes,Bank Posting Settings
+Company,Unternehmen,Bank Posting Settings
+Event Codes of Transfers,Ereigniscodes der Umbuchungen,Bank Posting Settings
+Fee Expense Account,Aufwandskonto für Gebühren,Bank Posting Settings
+Fees and Interest,Gebühren und Zinsen,Bank Posting Settings
+IBANs of the Payment Service,IBANs des Zahlungsdienstes,Bank Posting Settings
+Interest Income Account,Ertragskonto für Zinsen,Bank Posting Settings
+Liabilities,Verbindlichkeiten,Bank Posting Settings
+Liability Accounts and Payees,Verbindlichkeitskonten und Zahlungsempfänger,Bank Posting Settings
+Maximum Amount for Automatic Execution,Höchstbetrag für die automatische Ausführung,Bank Posting Settings
+Own Banks of the Bank Accounts,Eigene Banken der Bankkonten,Bank Posting Settings
+Pattern of Purchase Invoice Numbers,Muster der Eingangsrechnungsnummern,Bank Posting Settings
+Pattern of Sales Invoice Numbers,Muster der Ausgangsrechnungsnummern,Bank Posting Settings
+Payment Service,Zahlungsdienst,Bank Posting Settings
+Start Date,Startdatum,Bank Posting Settings
+Stop List,Sperrliste,Bank Posting Settings
+Stopped Counterparties,Gesperrte Gegenseiten,Bank Posting Settings
+Transit Account,Geldtransitkonto,Bank Posting Settings
+Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen,Bank Posting Settings
+IBAN,IBAN,Bank Posting Stop Counterparty
+Note,Anmerkung,Bank Posting Stop Counterparty
+Reason,Grund,Bank Posting Stop Counterparty
+"{1} of {0} agree",{1} von {0} stimmen überein
+passed,bestanden
+"1 shadow decision counted; {1} of 1 agrees with what the person did.","1 Schattenentscheidung gezählt; {1} von 1 stimmt mit dem überein, was die Person getan hat."
+What was sent to the model,Was an das Modell gesendet wurde

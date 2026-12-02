@@ -1321,6 +1321,40 @@ class ModeChangeTest(RecheckTestCase):
 		self.assertEqual(self.pending(rule), 0)
 		self.assertEqual(self.again(), [])
 
+	def by_hand(self, name: str, *, agreeing: bool = True) -> None:
+		"""A person settles the transaction: a ToDo that says what the shadow decision said, or something else."""
+		(decision,) = decisions_about(name)
+		preview = json.loads(frappe.db.get_value(DECISION, decision.name, "preview"))
+		text = f"{preview['description']}: {preview['note']}" if agreeing else "Done otherwise by hand"
+		frappe.get_doc(
+			{
+				"doctype": "ToDo",
+				"description": text,
+				"reference_type": "Bank Transaction",
+				"reference_name": name,
+			}
+		).insert(ignore_permissions=True)
+
+	def test_a_case_a_person_settled_stays_settled_and_only_the_open_one_is_evaluated_again(self):
+		rule, names = self.shadow_decisions(4)
+		compared, settled, otherwise, still_open = names
+		self.by_hand(compared)
+		engine._compare_pending(site_registry.registry(), 100, self.company)
+		self.by_hand(settled)
+		self.by_hand(otherwise, agreeing=False)
+		self.change(rule, "Proposal")
+		self.assertEqual(self.again(), [("Bank Transaction", still_open, 2)])
+		agreements = {
+			name: frappe.db.get_value(DECISION, decisions_about(name)[0].name, "shadow_agreement")
+			for name in names
+		}
+		self.assertEqual(
+			agreements,
+			{compared: "Agreed", settled: "Agreed", otherwise: "Disagreed", still_open: "Unknown"},
+		)
+		self.assertEqual(self.pending(rule), 1)
+		self.assertEqual(self.again(), [("Bank Transaction", still_open, 2)])
+
 	def test_executed_rejected_superseded_and_later_decisions_are_left_alone(self):
 		rule = transaction_rule("Proposal", company=self.company)
 		found = {}

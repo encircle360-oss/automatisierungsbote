@@ -321,7 +321,7 @@ class DecisionDefinitionTest(TestCase):
 			[field["fieldname"] for field in fields if field.get("in_list_view")], ["subject", "mode"]
 		)
 		widths = {field["fieldname"]: field.get("width") for field in fields if field.get("in_list_view")}
-		self.assertEqual(widths["mode"], "220px")
+		self.assertEqual(widths["mode"], "340px")
 		script = (DOCTYPES / "automation_decision" / "automation_decision_list.js").read_text(
 			encoding="utf-8"
 		)
@@ -349,3 +349,24 @@ class SettingsDefinitionTest(TestCase):
 			for fieldname, field in data_fields(name).items():
 				with self.subTest(doctype=name, field=fieldname):
 					self.assertFalse(str(field.get("options") or "").startswith("Flow "))
+
+
+class ListColumnsTest(TestCase):
+	"""The lists give their titles the width they need: the desk sizes a column by the width of its field, and a column
+	without one shares what is left with the others, which cuts a long title while space stays unused."""
+
+	def widths(self, doctype: str) -> dict[str, int]:
+		definition = json.loads((DOCTYPES / doctype / f"{doctype}.json").read_text(encoding="utf-8"))
+		return {
+			field["fieldname"]: int(str(field.get("width") or "0").removesuffix("px"))
+			for field in definition["fields"]
+			if field.get("in_list_view")
+		}
+
+	def test_the_decisions_give_the_document_and_the_mode_with_its_rule_their_width(self):
+		widths = self.widths("automation_decision")
+		self.assertGreaterEqual(widths["subject"], 400)
+		self.assertGreaterEqual(widths["mode"], 340)
+
+	def test_the_rules_give_the_title_its_width(self):
+		self.assertGreaterEqual(self.widths("automation_rule")["title"], 360)

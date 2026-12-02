@@ -6,6 +6,20 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- A model that the library behind the model adapter has no entry for (a new model, one the operator hosts, an alias of a gateway) is sent the page images: the library says "no images" for every model it does not know, so such a model got no images, the pages reading of every document gave `model_images_unsupported` and no document was settled. A model whose entry says it takes no images is still not called. The pages reading never falls back to text ([Images](docs/en/model-steps.md#images)).
+- A change of mode no longer turns the cases a person has settled into proposals: a shadow decision whose comparison has a result is history and is not evaluated again, and for one not compared yet the comparer is asked first, so that a bank row a person reconciled by hand is compared and not evaluated again into a proposal whose checks must fail ([After a change of mode](docs/en/engine.md#after-a-change-of-mode)).
+- The draft purchase invoice on a decision shows the tax each tax account gets as ERPNext works it out and the payable to the supplier on the other side, so that it balances; where the rates lie in item tax templates the tax accounts were shown at 0.00 and the payable line was missing ([The decision form](docs/en/documents.md#the-decision-form)).
+- The model is told only the companies of the company's own group (those under the same top parent company), not every company of the site: it was told that unrelated companies, such as the other clients of a bookkeeper, were entities of the group, and their names and VAT IDs were sent with every document ([Facts of the document](docs/en/documents.md#facts-of-the-document)).
+- A decision about a file names it by its file name in the head of the form and under The document, and links it only for a reader who may open it; it showed the random key of the File.
+- Every label of a field of the app's DocTypes is translated in the context of its DocType, so that another app installed beside it never changes it: the field Outcome read "Ergebnis laut ERiC" in German where another app translates the same English text ([Translations](docs/en/development.md#translations)).
+- The form of a rule shows trigger, action and template by their titles with the key beside them, also on a released rule; a yes-or-no value of a condition as a word; several values of a condition on one line, which the row of the table cut; the group of a condition under a heading that fits its column.
+- The list of decisions gives the document and the mode with its rule the width they need, and the list of rules the title.
+- The Shadow Comparison fits its headings and the verdict of the gate into their columns, with the verdict in short words (passed, or how many of how many agree); the gate of a rule counts one shadow decision in the singular ([Shadow Comparison](docs/en/reports.md#shadow-comparison)).
+- The starter rules write the remark of a voucher without the key of a rule (`Bank fee, Bank Transaction {bank_transaction}, Automatisierungsbote`); the voucher links the decision, which names the rule. Companies that loaded them are offered the new starter version. What a document does not give reads "Not given in the document: …" instead of "Not known: …" ([Accounting pack](docs/en/accounting.md#starter-rules)).
+- The model step of a decision names its question by its title, with the key and version beside it, and shows what was sent to the model folded and labelled by the facts.
+
 ## [0.9.0] - 2026-12-01
 
 ### Added

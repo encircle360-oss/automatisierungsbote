@@ -154,8 +154,10 @@ function comparison_html(comparison) {
 
 function document_html(view) {
 	const unknown_html = view.document.unknown ? `<p class="abote-note">${e(view.document.unknown)}</p>` : "";
-	const doctype_html = e(__(view.document.link.doctype));
-	return `<p>${doctype_html} ${link_html(view.document.link, view.document.link.name)}</p>${rows_html(view.document.rows)}${unknown_html}`;
+	const link = view.document.link;
+	const doctype_html = e(__(link.doctype));
+	const name_html = link.readable === false ? e(link.name) : link_html(link, link.name);
+	return `<p>${doctype_html} ${name_html}</p>${rows_html(view.document.rows)}${unknown_html}`;
 }
 
 // A sentence in pieces, each a text or a link to the document it names.
@@ -348,16 +350,19 @@ function setup_html(frm) {
 	);
 }
 
-function model_step_html(frm) {
+// The model step: the question by its title, with its key and version for whoever writes rules, the model and
+// whether its answer was valid; what was sent to the model, by the labels of its facts, folded, since it is the
+// instruction and the data the model read and long.
+function model_step_html(frm, view) {
 	if (!frm.doc.prompt_template) {
 		return "";
 	}
-	const facts_html = rows_html(stored_rows(frm.doc.facts_sent));
+	const step = (view && view.model_step) || { title: frm.doc.prompt_template, facts: {} };
+	const rows = stored_rows(frm.doc.facts_sent).map((row) => ({ ...row, label: step.facts[row.label] || row.label }));
+	const key_html = `<span class="text-muted small">${e(frm.doc.prompt_template)} v${e(frm.doc.template_version || "")}</span>`;
 	return [
-		`<h6>${e(__("Model Step"))}</h6>`,
-		`<p>${e(frm.doc.prompt_template)} v${e(frm.doc.template_version || "")}, ${e(frm.doc.model || "")}: ${e(__(frm.doc.model_answer || ""))}</p>`,
-		`<h6>${e(__("Facts Sent"))}</h6>`,
-		facts_html,
+		`<p><strong>${e(step.title)}</strong> ${key_html}<br>${e(frm.doc.model || "")}: ${e(__(frm.doc.model_answer || ""))}</p>`,
+		`<details><summary>${e(__("What was sent to the model"))}</summary>${rows_html(rows)}</details>`,
 		setup_html(frm),
 		readings_html(frm),
 		`<h6>${e(__("Raw Answer"))}</h6>`,
@@ -762,9 +767,12 @@ function show(frm) {
 			add_style();
 			frm.dashboard.add_section(presentation_html(frm, message));
 			frm.page.set_indicator(message.status.label, message.status.color);
+			if (message.document.link.label) {
+				frm.page.set_title(message.document.link.label);
+			}
 			add_review_buttons(frm, message);
 		}
-		const asked_html = model_step_html(frm);
+		const asked_html = model_step_html(frm, message);
 		if (asked_html) {
 			frm.dashboard.add_section(asked_html, __("Model Step"));
 		}

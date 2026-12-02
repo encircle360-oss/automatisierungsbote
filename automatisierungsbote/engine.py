@@ -1483,7 +1483,8 @@ def _mode_changes(company: str, rule: str | None = None) -> dict[str, object]:
 def _changed_query(company: str, changes: dict[str, object]):
 	"""The query of the decisions of the company that wait (`_unhandled_query`), rest on a rule version in `changes`
 	and were made before its latest change of mode, for a document first evaluated within RECHECK_DAYS; certain
-	decisions and those with a model step among them. None without a change."""
+	decisions and those with a model step among them. A shadow decision whose comparison has a result is not among
+	them: a person has settled its case, and the shadow decision is history. None without a change."""
 	if not changes:
 		return None
 	decision = frappe.qb.DocType(DECISION)
@@ -1491,7 +1492,12 @@ def _changed_query(company: str, changes: dict[str, object]):
 	made_before = Criterion.any(
 		[(decision.rule == name) & (decision.creation < at) for name, at in sorted(changes.items())]
 	)
-	return query.where(made_before).where(first.creation > _cutoff())
+	not_compared = (
+		decision.shadow_agreement.isnull()
+		| (decision.shadow_agreement == "")
+		| (decision.shadow_agreement == AGREEMENTS[None])
+	)
+	return query.where(made_before).where(not_compared).where(first.creation > _cutoff())
 
 
 def _changed_decisions(company: str, changes: dict[str, object], limit: int) -> list:
@@ -1517,6 +1523,15 @@ def _changed_decisions(company: str, changes: dict[str, object], limit: int) -> 
 		taken = {row.name for row in rows}
 		rows += [row for row in page(None, limit - len(rows)) if row.name not in taken]
 	return rows
+
+
+def _settled_meanwhile(registry: Registry, row) -> bool:
+	"""Whether a shadow decision that is not compared yet has a case a person has settled since: the comparer is asked
+	first, and a result is recorded as the sweep records it. Such a case is not evaluated again in the new mode, where
+	it could only become a proposal that must fail."""
+	decision = frappe.qb.DocType(DECISION)
+	found = _selected(_comparable(registry, None).where(decision.name == row.name)).run(as_dict=True)
+	return bool(found) and _compare(registry, found[0])
 
 
 def _company_in_scope(company: str) -> bool:
@@ -1555,6 +1570,9 @@ def _evaluate_after_mode_change(registry: Registry, company: str, limit: int = S
 	for row in rows:
 		frappe.db.savepoint(MODE_CHANGE)
 		try:
+			if _settled_meanwhile(registry, row):
+				frappe.db.release_savepoint(MODE_CHANGE)
+				continue
 			scheduled += _schedule_again(registry, row)
 		except Exception as error:
 			rollback_to(MODE_CHANGE)

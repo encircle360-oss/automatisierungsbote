@@ -145,7 +145,7 @@ GENERIC_HEADLINE = "{doctype} {name}"
 GENERIC_PROPOSAL = "Proposed: {action}"
 GENERIC_WHAT = "{action}"
 GENERIC_VOUCHER = "Proposed action"
-NOT_KNOWN = "Not known: {facts}"
+NOT_KNOWN = "Not given in the document: {facts}"
 PASSED_ONE, PASSED_MANY = "1 check passed", "{count} checks passed"
 
 SHADOW_AGREED = "Shadow: nothing was posted. A person posted the same voucher, so the decision agrees."
@@ -991,6 +991,31 @@ def present(
 		"happened": _happened(decision),
 		"comparison": _compared(decision),
 		"parameters": _parameters(decision),
+		"model_step": _model_step(decision, fields, registry),
+	}
+
+
+def _model_step(
+	decision: _Decision, fields: Mapping[str, object], registry: Registry
+) -> dict[str, object] | None:
+	"""The question of the model step by its title, and the label of each fact it sent that a pack declares, in the
+	language of the reader; a key no pack declares has no label and stays as it is."""
+	name = fields.get("prompt_template")
+	if not isinstance(name, str) or not name:
+		return None
+	try:
+		title = registry.prompt_template(name).title or name
+	except RegistryError:
+		title = name
+	sent = _stored(fields.get("facts_sent"))
+	keys = set(sent) if isinstance(sent, Mapping) else set()
+	labels = {fact.key: fact.label for fact in registry.facts()}
+	for template in registry.names(Kind.PROMPT_TEMPLATE):
+		then = registry.prompt_template(template).then
+		labels |= {fact.key: fact.label for fact in then.facts} if then is not None else {}
+	return {
+		"title": decision.translated(title),
+		"facts": {key: decision.translated(labels[key]) for key in sorted(keys) if key in labels},
 	}
 
 

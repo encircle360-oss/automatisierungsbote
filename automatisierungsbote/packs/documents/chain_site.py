@@ -79,20 +79,30 @@ def _address_line(row: Any) -> str:
 
 
 def master_data(company: str) -> CompanyMasterData | None:
-	"""The company and the other companies of the site as the master data the model is told of: names, VAT IDs,
-	addresses and the own bank accounts of the company."""
+	"""The company and the other companies of its group as the master data the model is told of: names, VAT IDs,
+	addresses and the own bank accounts of the company. The group is the companies under the same top parent company
+	in ERPNext's tree of companies; a company without a parent and without children has none. The other companies of
+	a site are not its group by being there: they may be strangers, such as the clients of a bookkeeper."""
 	import frappe
 
 	rows = {
 		row.name: row
 		for row in frappe.get_all(
 			COMPANY,
-			fields=["name", "company_name", "tax_id", "email", "phone_no", "website"],
+			fields=["name", "company_name", "tax_id", "email", "phone_no", "website", "parent_company"],
 			order_by="name",
 		)
 	}
 	if company not in rows:
 		return None
+
+	def top(name: str) -> str:
+		seen = {name}
+		while (parent := rows[name].parent_company) in rows and parent not in seen:
+			seen.add(parent)
+			name = parent
+		return name
+
 	links = frappe.get_all(
 		"Dynamic Link",
 		filters={"link_doctype": COMPANY, "link_name": company, "parenttype": ADDRESS},
@@ -123,7 +133,11 @@ def master_data(company: str) -> CompanyMasterData | None:
 		if row.iban or row.bank_account_no
 	]
 	own = site_values.entity(dict(rows[company]), addresses, accounts)
-	group = [site_values.entity(dict(row)) for name, row in rows.items() if name != company]
+	group = [
+		site_values.entity(dict(row))
+		for name, row in rows.items()
+		if name != company and top(name) == top(company)
+	]
 	return site_values.master_data(own, group)
 
 

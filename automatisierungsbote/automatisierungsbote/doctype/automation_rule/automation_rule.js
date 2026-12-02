@@ -52,15 +52,30 @@ function show_model_step(frm) {
 	);
 }
 
+// A key of the registry by its title, with the key beside it for whoever writes rules; the key alone where it has no
+// other title.
+function key_html(value, label) {
+	if (!value || !label || label === value) {
+		return html(value || "");
+	}
+	return `${html(label)} <span class="text-muted small">${html(value)}</span>`;
+}
+
 // An Autocomplete reads its options once, when its input is made, which is before the options arrive; so they go
 // to its control as well, which then shows the label of the value and offers the list on focus. A field that cannot
-// be edited, as on a released rule, shows its value through the formatter of the field, which gets the labels too.
+// be edited, as on a released rule, shows its value through the formatter the desk takes from the field of the
+// DocType itself, not from the copy of the form, so that one gets the labels too.
 function offer(frm, fieldname, options) {
 	frm.set_df_property(fieldname, "options", options);
 	const labels = Object.fromEntries(options.map((item) => [item.value, item.label]));
+	const formatter = (value) => key_html(value, labels[value]);
 	const df = frm.get_docfield(fieldname);
 	if (df) {
-		df.formatter = (value) => html(value && labels[value] ? labels[value] : value);
+		df.formatter = formatter;
+	}
+	const own = (frappe.meta.docfield_map["Automation Rule"] || {})[fieldname];
+	if (own) {
+		own.formatter = formatter;
 	}
 	const control = frm.get_field(fieldname);
 	if (control && control.set_data) {
@@ -80,17 +95,19 @@ function describe_action(frm) {
 	);
 }
 
-// The value of a condition as the table shows it: the label of each value the fact offers, the text otherwise.
+// The value of a condition as the table shows it: the label of each value the fact offers (yes and no as words), the
+// text otherwise; several values on one line, as a row of the table has the height of one.
 function value_text(frm, row, value) {
 	const fact = fact_of(frm, row && row.fact);
-	if (!value || !fact || !fact.choices) {
+	const choices = fact && (fact.choices || (fact.type === "boolean" ? BOOLEAN_CHOICES() : null));
+	if (!value || !choices) {
 		return value == null ? "" : html(value);
 	}
-	const labels = Object.fromEntries(fact.choices.map((choice) => [choice.value.toLowerCase(), choice.label]));
+	const labels = Object.fromEntries(choices.map((choice) => [choice.value.toLowerCase(), choice.label]));
 	return String(value)
 		.split("\n")
 		.map((line) => html(labels[line.trim().toLowerCase()] || line))
-		.join("<br>");
+		.join(", ");
 }
 
 function fact_of(frm, key) {

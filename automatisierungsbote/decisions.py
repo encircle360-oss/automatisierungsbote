@@ -1132,7 +1132,22 @@ def presentation(decision: str) -> dict:
 		_formatter(),
 		circumstances,
 	)
+	link = dict(view["document"]["link"])
+	link["label"], link["readable"] = _subject_label(doc.subject_type, doc.subject)
+	view = {**view, "document": {**view["document"], "link": link}}
 	return {**view, "waiting": waiting, "rule_from_decision": rule_from_decision(doc)}
+
+
+def _subject_label(doctype: str, name: str) -> tuple[str | None, bool]:
+	"""What a person calls the document a decision is about, and whether the reader may open it: a file by its file
+	name, since its name is a random key; any other document by its name, so no label; nothing for a reader who may
+	not read it."""
+	if not (doctype and name and frappe.db.exists(doctype, name)):
+		return None, False
+	if not frappe.has_permission(doctype, "read", doc=name):
+		return None, False
+	label = frappe.db.get_value(doctype, name, "file_name") if doctype == "File" else None
+	return (str(label) if label else None), True
 
 
 def _awaits_review(row) -> bool:

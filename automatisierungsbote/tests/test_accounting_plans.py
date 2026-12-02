@@ -118,9 +118,7 @@ class TransferLegTest(TestCase):
 				"cheque_date": DAY,
 			},
 		)
-		self.assertEqual(
-			voucher["user_remark"], "Automatisierungsbote bank.transfers v2, Bank Transaction row-1"
-		)
+		self.assertEqual(voucher["user_remark"], "Bank Transaction row-1, Automatisierungsbote")
 		self.assertEqual(
 			(voucher["mirror"], voucher["amount"], voucher["currency"]), ("row-2", Decimal("100.00"), "EUR")
 		)
@@ -649,9 +647,7 @@ class GuardResultsTest(TestCase):
 class RemarkTest(TestCase):
 	def test_placeholders(self):
 		values = {"rule_key": "bank.fees", "rule_version": 3, "bank_transaction": "BT-1", "posting_date": DAY}
-		self.assertEqual(
-			remark(DEFAULT_REMARK, values), "Automatisierungsbote bank.fees v3, Bank Transaction BT-1"
-		)
+		self.assertEqual(remark(DEFAULT_REMARK, values), "Bank Transaction BT-1, Automatisierungsbote")
 		self.assertEqual(remark("{posting_date} {invoice}", values), "2027-01-11")
 
 	def test_what_is_no_remark(self):

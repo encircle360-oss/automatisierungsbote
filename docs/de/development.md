@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 6dff525e076a870574211d702358a99b993f06a5e210257446184a9c2fc321c6 -->
+<!-- translated from docs/en/development.md sha256 2d3cb4868ca80192d811eecfdbd80bbf0f4ad1b055e31e5981dbdd2ec0c8e8e1 -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -24,7 +24,7 @@ python3.14 -m venv .venv
 
 ## Übersetzungen
 
-Die Ausgangstexte der Oberfläche sind englisch. Jeder Text, den ein Benutzer liest, hat eine deutsche Zeile in `automatisierungsbote/translations/de.csv`; `test_translations.py` schlägt bei einem Text ohne Zeile fehl und bei einer Zeile, deren Text die App nicht mehr hat. Die Sätze, mit denen eine Entscheidung dargestellt wird, stehen in `TEXTS` von `records/presentation.py` und der Ansichten eines Pakets (`packs/accounting/views.py`); ein benannter Platzhalter wie `{amount}` bleibt im deutschen Text erhalten, und jeder Grundcode eines Pakets und des Kerns hat einen Satz, was die Tests der Ansichten und der Darstellung prüfen.
+Die Ausgangstexte der Oberfläche sind englisch. Jeder Text, den ein Benutzer liest, hat eine deutsche Zeile in `automatisierungsbote/translations/de.csv`; `test_translations.py` schlägt bei einem Text ohne Zeile fehl und bei einer Zeile, deren Text die App nicht mehr hat. Die Beschriftung jedes Felds der DocTypes der App hat eine zweite Zeile mit ihrem DocType als dritter Spalte, dem Kontext, in dem der Desk eine Beschriftung übersetzt: Frappe nimmt eine Zeile mit diesem Kontext vor einer Zeile ohne Kontext jeder App, sodass eine andere App neben dieser, die einen kurzen Text wie „Outcome“ für ihren eigenen Zweck übersetzt, die Beschriftung dieser App nie ändert. Der Test schlägt bei einem Feld ohne eine solche Zeile fehl. Die Sätze, mit denen eine Entscheidung dargestellt wird, stehen in `TEXTS` von `records/presentation.py` und der Ansichten eines Pakets (`packs/accounting/views.py`); ein benannter Platzhalter wie `{amount}` bleibt im deutschen Text erhalten, und jeder Grundcode eines Pakets und des Kerns hat einen Satz, was die Tests der Ansichten und der Darstellung prüfen.
 
 Die Dokumentation gibt es auf Englisch (`docs/en/`, `README.md`, `CHANGELOG.md`) und auf Deutsch (`docs/de/`, `README.de.md`, `CHANGELOG.de.md`). `test_docs.py` hält beide gleich:
 

@@ -81,7 +81,7 @@ Without List the Disagreements there is one row per rule key and version:
 | Shadow Decisions | the shadow decisions of the version in the range |
 | Agreed, Disagreed | those whose comparison agreed or disagreed with what was done |
 | Pending | those not compared yet, or whose comparison was taken back |
-| Hit-Rate Gate, Why Not | the verdict of the gate for the version as the action Hit-Rate Gate on the rule shows it, over all its shadow decisions and not only those of the range: whether it passes or the counts it rests on, and the reason of each condition that is not met |
+| Hit-Rate Gate, Why Not | the verdict of the gate for the version as the action Hit-Rate Gate on the rule decides it, over all its shadow decisions and not only those of the range, in short words that fit the column (passed, or how many of how many agree), and the reason of each condition that is not met |
 
 Below each version follows a row per basis of its disagreeing decisions, the most frequent first, with the sentence the comparer of the pack gives for it (its code where it gives none) and the number of decisions.
 
