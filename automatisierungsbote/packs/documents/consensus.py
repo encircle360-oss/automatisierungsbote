@@ -193,6 +193,10 @@ REQUIRED_FIELDS = (
 """Values at least one reading must give."""
 LISTS = ("vat_breakdown",)
 """Core lists: confirmed like a strict value."""
+NUMBER = "document.number"
+"""The number of an invoice of a small amount (`fixed_rules.small_amount`), which need print none (§ 33 UStDV): where no
+reading gives it the document is settled without one, and one only one kind of reading gives is left out like a
+`DROPPABLE` value; a check of the draft has a person confirm a document without a number."""
 DROPPABLE = ("totals.amount_due", "payment.debited_iban")
 """Strict values nothing that is booked reads: one that only one kind of reading gives is left out of the settled
 document with the observation `unconfirmed_value_dropped` instead of holding it."""
@@ -970,9 +974,12 @@ def _from_readings(
 	if not verdict.settled:
 		return stopped(Reason(READINGS_DISAGREE, verdict.detail()))
 	merged = structure_of(_merge([read.original() for read in usable]))
-	dropped = [path for path in DROPPABLE if _weak(usable, path)]
+	unnumbered = (NUMBER,) if fixed_rules.small_amount(merged) else ()
+	dropped = [path for path in (*DROPPABLE, *unnumbered) if _weak(usable, path)]
 	rows = _rows_of_one_kind(usable, merged, reference, tolerances)
-	weak = _unconfirmed(usable, frozenset(dropped) | ({"vat_breakdown"} if rows else frozenset()))
+	weak = _unconfirmed(
+		usable, frozenset((*dropped, *unnumbered)) | ({"vat_breakdown"} if rows else frozenset())
+	)
 	if weak is not None:
 		return stopped(weak)
 	for path in dropped:

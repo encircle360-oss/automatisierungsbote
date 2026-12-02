@@ -337,15 +337,14 @@ class OtherRoutesTest(TestCase):
 				self.assertEqual((stage.facts["document_route"], stage.ask), ("file_away", False))
 
 	def test_a_document_that_is_no_invoice_but_asks_for_a_payment_is_held_for_a_person(self):
-		due = document(("0.00",), document__type="other")
-		due["totals"]["amount_due"] = "45.00"
-		for value in (document(document__type="other"), due):
-			with self.subTest(totals=value["totals"]):
-				stage, _ = run(value=value)
-				self.assertEqual(
-					(stage.facts["document_route"], stage.facts["hold_reason"], stage.ask),
-					("hold", chain.PAYMENT_ASKED, False),
-				)
+		stage, _ = run(value=document(document__type="other"))
+		self.assertEqual(
+			(stage.facts["document_route"], stage.facts["hold_reason"], stage.ask),
+			("hold", chain.PAYMENT_ASKED, False),
+		)
+		self.assertTrue(chain._asks_payment({"totals": {"total_gross": "0.00", "amount_due": "45.00"}}))
+		self.assertTrue(chain._asks_payment({"totals": {"total_gross": "-12.00"}}))
+		self.assertFalse(chain._asks_payment({"totals": {"total_gross": "0.00", "amount_due": "x"}}))
 		for kind in ("proforma", "order_confirmation", "reminder"):
 			with self.subTest(kind=kind):
 				stage, _ = run(value=document(document__type=kind))

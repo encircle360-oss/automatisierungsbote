@@ -19,7 +19,7 @@ from decimal import Decimal
 from automatisierungsbote.core.display import Sentence
 from automatisierungsbote.core.registry import Check
 from automatisierungsbote.core.results import CheckResult, Reason
-from automatisierungsbote.packs.documents import consensus, plans
+from automatisierungsbote.packs.documents import consensus, fixed_rules, plans
 
 ADDRESSEE = "documents.addressee_is_company"
 SUPPLIER = "documents.supplier_matched"
@@ -36,6 +36,8 @@ REVERSE_CHARGE = "documents.reverse_charge_posts"
 RATES = "documents.tax_rates_known"
 TARGET = "documents.attach_target_known"
 VAT_PRINTED = "documents.vat_printed"
+RECIPIENT_PRINTED = "documents.recipient_printed"
+NUMBER_PRINTED = "documents.number_printed"
 
 TITLES = {
 	ADDRESSEE: "The document is addressed to the company",
@@ -53,11 +55,18 @@ TITLES = {
 	RATES: "The German tax rate of every line is known",
 	TARGET: "The invoice the document belongs to is known",
 	VAT_PRINTED: "The document prints its VAT or why it charges none",
+	RECIPIENT_PRINTED: "The document names the company as its recipient",
+	NUMBER_PRINTED: "The document prints its number",
 }
 """The English titles of the checks, which the user interface translates."""
 
 SENTENCES = {
 	"addressee_is_company": "The document is addressed to the company.",
+	"recipient_not_printed_small_amount": "The document is an invoice of a small amount and names no recipient, which it need not; it is booked for the company whose documents it lies among.",
+	"recipient_printed": "The document names the company as its recipient.",
+	"no_recipient_printed": "The document names no recipient. Confirm that it belongs to the company.",
+	"number_printed": "The document prints its number.",
+	"no_number_printed": "The document prints no number, which an invoice of a small amount need not; the invoice has no bill number. Confirm that it is not booked already.",
 	"addressee_not_company": "The document is addressed to {detail}, not to the company. Check the addressee on the document.",
 	"supplier_matched": "The supplier is {detail}.",
 	"supplier_not_found": "No enabled supplier has the VAT ID, the account number or the name of the seller. Make the supplier, then evaluate the document again; the values to enter are in the proposal.",
@@ -116,10 +125,39 @@ def _result(name: str, ok: bool, passed: str, failed: str, detail: object = "") 
 
 
 def addressee_is_company(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes where the addressee is the company, and for an invoice of a small amount that names no recipient
+	(`fixed_rules.unnamed_small_amount`), which `recipient_printed` has a person confirm."""
 	kind = facts.get("addressee_kind")
+	if kind != "company" and _unnamed(facts):
+		return _result(ADDRESSEE, True, "recipient_not_printed_small_amount", "")
 	return _result(
 		ADDRESSEE, kind == "company", "addressee_is_company", "addressee_not_company", kind or "no one"
 	)
+
+
+def _document(facts: Mapping[str, object]) -> Mapping[str, object] | None:
+	document = _record(facts).get("document")
+	return document if isinstance(document, Mapping) else None
+
+
+def _unnamed(facts: Mapping[str, object]) -> bool:
+	document = _document(facts)
+	return document is not None and fixed_rules.unnamed_small_amount(document, fixed_rules.NOT_PRINTED)
+
+
+def recipient_printed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""A document drafted without naming its recipient, an invoice of a small amount, needs a person who confirms it
+	belongs to the company; a document without a record fails too."""
+	ok = facts.get("addressee_kind") == "company" and _document(facts) is not None
+	return _result(RECIPIENT_PRINTED, ok, "recipient_printed", "no_recipient_printed")
+
+
+def number_printed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""A document drafted without a number, an invoice of a small amount, needs a person who confirms it is not booked
+	already; a document without a record fails too."""
+	document = _document(facts)
+	number = fixed_rules.text(fixed_rules.section(document, "document"), "number") if document else ""
+	return _result(NUMBER_PRINTED, bool(number), "number_printed", "no_number_printed")
 
 
 def supplier_matched(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
@@ -350,6 +388,8 @@ CHECKS: tuple[tuple[str, Evaluate, tuple[str, ...], bool], ...] = (
 	(RATES, tax_rates_known, (plans.DRAFT_INVOICE,), True),
 	(AUTOMATIC, automatic_allowed, (plans.DRAFT_INVOICE,), True),
 	(VAT_PRINTED, vat_printed, (plans.DRAFT_INVOICE,), True),
+	(RECIPIENT_PRINTED, recipient_printed, (plans.DRAFT_INVOICE,), True),
+	(NUMBER_PRINTED, number_printed, (plans.DRAFT_INVOICE,), True),
 	(TARGET, attach_target_known, (plans.ATTACH_TO_INVOICE,), False),
 )
 """Every check: its name, its function, the actions it applies to and whether it only bars automation."""

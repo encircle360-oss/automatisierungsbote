@@ -64,6 +64,7 @@ DOCUMENT_ROWS = (
 	("Why the document is held for a person", "hold_reason"),
 )
 HOLD_DETAIL = "{reason}: {detail}"
+PAYMENT_ASKED_TEXT = "No invoice, but it asks for a payment: book it by hand"
 READING_REASONS = consensus_facts.REASON_TITLES
 """The words of a hold for a reason of the readings, which the record of the document details."""
 QUEUE_ROW = "Entry of the upload queue"
@@ -133,6 +134,7 @@ TEXTS = (
 	DOCUMENT,
 	*(label for label, _key in DOCUMENT_ROWS),
 	HOLD_DETAIL,
+	PAYMENT_ASKED_TEXT,
 	*READING_REASONS.values(),
 	QUEUE_ROW,
 	COMPANY_ROW,
@@ -418,6 +420,8 @@ def hold_reason(found: Mapping[str, object]) -> object | None:
 	"""Why the document is held, as a person reads it: a reason of the readings in words, with the field or the check
 	the record of the document names; any other reason as its code; None where none is given."""
 	code = _text(found.get("hold_reason"))
+	if code == chain.PAYMENT_ASKED:
+		return Term(PAYMENT_ASKED_TEXT)
 	if code is None or code not in READING_REASONS:
 		return code
 	reason = Term(READING_REASONS[code])

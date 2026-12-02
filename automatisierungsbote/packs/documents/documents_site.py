@@ -146,7 +146,8 @@ def company_lines(company: str, limit: int) -> tuple[HistoryLine, ...]:
 
 def seen_documents(company: str) -> tuple[SeenDocument, ...]:
 	"""The purchase invoices of the company that are not cancelled, as documents seen, oldest first: those a document
-	of the same seller and number is attached to instead of being booked again."""
+	of the same seller and number, or a small amount without a number of the same seller, date and gross total, is
+	attached to instead of being booked again."""
 	import frappe
 
 	records = {record.name: record for record in supplier_records()}
@@ -154,8 +155,8 @@ def seen_documents(company: str) -> tuple[SeenDocument, ...]:
 		seen_document(row, records.get(row.supplier))
 		for row in frappe.get_all(
 			PURCHASE_INVOICE,
-			filters={"company": company, "docstatus": ["<", 2], "bill_no": ["is", "set"]},
-			fields=["name", "supplier", "bill_no", "is_return"],
+			filters={"company": company, "docstatus": ["<", 2]},
+			fields=["name", "supplier", "bill_no", "is_return", "bill_date", "posting_date", "grand_total"],
 			order_by="creation, name",
 		)
 	)

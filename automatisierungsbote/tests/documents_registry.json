@@ -459,6 +459,23 @@
 		},
 		{
 			"kind": "check",
+			"name": "documents.number_printed",
+			"pack": "documents",
+			"declaration": {
+				"type": "Check",
+				"name": "documents.number_printed",
+				"evaluate": "number_printed",
+				"actions": [
+					"documents.draft_invoice"
+				],
+				"title": "The document prints its number",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
 			"name": "documents.period_open",
 			"pack": "documents",
 			"declaration": {
@@ -471,6 +488,23 @@
 				"title": "The period is not closed",
 				"explain": "explain",
 				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "documents.recipient_printed",
+			"pack": "documents",
+			"declaration": {
+				"type": "Check",
+				"name": "documents.recipient_printed",
+				"evaluate": "recipient_printed",
+				"actions": [
+					"documents.draft_invoice"
+				],
+				"title": "The document names the company as its recipient",
+				"explain": "explain",
+				"confirmation_only": true,
 				"remedy": null
 			}
 		},

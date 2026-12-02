@@ -311,7 +311,8 @@ def seen_document(
 	row: Mapping[str, object], supplier_record: supplier.SupplierRecord | None
 ) -> duplicates.SeenDocument:
 	"""A purchase invoice that exists, as a document seen: its name, the keys of its seller (the supplier, its VAT ID
-	and its name), its number as the supplier printed it and whether it is a return."""
+	and its name), its number as the supplier printed it, whether it is a return, its date (the supplier's, else the
+	posting date) and its grand total."""
 	named = {
 		"seller": {
 			"vat_id": supplier_record.vat_id if supplier_record else "",
@@ -323,4 +324,8 @@ def seen_document(
 		duplicates.seller_keys(named, str(row["supplier"])),
 		str(row.get("bill_no") or ""),
 		"credit_note" if row.get("is_return") else "invoice",
+		row.get("bill_date") or row.get("posting_date"),  # type: ignore[arg-type]
+		Decimal(str(row["grand_total"])).quantize(Decimal("0.01"))
+		if row.get("grand_total") is not None
+		else None,
 	)
