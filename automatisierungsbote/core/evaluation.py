@@ -102,7 +102,15 @@ from automatisierungsbote.core.questions import (
 	read_answer,
 )
 from automatisierungsbote.core.readings import Given, model_set_identity, settle
-from automatisierungsbote.core.registry import ContextBlock, PromptTemplate, Registry, Stage, Then, Trigger
+from automatisierungsbote.core.registry import (
+	ContextBlock,
+	PromptTemplate,
+	Reading,
+	Registry,
+	Stage,
+	Then,
+	Trigger,
+)
 from automatisierungsbote.core.results import CheckResult, Comparison, Reason
 from automatisierungsbote.core.rules import (
 	InvalidRule,
@@ -398,6 +406,7 @@ def _questions(
 	guard: Guard,
 	setups: Parsed = EMPTY,
 	registry: Registry | None = None,
+	models: int = 1,
 ) -> tuple[Question, ...] | Reason:
 	"""The question of a template on the facts of a case, one for each of its readings, or the reason it cannot be
 	asked. Every reading sends the same facts and renders its own request. A template that takes a setup is asked
@@ -420,7 +429,7 @@ def _questions(
 			setup = setups.entry(template.name).resolve(declared.values()).setup
 		except SetupError:
 			return Reason("model_setup_invalid", template.name)
-	return build_questions(template, facts, sent, parameters, guard, setup, declared)  # type: ignore[arg-type]
+	return build_questions(template, facts, sent, parameters, guard, setup, declared, models)  # type: ignore[arg-type]
 
 
 def build_questions(
@@ -431,10 +440,12 @@ def build_questions(
 	guard: Guard,
 	setup: Setup | None = None,
 	declared: Mapping[str, ContextBlock] = MappingProxyType({}),
+	models: int = 1,
 ) -> tuple[Question, ...] | Reason:
-	"""The question of a template for the facts that are sent (`sent`, after the redaction), one for each of its
-	readings, or the reason it cannot be asked. The allowed answers come from `facts`; a template that takes a
-	setup renders its request from the blocks of `setup`, and the question records the setup it is asked with."""
+	"""The question of a template for the facts that are sent (`sent`, after the redaction), one for each of the
+	readings asked of `models` models (`PromptTemplate.readings_for`), or the reason it cannot be asked. The allowed
+	answers come from `facts`; a template that takes a setup renders its request from the blocks of `setup`, and the
+	question records the setup it is asked with."""
 	answer = template.answer
 	allowed: tuple[str, ...] | None = ()
 	fields = ()
@@ -450,9 +461,14 @@ def build_questions(
 	images = images_of(template.images, sent)  # type: ignore[arg-type]
 	if images is None:
 		return Reason("model_prompt_failed", "images")
-	readings = template.effective_readings()
+	readings = asked_readings(template, sent, models, guard)
+	if not readings:
+		return Reason("model_prompt_failed", "readings")
 	questions = []
 	for reading in readings:
+		own = images_of(reading.images, sent) if callable(reading.images) else ()  # type: ignore[arg-type]
+		if own is None:
+			return Reason("model_prompt_failed", f"images.{reading.name}")
 		render = reading.render or template.render
 		if setup is not None:
 			render = partial(template.request, setup=setup, declared=declared, reading=reading)
@@ -472,11 +488,20 @@ def build_questions(
 				timeout_seconds=template.timeout_seconds,
 				tolerant=isinstance(answer, Record) and answer.tolerant,
 				evidence=answer.evidence if isinstance(answer, Choice) else None,
-				images=images if reading.images else (),
+				images=images if reading.images is True else own,
 				setup=setup.form(template.name, template.version) if setup is not None else None,
 			)
 		)
 	return tuple(questions)
+
+
+def asked_readings(
+	template: PromptTemplate, sent: Mapping[str, object], models: int, guard: Guard
+) -> tuple[Reading, ...]:
+	"""The readings of a template asked for the facts that are sent of `models` models; none where a condition of a
+	reading fails."""
+	ok, readings = _attempt(guard, "prompt", partial(template.readings_for, sent, models))
+	return readings if ok else ()  # type: ignore[return-value]
 
 
 def _same_facts(stored: str, sent: Mapping[str, object], company_facts: tuple[str, ...]) -> bool:
@@ -548,12 +573,12 @@ def _round(
 	if missing:
 		done.reason = Reason("model_facts_missing", ", ".join(missing))
 		return done
-	questions = _questions(template, facts, parameters, guard, case.setups, registry)
+	questions = _questions(template, facts, parameters, guard, case.setups, registry, len(models))
 	if isinstance(questions, Reason):
 		done.reason = questions
 		return done
 	done.first = questions[0]
-	readings = template.effective_readings()
+	readings = asked_readings(template, questions[0].facts_sent, len(models), guard)
 	several = len(models) * len(readings) > 1
 	for slot, (_name, ask) in enumerate(models, 1):
 		for reading, question in zip(readings, questions, strict=True):

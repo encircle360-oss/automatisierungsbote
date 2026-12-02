@@ -759,20 +759,28 @@ class Reading:
 	`render(facts)` receives the facts that are sent, as the render function of the template does. Readings are asked
 	independently, so that no answer enters the request of another; the engine asks each of them of every model.
 	A reading whose request carries images (`images=True`) sends the images the template declares; a text reading
-	does not. In a template that composes its request from a setup, a reading with a `render` of its own, which is
-	its request for the default setup, also has a `compose` of its own, which makes it from a `setup.Request`."""
+	does not; a reading with an images function of its own (`images=function`, called as the template's is) sends
+	those, such as the same pages rendered otherwise. In a template that composes its request from a setup, a reading
+	with a `render` of its own, which is its request for the default setup, also has a `compose` of its own, which
+	makes it from a `setup.Request`.
+
+	`when(facts, models)` says whether the reading is asked for the facts that are sent and the number of models the
+	company names; without it the reading is always asked. Which readings a question has thus depends on the case,
+	such as a document without a text layer, which has no text reading."""
 
 	name: str
 	render: Callable[[Facts], str] | None = None
-	images: bool = False
+	images: bool | Callable[[Facts], object] = False
 	compose: Callable[[Facts, Request], str] | None = None
+	when: Callable[[Facts, int], bool] | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
 		_check_optional_callable(Kind.PROMPT_TEMPLATE, self.name, "composition of a reading", self.compose)
-		if not isinstance(self.images, bool):
+		if not isinstance(self.images, bool) and not callable(self.images):
 			raise InvalidEntry(f"the reading {self.name!r} says whether its request carries the images")
 		_check_optional_callable(Kind.PROMPT_TEMPLATE, self.name, "render function of a reading", self.render)
+		_check_optional_callable(Kind.PROMPT_TEMPLATE, self.name, "condition of a reading", self.when)
 
 
 @dataclass(frozen=True)
@@ -931,6 +939,15 @@ class PromptTemplate:
 		the images of the template if it declares any."""
 		return self.readings or (Reading("text", images=self.images is not None),)
 
+	def readings_for(self, facts: Facts, models: int) -> tuple[Reading, ...]:
+		"""The readings asked for the facts that are sent when the company names `models` models: those whose
+		condition holds, in the order declared."""
+		return tuple(
+			reading
+			for reading in self.effective_readings()
+			if reading.when is None or reading.when(facts, models)
+		)
+
 	def __post_init__(self) -> None:
 		_check_name(Kind.PROMPT_TEMPLATE, self.name)
 		owner = f"the prompt template {self.name!r}"
@@ -1021,7 +1038,7 @@ class PromptTemplate:
 			raise InvalidEntry(f"the readings of {owner} are not readings")
 		if len(readings) > MAX_READINGS or len({item.name for item in readings}) != len(readings):
 			raise InvalidEntry(f"{owner} declares at most {MAX_READINGS} readings, each named once")
-		if any(item.images for item in readings) and self.images is None:
+		if any(item.images is True for item in readings) and self.images is None:
 			raise InvalidEntry(f"{owner} has a reading with images but declares no images")
 		object.__setattr__(self, "readings", readings)
 		if self.core_fields is None:

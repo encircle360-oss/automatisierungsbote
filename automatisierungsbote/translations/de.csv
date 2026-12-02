@@ -1787,6 +1787,8 @@ The document prints its VAT.,Der Beleg weist seine Umsatzsteuer aus.
 The document prints no VAT; the tax case {detail} decides the tax.,Der Beleg weist keine Umsatzsteuer aus; der Steuerfall {detail} entscheidet die Steuer.
 The document says why it charges no VAT ({detail}).,"Der Beleg sagt, warum er keine Umsatzsteuer berechnet ({detail})."
 "The tax ({detail}) is worked out from the gross total and the rate, which an invoice of a small amount may print alone. Check it.","Die Steuer ({detail}) ist aus der Bruttosumme und dem Steuersatz errechnet, die eine Kleinbetragsrechnung allein ausweisen darf. Prüfen Sie sie."
+How the document was read,Wie der Beleg gelesen wurde
+"From its page images alone, read twice: the file has no text layer","Allein aus seinen Seitenbildern, zweimal gelesen: Die Datei hat keine Textebene"
 The document names the company as its recipient,Der Beleg nennt das Unternehmen als Empfänger
 The document prints its number,Der Beleg weist seine Nummer aus
 "The document is an invoice of a small amount and names no recipient, which it need not; it is booked for the company whose documents it lies among.","Der Beleg ist eine Kleinbetragsrechnung und nennt keinen Empfänger, was er nicht muss; er wird für das Unternehmen gebucht, bei dessen Belegen er liegt."

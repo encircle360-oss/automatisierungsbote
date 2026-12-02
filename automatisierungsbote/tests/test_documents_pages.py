@@ -128,6 +128,17 @@ class TestRenderImage(TestCase):
 			self.assertEqual(pages.render(image_file((10, 10))), ((), 0, pages.TOO_LARGE))
 
 
+class TestOtherSize(TestCase):
+	def test_a_page_may_be_rendered_at_another_long_edge(self):
+		self.assertLess(pages.AGAIN_LONG_EDGE, pages.LONG_EDGE)
+		document = files.pdf(["Rechnung"])
+		again = pages.render(document, pages.AGAIN_LONG_EDGE)
+		self.assertEqual(max(decoded(again.images[0]).size), pages.AGAIN_LONG_EDGE)
+		self.assertEqual(max(decoded(pages.render(document).images[0]).size), pages.LONG_EDGE)
+		self.assertNotEqual(again.images, pages.render(document).images)
+		self.assertEqual(max(decoded(pages.render(image_file((3000, 1000)), 1600).images[0]).size), 1600)
+
+
 class TestDeclaration(TestCase):
 	def test_the_renderer_is_declared_with_the_exact_version_the_tests_use(self):
 		root = Path(__file__).resolve().parents[2]

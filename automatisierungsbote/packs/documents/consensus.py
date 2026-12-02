@@ -17,7 +17,9 @@ What the consensus adds is what a booking needs and a single question does not k
   is used without them. A reading of a document that prints no VAT gives the totals it does not print: the net total
   is the gross total and the VAT total 0, which the consensus names among its `overrides` (`no_vat_printed`).
 - Rule A: at least one text reading and one reading of the page images are usable and none contradicts another in
-  `CORE_FIELDS`. A money or identity value (`STRICT_FIELDS`) that only one kind of reading gives is not confirmed,
+  `CORE_FIELDS`. A document without a text layer is read from its page images twice (`pages` and `pages_again` of
+  one model, or `pages` of each of two models): each of these readings counts as a kind of its own, so both must be
+  usable and give what one text and one pages reading must give, and the data source is `page_images`. A money or identity value (`STRICT_FIELDS`) that only one kind of reading gives is not confirmed,
   and a value a booking cannot do without (`REQUIRED_FIELDS`) that no reading gives is missing. An amount due or a
   debited account that only one kind gives is left out instead (`DROPPABLE`), and VAT rows that only one kind gives
   are taken where they reproduce the confirmed totals, each with an observation.
@@ -53,6 +55,10 @@ ANSWER_AS = "reading"
 """The name the engine gives the facts of a record answer: `reading.seller.name`, `reading.lines`."""
 TEXT, PAGES = "text", "pages"
 """The names of the two readings of the structure template; a second model's reading adds `#2`."""
+PAGES_AGAIN = "pages_again"
+"""The second reading of the page images of a document without a text layer, of one model."""
+PAIR = frozenset({TEXT, PAGES})
+"""The kinds of reading a document needs both of: a text reading and a reading of the page images."""
 
 XML_UNREADABLE = "xml_unreadable"
 BUNDLE_TOO_LARGE = "bundle_too_large"
@@ -114,6 +120,8 @@ OBSERVATIONS = (
 
 DIRECT_DEBIT = "direct_debit"
 EINVOICE, READINGS = "einvoice", "readings"
+PAGE_IMAGES = "page_images"
+"""The data source of a document without a text layer, read from its page images alone."""
 STATEMENT = "printed_statement"
 NO_VAT_PRINTED = "no_vat_printed"
 """Where a total of a document that prints no VAT comes from when it is not printed: the net total is the gross total
@@ -496,6 +504,8 @@ class _Read:
 	further: int
 	lines: list[dict[str, str]]
 	derived: dict[str, str] = field(default_factory=dict)
+	pair: frozenset[str] = PAIR
+	"""The kinds of reading the document needs, each at least once."""
 
 	@property
 	def usable(self) -> bool:
@@ -578,6 +588,21 @@ def _derived_overrides(reads: Sequence[_Read]) -> dict[str, str]:
 	}
 
 
+def _pair(reads: Sequence[_Read]) -> frozenset[str]:
+	return reads[0].pair if reads else PAIR
+
+
+def _images_alone(reads: Sequence[_Read]) -> None:
+	"""Makes each reading of a document read from its page images alone a kind of its own: no text reading, only
+	readings of the pages, and at least two of them."""
+	labels = frozenset(read.label for read in reads)
+	kinds = {read.kind for read in reads}
+	if len(labels) < 2 or not kinds <= {PAGES, PAGES_AGAIN}:
+		return
+	for read in reads:
+		read.kind, read.pair = read.label, labels
+
+
 def _by_kind(reads: Sequence[_Read]) -> list[_Read]:
 	"""Text readings before readings of the images, each in the order given: the value the settled answer takes is the
 	first one that is given."""
@@ -621,7 +646,7 @@ def _members(reads: Sequence[_Read], path: str) -> list[_Read]:
 
 def _confirmed(members: Sequence[_Read], strict: bool) -> bool:
 	if strict:
-		return {read.kind for read in members} >= {TEXT, PAGES}
+		return {read.kind for read in members} >= members[0].pair
 	return len(members) >= 2
 
 
@@ -791,7 +816,7 @@ def _settle_lines(
 	holders = [read for read in reads if read.lines]
 	if not holders:
 		return None, Reason(LINES_MISSING)
-	if {read.kind for read in holders} < {TEXT, PAGES}:
+	if not {read.kind for read in holders} >= holders[0].pair:
 		return None, Reason(LINES_NOT_CONFIRMED)
 	_charge_pass(holders, reads, seen)
 	verdict = _verdict(reads, LINE_FIELDS)
@@ -809,7 +834,8 @@ def _confirmed_accounts(reads: Sequence[_Read], seen: list[Observation]) -> list
 			key = canonical_value(Kind.IBAN, account["iban"])
 			if key:
 				known.setdefault(key, (account, set()))[1].add(read.kind)
-	kept = [account for account, kinds in known.values() if kinds >= {TEXT, PAGES}]
+	pair = _pair(reads)
+	kept = [account for account, kinds in known.values() if kinds >= pair]
 	if len(kept) < len(known):
 		seen.append(Observation(ACCOUNT_UNCONFIRMED, "payment.accounts"))
 	return kept
@@ -855,7 +881,7 @@ def _observations_against(data_read: _Read, reads: Sequence[_Read], seen: list[O
 def _page_contradicts(data: Given, reads: Sequence[_Read]) -> list[str]:
 	"""The fields of `HOLD_FIELDS` in which the page readings, agreeing with each other, contradict the e-invoice."""
 	kinds = {read.kind for read in reads}
-	if kinds < {TEXT, PAGES} or not _verdict(reads, CORE_FIELDS).settled:
+	if not kinds >= _pair(reads) or not _verdict(reads, CORE_FIELDS).settled:
 		return []
 	page = Given("page", _merge([read.given() for read in reads]))
 	verdict = settle(QuestionKind.RECORD, ANSWER_AS, [data, page], HOLD_FIELDS)
@@ -885,6 +911,7 @@ def settle_document(
 	`embedded_xml_unusable`, instead of holding the bundle; and `text_differs` names what the text layer of the PDF
 	contradicts of it (its number, its total), which holds the document with `xml_differs_from_text`."""
 	reads = [_examine(given.label, given.facts, reference, tolerances) for given in readings]
+	_images_alone(reads)
 	notes = tuple(read.note for read in reads)
 	if bundle_hold:
 		return _held(Reason(bundle_hold), notes)
@@ -967,7 +994,7 @@ def _from_readings(
 		return stopped(Reason(NO_READING))
 	if not usable:
 		return stopped(_unusable(notes))
-	missing = sorted({TEXT, PAGES} - {read.kind for read in usable})
+	missing = sorted(_pair(reads) - {read.kind for read in usable})
 	if missing:
 		return stopped(Reason(READING_KIND_MISSING, ", ".join(missing)))
 	verdict = _verdict(usable, CORE_FIELDS)
@@ -996,7 +1023,7 @@ def _from_readings(
 	extra = {
 		"readings": notes,
 		"observations": tuple(_dedupe(seen)),
-		"data_source": READINGS,
+		"data_source": PAGE_IMAGES if _pair(usable) != PAIR else READINGS,
 		"einvoice_fields": (),
 		"overrides": overrides,
 	}

@@ -26,7 +26,7 @@ from automatisierungsbote.core.display import (
 	Term,
 	VoucherView,
 )
-from automatisierungsbote.packs.documents import chain, checks, plans, record, site_values
+from automatisierungsbote.packs.documents import chain, checks, consensus, plans, record, site_values
 from automatisierungsbote.packs.documents import facts as consensus_facts
 
 INVOICE = "Purchase Invoice"
@@ -68,6 +68,8 @@ PAYMENT_ASKED_TEXT = "No invoice, but it asks for a payment: book it by hand"
 READING_REASONS = consensus_facts.REASON_TITLES
 """The words of a hold for a reason of the readings, which the record of the document details."""
 QUEUE_ROW = "Entry of the upload queue"
+READ_ROW = "How the document was read"
+IMAGES_ALONE = "From its page images alone, read twice: the file has no text layer"
 COMPANY_ROW = "Company of the document"
 CANDIDATES_ROW = "Companies the document may be addressed to"
 ROUTED = "Uploaded for {start}, addressed to {company}."
@@ -138,6 +140,8 @@ TEXTS = (
 	PAYMENT_ASKED_TEXT,
 	*READING_REASONS.values(),
 	QUEUE_ROW,
+	READ_ROW,
+	IMAGES_ALONE,
 	COMPANY_ROW,
 	CANDIDATES_ROW,
 	ROUTED,
@@ -406,13 +410,17 @@ def _kind(value: object) -> Term | None:
 	return Term(word.replace("_", " ").capitalize()) if word else None
 
 
-def _record_detail(found: Mapping[str, object], code: str) -> str:
-	"""The detail of the reason the record of the document gives, where it is the reason `code`."""
+def _stored_record(found: Mapping[str, object]) -> Mapping[str, object]:
 	try:
 		stored = json.loads(str(found.get("document_record") or "null"))
 	except ValueError:
-		return ""
-	reason = stored.get("reason") if isinstance(stored, dict) else None
+		return {}
+	return stored if isinstance(stored, dict) else {}
+
+
+def _record_detail(found: Mapping[str, object], code: str) -> str:
+	"""The detail of the reason the record of the document gives, where it is the reason `code`."""
+	reason = _stored_record(found).get("reason")
 	if not isinstance(reason, dict) or reason.get("code") != code:
 		return ""
 	return _text(reason.get("detail")) or ""
@@ -459,6 +467,8 @@ def describe_document(facts: Mapping[str, object]) -> DocumentView:
 		rows = (Row(COMPANY_ROW, kept), *rows)
 	if facts.get("routing_candidates"):
 		rows = (*rows, Row(CANDIDATES_ROW, _text(facts["routing_candidates"])))
+	if _stored_record(facts).get("data_source") == consensus.PAGE_IMAGES:
+		rows = (*rows, Row(READ_ROW, Term(IMAGES_ALONE)))
 	if facts.get("queue_entry"):
 		entry = _text(facts["queue_entry"])
 		rows = (Row(QUEUE_ROW, Reference(entry, (("Attachment Queue", "name"),))), *rows)

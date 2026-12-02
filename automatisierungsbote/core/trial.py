@@ -14,7 +14,14 @@ from functools import partial
 
 from automatisierungsbote.core.canonical import decimal_text, freeze
 from automatisierungsbote.core.context import Setup
-from automatisierungsbote.core.evaluation import Ask, Guard, _attempt, build_questions, isolated
+from automatisierungsbote.core.evaluation import (
+	Ask,
+	Guard,
+	_attempt,
+	asked_readings,
+	build_questions,
+	isolated,
+)
 from automatisierungsbote.core.questions import RawAnswer, read_answer
 from automatisierungsbote.core.readings import Given, settle
 from automatisierungsbote.core.registry import ContextBlock, PromptTemplate
@@ -145,10 +152,11 @@ def run_case(
 		guard,
 		setup,
 		declared,
+		len(models),
 	)
 	if isinstance(questions, Reason):
 		return result("", questions.code, 0)
-	readings = template.effective_readings()
+	readings = asked_readings(template, sent, len(models), guard)  # type: ignore[arg-type]
 	given: list[Given] = []
 	made = 0
 	for slot, (_model, ask) in enumerate(models, 1):

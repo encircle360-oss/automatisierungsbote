@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- A document without a text layer (a scanned or photographed PDF, or a PNG, JPEG or WEBP file) is read twice from its page images instead of being left with a person: with one model a second time at a lower resolution (`pages_again`), with two models once by each. Both readings must be usable and agree as a text and a page reading must; the record names the data source `page_images`, and the decision shows a line that the document was read from its page images alone. A reading of a template may say when it is asked (`Reading(..., when=...)`) and may render images of its own (`Reading(..., images=function)`) ([Documents pack](docs/en/documents.md#readings-and-the-consensus), [Model steps](docs/en/model-steps.md#readings-and-a-second-model)).
+
 ### Fixed
 
 - An invoice of a small amount of a domestic seller (§ 33 UStDV: an invoice or receipt in EUR up to 250) that names no recipient is no longer held for the addressee, and one without a number no longer stops the consensus: it is drafted for the company it lies with, without a bill number, and the new checks `documents.recipient_printed` (`no_recipient_printed`) and `documents.number_printed` (`no_number_printed`) make it a proposal. Without a number it is found again by seller, date and gross total ([Documents pack](docs/en/documents.md#checks)).

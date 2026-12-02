@@ -2264,7 +2264,6 @@
 					"tolerant": true
 				},
 				"required": [
-					"document_text",
 					"document_file",
 					"page_count"
 				],
@@ -2279,14 +2278,24 @@
 						"name": "text",
 						"render": "render_text",
 						"images": false,
-						"compose": "compose_text"
+						"compose": "compose_text",
+						"when": "has_text"
 					},
 					{
 						"type": "Reading",
 						"name": "pages",
 						"render": "render_pages",
 						"images": true,
-						"compose": "compose_pages"
+						"compose": "compose_pages",
+						"when": null
+					},
+					{
+						"type": "Reading",
+						"name": "pages_again",
+						"render": "render_pages_again",
+						"images": "page_images.<locals>.images",
+						"compose": "compose_pages_again",
+						"when": "read_again"
 					}
 				],
 				"core_fields": [
