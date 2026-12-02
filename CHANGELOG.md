@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- A document without a text layer (a scanned or photographed PDF, or a PNG, JPEG or WEBP file) is read twice from its page images instead of being left with a person: with one model a second time at a lower resolution (`pages_again`), with two models once by each. Both readings must be usable and agree as a text and a page reading must; the record names the data source `page_images`, and the decision shows a line that the document was read from its page images alone. A reading of a template may say when it is asked (`Reading(..., when=...)`) and may render images of its own (`Reading(..., images=function)`) ([Documents pack](docs/en/documents.md#readings-and-the-consensus), [Model steps](docs/en/model-steps.md#readings-and-a-second-model)).
+
 ### Fixed
 
 - A document of a domestic seller that prints no VAT is no longer drafted without a person: the new check `documents.vat_printed` makes it a proposal (`no_vat_printed`) unless the tax case is a reverse charge, the document says why it charges no VAT (category `exempt` or `not_subject`, or an exemption wording), or the case is `no_tax` and the supplier's latest invoices were booked without tax. The gate of the starter rule let such a document through where the supplier's earlier invoices carried domestic tax, so that VAT both readings missed would have been lost ([Documents pack](docs/en/documents.md#checks)).

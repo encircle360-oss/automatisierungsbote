@@ -1006,3 +1006,66 @@ class SmallAmountTest(TestCase):
 		for value in (above, foreign):
 			result = settle_pair(value, copy.deepcopy(value))
 			self.assertEqual(result.reason.code, c.READINGS_UNUSABLE)
+
+
+def read_twice(one=None, other=None, labels=("pages", "pages_again")):
+	"""The consensus of a document without a text layer, read twice from its page images."""
+	one = document() if one is None else one
+	other = copy.deepcopy(one) if other is None else other
+	return c.settle_document([c.given_of(labels[0], one), c.given_of(labels[1], other)], REFERENCE)
+
+
+class ImagesAloneTest(TestCase):
+	def test_two_page_readings_that_agree_settle_the_document_read_from_the_images_alone(self):
+		for labels in (("pages", "pages_again"), ("pages#1", "pages#2")):
+			with self.subTest(labels=labels):
+				result = read_twice(labels=labels)
+				self.assertEqual(result.state, State.SETTLED, result.reason)
+				self.assertEqual(result.data_source, c.PAGE_IMAGES)
+				self.assertEqual(c.kind_of("pages_again"), c.PAGES_AGAIN)
+
+	def test_a_document_with_a_text_reading_is_read_as_before(self):
+		self.assertEqual(settle_pair().data_source, c.READINGS)
+
+	def test_one_page_reading_alone_is_no_consensus(self):
+		result = c.settle_document([c.given_of("pages", document())], REFERENCE)
+		self.assertEqual(result.reason, Reason(c.READING_KIND_MISSING, "text"))
+
+	def test_a_strict_value_only_one_page_reading_gives_is_not_confirmed(self):
+		other = document(document__number="")
+		result = read_twice(document(), other)
+		self.assertEqual(result.reason, Reason(c.CORE_FIELD_WEAK, "document.number"))
+
+	def test_page_readings_that_contradict_each_other_hold_the_document(self):
+		result = read_twice(document(), document(document__number="RE-2026-0043"))
+		self.assertEqual(result.reason, Reason(c.READINGS_DISAGREE, "pages vs pages_again: document.number"))
+
+	def test_a_page_reading_that_fails_its_checks_leaves_the_other_alone(self):
+		wrong = document()
+		wrong["totals"]["total_gross"] = "121.00"
+		result = read_twice(document(), wrong)
+		self.assertEqual(result.reason, Reason(c.READING_KIND_MISSING, "pages_again"))
+		result = read_twice(wrong, document(), labels=("pages#1", "pages#2"))
+		self.assertEqual(result.reason, Reason(c.READING_KIND_MISSING, "pages#1"))
+
+	def test_what_one_page_reading_alone_gives_follows_the_rules_of_two_kinds(self):
+		result = read_twice(document(totals__amount_due="119.00"), document())
+		self.assertEqual(result.state, State.SETTLED, result.reason)
+		self.assertIn(c.Observation(c.VALUE_DROPPED, "totals.amount_due"), result.observations)
+		other = document()
+		other["vat_breakdown"] = []
+		result = read_twice(document(), other)
+		self.assertIn(c.Observation(c.ROWS_FROM_ONE_KIND, "vat_breakdown"), result.observations)
+		result = read_twice(receipt(), receipt())
+		self.assertEqual(result.overrides["totals.total_net"], c.NO_VAT_PRINTED)
+
+	def test_lines_and_accounts_need_both_page_readings(self):
+		bare = document()
+		bare["lines"] = []
+		result = read_twice(document(), bare)
+		self.assertEqual(result.reason, Reason(c.LINES_NOT_CONFIRMED))
+		one = document()
+		one["payment"]["accounts"] = [{"iban": "DE02120300000000202051", "role": "payee"}]
+		result = read_twice(one, document())
+		self.assertEqual(result.structure["payment"]["accounts"], [])
+		self.assertIn(c.Observation(c.ACCOUNT_UNCONFIRMED, "payment.accounts"), result.observations)

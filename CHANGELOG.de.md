@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 9e235a0cfe01cb7524e85f718b7047edf8aebe8a14352141011646ea6900997c -->
+<!-- translated from CHANGELOG.md sha256 7a90a5af0ee1ba70d8abbfb53578cfd6aba2481136abf6c6efdaf4fe032e87b8 -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
@@ -8,6 +8,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Ein Beleg ohne Textebene (ein gescanntes oder fotografiertes PDF oder eine PNG-, JPEG- oder WEBP-Datei) wird zweimal aus seinen Seitenbildern gelesen, statt bei einer Person zu bleiben: mit einem Modell ein zweites Mal in geringerer Auflösung (`pages_again`), mit zwei Modellen von jedem einmal. Beide Lesungen müssen verwendbar sein und übereinstimmen, wie es eine Text- und eine Seitenlesung müssen; der Datensatz nennt die Datenquelle `page_images`, und die Entscheidung zeigt in einer Zeile, dass der Beleg allein aus seinen Seitenbildern gelesen wurde. Eine Lesung einer Vorlage kann sagen, wann sie gefragt wird (`Reading(..., when=...)`), und eigene Bilder rendern (`Reading(..., images=Funktion)`) ([Belege-Paket](docs/de/documents.md#lesungen-und-konsens), [Modellschritte](docs/de/model-steps.md#lesungen-und-ein-zweites-modell)).
 
 ### Behoben
 

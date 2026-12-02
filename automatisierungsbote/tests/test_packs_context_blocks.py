@@ -278,10 +278,17 @@ class OneTemplateTest(TestCase):
 		named = {name for item in (st.STRUCTURE_TEXT, PAGES, template) for name in item.blocks}
 		self.assertEqual(named, {block.name for block in st.CONTEXT_BLOCKS})
 
-	def test_the_setup_reaches_both_readings(self):
+	def test_the_second_reading_of_the_pages_is_the_first_with_its_note(self):
+		facts = {"page_count": 2, st.COMPANY_FACT: MASTER_BLOCK}
+		first, template = self.request(1, facts)
+		again, _ = self.request(2, facts)
+		self.assertEqual(again, template.readings[2].render(freeze(facts)))
+		self.assertEqual(again.replace(f" {st.AGAIN_NOTE}", ""), first)
+
+	def test_the_setup_reaches_every_reading(self):
 		setup = Setup(text="Amounts are in francs.", blocks=st.structure(load).blocks)
 		facts = {"document_text": TEXT, "page_count": 2}
-		for index in (0, 1):
+		for index in (0, 1, 2):
 			with self.subTest(reading=index):
 				request, _ = self.request(index, facts, setup)
 				self.assertIn("Additional guidance of the operator:\nAmounts are in francs.", request)

@@ -321,6 +321,76 @@ class ImagesTest(TestCase):
 		self.assertEqual(decision.reasons[-1], Reason("model_prompt_failed", "images"))
 
 
+def named(facts, models):
+	return facts.get(PARTY) == "Example Supplies Ltd"
+
+
+def one_model(facts, models):
+	return models == 1
+
+
+class ChosenReadingsTest(TestCase):
+	def test_a_reading_whose_condition_does_not_hold_is_neither_asked_nor_recorded(self):
+		readings = (Reading("text", when=lambda facts, models: False), Reading("image", render_pages))
+		script = Script(FIRST, SUPPLIER)
+		decision = asking(classification(readings=readings), STEP, script)
+		self.assertEqual([item.prompt for item in script.questions], ["prompt of the pages"])
+		self.assertEqual([item.name for item in decision.model_call.readings], ["image"])
+		self.assertEqual(decision.facts["party_kind"], "supplier")
+
+	def test_the_condition_reads_the_facts_sent_and_the_number_of_models(self):
+		readings = (Reading("text", when=named), Reading("image", render_pages, when=one_model))
+		alone = Script(FIRST, SUPPLIER, SUPPLIER)
+		asking(classification(readings=readings), STEP, alone)
+		self.assertEqual(len(alone.questions), 2)
+		first, second = Script(FIRST, SUPPLIER), Script(SECOND, SUPPLIER)
+		decision = asking(classification(readings=readings), STEP, first, second)
+		self.assertEqual((len(first.questions), len(second.questions)), (1, 1))
+		self.assertEqual(
+			[(item.name, item.model) for item in decision.model_call.readings],
+			[("text", FIRST), ("text", SECOND)],
+		)
+
+	def test_a_template_none_of_whose_readings_holds_is_not_asked(self):
+		def broken(facts, models):
+			raise RuntimeError("Example Supplies Ltd")
+
+		for when in (lambda facts, models: False, broken):
+			with self.subTest(when=when):
+				script = Script(FIRST, SUPPLIER)
+				decision = asking(classification(readings=(Reading("text", when=when),)), STEP, script)
+				self.assertEqual(script.questions, [])
+				self.assertEqual(decision.reasons[-1], Reason("model_prompt_failed", "readings"))
+
+	def test_a_reading_with_images_of_its_own_sends_them(self):
+		def pages(facts):
+			return [Image(1, "image/png", b"page one"), Image(2, "image/png", b"page two")]
+
+		def smaller(facts):
+			return [Image(1, "image/png", b"small one")]
+
+		readings = (
+			Reading("image", render_pages, images=True),
+			Reading("again", render_pages, images=smaller),
+		)
+		script = Script(FIRST, SUPPLIER, SUPPLIER)
+		asking(classification(readings=readings, images=pages), STEP, script)
+		self.assertEqual(
+			[[image.data for image in item.images] for item in script.questions],
+			[[b"page one", b"page two"], [b"small one"]],
+		)
+
+	def test_images_of_a_reading_that_cannot_be_made_ask_nothing_and_name_the_reading(self):
+		def broken(facts):
+			raise RuntimeError("Example Supplies Ltd")
+
+		readings = (Reading("text"), Reading("again", render_pages, images=broken))
+		script = Script(FIRST, SUPPLIER, SUPPLIER)
+		decision = asking(classification(readings=readings), STEP, script)
+		self.assertEqual(script.questions, [])
+		self.assertEqual(decision.reasons[-1], Reason("model_prompt_failed", "images.again"))
+
+
 class TwoModelsTest(TestCase):
 	def test_the_second_model_is_asked_every_reading_the_first_was_asked(self):
 		first, second = Script(FIRST, SUPPLIER, SUPPLIER), Script(SECOND, SUPPLIER, SUPPLIER)
