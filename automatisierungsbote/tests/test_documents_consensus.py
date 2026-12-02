@@ -929,3 +929,80 @@ class EinvoiceTest(TestCase):
 		page = document(buyer__vat_id="DE111111111")
 		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())
 		self.assertEqual(len(result.observations), len(set(result.observations)))
+
+
+def small_receipt(gross="11.90", rows=({"rate": "19"},), line_net="11.90"):
+	"""A receipt of a domestic seller in EUR that prints its gross total and the rate of 19 % alone."""
+	value = document((line_net,), seller__country="DE")
+	value["vat_breakdown"] = [
+		{"category": "", "rate": "", "taxable_amount": "", "tax_amount": "", "exemption_reason": "", **row}
+		for row in rows
+	]
+	value["totals"] = schema.complete({})["totals"] | {"total_gross": gross}
+	return value
+
+
+class SmallAmountTest(TestCase):
+	def test_the_net_and_the_vat_are_worked_out_from_the_gross_total_and_named(self):
+		result = settle_pair(small_receipt(), small_receipt())
+		self.assertEqual(result.state, State.WITHOUT_LINES, result.reason)
+		self.assertEqual(result.reason, Reason(c.LINES_CHECKS_FAILED, "lines_differ_from_total_net"))
+		totals = result.structure["totals"]
+		self.assertEqual(
+			(totals["total_net"], totals["total_vat"], totals["total_gross"]), ("10.00", "1.90", "11.90")
+		)
+		row = result.structure["vat_breakdown"][0]
+		self.assertEqual((row["rate"], row["taxable_amount"], row["tax_amount"]), ("19", "10.00", "1.90"))
+		self.assertEqual(result.rate_lines, (c.RateLine("", "19", "10.00", "1.90"),))
+		self.assertEqual(
+			result.overrides,
+			{
+				"totals.total_net": c.FROM_GROSS,
+				"totals.total_vat": c.FROM_GROSS,
+				"vat_breakdown": c.FROM_GROSS,
+			},
+		)
+
+	def test_the_vat_is_rounded_to_the_cent_and_the_net_is_the_rest(self):
+		for gross, rate, vat, net in (
+			("10.00", "19", "1.60", "8.40"),
+			("10.00", "7", "0.65", "9.35"),
+			("250.00", "19", "39.92", "210.08"),
+			("0.99", "19", "0.16", "0.83"),
+		):
+			with self.subTest(gross=gross, rate=rate):
+				value = small_receipt(gross, ({"rate": rate},), net)
+				value["lines"][0]["vat_rate"] = rate
+				result = settle_pair(value, copy.deepcopy(value))
+				self.assertEqual(result.state, State.SETTLED, result.reason)
+				totals = result.structure["totals"]
+				self.assertEqual((totals["total_vat"], totals["total_net"]), (vat, net))
+
+	def test_a_rate_the_lines_alone_print_gets_its_row(self):
+		value = small_receipt(rows=())
+		result = settle_pair(value, copy.deepcopy(value))
+		self.assertEqual(result.structure["vat_breakdown"][0]["rate"], "19")
+		self.assertEqual(result.structure["vat_breakdown"][0]["tax_amount"], "1.90")
+
+	def test_a_credit_note_keeps_the_sign_it_prints(self):
+		value = small_receipt("-11.90", line_net="-11.90")
+		value["document"]["type"] = "credit_note"
+		result = settle_pair(value, copy.deepcopy(value))
+		totals = result.structure["totals"]
+		self.assertEqual((totals["total_net"], totals["total_vat"]), ("-10.00", "-1.90"))
+
+	def test_readings_that_differ_in_the_rate_or_the_gross_total_disagree(self):
+		other = small_receipt(rows=({"rate": "7"},))
+		other["lines"][0]["vat_rate"] = "7"
+		self.assertEqual(settle_pair(small_receipt(), other).reason.code, c.READINGS_DISAGREE)
+		self.assertEqual(
+			settle_pair(small_receipt(), small_receipt("11.80")).reason.code, c.READINGS_DISAGREE
+		)
+
+	def test_above_the_limit_or_of_a_foreign_seller_nothing_changes(self):
+		above = small_receipt("250.01", line_net="250.01")
+		foreign = small_receipt()
+		foreign["seller"]["country"] = "AT"
+		for value in (above, foreign):
+			result = settle_pair(value, copy.deepcopy(value))
+			self.assertEqual(result.reason.code, c.READINGS_UNUSABLE)

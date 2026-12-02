@@ -118,7 +118,11 @@ STATEMENT = "printed_statement"
 NO_VAT_PRINTED = "no_vat_printed"
 """Where a total of a document that prints no VAT comes from when it is not printed: the net total is the gross total
 and the VAT total is 0."""
-DERIVED_TOTALS = ("totals.total_net", "totals.total_vat")
+FROM_GROSS = "worked_out_from_gross"
+"""Where the totals and the VAT row of an invoice of a small amount come from that prints its gross total and its rate
+alone (§ 33 UStDV): the VAT is the gross total less the gross total divided by one plus the rate, to the cent, and the
+net total is the rest."""
+DERIVED = ("totals.total_net", "totals.total_vat", "vat_breakdown")
 
 CORE_FIELDS = (
 	"document.type",
@@ -487,7 +491,7 @@ class _Read:
 	note: ReadingNote
 	further: int
 	lines: list[dict[str, str]]
-	derived: tuple[str, ...] = ()
+	derived: dict[str, str] = field(default_factory=dict)
 
 	@property
 	def usable(self) -> bool:
@@ -524,30 +528,48 @@ def _examine(label: str, given: Mapping[str, object], reference: date, tolerance
 		usable, dropped, lines = True, True, []
 	codes = checked.blocking if not usable else ()
 	note = ReadingNote(label, usable, codes, dropped)
-	derived = _derive_totals(structure) if usable else ()
+	derived = _derive_totals(structure) if usable else {}
 	return _Read(
 		label, kind_of(label), structure, canonical(structure), note, _further(structure), lines, derived
 	)
 
 
-def _derive_totals(structure: dict[str, object]) -> tuple[str, ...]:
-	"""Fills the net total and the VAT total of a usable reading of a document that prints no VAT where the reading
-	does not print them, from its gross total; returns the paths it filled."""
+def _derive_totals(structure: dict[str, object]) -> dict[str, str]:
+	"""Fills what a usable reading does not print of its totals where the document allows it: the net total and the
+	VAT total of a document that prints no VAT (`NO_VAT_PRINTED`), and the net total, the VAT total and the VAT row of
+	an invoice of a small amount (`FROM_GROSS`); returns the paths it filled with where they come from."""
+	rate = reading_checks.small_amount_rate(structure)
+	if rate is not None:
+		return _from_gross(structure, rate)
 	if not reading_checks.prints_no_vat(structure):
-		return ()
+		return {}
 	totals = structure["totals"]
 	given = {"total_net": totals["total_gross"], "total_vat": "0.00"}  # type: ignore[index]
 	filled = [name for name in given if not totals[name].strip()]  # type: ignore[index]
 	for name in filled:
 		totals[name] = given[name]  # type: ignore[index]
-	return tuple(f"totals.{name}" for name in filled)
+	return {f"totals.{name}": NO_VAT_PRINTED for name in filled}
+
+
+def _from_gross(structure: dict[str, object], rate: Decimal) -> dict[str, str]:
+	totals, rows = structure["totals"], structure["vat_breakdown"]
+	gross = Decimal(totals["total_gross"].strip())  # type: ignore[index]
+	vat = (gross - gross / (1 + rate / 100)).quantize(CENT, rounding=ROUND_HALF_UP)
+	net = (gross - vat).quantize(CENT)
+	totals.update(total_net=format(net, "f"), total_vat=format(vat, "f"))  # type: ignore[attr-defined]
+	if not rows:
+		rows.append(
+			schema.complete({"vat_breakdown": [{"rate": format(rate.normalize(), "f")}]})["vat_breakdown"][0]
+		)  # type: ignore[attr-defined,index]
+	rows[0].update(taxable_amount=format(net, "f"), tax_amount=format(vat, "f"))  # type: ignore[index]
+	return dict.fromkeys(DERIVED, FROM_GROSS)
 
 
 def _derived_overrides(reads: Sequence[_Read]) -> dict[str, str]:
-	"""The totals no reading printed and every reading derived (`_derive_totals`)."""
+	"""What no reading printed and every reading derived (`_derive_totals`), with where it comes from."""
 	return {
-		path: NO_VAT_PRINTED
-		for path in DERIVED_TOTALS
+		path: reads[0].derived[path]
+		for path in DERIVED
 		if reads and all(path in read.derived for read in reads)
 	}
 
@@ -911,7 +933,9 @@ def _from_einvoice(
 		"observations": tuple(_dedupe(seen)),
 		"data_source": EINVOICE,
 		"einvoice_fields": tuple(
-			path for path in _filled(data_read.structure) if path not in data_read.derived
+			path
+			for path in _filled(data_read.structure)
+			if path not in data_read.derived and path.rsplit(".", 1)[0] not in data_read.derived
 		),
 		"overrides": overrides,
 	}

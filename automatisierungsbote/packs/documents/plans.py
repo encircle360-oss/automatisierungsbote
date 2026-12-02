@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from automatisierungsbote.packs.documents import credit_notes, record, site_values
+from automatisierungsbote.packs.documents import consensus, credit_notes, record, site_values
 from automatisierungsbote.packs.documents.history import NO_TAX
 from automatisierungsbote.packs.documents.line_accounts import RATE_LINE_NAME
 
@@ -245,6 +245,8 @@ class Taxes:
 	"""The item tax template of each item, in their order, where the rate of an item is not the one it prints."""
 	sources: list[dict[str, str]] = field(default_factory=list)
 	"""The German rate of each line of a reverse charge and where it comes from."""
+	from_gross: bool = False
+	"""Whether the tax is the one worked out from the gross total of an invoice of a small amount, which prints none."""
 
 
 def _net_of_rate(items: Sequence[Mapping[str, Any]], rate: Decimal) -> Decimal | None:
@@ -268,6 +270,7 @@ def taxes(
 	items: Sequence[Mapping[str, Any]],
 	sign: int,
 	allowance: bool,
+	from_gross: bool = False,
 ) -> Taxes:
 	"""The tax rows of the invoice and what goes with them.
 
@@ -283,7 +286,11 @@ def taxes(
 
 	Where no template was identified for the tax case, or none has a row or an item tax template for a rate, there is no
 	row, the tax is not known, and the invoice is not made: a draft whose tax is nil because something was not found
-	would be a wrong booking."""
+	would be a wrong booking.
+
+	The tax of an invoice of a small amount, which the consensus worked out from the gross total (`from_gross`), is taken
+	as it is (`Actual`) where the rates lie on the rows, because ERPNext working it out from the net total may come to a
+	cent more or less; a person confirms it either way."""
 	case = facts.get("tax_case")
 	if not case or case == "no_tax":
 		return Taxes([], Decimal(0))
@@ -294,7 +301,7 @@ def taxes(
 	by_item = mapped if isinstance(mapped, dict) else None
 	if case in REVERSE_CHARGE:
 		return _reverse_charge(rows, by_item, items, _json(facts, "tax_line_rates"))
-	return _domestic(rows, by_item, structure, items, sign, allowance)
+	return _domestic(rows, by_item, structure, items, sign, allowance, from_gross)
 
 
 def _german_rates(items: Sequence[Mapping[str, Any]], given: object) -> list[dict[str, str]]:
@@ -352,8 +359,9 @@ def _domestic(
 	items: Sequence[Mapping[str, Any]],
 	sign: int,
 	allowance: bool,
+	from_gross: bool,
 ) -> Taxes:
-	found = Taxes([], Decimal(0))
+	found = Taxes([], Decimal(0), from_gross=from_gross)
 	adds = [row for row in rows if row["add_deduct"] == "Add"]
 	taxed = [
 		entry
@@ -377,8 +385,12 @@ def _domestic(
 		found.vat = (found.vat or Decimal(0)) + printed
 		if by_item is not None:
 			found.item_templates[key] = by_item[key]
-		elif len(taxed) == 1:
+		elif len(taxed) == 1 and not from_gross:
 			found.rows.append(_row(template_row, charge_type="On Net Total", rate=template_row["rate"]))
+		elif from_gross:
+			found.rows.append(
+				_row(template_row, charge_type="Actual", tax_amount=money(printed), for_rate=key)
+			)
 		else:
 			found.as_printed = True
 			found.rows.append(
@@ -596,7 +608,9 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		_decimal(totals.get("charges")) or Decimal(0),
 	)
 	from_rates = bool(found.get("rate_lines")) and found.get("state") == "settled_without_lines"
-	tax = taxes(facts, parameters, structure, items, sign, bool(allowances))
+	overrides = found.get("overrides")
+	from_gross = isinstance(overrides, dict) and overrides.get("totals.total_vat") == consensus.FROM_GROSS
+	tax = taxes(facts, parameters, structure, items, sign, bool(allowances), from_gross)
 	missing = any(item["amount"] is None for item in items)
 	per_rate = (
 		_per_rate(facts, structure, items, lines, sign, uom)
@@ -605,7 +619,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 	)
 	if per_rate is not None:
 		items, taken, missing = per_rate, [], False
-		tax = taxes(facts, parameters, structure, items, sign, bool(allowances))
+		tax = taxes(facts, parameters, structure, items, sign, bool(allowances), from_gross)
 	if not items:
 		blockers.append(NO_LINES)
 	if any(not item["expense_account"] for item in items):
@@ -652,6 +666,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		"expected": None,
 		"tax_as_printed": tax.as_printed,
 		"tax_included": included,
+		"tax_from_gross": tax.from_gross,
 		"rate_sources": tax.sources or taken,
 		"remarks": str(payment.get("terms_text") or ""),
 		"note": NOT_TAKEN_OVER if taken_per_rate else None,

@@ -1780,3 +1780,10 @@ The German rate of a reverse charge is proposed and not known from the supplier'
 "The tax of each rate ({detail}) is taken as the document prints it, because one tax template cannot rate the lines differently. Check it.","Die Steuer jedes Satzes ({detail}) wird so übernommen, wie der Beleg sie druckt, weil eine Steuervorlage die Zeilen nicht unterschiedlich besteuern kann. Prüfen Sie sie."
 a discount of the whole document over several tax rates is not taken over,ein Nachlass auf den ganzen Beleg über mehrere Steuersätze wird nicht übernommen
 Domestic reverse charge (§ 13b UStG),Inländischer Reverse Charge (§ 13b UStG)
+The document prints its VAT or why it charges none,"Der Beleg weist seine Umsatzsteuer aus oder sagt, warum er keine berechnet"
+The document prints its VAT.,Der Beleg weist seine Umsatzsteuer aus.
+"The document prints no VAT and does not say why; the tax case is {detail}. Confirm that the seller charges no VAT, or enter the VAT the document shows.","Der Beleg weist keine Umsatzsteuer aus und sagt nicht, warum; der Steuerfall ist {detail}. Bestätigen Sie, dass der Verkäufer keine Umsatzsteuer berechnet, oder tragen Sie die Umsatzsteuer ein, die der Beleg zeigt."
+"The document prints no VAT, and the supplier's latest invoices were booked without tax.","Der Beleg weist keine Umsatzsteuer aus, und die letzten Rechnungen des Lieferanten wurden ohne Steuer gebucht."
+The document prints no VAT; the tax case {detail} decides the tax.,Der Beleg weist keine Umsatzsteuer aus; der Steuerfall {detail} entscheidet die Steuer.
+The document says why it charges no VAT ({detail}).,"Der Beleg sagt, warum er keine Umsatzsteuer berechnet ({detail})."
+"The tax ({detail}) is worked out from the gross total and the rate, which an invoice of a small amount may print alone. Check it.","Die Steuer ({detail}) ist aus der Bruttosumme und dem Steuersatz errechnet, die eine Kleinbetragsrechnung allein ausweisen darf. Prüfen Sie sie."
