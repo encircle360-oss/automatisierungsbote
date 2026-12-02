@@ -290,6 +290,7 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 
 	def test_a_company_that_carries_its_rates_in_item_tax_templates_is_read_as_one(self):
 		item_templates = localised_company()
+		tax_template()
 		reads = chain_site.SiteReads()
 		templates = {template.name: template for template in reads.tax_templates(COMPANY)}
 		self.assertEqual(
