@@ -37,6 +37,7 @@ from automatisierungsbote.core.display import (
 	render,
 	text,
 )
+from automatisierungsbote.core.evaluation import FAILED_STEPS
 from automatisierungsbote.core.registry import Kind, Registry, RegistryError, Trigger
 from automatisierungsbote.records.decisions import draft_of, read_confirmation
 from automatisierungsbote.records.values import StoredValueError, restore
@@ -105,6 +106,16 @@ CORE_REASONS: Mapping[str, str] = {
 	"draft_cancelled": "The draft was cancelled after it was submitted, which counts as a rejection.",
 }
 """The sentence of each reason code the core and the app give, with the detail of the reason as `{detail}`."""
+STEP_DENIED = (
+	"The follow-up question of the model step was not asked: the acting user of the company may not read what it "
+	"needs ({detail}). Look at the roles and the User Permissions of the acting user: it reads the accounts of the "
+	"company, so it needs a role such as Accounts User and, where User Permissions restrict it to other companies, a "
+	"User Permission for this company too."
+)
+STEP_ERROR = "The follow-up question of the model step was not asked: preparing it failed ({detail})."
+"""The sentence of a reason whose detail names a step that raised (`core.evaluation.FAILED_STEPS`), with the class of
+the error as `{detail}`: for a permission error, where to look."""
+PERMISSION_ERROR = "PermissionError"
 CHECKS_FAILED = "The checks {detail} did not pass, so a person decides."
 CANDIDATE_HEADLINE = "A rule could apply, but facts it reads are not known: {detail}."
 NOTHING_PROPOSED = "Nothing is proposed."
@@ -377,6 +388,10 @@ class _Decision:
 			if declined is not None:
 				return declined
 			return f"{code}: {detail}" if detail else code
+		step, _colon, error = detail.partition(": ")
+		if (code, step) in FAILED_STEPS and error:
+			sentence = STEP_DENIED if error == PERMISSION_ERROR else STEP_ERROR
+			return render(Sentence(sentence, {"detail": error}), self.formatter)
 		if code == "facts_unknown":
 			value: object = self.fact_labels(detail)
 		elif code in ("check_failed", "confirmation_needed"):
@@ -1112,6 +1127,8 @@ TEXTS = tuple(
 	dict.fromkeys(
 		(
 			*CORE_REASONS.values(),
+			STEP_DENIED,
+			STEP_ERROR,
 			CHECKS_FAILED,
 			CANDIDATE_HEADLINE,
 			NOTHING_PROPOSED,

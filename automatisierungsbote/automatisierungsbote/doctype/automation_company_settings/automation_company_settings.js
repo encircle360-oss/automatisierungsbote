@@ -53,6 +53,19 @@ function load_models(frm) {
 	});
 }
 
+// Permissions change after the settings were saved, so the form asks each time whether the acting user still reads the
+// accounts of the company, and says why not above the form.
+function show_acting_user_access(frm) {
+	if (frm.is_new() || !frm.doc.acting_user) {
+		return;
+	}
+	frappe.call({ method: `${SETTINGS}.acting_user_access`, args: { company: frm.doc.name } }).then(({ message }) => {
+		if (message) {
+			frm.dashboard.set_headline_alert(html(message), "red");
+		}
+	});
+}
+
 function setup_entries(frm) {
 	try {
 		const value = JSON.parse(frm.doc.model_setup || "{}");
@@ -379,6 +392,7 @@ frappe.ui.form.on("Automation Company Settings", {
 		}
 		offer_models(frm);
 		render_setup_area(frm);
+		show_acting_user_access(frm);
 		if (!frm.is_new() && frm.doc.company) {
 			frm.add_custom_button(__("Load Document Rules"), () => {
 				frappe.call({

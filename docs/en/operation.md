@@ -18,7 +18,7 @@ Accounts Manager, Accounts User and Auditor read rules and decisions; the System
 
 A manager makes one Automation Company Settings document per company:
 
-1. Make an acting user: a system user, enabled, with the role Automatisierungsbote and the roles the actions of the packs need to create their documents; the accounting pack needs Accounts User. It is used by the app alone; it is not the Administrator.
+1. Make an acting user: a system user, enabled, with the role Automatisierungsbote and the roles the actions of the packs need to create their documents; the accounting pack needs Accounts User. Where User Permissions restrict the user to some companies, it needs a User Permission for each company it acts for: the settings refuse a user who cannot read the accounts of the company. It is used by the app alone; it is not the Administrator.
 2. Set the acting user and the day from which documents are evaluated, and turn on Evaluate Documents.
 3. Leave Allow Automatic Execution off until rules have proven themselves in shadow. While it is off, every rule of the company goes at most as far as a proposal.
 4. Allow model steps only with a Flow Model of Frappe's Flow module. A site without the Flow module offers no model, and model steps stay off. Which model is used, and with it where the facts a template sends go, is the operator's choice. A second model, optional, makes an answer count only when both models agree; the hit-rate gate then counts per set of models ([Model steps](model-steps.md#readings-and-a-second-model)).

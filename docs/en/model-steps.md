@@ -187,7 +187,7 @@ A decision without a valid answer names the reason `model_no_answer` and one of 
 | `model_steps_not_allowed` | the settings of the company do not allow model steps |
 | `model_facts_missing` | a fact the template requires is unknown or empty; the detail names it |
 | `model_choices_unknown` | the parameter or fact of a choice is no list of allowed values |
-| `model_prompt_failed` | the redaction or the rendering of the template failed |
+| `model_prompt_failed` | the redaction or the rendering of the template failed, or the stage of a follow-up question; where the stage raised, the detail names the step and the class of the error, such as `follow_up: PermissionError`, never its message, and a permission error is shown with where to look: the roles and User Permissions of the acting user |
 | `model_setup_invalid` | the stored setup of the question cannot be read; the detail names the question |
 | `flow_missing` | the site has no Flow module |
 | `model_not_configured` | the company names no model, the Flow Model does not exist, is meant for embeddings or cannot be resolved |

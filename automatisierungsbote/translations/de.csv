@@ -190,6 +190,7 @@ The acting user {0} does not exist.,Der handelnde Benutzer {0} existiert nicht.
 The acting user {0} is disabled.,Der handelnde Benutzer {0} ist deaktiviert.
 The acting user {0} is not a system user.,Der handelnde Benutzer {0} ist kein Systembenutzer.
 The acting user {0} lacks the role Automatisierungsbote.,Dem handelnden Benutzer {0} fehlt die Rolle Automatisierungsbote.
+"The acting user {0} may not read the account {1} of the company {2}, which the engine reads for every invoice and payment it prepares. Give the user a role that reads accounts, such as Accounts User, and where User Permissions restrict the user to other companies, a User Permission for {2} or no restriction.","Der handelnde Benutzer {0} darf das Konto {1} des Unternehmens {2} nicht lesen, das die Engine für jede Rechnung und jede Zahlung liest, die sie vorbereitet. Geben Sie dem Benutzer eine Rolle, die Konten liest, etwa Accounts User, und, wo Benutzerberechtigungen ihn auf andere Unternehmen beschränken, eine Benutzerberechtigung für {2} oder keine Beschränkung."
 The action built no preview with exact values.,Die Aktion hat keine Vorschau mit exakten Werten erstellt.
 The action did not name the document it created.,Die Aktion hat das erzeugte Dokument nicht genannt.
 The company {0} does not exist.,Das Unternehmen {0} existiert nicht.
@@ -598,6 +599,8 @@ The model did not answer in time.,Das Modell hat nicht rechtzeitig geantwortet.
 "The model step gave no answer that can be used, so a person decides.","Der Modellschritt gab keine verwendbare Antwort, daher entscheidet ein Mensch."
 The model step was not asked: facts it needs are not known ({detail}).,"Der Modellschritt wurde nicht gefragt: Fakten, die er braucht, sind nicht bekannt ({detail})."
 The model step was not asked: its question could not be put.,Der Modellschritt wurde nicht gefragt: Seine Frage ließ sich nicht stellen.
+"The follow-up question of the model step was not asked: the acting user of the company may not read what it needs ({detail}). Look at the roles and the User Permissions of the acting user: it reads the accounts of the company, so it needs a role such as Accounts User and, where User Permissions restrict it to other companies, a User Permission for this company too.","Die Folgefrage des Modellschritts wurde nicht gestellt: Der handelnde Benutzer des Unternehmens darf nicht lesen, was sie braucht ({detail}). Sehen Sie sich die Rollen und die Benutzerberechtigungen des handelnden Benutzers an: Er liest die Konten des Unternehmens, braucht also eine Rolle wie Accounts User und, wo Benutzerberechtigungen ihn auf andere Unternehmen beschränken, auch eine Benutzerberechtigung für dieses Unternehmen."
+The follow-up question of the model step was not asked: preparing it failed ({detail}).,Die Folgefrage des Modellschritts wurde nicht gestellt: Ihre Vorbereitung ist fehlgeschlagen ({detail}).
 The model step was not asked: no model is set up for it.,Der Modellschritt wurde nicht gefragt: Für ihn ist kein Modell eingerichtet.
 The model step was not asked: the acting user may not use the model.,Der Modellschritt wurde nicht gefragt: Der handelnde Benutzer darf das Modell nicht verwenden.
 The model step was not asked: the model does not take images.,Der Modellschritt wurde nicht gefragt: Das Modell verarbeitet keine Bilder.
