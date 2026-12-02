@@ -911,6 +911,13 @@ class TwoModelsAssetTest(TestCase):
 		self.assertEqual(template.comparable(odd, {"line_items": "{}"}), odd)
 		self.assertEqual(template.comparable(odd, {}), odd)
 		self.assertEqual(template.comparable(odd, {"line_items": '[{"line": 1, "line_net": "5.00"}]'}), odd)
+		mixed = [
+			Given("text#1", {"assignment.lines": ["x"]}),
+			Given("text#2", {"assignment.lines": [{"line": "1", "asset": "yes"}]}),
+		]
+		self.assertEqual(
+			template.comparable(mixed, {"line_items": '[{"line": 1, "line_net": "5.00"}]'}), mixed
+		)
 
 
 def pieces():

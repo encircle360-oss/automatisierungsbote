@@ -504,6 +504,24 @@ def asked_readings(
 	return readings if ok else ()  # type: ignore[return-value]
 
 
+ASKED_AGAIN = frozenset({"answer_not_json", "answer_not_an_object", "answer_not_exact"})
+"""The problems of an answer that does not read at all, which a reading asks once more, the same request: a model
+sometimes writes one answer badly and the next well. An answer that reads and is refused, one that was cut off, a
+failure of the provider and a reading read again from an earlier call are not asked again here."""
+
+
+def comparable_readings(
+	template: PromptTemplate, given: Sequence[Given], sent: Mapping[str, object], guard: Guard
+) -> Sequence[Given]:
+	"""The readings in the form the template compares them in (`PromptTemplate.comparable`); the readings as they
+	are where it declares none or the form fails."""
+	if template.comparable is None:
+		return given
+	ok, brought = _attempt(guard, "comparable", partial(template.comparable, given, sent))
+	valid = ok and isinstance(brought, list | tuple) and len(brought) == len(given)
+	return brought if valid else given  # type: ignore[return-value]
+
+
 def _same_facts(stored: str, sent: Mapping[str, object], company_facts: tuple[str, ...]) -> bool:
 	"""Whether the facts an earlier call sent are those of this question, but for the facts of the company that asks."""
 	if not company_facts:
@@ -535,7 +553,7 @@ def _reused(
 		return None
 	if previous.setup != (canonical_json(question.setup) if question.setup is not None else ""):
 		return None
-	for record in previous.readings:
+	for record in reversed(previous.readings):
 		kept = record.answer == ModelAnswer.VALID or record.reason == "model_answer_invalid"
 		if record.name == name and record.model == model and kept:
 			return RawAnswer(record.raw_answer, record.model, record.duration_ms)
@@ -585,21 +603,47 @@ def _round(
 			label = reading.name + (f"#{slot}" if len(models) > 1 else "")
 			raw = _reused(previous, template, question, identities[slot], reading.name)
 			reused = raw is not None
-			if raw is None:
-				if ask is None:
-					done.reason = Reason("model_adapter_missing", template.name)
-					return done
-				ok, raw = _attempt(guard, "model", partial(ask, question))
-				if not ok or not isinstance(raw, RawAnswer):
+			attempt = 0
+			while True:
+				if raw is None:
+					if ask is None:
+						done.reason = Reason("model_adapter_missing", template.name)
+						return done
+					ok, raw = _attempt(guard, "model", partial(ask, question))
+					if not ok or not isinstance(raw, RawAnswer):
+						done.records.append(
+							ReadingRecord(
+								reading.name,
+								identities[slot],
+								0,
+								ModelAnswer.NO_ANSWER,
+								"",
+								"model_call_failed",
+							)
+						)
+						done.reason = Reason("model_call_failed", label if several else "")
+						return done
+				identities[slot] = raw.model
+				if raw.failure:
 					done.records.append(
 						ReadingRecord(
-							reading.name, identities[slot], 0, ModelAnswer.NO_ANSWER, "", "model_call_failed"
+							reading.name,
+							raw.model,
+							raw.duration_ms,
+							ModelAnswer.NO_ANSWER,
+							raw.text,
+							raw.failure,
+							tokens_in=raw.tokens_in,
+							tokens_out=raw.tokens_out,
+							reused=reused,
 						)
 					)
-					done.reason = Reason("model_call_failed", label if several else "")
+					done.reason = Reason(raw.failure, label if several else "")
 					return done
-			identities[slot] = raw.model
-			if raw.failure:
+				read = read_answer(question, raw.text, answer_as)
+				if read.valid or reused or attempt or read.problem not in ASKED_AGAIN:
+					break
+				attempt += 1
 				done.records.append(
 					ReadingRecord(
 						reading.name,
@@ -607,15 +651,13 @@ def _round(
 						raw.duration_ms,
 						ModelAnswer.NO_ANSWER,
 						raw.text,
-						raw.failure,
+						"model_answer_invalid",
+						read.problem,
 						tokens_in=raw.tokens_in,
 						tokens_out=raw.tokens_out,
-						reused=reused,
 					)
 				)
-				done.reason = Reason(raw.failure, label if several else "")
-				return done
-			read = read_answer(question, raw.text, answer_as)
+				raw = None
 			if not read.valid:
 				done.records.append(
 					ReadingRecord(
@@ -670,7 +712,10 @@ def _call(
 		template_version=version,
 		model=model_set_identity(identities.values()),
 		facts_sent=question.facts_sent if question else {},
-		raw_answer=done.records[0].raw_answer if done.records else "",
+		raw_answer=next(
+			(item.raw_answer for item in done.records if item.answer == ModelAnswer.VALID),
+			done.records[0].raw_answer if done.records else "",
+		),
 		answer=answer,
 		duration_ms=sum(item.duration_ms for item in done.records),
 		question=question.form() if question else {},
@@ -748,8 +793,12 @@ def _model_step(
 	if done.reason is not None:
 		return unanswered(done.reason, done)
 	settled = settle(
-		done.first.kind, step.answer_as, done.given, template.core_fields, template.ignored_fields
-	)  # type: ignore[union-attr]
+		done.first.kind,  # type: ignore[union-attr]
+		step.answer_as,
+		comparable_readings(template, done.given, done.first.facts_sent, guard),  # type: ignore[union-attr]
+		template.core_fields,
+		template.ignored_fields,
+	)
 	if not settled.settled:
 		return unanswered(Reason("readings_disagree", settled.detail()), done)
 	answer = {**settled.facts, **_derived(template, facts, settled.facts, step.answer_as, guard)}
@@ -808,7 +857,13 @@ def _follow_up(
 	)
 	second = None
 	if done.reason is None:
-		again = settle(done.first.kind, then.answer_as, done.given, follow.core_fields, follow.ignored_fields)  # type: ignore[union-attr]
+		again = settle(
+			done.first.kind,  # type: ignore[union-attr]
+			then.answer_as,
+			comparable_readings(follow, done.given, done.first.facts_sent, guard),  # type: ignore[union-attr]
+			follow.core_fields,
+			follow.ignored_fields,
+		)
 		if not again.settled:
 			done.reason = Reason("readings_disagree", f"{then.answer_as}: {again.detail()}")
 		else:

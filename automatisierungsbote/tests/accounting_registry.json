@@ -2623,6 +2623,7 @@
 				"readings": [],
 				"core_fields": null,
 				"ignored_fields": [],
+				"comparable": null,
 				"blocks": [
 					"bank_row",
 					"bank_company",
@@ -2759,6 +2760,7 @@
 				"readings": [],
 				"core_fields": null,
 				"ignored_fields": [],
+				"comparable": null,
 				"blocks": [],
 				"guidance": "",
 				"compose": null,

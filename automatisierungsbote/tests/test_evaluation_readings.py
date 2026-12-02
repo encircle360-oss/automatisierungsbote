@@ -209,15 +209,16 @@ class SeveralReadingsTest(TestCase):
 		self.assertEqual(decision.facts["doc.seller"], "Example Ltd")
 
 	def test_a_reading_that_is_no_answer_stops_the_asking_and_is_the_reason(self):
-		script = Script(FIRST, SUPPLIER, "no JSON at all", SUPPLIER)
+		script = Script(FIRST, SUPPLIER, "no JSON at all", "still no JSON", SUPPLIER)
 		decision = asking(classification(readings=(*READINGS, Reading("page"))), STEP, script)
-		self.assertEqual(len(script.questions), 2)
+		self.assertEqual(len(script.questions), 3)
 		self.assertEqual(codes(decision), ["model_no_answer", "model_answer_invalid"])
 		self.assertEqual(decision.reasons[-1].detail, "image: answer_not_json")
 		self.assertEqual(
 			[(item.name, item.answer, item.reason) for item in decision.model_call.readings],
 			[
 				("text", ModelAnswer.VALID, ""),
+				("image", ModelAnswer.NO_ANSWER, "model_answer_invalid"),
 				("image", ModelAnswer.NO_ANSWER, "model_answer_invalid"),
 			],
 		)
@@ -765,7 +766,7 @@ class ComparableTest(TestCase):
 		decision = asking(template, RECORD_STEP, script)
 		self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
 		self.assertEqual(decision.facts["doc.seller"], "EXAMPLE LTD")
-		self.assertEqual(decision.facts["doc.repaired"], ["text:comparable.seller"])
+		self.assertEqual(list(decision.facts["doc.repaired"]), ["text:comparable.seller"])
 		self.assertEqual(decision.model_call.readings[0].raw_answer, '{"seller": "Example Ltd"}')
 
 	def test_without_the_form_the_readings_disagree(self):

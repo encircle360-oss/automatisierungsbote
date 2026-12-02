@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 019de3443c5a6f63baacfc40fb5ab74cc3edac6b4ae766978e054b26bbcd3708 -->
+<!-- translated from CHANGELOG.md sha256 41291dfc7bc82884487ee24fdb178dfbb9e69c25fa78b1d1a4b390abede827d2 -->
 <!-- translated from CHANGELOG.md sha256 b9a3ee5cd9da0df24873040c9e90f4464556c24cdb7d8832ea3f2ae66e8b5270 -->
 <!-- translated from CHANGELOG.md sha256 35ac4fab2393c3cad57c4fbdd75a80675750ee417f3fab88db608a1b49602fdc -->
 # Änderungen
@@ -8,6 +8,11 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Mit einem zweiten Modell widerspricht sich die Kontofrage nicht mehr, wo die Modelle nur in der Anlage-Antwort einer Zeile abweichen, die die Anlagenregel so oder so gleich bucht (ein Wert je Stück bis 800 EUR netto): Eine Vorlage kann ihre Lesungen jetzt in die Form bringen, in der sie verglichen werden (`comparable`), und die Kontofrage vergleicht die Anlage-Antwort so, wie die Regel sie bucht, und hält die Ausbesserung `asset_same_treatment` fest ([Belege-Paket](docs/de/documents.md#die-antwort)).
+- Eine Antwort eines Modells, die sich gar nicht lesen lässt (kein JSON, kein Objekt, nicht genau), wird in derselben Auswertung noch einmal gefragt; beide Versuche werden festgehalten und in der Nutzung der Modelle gezählt, und erst eine zweite Antwort, die sich auch nicht lesen lässt, endet wie bisher ([Modellschritte](docs/de/model-steps.md)).
 
 ## [0.11.0] - 2026-12-02
 

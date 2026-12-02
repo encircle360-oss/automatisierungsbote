@@ -35,6 +35,7 @@ from enum import StrEnum
 
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.questions import Field, Many, Record
+from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import ContextBlock, Fact, Facts, PromptTemplate
 from automatisierungsbote.core.setups import Request
 from automatisierungsbote.packs.documents import facts as consensus_facts
@@ -705,6 +706,74 @@ EXPLANATIONS = ("tax_reason", "lines.*.reason")
 and in the number, account and asset answer of every line settle, and the settled answer keeps the explanations of
 the model named first."""
 
+ASSET_SAME_TREATMENT = "asset_same_treatment"
+"""The repair a reading's asset answer gets where the models differed in it and the asset rule books the line the same
+either way: the value of a piece is at most the limit of a low-value good (`fixed_rules.LOW_VALUE_LIMIT`, § 6 Abs. 2
+EStG), so "yes" and "no" are both an expense."""
+ASSET_WORDS = ("yes", "no")
+
+
+def _pieces(sent: Mapping[str, object]) -> dict[str, Mapping[str, object]]:
+	"""The lines of the question by their number, as the line a rule reads (`fixed_rules.net_per_piece`)."""
+	try:
+		listed = json.loads(str(sent.get("line_items") or "[]"))
+	except ValueError:
+		return {}
+	return {
+		str(entry.get("line")): {
+			"unit_net_price": entry.get("unit_net_price"),
+			"line_net_amount": entry.get("line_net"),
+			"quantity": entry.get("quantity"),
+			"device": "fixed" in entry,
+		}
+		for entry in (listed if isinstance(listed, list) else ())
+		if isinstance(entry, dict)
+	}
+
+
+def _rule_word(line: Mapping[str, object]) -> str | None:
+	"""The asset answer the rule books a line by where "yes" and "no" are booked alike, None where they are not."""
+	device = bool(line.get("device"))
+	treatments = {word: fixed_rules.asset_treatment(line, word, device) for word in ASSET_WORDS}
+	if treatments["yes"] != treatments["no"]:
+		return None
+	return "no" if treatments["no"] is fixed_rules.Treatment.EXPENSE else "yes"
+
+
+def comparable(given: Sequence[Given], sent: Mapping[str, object]) -> list[Given]:
+	"""The answers of the readings as the asset rule books them: where the readings differ in the asset answer of a
+	line ("yes" against "no") and the rule books the line the same either way, each reading takes the rule's answer,
+	and one that changed records the repair `asset_same_treatment` with the path of the field. Everything else is
+	left as it is, so that any other difference stays one."""
+	lines = _pieces(sent)
+	answers = [dict(item.facts) for item in given]
+	entries = [answer.get(f"{ANSWER_AS}.lines") for answer in answers]
+	if not lines or not all(isinstance(each, list | tuple) for each in entries):
+		return list(given)
+	listed = [[dict(entry) if isinstance(entry, Mapping) else entry for entry in each] for each in entries]  # type: ignore[union-attr]
+	for index in range(max(len(each) for each in listed)):
+		row = [each[index] if index < len(each) else None for each in listed]
+		if not all(isinstance(entry, dict) for entry in row):
+			continue
+		words = {str(entry.get("asset") or "").lower() for entry in row}  # type: ignore[union-attr]
+		number = {str(entry.get("line")) for entry in row}  # type: ignore[union-attr]
+		line = lines.get(next(iter(number))) if len(number) == 1 else None
+		if len(words) < 2 or not words <= set(ASSET_WORDS) or line is None:
+			continue
+		word = _rule_word(line)
+		if word is None:
+			continue
+		for answer, entry in zip(answers, row, strict=True):
+			if entry["asset"].lower() != word:  # type: ignore[index]
+				entry["asset"] = word  # type: ignore[index]
+				repaired = list(answer.get(f"{ANSWER_AS}.repaired") or ())
+				answer[f"{ANSWER_AS}.repaired"] = [*repaired, f"{ASSET_SAME_TREATMENT}.lines.{index}.asset"]
+				answer[f"{ANSWER_AS}.repairs"] = Decimal(answer.get(f"{ANSWER_AS}.repairs") or 0) + 1
+	for answer, each in zip(answers, listed, strict=True):
+		answer[f"{ANSWER_AS}.lines"] = each
+	return [Given(item.label, answer) for item, answer in zip(given, answers, strict=True)]
+
+
 TEMPLATE = PromptTemplate(
 	TEMPLATE_NAME,
 	1,
@@ -719,6 +788,7 @@ TEMPLATE = PromptTemplate(
 	max_tokens=MAX_TOKENS,
 	timeout_seconds=TIMEOUT_SECONDS,
 	ignored_fields=EXPLANATIONS,
+	comparable=comparable,
 )
 
 

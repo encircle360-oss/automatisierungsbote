@@ -20,6 +20,7 @@ from automatisierungsbote.core.evaluation import (
 	_attempt,
 	asked_readings,
 	build_questions,
+	comparable_readings,
 	isolated,
 )
 from automatisierungsbote.core.questions import RawAnswer, read_answer
@@ -172,7 +173,8 @@ def run_case(
 			if not read.valid:
 				return result("", "model_answer_invalid", made)
 			given.append(Given(label, read.facts))  # type: ignore[arg-type]
-	settled = settle(questions[0].kind, answer_as, given, template.core_fields, template.ignored_fields)
+	brought = comparable_readings(template, given, sent, guard)  # type: ignore[arg-type]
+	settled = settle(questions[0].kind, answer_as, brought, template.core_fields, template.ignored_fields)
 	if not settled.settled:
 		return result("", "readings_disagree", made)
 	new = answer_text(settled.facts, answer_as)

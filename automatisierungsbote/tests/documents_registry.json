@@ -752,6 +752,7 @@
 					"tax_reason",
 					"lines.*.reason"
 				],
+				"comparable": "comparable",
 				"blocks": [
 					"rule_sheet",
 					"document_summary",
@@ -2309,6 +2310,7 @@
 					"addressee.kind"
 				],
 				"ignored_fields": [],
+				"comparable": null,
 				"blocks": [
 					"document_text",
 					"document_pages",
