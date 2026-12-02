@@ -201,7 +201,7 @@ class DeclarationTest(TestCase):
 		self.assertTrue(all(isinstance(item, Check) and item.title for item in declared.values()))
 		self.assertEqual(
 			sorted(name for name, item in declared.items() if item.confirmation_only),
-			[checks.AUTOMATIC, checks.RATES],
+			[checks.AUTOMATIC, checks.RATES, checks.VAT_PRINTED],
 		)
 		self.assertEqual(
 			declared[checks.BUNDLE].actions, (plans.DRAFT_INVOICE, plans.ATTACH_TO_INVOICE, plans.FILE_AWAY)
@@ -339,8 +339,10 @@ class VatPrintedTest(TestCase):
 		self.assertEqual((verdict.passed, verdict.reason.code), (True, "vat_left_to_tax_case"))
 
 	def test_without_a_record_the_check_fails(self):
-		verdict = result(checks.VAT_PRINTED, {"document_record": None})
-		self.assertEqual((verdict.passed, verdict.reason.code), (False, "no_vat_printed"))
+		for stored in (None, "not json", "[]"):
+			with self.subTest(stored=stored):
+				verdict = result(checks.VAT_PRINTED, {"document_record": stored})
+				self.assertEqual((verdict.passed, verdict.reason.code), (False, "no_vat_printed"))
 
 
 class SmallAmountDraftTest(TestCase):

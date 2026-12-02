@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
-from automatisierungsbote.packs.documents import schema
+from automatisierungsbote.packs.documents import fixed_rules, schema
 from automatisierungsbote.packs.documents.schema import Kind
 
 
@@ -52,6 +52,9 @@ CORE_CHECKS = (
 """The checks whose failure makes a reading unusable."""
 TOTALS_CHECK = "net_plus_vat_eq_gross"
 """The check a reading must pass, not only not fail, to be usable: its totals must add up."""
+SMALL_AMOUNT_LIMIT = Decimal(250)
+SMALL_AMOUNT_CURRENCY = "EUR"
+"""An invoice of a small amount may print its gross total and the rate alone (§ 33 UStDV): up to 250 EUR gross."""
 INFO_CHECKS = ("line_arithmetic",)
 """The checks that only warn."""
 FAIL_CODES: dict[str, tuple[str, ...]] = {
@@ -276,6 +279,32 @@ class _Reading:
 		vat += [line["vat_rate"] for line in self.lines]
 		return all(not text.strip() or amount(text) == 0 for text in vat)
 
+	def small_amount_rate(self) -> Decimal | None:
+		"""The one rate of an invoice of a small amount of a domestic seller (§ 33 UStDV): it prints its gross total in
+		EUR, above 0 and up to 250, and one rate above 0, on at most one VAT row and on its lines, and no net total, no
+		VAT total, no base and no tax. None for any other reading."""
+		totals, document = self.data["totals"], self.data["document"]
+		if any(totals[name].strip() for name in ("total_net", "total_vat")):  # type: ignore[index]
+			return None
+		if len(self.rows) > 1 or any(
+			row[key].strip() for row in self.rows for key in ("taxable_amount", "tax_amount")
+		):
+			return None
+		gross = self.totals["total_gross"]
+		if gross is None or not 0 < gross <= SMALL_AMOUNT_LIMIT:
+			return None
+		if document["currency"].strip().upper() != SMALL_AMOUNT_CURRENCY:  # type: ignore[index]
+			return None
+		seat = fixed_rules.seat_of(self.data)
+		if seat.conflict or seat.country != fixed_rules.HOME_COUNTRY:
+			return None
+		printed = [row["rate"] for row in self.rows] + [line["vat_rate"] for line in self.lines]
+		rates = {amount(text) for text in printed if text.strip()}
+		if len(rates) != 1:
+			return None
+		(rate,) = rates
+		return rate if rate is not None and rate > 0 else None
+
 
 def _result(check: str, holds: bool | None, where: tuple[str, ...] = (), code: str = "") -> CheckResult:
 	if holds is None:
@@ -360,6 +389,8 @@ def _without_vat(reading: _Reading) -> CheckResult:
 	total is given and the net total, or else the bases of the VAT rows, is absent or the gross total. A net total that
 	differs from the gross total of such a reading leaves the VAT unread, so nothing can be compared."""
 	gross = reading.totals["total_gross"]
+	if reading.small_amount_rate() is not None:
+		return _result("net_plus_vat_eq_gross", True)
 	if gross is None or not reading.prints_no_vat():
 		return _result("net_plus_vat_eq_gross", None)
 	net = reading.totals["total_net"]
@@ -520,6 +551,12 @@ def prints_no_vat(reading: Mapping[str, object]) -> bool:
 	"""Whether a reading prints no VAT (`_Reading.prints_no_vat`); a reading that lacks parts of the structure is
 	completed first."""
 	return _Reading(schema.complete(reading), DEFAULT.earliest, DEFAULT).prints_no_vat()
+
+
+def small_amount_rate(reading: Mapping[str, object]) -> Decimal | None:
+	"""The one rate of an invoice of a small amount (`_Reading.small_amount_rate`); a reading that lacks parts of the
+	structure is completed first."""
+	return _Reading(schema.complete(reading), DEFAULT.earliest, DEFAULT).small_amount_rate()
 
 
 def check_reading(

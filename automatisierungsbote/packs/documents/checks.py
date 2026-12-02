@@ -11,6 +11,7 @@ confirms despite it: the rule is one that only proposes.
 
 The codes of the reasons are part of the public contract."""
 
+import json
 from collections.abc import Callable, Mapping
 from datetime import date
 from decimal import Decimal
@@ -18,7 +19,7 @@ from decimal import Decimal
 from automatisierungsbote.core.display import Sentence
 from automatisierungsbote.core.registry import Check
 from automatisierungsbote.core.results import CheckResult, Reason
-from automatisierungsbote.packs.documents import plans
+from automatisierungsbote.packs.documents import consensus, plans
 
 ADDRESSEE = "documents.addressee_is_company"
 SUPPLIER = "documents.supplier_matched"
@@ -34,6 +35,7 @@ AUTOMATIC = "documents.automatic_allowed"
 REVERSE_CHARGE = "documents.reverse_charge_posts"
 RATES = "documents.tax_rates_known"
 TARGET = "documents.attach_target_known"
+VAT_PRINTED = "documents.vat_printed"
 
 TITLES = {
 	ADDRESSEE: "The document is addressed to the company",
@@ -50,6 +52,7 @@ TITLES = {
 	REVERSE_CHARGE: "The reverse charge adds and deducts the tax",
 	RATES: "The German tax rate of every line is known",
 	TARGET: "The invoice the document belongs to is known",
+	VAT_PRINTED: "The document prints its VAT or why it charges none",
 }
 """The English titles of the checks, which the user interface translates."""
 
@@ -86,6 +89,12 @@ SENTENCES = {
 	"tax_rates_known": "The German tax rate of every line is known.",
 	"reverse_charge_rate_proposed": "The German rate of a reverse charge is proposed and not known from the supplier's earlier invoices: {detail}. Check it; the reduced rate of 7 % may apply.",
 	"tax_taken_as_printed": "The tax of each rate ({detail}) is taken as the document prints it, because one tax template cannot rate the lines differently. Check it.",
+	"tax_worked_out_from_gross": "The tax ({detail}) is worked out from the gross total and the rate, which an invoice of a small amount may print alone. Check it.",
+	"vat_printed": "The document prints its VAT.",
+	"vat_left_to_tax_case": "The document prints no VAT; the tax case {detail} decides the tax.",
+	"vat_exemption_printed": "The document says why it charges no VAT ({detail}).",
+	"no_tax_as_before": "The document prints no VAT, and the supplier's latest invoices were booked without tax.",
+	"no_vat_printed": "The document prints no VAT and does not say why; the tax case is {detail}. Confirm that the seller charges no VAT, or enter the VAT the document shows.",
 	"attach_target_known": "The document belongs to {detail}.",
 	"attach_target_missing": "The invoice the document belongs to is not known.",
 }
@@ -253,7 +262,59 @@ def tax_rates_known(facts: Mapping[str, object], preview: Mapping[str, object]) 
 			if isinstance(entry, Mapping)
 		]
 		return _result(RATES, False, "", "tax_taken_as_printed", ", ".join(rates))
+	if preview.get("tax_from_gross") is True:
+		rates = [
+			f"{entry.get('rate')} %"
+			for entry in preview.get("tax_by_rate") or ()
+			if isinstance(entry, Mapping)
+		]
+		return _result(RATES, False, "", "tax_worked_out_from_gross", ", ".join(rates))
 	return _result(RATES, True, "tax_rates_known", "")
+
+
+NOT_CHARGED = ("exempt", "not_subject")
+"""The VAT categories of a row that say the supply is charged no VAT."""
+
+
+def _record(facts: Mapping[str, object]) -> Mapping[str, object]:
+	try:
+		found = json.loads(str(facts.get("document_record") or "null"))
+	except ValueError:
+		return {}
+	return found if isinstance(found, dict) else {}
+
+
+def _why_not_charged(document: Mapping[str, object]) -> str:
+	"""The categories and the exemption wording by which the rows of a document say it charges no VAT."""
+	rows = document.get("vat_breakdown")
+	said = {
+		str(row.get("category")) if row.get("category") in NOT_CHARGED else "exemption wording"
+		for row in (rows if isinstance(rows, list) else ())
+		if isinstance(row, Mapping)
+		and (row.get("category") in NOT_CHARGED or str(row.get("exemption_reason") or "").strip())
+	}
+	return ", ".join(sorted(said))
+
+
+def vat_printed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""A document that prints no VAT (`no_vat_printed` in the record) is drafted without a person only where the tax
+	case is a reverse charge, the document says why it charges none (a row of the category `exempt` or `not_subject`,
+	or the wording of an exemption), or the case is no tax and the supplier's latest invoices were booked so. Otherwise
+	both readings may have missed the VAT, and the gross amount would become an expense without its input tax."""
+	found = _record(facts)
+	case = preview.get("tax_case")
+	document, overrides = found.get("document"), found.get("overrides")
+	if isinstance(document, Mapping) and isinstance(overrides, Mapping):
+		if overrides.get("totals.total_vat") != consensus.NO_VAT_PRINTED:
+			return _result(VAT_PRINTED, True, "vat_printed", "")
+		if case in plans.REVERSE_CHARGE:
+			return _result(VAT_PRINTED, True, "vat_left_to_tax_case", "", case)
+		said = _why_not_charged(document)
+		if said:
+			return _result(VAT_PRINTED, True, "vat_exemption_printed", "", said)
+		if case == "no_tax" and facts.get("tax_case_is_latest") is True:
+			return _result(VAT_PRINTED, True, "no_tax_as_before", "")
+	return _result(VAT_PRINTED, False, "", "no_vat_printed", case or "none")
 
 
 def automatic_allowed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
@@ -288,6 +349,7 @@ CHECKS: tuple[tuple[str, Evaluate, tuple[str, ...], bool], ...] = (
 	(REVERSE_CHARGE, reverse_charge_posts, (plans.DRAFT_INVOICE,), False),
 	(RATES, tax_rates_known, (plans.DRAFT_INVOICE,), True),
 	(AUTOMATIC, automatic_allowed, (plans.DRAFT_INVOICE,), True),
+	(VAT_PRINTED, vat_printed, (plans.DRAFT_INVOICE,), True),
 	(TARGET, attach_target_known, (plans.ATTACH_TO_INVOICE,), False),
 )
 """Every check: its name, its function, the actions it applies to and whether it only bars automation."""
