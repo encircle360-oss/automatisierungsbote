@@ -1,11 +1,11 @@
-<!-- translated from CHANGELOG.md sha256 5df4f51ac480c166a9084ec0206c70b568c764d90b52474aad5282d504e788c4 -->
+<!-- translated from CHANGELOG.md sha256 fa04c9e451c2961f8eb66aaadd04cd3264bd257c5aa6e240adb799f8daa62cab -->
 # Änderungen
 
 [English](CHANGELOG.md)
 
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
-## [Unreleased]
+## [0.11.3] - 2026-12-11
 
 ### Hinzugefügt
 
@@ -13,7 +13,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Geändert
 
-- Das README beginnt mit der Botenfigur der App, einer Zeile zur App, der Zeile, dass sie Bestandteil von ERP-Germany ist, Badges und Bildern und sagt deutlich, wo die App ein großes Sprachmodell (LLM) fragt und was die Antwort in Schach hält; seine Absätze zum Stand stehen in einem eigenen Abschnitt, Stand, mit einem kurzen Hinweis oben, und der Abschnitt Mitwirken nennt den Matrix-Raum.
+- Das README beginnt mit der Botenfigur der App, einer Zeile zur App, der Zeile, dass sie Bestandteil von ERP-Germany ist, Badges und Bildern und sagt deutlich, wo die App ein großes Sprachmodell (LLM) fragt und was die Antwort in Schach hält; seine Absätze zum Stand stehen in einem eigenen Abschnitt, Stand, mit einem kurzen Hinweis oben, und der Abschnitt Mitwirken nennt den Matrix-Raum und verweist auf die Liste der Nutzer bei ERP-Germany.
 
 ### Behoben
 
