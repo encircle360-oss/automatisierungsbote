@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="automatisierungsbote/public/images/automatisierungsbote-logo.svg" alt="" width="88" height="88">
+<img src="docs/bilder/automatisierungsbote-bote.svg" alt="The Automatisierungsbote: a messenger figure in green with a helmet, a mask and a cape, the mark of Automatisierungsbote on its chest and a card with a branching rule in its hand" width="200">
 
 # Automatisierungsbote
 
 **Automates business transactions in ERPNext 16 by rules and LLM steps, with fixed checks, a review queue and a decision log.**
+
+Part of [ERP-Germany](https://github.com/encircle360-oss/erp-germany), the free ERP for German companies, built on ERPNext.
 
 [![App](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/app.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/app.yml)
 [![Linters](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/linters.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/linters.yml)
@@ -23,6 +25,8 @@
   <a href="docs/bilder/entscheidung-zahlungseingang.png"><img src="docs/bilder/entscheidung-zahlungseingang.png" width="820" alt="An open proposal for an incoming payment of 1,428.00 EUR from a customer: the bank row, the proposed payment against the open sales invoice, why (the IBAN belongs to the customer, the text names the invoice), 16 checks passed and the buttons Confirm, Change and Reject"></a>
 </p>
 
+<div align="center">
+
 <table width="820">
   <tr>
     <td align="center" valign="top" width="25%">
@@ -39,6 +43,8 @@
     </td>
   </tr>
 </table>
+
+</div>
 
 <p align="center"><sub>All data shown is invented example data.</sub></p>
 

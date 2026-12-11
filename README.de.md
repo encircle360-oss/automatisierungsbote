@@ -1,11 +1,13 @@
-<!-- translated from README.md sha256 28a2e4429deb360546e3d0e8b1f3a72dd073915e20832f3bbbb4e93798f42f6d -->
+<!-- translated from README.md sha256 5b4fe93dd1ada2c7a36b2348b93caaea16e372b44cb76079d139509f053d474e -->
 <div align="center">
 
-<img src="automatisierungsbote/public/images/automatisierungsbote-logo.svg" alt="" width="88" height="88">
+<img src="docs/bilder/automatisierungsbote-bote.svg" alt="Der Automatisierungsbote: eine Botenfigur in Grün mit Helm, Maske und Umhang, dem Zeichen von Automatisierungsbote auf der Brust und einer Karte mit einer sich verzweigenden Regel in der Hand" width="200">
 
 # Automatisierungsbote
 
 **Automatisiert Geschäftsvorfälle in ERPNext 16 mit Regeln und KI-Schritten (LLM), mit festen Prüfungen, Prüfliste und Entscheidungsprotokoll.**
+
+Bestandteil von [ERP-Germany](https://github.com/encircle360-oss/erp-germany), dem freien ERP für deutsche Unternehmen auf Basis von ERPNext.
 
 [![App](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/app.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/app.yml)
 [![Linter](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/linters.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/linters.yml)
@@ -24,6 +26,8 @@
   <a href="docs/bilder/entscheidung-zahlungseingang.png"><img src="docs/bilder/entscheidung-zahlungseingang.png" width="820" alt="Ein offener Vorschlag für einen Zahlungseingang über 1.428,00 EUR von einem Kunden: die Bankzeile, die vorgeschlagene Zahlung auf die offene Ausgangsrechnung, warum (die IBAN gehört dem Kunden, der Text nennt die Rechnung), 16 bestandene Prüfungen und die Schaltflächen Bestätigen, Ändern und Ablehnen"></a>
 </p>
 
+<div align="center">
+
 <table width="820">
   <tr>
     <td align="center" valign="top" width="25%">
@@ -40,6 +44,8 @@
     </td>
   </tr>
 </table>
+
+</div>
 
 <p align="center"><sub>Alle gezeigten Daten sind erfundene Beispieldaten.</sub></p>
 
