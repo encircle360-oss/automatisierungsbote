@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 cc4c8aeb90d6ddbf9b117a599d5f6770fdcc917e259a65e61dd7681bdda81e8c -->
+<!-- translated from CHANGELOG.md sha256 c3a9bf0193e5826781b63ef425cefdcb5cde6bddc80177b5f42cecb2f109c666 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -9,7 +9,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Geändert
 
-- Das README beginnt mit dem Logo, einer Zeile zur App, Badges und Bildern; seine Absätze zum Stand stehen in einem eigenen Abschnitt, Stand, mit einem kurzen Hinweis oben, und der Abschnitt Mitwirken nennt den Matrix-Raum.
+- Das README beginnt mit dem Logo, einer Zeile zur App, Badges und Bildern und sagt deutlich, wo die App ein großes Sprachmodell (LLM) fragt und was die Antwort in Schach hält; seine Absätze zum Stand stehen in einem eigenen Abschnitt, Stand, mit einem kurzen Hinweis oben, und der Abschnitt Mitwirken nennt den Matrix-Raum.
 
 ## [0.11.2] - 2026-12-03
 

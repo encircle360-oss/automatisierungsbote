@@ -8,7 +8,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ### Changed
 
-- The README opens with the logo, a line on the app, badges and pictures; its status paragraphs are in a section of their own, Status, with a short note at the top, and the section Contributing names the Matrix room.
+- The README opens with the logo, a line on the app, badges and pictures, and says plainly where the app asks a large language model (LLM) and what holds the answer in check; its status paragraphs are in a section of their own, Status, with a short note at the top, and the section Contributing names the Matrix room.
 
 ## [0.11.2] - 2026-12-03
 
