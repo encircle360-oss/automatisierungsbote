@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a0bb7e20e6e210bfb3656a8e3a1fcbf999553a5220a93c3839cf1219d5d9d172 -->
+<!-- translated from CHANGELOG.md sha256 8b96120f4f00220c1b937498ad8f6d958d41ebc8341f5aa26e1c8e38160ca7ca -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Die Tests der App laufen wieder auf Frappe 16.65 und neuer, das die HTTP-Methoden, die eine freigegebene Funktion erlaubt, als Tupel statt als Liste hält; der Test, dass die Aktionen des Desks, die etwas ändern, nur POST annehmen, vergleicht die Methoden unabhängig vom Behälter und verlangt weiterhin POST allein.
 
 ## [0.11.2] - 2026-12-03
 

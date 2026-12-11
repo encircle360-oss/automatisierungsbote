@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- The tests of the app pass again on Frappe 16.65 and later, which keep the HTTP methods a whitelisted function allows as a tuple instead of a list; the test that the actions of the desk which change something take only POST compares the methods regardless of the container and still requires POST alone.
+
 ## [0.11.2] - 2026-12-03
 
 ### Changed
