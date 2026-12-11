@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a0bb7e20e6e210bfb3656a8e3a1fcbf999553a5220a93c3839cf1219d5d9d172 -->
+<!-- translated from CHANGELOG.md sha256 f9ed30a738b0529b29347522148815a45c1d06dce1217d13bec4e86286922c09 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Der Kasten Über Automatisierungsbote verlinkt den Community-Chat auf Matrix, zwischen Fehler melden und Haftungsausschluss.
 
 ## [0.11.2] - 2026-12-03
 

@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- The box About Automatisierungsbote links the community chat on Matrix, between Report a Problem and Disclaimer.
+
 ## [0.11.2] - 2026-12-03
 
 ### Changed
