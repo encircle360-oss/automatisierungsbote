@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 f9ed30a738b0529b29347522148815a45c1d06dce1217d13bec4e86286922c09 -->
+<!-- translated from CHANGELOG.md sha256 a713e576ac6b83b5730642f4ef558e39bc95700dd6d1defae1e450de3738e650 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,6 +10,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Hinzugefügt
 
 - Der Kasten Über Automatisierungsbote verlinkt den Community-Chat auf Matrix, zwischen Fehler melden und Haftungsausschluss.
+
+### Behoben
+
+- Die Tests der App laufen wieder auf Frappe 16.65 und neuer, das die HTTP-Methoden, die eine freigegebene Funktion erlaubt, als Tupel statt als Liste hält; der Test, dass die Aktionen des Desks, die etwas ändern, nur POST annehmen, vergleicht die Methoden unabhängig vom Behälter und verlangt weiterhin POST allein.
 
 ## [0.11.2] - 2026-12-03
 
