@@ -13,7 +13,9 @@ PICTURES = ROOT / "docs" / "bilder"
 READMES = (ROOT / "README.md", ROOT / "README.de.md")
 SHOOTER = ROOT / "automatisierungsbote" / "tests" / "readme_pictures" / "shoot.py"
 SHOWN = re.compile(r'<img src="docs/bilder/(?P<name>[a-z0-9-]+)\.png" width="280" alt="[^"]+">')
-LINKED = re.compile(r'<a href="docs/bilder/(?P<link>[a-z0-9-]+)\.png"><img src="docs/bilder/(?P<name>[a-z0-9-]+)\.png"')
+LINKED = re.compile(
+	r'<a href="docs/bilder/(?P<link>[a-z0-9-]+)\.png"><img src="docs/bilder/(?P<name>[a-z0-9-]+)\.png"'
+)
 ANY_WIDTH = re.compile(r'<img src="docs/bilder/(?P<name>[a-z0-9-]+)\.png" width="\d+" alt="[^"]+">')
 TAKEN = re.compile(r'Picture\(\s*"(?P<name>[a-z0-9-]+)"')
 LARGEST = 150_000
@@ -58,7 +60,9 @@ class ReadmePicturesTest(TestCase):
 				linked = list(LINKED.finditer(readme.read_text()))
 				self.assertEqual([match["link"] for match in linked], [match["name"] for match in linked])
 				self.assertEqual([match["name"] for match in linked], every_picture(readme))
-				self.assertEqual(readme.read_text().count('<img src="docs/bilder/'), len(every_picture(readme)))
+				self.assertEqual(
+					readme.read_text().count('<img src="docs/bilder/'), len(every_picture(readme))
+				)
 
 	def test_every_picture_shown_lies_under_docs_bilder_and_every_one_there_is_shown(self):
 		self.assertEqual(sorted(path.stem for path in PICTURES.iterdir()), sorted(shown(READMES[0])))
