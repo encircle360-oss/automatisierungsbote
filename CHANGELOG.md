@@ -4,7 +4,7 @@
 
 All notable changes to Automatisierungsbote are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The German mirror is [CHANGELOG.de.md](CHANGELOG.de.md); a change is entered in both in the same pull request.
 
-## [Unreleased]
+## [0.11.3] - 2026-12-11
 
 ### Added
 
@@ -12,7 +12,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ### Changed
 
-- The README opens with the messenger figure of the app, a line on the app, the line that it is part of ERP-Germany, badges and pictures, and says plainly where the app asks a large language model (LLM) and what holds the answer in check; its status paragraphs are in a section of their own, Status, with a short note at the top, and the section Contributing names the Matrix room.
+- The README opens with the messenger figure of the app, a line on the app, the line that it is part of ERP-Germany, badges and pictures, and says plainly where the app asks a large language model (LLM) and what holds the answer in check; its status paragraphs are in a section of their own, Status, with a short note at the top, and the section Contributing names the Matrix room and points to the list of users at ERP-Germany.
 
 ### Fixed
 

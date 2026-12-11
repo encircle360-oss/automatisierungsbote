@@ -144,6 +144,8 @@ Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Se
 
 For questions and exchange with maintainers and users there is the Matrix room [#oss:encircle360.com](https://matrix.to/#/#oss:encircle360.com).
 
+Who uses the projects is listed at ERP-Germany under [Used by](https://github.com/encircle360-oss/erp-germany/blob/main/ADOPTERS.md).
+
 ## Licence
 
 Automatisierungsbote is free software under the [GNU Affero General Public License v3.0 or later](LICENSE), by encircle360 GmbH and all contributors.

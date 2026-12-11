@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 5b4fe93dd1ada2c7a36b2348b93caaea16e372b44cb76079d139509f053d474e -->
+<!-- translated from README.md sha256 46745cc2696842cc9c0722291e22c604712f33e08aff9fe8fecc05c3f9496868 -->
 <div align="center">
 
 <img src="docs/bilder/automatisierungsbote-bote.svg" alt="Der Automatisierungsbote: eine Botenfigur in Grün mit Helm, Maske und Umhang, dem Zeichen von Automatisierungsbote auf der Brust und einer Karte mit einer sich verzweigenden Regel in der Hand" width="200">
@@ -142,6 +142,8 @@ bench --site <site> install-app automatisierungsbote
 Issues und Pull Requests sind willkommen, siehe [CONTRIBUTING.md](CONTRIBUTING.md). Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
 
 Für Fragen und den Austausch mit Maintainern und Nutzern gibt es den Matrix-Raum [#oss:encircle360.com](https://matrix.to/#/#oss:encircle360.com).
+
+Wer die Projekte einsetzt, steht bei ERP-Germany unter [Im Einsatz bei](https://github.com/encircle360-oss/erp-germany/blob/main/ADOPTERS.md).
 
 ## Lizenz
 
