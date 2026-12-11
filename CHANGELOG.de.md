@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a713e576ac6b83b5730642f4ef558e39bc95700dd6d1defae1e450de3738e650 -->
+<!-- translated from CHANGELOG.md sha256 5df4f51ac480c166a9084ec0206c70b568c764d90b52474aad5282d504e788c4 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,6 +10,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Hinzugefügt
 
 - Der Kasten Über Automatisierungsbote verlinkt den Community-Chat auf Matrix, zwischen Fehler melden und Haftungsausschluss.
+
+### Geändert
+
+- Das README beginnt mit der Botenfigur der App, einer Zeile zur App, der Zeile, dass sie Bestandteil von ERP-Germany ist, Badges und Bildern und sagt deutlich, wo die App ein großes Sprachmodell (LLM) fragt und was die Antwort in Schach hält; seine Absätze zum Stand stehen in einem eigenen Abschnitt, Stand, mit einem kurzen Hinweis oben, und der Abschnitt Mitwirken nennt den Matrix-Raum.
 
 ### Behoben
 
