@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- The README opens with the logo, a line on the app, badges and pictures; its status paragraphs are in a section of their own, Status, with a short note at the top, and the section Contributing names the Matrix room.
+
 ## [0.11.2] - 2026-12-03
 
 ### Changed

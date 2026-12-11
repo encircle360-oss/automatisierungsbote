@@ -1,14 +1,52 @@
+<div align="center">
+
+<img src="automatisierungsbote/public/images/automatisierungsbote-logo.svg" alt="" width="88" height="88">
+
 # Automatisierungsbote
 
-[Deutsch](README.de.md)
+**Automates business transactions in ERPNext 16 by rules, with a review queue and a decision log.**
+
+[![App](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/app.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/app.yml)
+[![Linters](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/linters.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/linters.yml)
+[![Security](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/security.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/security.yml)
+[![Release](https://img.shields.io/github/v/release/encircle360-oss/automatisierungsbote?label=Release&color=blue)](https://github.com/encircle360-oss/automatisierungsbote/releases/latest)
+[![Last commit](https://img.shields.io/github/last-commit/encircle360-oss/automatisierungsbote?label=Last%20commit)](https://github.com/encircle360-oss/automatisierungsbote/commits/main)
+[![License](https://img.shields.io/github/license/encircle360-oss/automatisierungsbote?label=License)](LICENSE)
+[![ERPNext 16](https://img.shields.io/badge/ERPNext-16-0089FF)](https://github.com/frappe/erpnext)
+[![Matrix](https://img.shields.io/badge/Matrix-Join%20Chat-0dbd8b?logo=matrix&logoColor=white)](https://matrix.to/#/#oss:encircle360.com)
+
+[A look inside](#a-look-inside) · [Installation](#installation) · [Documentation](#documentation) · [Contributing](#contributing) · [Deutsch](README.de.md)
+
+</div>
+
+<p align="center">
+  <a href="docs/bilder/entscheidung-zahlungseingang.png"><img src="docs/bilder/entscheidung-zahlungseingang.png" width="820" alt="An open proposal for an incoming payment of 1,428.00 EUR from a customer: the bank row, the proposed payment against the open sales invoice, why (the IBAN belongs to the customer, the text names the invoice), 16 checks passed and the buttons Confirm, Change and Reject"></a>
+</p>
+
+<table width="820">
+  <tr>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/entscheidungen.png"><img src="docs/bilder/entscheidungen.png" width="195" alt="List of decisions: each bank row or document with its date, amount and counterparty, its status (open proposal, executed, rejected, undone, no rule matches, shadow not yet compared, shadow agrees or disagrees) and the mode and rule it was decided in"></a><br><sub>The decisions</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/entscheidung-eingangsrechnung.png"><img src="docs/bilder/entscheidung-eingangsrechnung.png" width="195" alt="An open proposal for an incoming PDF invoice of an office supplier: the document as read, the draft purchase invoice with supplier, dates, tax case, tax template, totals and an account for each line, the tax checked against what ERPNext works out, and the draft already made for a person to submit"></a><br><sub>An incoming document</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/regel.png"><img src="docs/bilder/regel.png" width="195" alt="A released rule in the mode Proposal: its key, title, company, version, state, mode and content hash, the trigger, the four conditions (incoming payment, the counterparty is a customer, the party is known, the account is no own account) and the action that makes the payment"></a><br><sub>A rule</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/schattenvergleich.png"><img src="docs/bilder/schattenvergleich.png" width="195" alt="Report Shadow Comparison from September to November 2026: per rule in Shadow the shadow decisions, how many agree with what a person posted, how many disagree with the basis of the comparison, how many are pending, and the state of the hit-rate gate"></a><br><sub>The shadow comparison</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><sub>All data shown is invented example data.</sub></p>
+
+> **Status: before 1.0, first production use still ahead.** Try the app on a copy of your site first, and let its rules prove themselves in Shadow and Proposal before you rely on them. [More on the status](#status)
 
 Automatisierungsbote automates business transactions in ERPNext by rules. Every decision passes fixed checks, lands in a review queue when it is not certain, and is recorded in a decision log. The first pack books from bank and PayPal data: transfers between own accounts, the payment of an open invoice, fees, and payments to authorities and payroll against posted liabilities. The second pack turns incoming documents into draft purchase invoices.
 
 "Bote" is German for messenger or courier, and the name follows the naming of its sibling projects.
-
-> **Status: before 1.0, first production use still ahead.** The app decides submitted bank transactions and incoming documents by rules, records every decision and executes only what its checks and the mode of its rule allow. The modules without Frappe are covered by unit tests with 100 % line and branch coverage. In the CI, the app is installed on a fresh Frappe site with ERPNext 16, migrated twice, tested there and removed again; the site tests run the engine end to end, among them a suite of invented bank rows from the submitted row through the decision to the posted and reconciled voucher and its undo, the documents pack from a file to a draft purchase invoice, and the interface for the reconciliation workbench of Bankbote. Rules, records and interfaces may still change before 1.0.
->
-> A new rule starts in the mode Shadow, in which it posts nothing and its decisions are compared with what a person posts. It can be set to Automatic only from Shadow and only when its hit-rate gate has passed: at least 15 compared shadow decisions over at least one calendar month, all agreeing, and for a rule with a model step at least 50 with at least 98 % agreeing and no disagreement among the last 50. Even then nothing is executed without a person until Allow Automatic Execution is turned on in the settings of the company, which is off by default; while it is off, every rule goes at most as far as a proposal. Try the app on a copy of your site first, and let its rules prove themselves in Shadow and Proposal before you rely on them ([Rule model](docs/en/rules.md#hit-rate-gate), [First steps](docs/en/first-steps.md)).
 
 ## What exists today
 
@@ -67,6 +105,12 @@ The pictures show Automatisierungsbote with ERPNext 16 in German, with the inven
   </tr>
 </table>
 
+## Status
+
+The app decides submitted bank transactions and incoming documents by rules, records every decision and executes only what its checks and the mode of its rule allow. The modules without Frappe are covered by unit tests with 100 % line and branch coverage. In the CI, the app is installed on a fresh Frappe site with ERPNext 16, migrated twice, tested there and removed again; the site tests run the engine end to end, among them a suite of invented bank rows from the submitted row through the decision to the posted and reconciled voucher and its undo, the documents pack from a file to a draft purchase invoice, and the interface for the reconciliation workbench of Bankbote. Rules, records and interfaces may still change before 1.0.
+
+A new rule starts in the mode Shadow, in which it posts nothing and its decisions are compared with what a person posts. It can be set to Automatic only from Shadow and only when its hit-rate gate has passed: at least 15 compared shadow decisions over at least one calendar month, all agreeing, and for a rule with a model step at least 50 with at least 98 % agreeing and no disagreement among the last 50. Even then nothing is executed without a person until Allow Automatic Execution is turned on in the settings of the company, which is off by default; while it is off, every rule goes at most as far as a proposal. Try the app on a copy of your site first, and let its rules prove themselves in Shadow and Proposal before you rely on them ([Rule model](docs/en/rules.md#hit-rate-gate), [First steps](docs/en/first-steps.md)).
+
 ## Requirements
 
 - Frappe 16 and ERPNext 16
@@ -91,6 +135,8 @@ bench --site <site> install-app automatisierungsbote
 ## Contributing
 
 Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [SECURITY.md](SECURITY.md), not a public issue.
+
+For questions and exchange with maintainers and users there is the Matrix room [#oss:encircle360.com](https://matrix.to/#/#oss:encircle360.com).
 
 ## Licence
 

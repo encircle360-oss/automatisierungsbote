@@ -1,13 +1,51 @@
-<!-- translated from README.md sha256 e8210a913fe6eb3ca3268b259c4a0917f633f7741ec35b6ab187c39c49dd0a2b -->
+<!-- translated from README.md sha256 6a99447cf32da7dddd559d294385e70e17d26c91ae1ad8ea534d1041c5f55ced -->
+<div align="center">
+
+<img src="automatisierungsbote/public/images/automatisierungsbote-logo.svg" alt="" width="88" height="88">
+
 # Automatisierungsbote
 
-[English](README.md)
+**Automatisiert Geschäftsvorfälle in ERPNext 16 nach Regeln, mit Prüfliste und Entscheidungsprotokoll.**
+
+[![App](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/app.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/app.yml)
+[![Linter](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/linters.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/linters.yml)
+[![Sicherheit](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/security.yml/badge.svg)](https://github.com/encircle360-oss/automatisierungsbote/actions/workflows/security.yml)
+[![Release](https://img.shields.io/github/v/release/encircle360-oss/automatisierungsbote?label=Release&color=blue)](https://github.com/encircle360-oss/automatisierungsbote/releases/latest)
+[![Letzter Commit](https://img.shields.io/github/last-commit/encircle360-oss/automatisierungsbote?label=Letzter%20Commit)](https://github.com/encircle360-oss/automatisierungsbote/commits/main)
+[![Lizenz](https://img.shields.io/github/license/encircle360-oss/automatisierungsbote?label=Lizenz)](LICENSE)
+[![ERPNext 16](https://img.shields.io/badge/ERPNext-16-0089FF)](https://github.com/frappe/erpnext)
+[![Matrix](https://img.shields.io/badge/Matrix-Chat%20beitreten-0dbd8b?logo=matrix&logoColor=white)](https://matrix.to/#/#oss:encircle360.com)
+
+[Einblick](#einblick) · [Installation](#installation) · [Dokumentation](#dokumentation) · [Mitwirken](#mitwirken) · [English](README.md)
+
+</div>
+
+<p align="center">
+  <a href="docs/bilder/entscheidung-zahlungseingang.png"><img src="docs/bilder/entscheidung-zahlungseingang.png" width="820" alt="Ein offener Vorschlag für einen Zahlungseingang über 1.428,00 EUR von einem Kunden: die Bankzeile, die vorgeschlagene Zahlung auf die offene Ausgangsrechnung, warum (die IBAN gehört dem Kunden, der Text nennt die Rechnung), 16 bestandene Prüfungen und die Schaltflächen Bestätigen, Ändern und Ablehnen"></a>
+</p>
+
+<table width="820">
+  <tr>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/entscheidungen.png"><img src="docs/bilder/entscheidungen.png" width="195" alt="Liste der Entscheidungen: jede Bankzeile und jeder Beleg mit Datum, Betrag und Gegenseite, dem Status (offener Vorschlag, ausgeführt, abgelehnt, rückgängig gemacht, keine Regel greift, Schatten noch nicht verglichen, Schatten stimmt überein oder weicht ab) und dem Modus und der Regel, in denen entschieden wurde"></a><br><sub>Die Entscheidungen</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/entscheidung-eingangsrechnung.png"><img src="docs/bilder/entscheidung-eingangsrechnung.png" width="195" alt="Ein offener Vorschlag zu einer eingegangenen PDF-Rechnung eines Bürobedarfslieferanten: der gelesene Beleg, der Entwurf der Eingangsrechnung mit Lieferant, Daten, Steuerfall, Steuervorlage, Summen und einem Konto je Position, die Steuer gegen die Rechnung von ERPNext geprüft und der schon angelegte Entwurf zum Einreichen durch eine Person"></a><br><sub>Ein eingegangener Beleg</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/regel.png"><img src="docs/bilder/regel.png" width="195" alt="Eine freigegebene Regel im Modus Vorschlag: Schlüssel, Titel, Unternehmen, Version, Zustand, Modus und Inhalts-Hash, der Auslöser, die vier Bedingungen (Zahlungseingang, die Gegenseite ist ein Kunde, die Partei ist bekannt, das Konto ist kein eigenes) und die Aktion, die die Zahlung anlegt"></a><br><sub>Eine Regel</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/schattenvergleich.png"><img src="docs/bilder/schattenvergleich.png" width="195" alt="Bericht Schattenvergleich von September bis November 2026: je Regel im Schatten die Schattenentscheidungen, wie viele mit der Buchung einer Person übereinstimmen, wie viele abweichen mit der Grundlage des Vergleichs, wie viele ausstehen, und der Stand der Trefferquoten-Schwelle"></a><br><sub>Der Schattenvergleich</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><sub>Alle gezeigten Daten sind erfundene Beispieldaten.</sub></p>
+
+> **Stand: vor 1.0, der erste produktive Einsatz steht noch bevor.** Probieren Sie die App zuerst auf einer Kopie Ihrer Site aus und lassen Sie ihre Regeln sich im Schattenbetrieb und als Vorschlag bewähren, bevor Sie sich auf sie verlassen. [Mehr zum Stand](#stand)
 
 Automatisierungsbote automatisiert Geschäftsvorfälle in ERPNext nach Regeln. Jede Entscheidung durchläuft feste Prüfungen, landet in einer Prüfliste, wenn sie nicht sicher ist, und wird in einem Entscheidungsprotokoll festgehalten. Das erste Paket bucht aus Bank- und PayPal-Daten: Umbuchungen zwischen eigenen Konten, die Zahlung einer offenen Rechnung, Gebühren sowie Zahlungen an Behörden und Löhne gegen gebuchte Verbindlichkeiten. Das zweite Paket macht aus eingehenden Belegen Entwürfe von Eingangsrechnungen.
-
-> **Stand: vor 1.0, der erste produktive Einsatz steht noch bevor.** Die App entscheidet gebuchte Banktransaktionen und eingehende Belege nach Regeln, hält jede Entscheidung fest und führt nur aus, was ihre Prüfungen und der Modus ihrer Regel erlauben. Die Module ohne Frappe sind durch Unit-Tests mit 100 % Zeilen- und Zweigabdeckung abgedeckt. In der CI wird die App auf einer frischen Frappe-Site mit ERPNext 16 installiert, zweimal migriert, dort getestet und wieder entfernt; die Site-Tests führen die Engine durchgehend aus, darunter eine Reihe erfundener Bankzeilen von der gebuchten Zeile über die Entscheidung bis zum gebuchten und abgeglichenen Beleg und seiner Rücknahme, das Paket Belege von der Datei bis zum Entwurf einer Eingangsrechnung und die Schnittstelle für das Abgleichwerkzeug von Bankbote. Regeln, Datensätze und Schnittstellen können sich vor 1.0 noch ändern.
->
-> Eine neue Regel beginnt im Modus Schatten, in dem sie nichts bucht und ihre Entscheidungen mit dem verglichen werden, was eine Person bucht. Auf Automatisch lässt sie sich nur aus dem Schattenbetrieb setzen und erst, wenn ihre Trefferquoten-Schwelle erreicht ist: mindestens 15 verglichene Schattenentscheidungen über mindestens einen Kalendermonat, alle übereinstimmend, und für eine Regel mit Modellschritt mindestens 50 mit mindestens 98 % Übereinstimmung und keiner Abweichung unter den letzten 50. Auch dann wird ohne eine Person nichts ausgeführt, bis in den Einstellungen des Unternehmens Automatische Ausführung erlauben eingeschaltet ist, das ab Werk aus ist; solange es aus ist, geht jede Regel höchstens bis zum Vorschlag. Probieren Sie die App zuerst auf einer Kopie Ihrer Site aus und lassen Sie ihre Regeln sich im Schattenbetrieb und als Vorschlag bewähren, bevor Sie sich auf sie verlassen ([Regelmodell](docs/de/rules.md#trefferquoten-schwelle), [Erste Schritte](docs/de/first-steps.md)).
 
 ## Was es heute gibt
 
@@ -66,6 +104,12 @@ Die Bilder zeigen Automatisierungsbote mit ERPNext 16 auf Deutsch, mit den erfun
   </tr>
 </table>
 
+## Stand
+
+Die App entscheidet gebuchte Banktransaktionen und eingehende Belege nach Regeln, hält jede Entscheidung fest und führt nur aus, was ihre Prüfungen und der Modus ihrer Regel erlauben. Die Module ohne Frappe sind durch Unit-Tests mit 100 % Zeilen- und Zweigabdeckung abgedeckt. In der CI wird die App auf einer frischen Frappe-Site mit ERPNext 16 installiert, zweimal migriert, dort getestet und wieder entfernt; die Site-Tests führen die Engine durchgehend aus, darunter eine Reihe erfundener Bankzeilen von der gebuchten Zeile über die Entscheidung bis zum gebuchten und abgeglichenen Beleg und seiner Rücknahme, das Paket Belege von der Datei bis zum Entwurf einer Eingangsrechnung und die Schnittstelle für das Abgleichwerkzeug von Bankbote. Regeln, Datensätze und Schnittstellen können sich vor 1.0 noch ändern.
+
+Eine neue Regel beginnt im Modus Schatten, in dem sie nichts bucht und ihre Entscheidungen mit dem verglichen werden, was eine Person bucht. Auf Automatisch lässt sie sich nur aus dem Schattenbetrieb setzen und erst, wenn ihre Trefferquoten-Schwelle erreicht ist: mindestens 15 verglichene Schattenentscheidungen über mindestens einen Kalendermonat, alle übereinstimmend, und für eine Regel mit Modellschritt mindestens 50 mit mindestens 98 % Übereinstimmung und keiner Abweichung unter den letzten 50. Auch dann wird ohne eine Person nichts ausgeführt, bis in den Einstellungen des Unternehmens Automatische Ausführung erlauben eingeschaltet ist, das ab Werk aus ist; solange es aus ist, geht jede Regel höchstens bis zum Vorschlag. Probieren Sie die App zuerst auf einer Kopie Ihrer Site aus und lassen Sie ihre Regeln sich im Schattenbetrieb und als Vorschlag bewähren, bevor Sie sich auf sie verlassen ([Regelmodell](docs/de/rules.md#trefferquoten-schwelle), [Erste Schritte](docs/de/first-steps.md)).
+
 ## Voraussetzungen
 
 - Frappe 16 und ERPNext 16
@@ -90,6 +134,8 @@ bench --site <site> install-app automatisierungsbote
 ## Mitwirken
 
 Issues und Pull Requests sind willkommen, siehe [CONTRIBUTING.md](CONTRIBUTING.md). Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
+
+Für Fragen und den Austausch mit Maintainern und Nutzern gibt es den Matrix-Raum [#oss:encircle360.com](https://matrix.to/#/#oss:encircle360.com).
 
 ## Lizenz
 

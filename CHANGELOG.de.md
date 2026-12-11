@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a0bb7e20e6e210bfb3656a8e3a1fcbf999553a5220a93c3839cf1219d5d9d172 -->
+<!-- translated from CHANGELOG.md sha256 cc4c8aeb90d6ddbf9b117a599d5f6770fdcc917e259a65e61dd7681bdda81e8c -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Geändert
+
+- Das README beginnt mit dem Logo, einer Zeile zur App, Badges und Bildern; seine Absätze zum Stand stehen in einem eigenen Abschnitt, Stand, mit einem kurzen Hinweis oben, und der Abschnitt Mitwirken nennt den Matrix-Raum.
 
 ## [0.11.2] - 2026-12-03
 
