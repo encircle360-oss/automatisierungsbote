@@ -421,6 +421,21 @@ class TransitionsTest(RuleTestCase):
 			self.assertEqual(rules.change_mode(rule.name, "Proposal", "Show the proposals"), "Proposal")
 		self.assertEqual(reload(rule).mode, "Proposal")
 
+	def test_a_rule_whose_action_posts_nothing_becomes_automatic_without_the_gate(self):
+		delivery = "todo.delivery"
+		registry = pack.registry()
+		registry.declare(
+			Action(delivery, pack.build, pack.execute, pack.undo, compared=False, posts=False), pack=pack.NAME
+		)
+		self.enterContext(site_registry.using(registry))
+		rule = reload(make_rule(new_key(), release=True, action=delivery))
+		with as_user(user("manager")), self.patch_records([]):
+			self.assertFalse(rules.gate(rule.name)["passed"])
+			self.assertEqual(rules.change_mode(rule.name, "Automatic", "It posts nothing"), "Automatic")
+		posting = reload(make_rule(new_key(), release=True))
+		with as_user(user("manager")), self.patch_records([]), self.assertRaises(frappe.ValidationError):
+			rules.change_mode(posting.name, "Automatic", "Not without the gate")
+
 	def patch_records(self, records):
 		return mock.patch("automatisierungsbote.rules.shadow_records", return_value=records)
 
@@ -492,6 +507,19 @@ class OptionsTest(RuleTestCase):
 		self.assertEqual(
 			{item["value"]: item.get("fallback") for item in options["actions"]},
 			{pack.ACTION: None, "todo.fallback": True},
+		)
+
+	def test_the_form_knows_which_action_posts_nothing_so_that_change_mode_says_it_needs_no_gate(self):
+		registry = pack.registry()
+		registry.declare(
+			Action("todo.delivery", pack.build, pack.execute, pack.undo, compared=False, posts=False),
+			pack=pack.NAME,
+		)
+		with site_registry.using(registry), as_user(user("manager")):
+			options = rules.rule_options(pack.TRIGGER, pack.ACTION)
+		self.assertEqual(
+			{item["value"]: item.get("posts") for item in options["actions"]},
+			{pack.ACTION: None, "todo.delivery": False},
 		)
 
 	def test_the_form_offers_what_the_packs_declare_with_the_labels_of_the_facts(self):
