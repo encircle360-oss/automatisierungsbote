@@ -14,7 +14,7 @@ dynamic = ["version"]
 # here so that dropping or re-pinning it there fails at install, not at the first document.
 # Each pin is exact and equal to requirements-dev.txt, where the check of the dependencies reads it, and
 # resolves beside the pins of Frappe 16.67 and 16.68.
-dependencies = ["litellm==1.103.2", "pypdfium2==5.15.2"]
+dependencies = ["litellm==1.114.2", "pypdfium2==5.15.2"]
 
 [project.urls]
 Homepage = "https://github.com/encircle360-oss/automatisierungsbote"
