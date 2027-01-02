@@ -1121,7 +1121,9 @@ def _reason(decision: fixed_rules.Decision) -> Reason:
 	return Reason(decision.code.value, int(line) if line is not None else None, dict(decision.detail))
 
 
-def _decided_expense(line: Mapping[str, object], asset: str, hardware: bool, params: Parameters) -> bool:
+def _decided_expense(
+	line: Mapping[str, object], asset: str, hardware: bool, params: Parameters, cost: Decimal | None = None
+) -> bool:
 	"""Whether a line may take the company's default expense account: the model says it is no durable good, or it
 	is a durable good, or may be one, whose net price per piece needs no record of its own
 	(`fixed_rules.RECORD_FREE_LIMIT`, § 6 Abs. 2 Satz 4 EStG). A low-value good above that is kept on a record or
@@ -1131,7 +1133,7 @@ def _decided_expense(line: Mapping[str, object], asset: str, hardware: bool, par
 		return False
 	if asset == NO:
 		return True
-	price = fixed_rules.net_per_piece(line)
+	price = cost if cost is not None else fixed_rules.net_per_piece(line)
 	return price is not None and price <= params.record_free_limit
 
 
@@ -1240,8 +1242,16 @@ def apply_answer(prepared: Prepared, answer: Mapping[str, object] | None, contex
 		{"tax_case": _text(answer, "tax_case"), "lines": chosen},
 		prepared.params,
 	)
+	costs = fixed_rules.piece_costs(
+		prepared.lines,
+		{number: pick.asset for number, pick in enumerate(picks, 1) if pick.account},
+		prepared.rules.hardware,
+		prepared.params,
+	)
 	expense = [
-		_decided_expense(line, pick.asset, number in prepared.rules.hardware, prepared.params)
+		_decided_expense(
+			line, pick.asset, number in prepared.rules.hardware, prepared.params, costs.get(number)
+		)
 		for number, (line, pick) in enumerate(zip(prepared.lines, picks, strict=True), 1)
 	]
 	replaced = {
@@ -1258,7 +1268,7 @@ def apply_answer(prepared: Prepared, answer: Mapping[str, object] | None, contex
 	lines = []
 	for number, (line, check, pick) in enumerate(zip(prepared.lines, checks, picks, strict=True), 1):
 		hardware = number in prepared.rules.hardware
-		treatment = fixed_rules.asset_treatment(line, pick.asset, hardware, prepared.params)
+		treatment = fixed_rules.asset_treatment(line, pick.asset, hardware, prepared.params, costs, number)
 		code = Code.ASSET_RULE_CONTRADICTED if number in replaced else pick.held
 		if pick.account and not code and not by_line.get(number):
 			doubt = DoubtCode.MODELS_DIFFER if pick.models else "" if pick.sure else DoubtCode.UNCERTAIN

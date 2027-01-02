@@ -643,6 +643,11 @@ class AfterTheModelTest(TestCase):
 			]
 		)
 		self.assertEqual(self.check(far, given), ())
+		unpriced = reading(lines=[line("Office chair", net="", unit_price=""), line("Shipping", net="15.00")])
+		pair = answer(
+			"domestic", l1={"account": "4855", "asset": "yes"}, l2={"account": "4855", "asset": "no"}
+		)
+		self.assertEqual(codes(self.check(unpriced, pair)), [Code.ASSET_VALUE_UNKNOWN])
 		two = reading(
 			lines=[
 				line("Office chair", net="790.00", quantity="2", unit_price="395.00"),

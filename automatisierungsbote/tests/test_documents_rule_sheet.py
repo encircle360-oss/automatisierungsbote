@@ -7,8 +7,8 @@ from unittest import TestCase
 from automatisierungsbote.core import context
 from automatisierungsbote.packs.documents import line_accounts, rule_sheet
 
-PINNED_VERSION = "sheet-2027-01-02-b"
-PINNED_SHA256 = "c74c9cd3a1cddbf8db19441c06ad0a8dc5ccbac1ccf443ce8f140f41552c68e4"
+PINNED_VERSION = "sheet-2027-01-02-c"
+PINNED_SHA256 = "080c43388e84446192af37f4f5d12f70bada3d229152e0f15c25bb058e110a30"
 """The text of the sheet is pinned with its version: a change of a word changes the hash, and the hash changes only
 together with the version."""
 

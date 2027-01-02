@@ -220,12 +220,12 @@ class InvoiceTest(TestCase):
 		self.assertEqual((item["price_list_rate"], item["discount_amount"]), (None, None))
 		self.assertEqual(item["description"], "quantity and price as printed: -2 C62 x 5.00, allowance 1.00")
 
-	def test_a_device_with_shipping_and_a_promotion_is_drafted_on_the_asset_account_with_every_line(self):
+	def test_a_device_with_shipping_and_a_discount_is_drafted_on_the_asset_account_with_every_line(self):
 		value = printed(
 			[
 				line("Notebook 14 inch", net="1199.00"),
 				line("Shipping", net="4.90"),
-				line("Promotion", net="-4.90", unit_price="-4.90"),
+				line("Discount", net="-4.90", unit_price="-4.90"),
 			],
 			"1199.00",
 			"227.81",

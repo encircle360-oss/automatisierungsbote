@@ -12,7 +12,7 @@ ticked off for a question."""
 
 from automatisierungsbote.core.context import text_hash
 
-SHEET_VERSION = "sheet-2027-01-02-b"
+SHEET_VERSION = "sheet-2027-01-02-c"
 """The version of the text below. A change of a word is a new version."""
 BLOCK_NAME = "rule_sheet"
 BLOCK_TITLE = "Rule sheet"
@@ -60,20 +60,22 @@ Assets and accounts
     monitor, keyboard, mouse, printer, scanner) is a fixed asset with a one-year useful life whatever the amount (BMF 22.02.2022, Rz. 1,
     1.1, 1.2, 1.4). Only the line's own name counts: cables, chargers, bags, consumables, shelves, rented servers and a device that is merely
     described as "for servers" are not hardware. You choose only the asset account.
-13. FIXED threshold, MODEL judgment. For any other line you say only whether it is a durable movable good; a net price per item up to
-    800 EUR is expense, above it an asset (§ 6 Abs. 2 EStG). An asset account without that decision contradicts the rule, except for
-    the ancillary costs of rule 16.
+13. FIXED threshold, MODEL judgment. For any other line you say only whether it is a durable movable good; an acquisition cost per item
+    up to 800 EUR is expense, above it an asset (§ 6 Abs. 2 EStG). The program adds the ancillary costs of rule 16 and deducts the
+    reductions where the good is the only one on the document. An asset account without that decision contradicts the rule, except
+    for the ancillary costs of rule 16.
 14. MODEL (practice of the company's books). Choosing between expense accounts has no tax effect. If the supplier has earlier bookings for the same kind of
     cost, use the account most of them used, even if another account name would describe the cost better. With no earlier bookings,
     choose by the nature of the cost; if two accounts fit equally well, give the one you find more likely, say you are not sure and
     name the other. Accounts with their own function (assets 0xxx, wages, taxes) are never a free choice.
 15. MODEL (practice of the company's books). A conversion difference of a foreign-currency payment is not a line of the document; do not invent a line for it.
 16. FIXED where the document has one asset, MODEL otherwise. Shipping, packing, a levy that belongs to an item (for example a copyright
-    levy) and a discount or promotion that offsets them are ancillary costs of the purchase and follow the account of the item they
-    belong to (§ 255 Abs. 1 HGB: acquisition cost includes the incidental costs and is reduced by price reductions). Where the document
-    has exactly one asset line (a device of rule 12 or a durable good above the limit of rule 13), give such a line that asset account
-    and asset "no": the program accepts it. Where several asset lines share such a cost, give your most likely account with sure "no":
-    a person divides it. 4730 is outgoing freight, not incoming.
+    levy) and a discount that reduces its price are ancillary costs of the purchase and follow the account of the item they belong to
+    (§ 255 Abs. 1 HGB: acquisition cost includes the incidental costs and is reduced by price reductions). A voucher, a trade-in of an
+    old device, a licence and a warranty are none. Where the document has exactly one asset line (a device of rule 12 or a durable good
+    above the limit of rule 13), give such a line that asset account and asset "no": the program accepts it where the line names the
+    cost or the discount. Where several asset lines share such a cost, give your most likely account with sure "no": a person divides
+    it. 4730 is outgoing freight, not incoming.
 """
 
 
