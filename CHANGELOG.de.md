@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 3005b9abcf4150198f780f17579478230d200924878af00de97abc4e7295123d -->
+<!-- translated from CHANGELOG.md sha256 2825105a579fd6003ace8aca056a8d411f2b3e850394d159bbc2fdbaca45e532 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Eine Zeile einer Rechnung, die ihren Betrag mindert, etwa eine Rabattzeile, behält im Entwurf ihr Minuszeichen: Sie ist eine Position zu einem negativen Preis, der einen Form einer negativen Zeile, die ERPNext 16 bucht, und die Zeilen einer Lesung werden mit ihren Vorzeichen addiert. Vorher fiel ihr Vorzeichen weg, die Zeilen der Lesung gingen nicht auf oder der Entwurf trug den Rabatt als Kosten, und es wurde kein Entwurf gemacht. Wo die Einkaufseinstellungen von ERPNext negative Preise für Artikel nicht erlauben, wird die Rechnung nicht gemacht, und die Entscheidung sagt das (`negative_rate_not_allowed`); eine Gutschrift behält ihr Vorzeichen aus ihrer Art, und ein Rabatt des ganzen Belegs bleibt der Rabatt der Rechnung ([Paket Belege](docs/de/documents.md#aktionen)).
 
 ## [0.13.0] - 2027-01-02
 

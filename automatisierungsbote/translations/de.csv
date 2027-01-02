@@ -1601,6 +1601,7 @@ the document has no lines to book,der Beleg hat keine Zeilen zu buchen
 the question of the account of each line has no settled answer; the reasons of the decision say why,"die Frage nach dem Konto jeder Zeile hat keine gesicherte Antwort; die Gründe der Entscheidung sagen, warum"
 the items of a tax rate do not add up to what the document taxes at it,"die Positionen eines Steuersatzes ergeben nicht, was der Beleg zu ihm besteuert"
 a line prints neither a net amount nor a net price,eine Position nennt weder einen Nettobetrag noch einen Nettopreis
+"a line reduces the amount of the invoice, which ERPNext posts only where the Buying Settings allow negative rates for items: turn that option on, then evaluate the document again, or book it by hand","eine Zeile mindert den Betrag der Rechnung, was ERPNext nur bucht, wo die Einkaufseinstellungen negative Preise für Artikel erlauben: Schalten Sie diese Option ein und lassen Sie den Beleg neu bewerten, oder buchen Sie ihn von Hand"
 the record of the document is missing,der Datensatz des Belegs fehlt
 "the tax case proposed at the invoice {number} of {supplier}, which a credit note of the tax alone names","der Steuerfall, vorgeschlagen an der Rechnung {number} von {supplier}, die eine reine Steuer-Gutschrift nennt"
 Follow-up Question,Folgefrage

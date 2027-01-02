@@ -209,6 +209,17 @@ class InvoiceTest(TestCase):
 				)
 				self.assertEqual(preview["items"][2]["price_list_rate"], None)
 
+	def test_a_negative_line_with_an_allowance_keeps_what_it_printed_in_the_description(self):
+		deposit = line(
+			"Deposit returned", net="-9.00", quantity="-2", unit_price="5.00", allowance_amount="1.00"
+		)
+		value = printed([line("Crates", net="100.00"), deposit], "91.00", "17.29", "108.29")
+		preview = made(value, answer=accounts("4930", "4930"))[1]
+		item = preview["items"][1]
+		self.assertEqual((item["qty"], item["rate"], item["amount"]), ("2", "-4.50", "-9.00"))
+		self.assertEqual((item["price_list_rate"], item["discount_amount"]), (None, None))
+		self.assertEqual(item["description"], "quantity and price as printed: -2 C62 x 5.00, allowance 1.00")
+
 	def test_a_credit_note_keeps_its_sign_from_its_type_whatever_its_lines_print(self):
 		value = printed(
 			[line("Device", net="100.00"), line("Promotion", net="-4.19", unit_price="-4.19")],

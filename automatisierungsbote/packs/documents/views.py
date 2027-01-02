@@ -142,6 +142,7 @@ BLOCKERS = {
 	plans.DISCOUNT_SEVERAL_RATES: "a discount of the whole document over several tax rates is not taken over",
 	plans.VAT_BREAKDOWN: "the items of a tax rate do not add up to what the document taxes at it",
 	plans.LINE_AMOUNT_MISSING: "a line prints neither a net amount nor a net price",
+	plans.NEGATIVE_RATE: "a line reduces the amount of the invoice, which ERPNext posts only where the Buying Settings allow negative rates for items: turn that option on, then evaluate the document again, or book it by hand",
 }
 ROUTE_TERMS = dict(chain.ROUTES)
 TYPE_TERMS = {

@@ -102,6 +102,9 @@ DISCOUNT_SEVERAL_RATES = "document_discount_several_rates"
 item in proportion to its net amount, while the discount of an e-invoice belongs to one rate, so the tax of each rate
 would not be the document's."""
 NO_STRUCTURE = "structure_missing"
+NEGATIVE_RATE = "negative_rate_not_allowed"
+"""A line that reduces the amount of an invoice, which ERPNext posts only as a negative rate and only where the Buying
+Settings allow negative rates for items."""
 LINE_AMOUNT_MISSING = "line_amount_missing"
 """A line that prints neither a net amount nor a net price, where the draft cannot take one item per rate instead."""
 BREAKDOWN_SOURCE = "vat_breakdown"
@@ -169,8 +172,22 @@ def _as_printed(line: Mapping[str, Any], price: Decimal | None, allowance: Decim
 	return ", ".join((printed, *extras))
 
 
+def _negative(line: Mapping[str, Any]) -> bool:
+	"""Whether a line reduces the amount of the document, such as a discount or a deposit returned: its net amount is
+	below 0, or where it prints none, its quantity times its net price."""
+	net = _decimal(line.get("net"))
+	if net is not None:
+		return net < 0
+	price = _decimal(line.get("price_list_rate"))
+	return price is not None and price * (_decimal(line.get("quantity")) or Decimal(1)) < 0
+
+
 def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
-	"""One item from a line of the assignment: its amounts as the invoice holds them, none where the line prints none."""
+	"""One item from a line of the assignment: its amounts as the invoice holds them, none where the line prints none.
+	A line of an invoice that reduces its amount is an item of the quantity it prints without sign and a negative rate,
+	the one form of a negative line ERPNext posts (with the Buying Settings option Allow Negative rates for Items); the
+	list price and the discount per unit do not apply to it. On a credit note the type gives the sign of every line."""
+	reduces = sign > 0 and _negative(line)
 	quantity = abs(_decimal(line.get("quantity")) or Decimal(1))
 	net = line_net(line)
 	price = _decimal(line.get("price_list_rate"))
@@ -205,6 +222,10 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 	else:
 		rate, quantity = net, Decimal(1)
 		notes.append(_as_printed(line, price, allowance, charge))
+	if reduces and rate is not None:
+		if values.get("discount_amount"):
+			notes.append(_as_printed(line, price, allowance, charge))
+		rate, values = -rate, {}
 	amount = None if rate is None else sign * quantity * rate
 	description = " | ".join(part for part in (str(line.get("description") or ""), *notes) if part)
 	return {
@@ -733,6 +754,8 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		"account_doubts": account_doubts(lines),
 	}
 	computed = _json(facts, "tax_computed")
+	if isinstance(computed, dict) and computed.get("refused") == NEGATIVE_RATE:
+		return made | {"blockers": [*blockers, NEGATIVE_RATE]}
 	if isinstance(computed, dict) and computed.get("error"):
 		return made | {"computed_error": str(computed["error"])}
 	if isinstance(computed, dict):

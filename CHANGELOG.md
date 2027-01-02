@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- A line of an invoice that reduces its amount, such as a discount line, keeps its minus sign in the draft: it is an item at a negative rate, the one form of a negative line ERPNext 16 posts, and the lines of a reading add up with their signs. Before, its sign was dropped, the reading's lines did not add up or the draft carried the discount as a cost, and no draft was made. Where the Buying Settings of ERPNext do not allow negative rates for items, the invoice is not made and the decision says so (`negative_rate_not_allowed`); a credit note keeps its sign from its type, and a discount of the whole document stays the discount of the invoice ([Documents pack](docs/en/documents.md#actions)).
+
 ## [0.13.0] - 2027-01-02
 
 To update a site: update the app and run `bench --site <site> migrate`, which adds the switch Cross-check E-Invoices (off) to the Automation Company Settings; nothing else of the settings changes, and no patch runs. Released rules stay valid and their parameters stay as they are, and the starter rules are unchanged; the new check `documents.accounts_sure` applies to the rules of `documents.draft_invoice` by itself. The second question is now version 2 (`documents.line_accounts`): decisions whose follow-up was asked in version 1 no longer count as evidence of the hit-rate gate, so a rule of the documents pack that is not Automatic yet gathers its record again from the first evaluation after the update.

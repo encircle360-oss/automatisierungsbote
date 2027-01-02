@@ -175,6 +175,13 @@ def erpnext_values(preview: Mapping[str, Any]) -> dict[str, object]:
 	import frappe
 
 	plain = _plain(preview)
+	if any(
+		Decimal(str(item.get("rate") or 0)) < 0 for item in plain["items"]
+	) and not frappe.db.get_single_value("Buying Settings", "allow_negative_rates_for_items"):
+		return {
+			"error": "the Buying Settings do not allow negative rates for items",
+			"refused": plans.NEGATIVE_RATE,
+		}
 	try:
 		document = frappe.get_doc(
 			{

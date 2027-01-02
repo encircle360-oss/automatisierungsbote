@@ -257,8 +257,10 @@ class _Reading:
 		return abs(found) if found is not None else None
 
 	def line_nets(self) -> Decimal | None:
-		nets = [self.number(line, "line_net_amount") for line in self.lines]
-		return sum(nets, Decimal(0)) if nets and all(net is not None for net in nets) else None  # type: ignore[arg-type]
+		"""The sum of the net amounts of the lines with their signs, without the sign of the sum: a discount line of an
+		invoice reduces it, and a credit note that prints every line negative sums to its net total."""
+		nets = [amount(line["line_net_amount"]) for line in self.lines]
+		return abs(sum(nets, Decimal(0))) if nets and all(net is not None for net in nets) else None  # type: ignore[arg-type]
 
 	def row_sum(self, key: str) -> Decimal | None:
 		values = [self.number(row, key) for row in self.rows]
