@@ -164,6 +164,8 @@ class ModelCall:
 	readings: tuple[ReadingRecord, ...] = field(default=(), repr=False)
 	then: ModelCall | None = field(default=None, repr=False)
 	sent_before: tuple[ReadingRecord, ...] = field(default=(), repr=False)
+	text_version: str = ""
+	"""The version of a text the template sent that its own version does not count (`PromptTemplate.text_version`)."""
 	"""The requests an evaluation of the same case sent a moment before and let go, which this call did not read again:
 	they were sent and count, but nothing of the decision rests on them."""
 
@@ -184,6 +186,8 @@ class ModelCall:
 		if not all(isinstance(item, ReadingRecord) for item in readings):
 			raise InvalidDecision("the readings of a model call are readings")
 		object.__setattr__(self, "readings", readings)
+		if not isinstance(self.text_version, str):
+			raise InvalidDecision("the text version of a model call is text")
 		sent = tuple(self.sent_before) if isinstance(self.sent_before, list | tuple) else None
 		if sent is None or not all(isinstance(item, ReadingRecord) for item in sent):
 			raise InvalidDecision("the requests sent before a model call are readings")
@@ -210,6 +214,8 @@ class ModelCall:
 		}
 		if self.then is not None:
 			found["then"] = self.then.content()
+		if self.text_version:
+			found["text_version"] = self.text_version
 		if self.sent_before:
 			found["sent_before"] = [reading.content() for reading in self.sent_before]
 		return found

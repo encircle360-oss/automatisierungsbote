@@ -369,8 +369,19 @@ def gate_subject(doc) -> GateSubject:
 			models or "-",
 			rule_key=doc.rule_key,
 			follow_up_version=_follow_up_version(doc.prompt_template),
+			follow_up_text=_follow_up_text(doc.prompt_template),
 		)
 	return GateSubject(doc.content_hash, rule_key=doc.rule_key)
+
+
+def _follow_up_text(template: str) -> str:
+	"""The text version of the follow-up template of a template as the registry holds it; empty without one."""
+	try:
+		registry = site_registry.registry()
+		then = registry.prompt_template(template).then
+		return registry.prompt_template(then.template).text_version if then is not None else ""
+	except RegistryError:
+		return ""
 
 
 def _follow_up_version(template: str) -> int | None:

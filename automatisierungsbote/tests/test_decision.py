@@ -416,6 +416,8 @@ class StoredCallTest(TestCase):
 		for wrong in ("x", [object()]):
 			with self.subTest(sent_before=wrong), self.assertRaises(InvalidDecision):
 				self.call(sent_before=wrong)
+		with self.assertRaises(InvalidDecision):
+			self.call(text_version=2)
 
 	def test_the_readings_and_the_facts_sent_of_a_stored_decision_are_read_back_as_they_were_written(self):
 		call = self.call(readings=(READING, READING_CUT))

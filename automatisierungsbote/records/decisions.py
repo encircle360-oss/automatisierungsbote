@@ -304,6 +304,16 @@ def follow_up_of(row: Mapping[str, object]) -> tuple[bool, int | None]:
 	return version is not None, version
 
 
+def follow_up_text_of(row: Mapping[str, object]) -> str:
+	"""The text version of the follow-up question the canonical form of a decision records (`follow_up_text` where the
+	database read it, `text_version` of the follow-up call otherwise), empty where it records none; for a form whose
+	follow-up `follow_up_of` read."""
+	if "follow_up_valid" in row:
+		return str(row.get("follow_up_text") or "")
+	then = json.loads(row["canonical_json"])["model_call"]["then"]  # type: ignore[arg-type]
+	return str(then.get("text_version") or "")
+
+
 def shadow_record(
 	row: Mapping[str, object], *, checks_passed: bool, timezone: str, agreed: bool | None = None
 ) -> ShadowRecord:
@@ -320,6 +330,7 @@ def shadow_record(
 		template_version=row.get("template_version") if template else None,  # type: ignore[arg-type]
 		model=row.get("model") if template else None,  # type: ignore[arg-type]
 		follow_up_version=follow_up if template else None,
+		follow_up_text=follow_up_text_of(row) if template and follow_up is not None else "",
 	)
 	created: datetime = row["creation"]  # type: ignore[assignment]
 	if agreed is None:

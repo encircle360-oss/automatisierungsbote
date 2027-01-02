@@ -725,6 +725,7 @@ def _call(
 		answer_facts=answer_facts or {},
 		readings=tuple(done.records),
 		then=then,
+		text_version=template.text_version,
 	)
 
 

@@ -155,7 +155,7 @@ ATTEMPTS_SECONDS = 86400
 count is kept: after a day the sweep takes the document up again."""
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
-GATE_KEY = "automatisierungsbote:gate:{rule}:{hash}:{models}:{follow_up}"
+GATE_KEY = "automatisierungsbote:gate:{rule}:{hash}:{models}:{follow_up}:{text}"
 GATE_SECONDS = 300
 """The cache key of whether the hit-rate gate is met for a rule version, the set of models of its company and the
 version of the follow-up question of its template, and for how long the answer is kept."""
@@ -691,7 +691,11 @@ def _proven(doc) -> bool:
 	try:
 		subject = rules.gate_subject(doc)
 		key = GATE_KEY.format(
-			rule=doc.name, hash=doc.content_hash, models=subject.model, follow_up=subject.follow_up_version
+			rule=doc.name,
+			hash=doc.content_hash,
+			models=subject.model,
+			follow_up=subject.follow_up_version,
+			text=subject.follow_up_text,
 		)
 		with suppress(Exception):
 			kept = frappe.cache.get_value(key, use_local_cache=False)

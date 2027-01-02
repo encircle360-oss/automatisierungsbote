@@ -598,6 +598,7 @@ def shadow_query(rule_hash: str):
 		valid(decision.canonical_json).as_("follow_up_valid"),
 		exists(decision.canonical_json, FOLLOW_UP).as_("follow_up_then"),
 		value(decision.canonical_json, f"{FOLLOW_UP}.template_version").as_("follow_up_version"),
+		value(decision.canonical_json, f"{FOLLOW_UP}.text_version").as_("follow_up_text"),
 	)
 
 

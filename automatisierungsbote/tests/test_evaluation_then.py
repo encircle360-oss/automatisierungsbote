@@ -768,6 +768,11 @@ class SkippedTest(TestCase):
 		with self.assertRaises(InvalidEntry):
 			lead(company_facts=PARTY)
 
+	def test_the_text_version_of_a_template_is_a_plain_text(self):
+		for wrong in (2, " sheet", "sheet "):
+			with self.subTest(text_version=wrong), self.assertRaises(InvalidEntry):
+				follow(text_version=wrong)
+
 	def test_a_template_is_skipped_only_where_a_follow_up_stands_in_its_place(self):
 		with self.assertRaises(InvalidEntry):
 			PromptTemplate(

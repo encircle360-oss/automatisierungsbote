@@ -2747,7 +2747,8 @@
 				"then": null,
 				"skip": null,
 				"optional": null,
-				"company_facts": []
+				"company_facts": [],
+				"text_version": ""
 			}
 		},
 		{
@@ -2796,7 +2797,8 @@
 				"then": null,
 				"skip": null,
 				"optional": null,
-				"company_facts": []
+				"company_facts": [],
+				"text_version": ""
 			}
 		},
 		{

@@ -953,6 +953,7 @@ TEMPLATE = PromptTemplate(
 	timeout_seconds=TIMEOUT_SECONDS,
 	ignored_fields=EXPLANATIONS,
 	comparable=comparable,
+	text_version=rule_sheet.SHEET_VERSION,
 )
 
 
