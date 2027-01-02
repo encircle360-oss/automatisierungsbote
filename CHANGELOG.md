@@ -4,6 +4,8 @@
 
 All notable changes to Automatisierungsbote are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The German mirror is [CHANGELOG.de.md](CHANGELOG.de.md); a change is entered in both in the same pull request.
 
+## [Unreleased]
+
 ## [0.13.0] - 2027-01-02
 
 To update a site: update the app and run `bench --site <site> migrate`, which adds the switch Cross-check E-Invoices (off) to the Automation Company Settings; nothing else of the settings changes, and no patch runs. Released rules stay valid and their parameters stay as they are, and the starter rules are unchanged; the new check `documents.accounts_sure` applies to the rules of `documents.draft_invoice` by itself. The second question is now version 2 (`documents.line_accounts`): decisions whose follow-up was asked in version 1 no longer count as evidence of the hit-rate gate, so a rule of the documents pack that is not Automatic yet gathers its record again from the first evaluation after the update.

@@ -1,9 +1,11 @@
-<!-- translated from CHANGELOG.md sha256 9bb2f2082e91d6eeb1b99b3a1a9fedc2ad90ad895e2761d4de50b0428308880f -->
+<!-- translated from CHANGELOG.md sha256 3005b9abcf4150198f780f17579478230d200924878af00de97abc4e7295123d -->
 # Änderungen
 
 [English](CHANGELOG.md)
 
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
+
+## [Unreleased]
 
 ## [0.13.0] - 2027-01-02
 
