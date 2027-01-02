@@ -9,6 +9,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 ### Fixed
 
 - A line of an invoice that reduces its amount, such as a discount line, keeps its minus sign in the draft: it is an item at a negative rate, the one form of a negative line ERPNext 16 posts, and the lines of a reading add up with their signs. Before, its sign was dropped, the reading's lines did not add up or the draft carried the discount as a cost, and no draft was made. Where the Buying Settings of ERPNext do not allow negative rates for items, the invoice is not made and the decision says so (`negative_rate_not_allowed`); a credit note keeps its sign from its type, and a discount of the whole document stays the discount of the invoice ([Documents pack](docs/en/documents.md#actions)).
+- Shipping, packing, a levy and a discount of the one asset of a document stay on its asset account, as rule 16 of the rule sheet tells the model: on a document with exactly one asset line, a line the answer calls no durable good, whose name says it is such a cost or whose amount reduces the document, and that has the account of that asset, is part of the acquisition cost (§ 255 Abs. 1 HGB) and no contradiction of the asset rule. Before, the asset rule held it and the line took the default expense account with a doubt. Where two assets could share the cost it is held as before. The rule sheet says so in rules 13 and 16 and is at `sheet-2027-01-02-b` ([Documents pack](docs/en/documents.md#fixed-rules-after-the-answer)).
 
 ## [0.13.0] - 2027-01-02
 

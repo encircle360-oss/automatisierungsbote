@@ -99,7 +99,7 @@ The directory `automatisierungsbote/packs/documents/` is the start of a second p
 | The VAT breakdown has a rate or an amount that is no number | `vat_unreadable` | hold |
 | Insurance tax is no value added tax and no input tax | `insurance_tax_not_input_tax` | `no_tax` fixed |
 | The name of a line is a device of the list | `hardware_fixed_asset` | fixed asset, useful life one year, whatever the price; the model chooses the asset account only |
-| Another durable good costs more than 800 EUR net per piece | `asset_rule_contradicted` | an asset account needs the decision and the price, otherwise the answer is held; `asset_value_unknown` where the price is not read |
+| Another durable good costs more than 800 EUR net per piece | `asset_rule_contradicted` | an asset account needs the decision and the price, otherwise the answer is held; `asset_value_unknown` where the price is not read; an incidental cost or a price reduction of the one asset of a document may take its account |
 | The answer is `unknown` or empty, or outside what the rules allow | `answer_unknown`, `tax_case_contradicts_rule` | hold |
 | The same seller and the same number seen again (a copy of an invoice, a refund receipt that prints the number of the credit note) | `duplicate_document` | attach to the document that exists, never book again |
 | An invoice seen again as a credit note of the same number, or the other way round | `duplicate_type_conflict` | hold |

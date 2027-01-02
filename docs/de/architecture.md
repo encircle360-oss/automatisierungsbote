@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 3fd618831d37fc807662aabe4d04853173396c3872b4b9a50624122600440a85 -->
+<!-- translated from docs/en/architecture.md sha256 c7573ccfab75087987b74482853644652c4dd1aec3efeccfce9d5b453b8afa18 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -100,7 +100,7 @@ Das Verzeichnis `automatisierungsbote/packs/documents/` ist der Anfang eines zwe
 | Die Steueraufteilung hat einen Satz oder Betrag, der keine Zahl ist | `vat_unreadable` | halten |
 | Versicherungsteuer ist keine Umsatzsteuer und keine Vorsteuer | `insurance_tax_not_input_tax` | `no_tax` festgelegt |
 | Der Name einer Zeile ist ein Gerät der Liste | `hardware_fixed_asset` | Anlagegut, Nutzungsdauer ein Jahr, gleich welcher Preis; das Modell wählt nur das Anlagekonto |
-| Ein anderes dauerhaftes Gut kostet mehr als 800 EUR netto je Stück | `asset_rule_contradicted` | ein Anlagekonto braucht die Entscheidung und den Preis, sonst wird die Antwort gehalten; `asset_value_unknown`, wo der Preis nicht gelesen ist |
+| Ein anderes dauerhaftes Gut kostet mehr als 800 EUR netto je Stück | `asset_rule_contradicted` | ein Anlagekonto braucht die Entscheidung und den Preis, sonst wird die Antwort gehalten; `asset_value_unknown`, wo der Preis nicht gelesen ist; Anschaffungsnebenkosten oder eine Preisminderung der einen Anlage eines Belegs dürfen ihr Konto nehmen |
 | Die Antwort ist `unknown` oder leer oder liegt außerhalb dessen, was die Regeln erlauben | `answer_unknown`, `tax_case_contradicts_rule` | halten |
 | Derselbe Verkäufer und dieselbe Nummer noch einmal gesehen (eine Rechnungskopie, ein Erstattungsbeleg, der die Nummer der Gutschrift druckt) | `duplicate_document` | an den vorhandenen Beleg anhängen, nie neu buchen |
 | Eine Rechnung noch einmal als Gutschrift derselben Nummer gesehen oder umgekehrt | `duplicate_type_conflict` | halten |

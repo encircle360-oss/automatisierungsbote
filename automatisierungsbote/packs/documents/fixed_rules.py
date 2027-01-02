@@ -143,6 +143,31 @@ RENTAL_TERMS = (
 )
 """What marks a rented server or a billing period (the same), in the name and in the description of a line."""
 INSURANCE_TAX_TERMS = (r"versicherungs?steuer", r"insurance (?:premium )?tax")
+INCIDENTAL_TERMS = (
+	r"versand",
+	r"fracht",
+	r"porto",
+	r"verpackung",
+	r"lieferkosten",
+	r"zustellung",
+	r"shipping",
+	r"freight",
+	r"delivery",
+	r"packing",
+	r"packaging",
+	r"postage",
+	r"urheberrechtsabgabe",
+	r"copyright levy",
+	r"rabatt",
+	r"nachlass",
+	r"skonto",
+	r"gutschein",
+	r"discount",
+	r"promotion",
+	r"voucher",
+)
+"""What names a cost that comes with the purchase of a good or a reduction of its price (regular expressions, matched as
+part of a word in the name of a line, without regard to case)."""
 REVERSE_CHARGE_TERMS = (
 	r"13b",
 	r"steuerschuldnerschaft des leistungsempf(?:ä|ae)ngers",
@@ -267,6 +292,7 @@ class Parameters:
 	rental_terms: tuple[str, ...] = RENTAL_TERMS
 	insurance_tax_terms: tuple[str, ...] = INSURANCE_TAX_TERMS
 	reverse_charge_terms: tuple[str, ...] = REVERSE_CHARGE_TERMS
+	incidental_terms: tuple[str, ...] = INCIDENTAL_TERMS
 	domestic_vat_id_pattern: str = DOMESTIC_VAT_ID_PATTERN
 	domestic_tax_number_pattern: str = DOMESTIC_TAX_NUMBER_PATTERN
 	asset_account: Callable[[str], bool] = is_asset_account
@@ -664,19 +690,49 @@ def check_answer(
 		violations.append(hold(Code.FOREIGN_GOODS_DOMESTIC_VAT, answered=tax_case, origin=rules.seat_region))
 	answered = answer.get("lines")
 	answered = answered if isinstance(answered, Mapping) else {}
+	judged: list[tuple[int, Mapping[str, object], str, str, Treatment]] = []
 	for number, line in enumerate(rows(reading, "lines"), 1):
 		given = answered.get(number)
 		given = given if isinstance(given, Mapping) else {}
 		account = text(given, "account")
-		if not account:
-			continue
-		durable = text(given, "asset")
-		treatment = asset_treatment(line, durable, number in rules.hardware, params)
+		if account:
+			durable = text(given, "asset")
+			judged.append(
+				(
+					number,
+					line,
+					account,
+					durable,
+					asset_treatment(line, durable, number in rules.hardware, params),
+				)
+			)
+	assets = [
+		account
+		for _number, _line, account, _durable, treatment in judged
+		if treatment in ASSET_TREATMENTS and params.asset_account(account)
+	]
+	for number, line, account, durable, treatment in judged:
 		if treatment is Treatment.VALUE_UNKNOWN:
 			violations.append(hold(Code.ASSET_VALUE_UNKNOWN, line=number))
-		elif params.asset_account(account) is not (treatment in (Treatment.FIXED_ASSET_1Y, Treatment.ASSET)):
+		elif params.asset_account(account) is not (treatment in ASSET_TREATMENTS) and not (
+			assets == [account] and durable == "no" and is_incidental(line, params)
+		):
 			violations.append(hold(Code.ASSET_RULE_CONTRADICTED, line=number, treatment=treatment.value))
 	return tuple(violations)
+
+
+ASSET_TREATMENTS = (Treatment.FIXED_ASSET_1Y, Treatment.ASSET)
+
+
+def is_incidental(line: Mapping[str, object], params: Parameters = DEFAULTS) -> bool:
+	"""Whether a line is a cost that comes with the purchase of a good or a reduction of its price: its name says so
+	(shipping, packing, a levy, a discount), or it reduces the amount of the document. On a document with exactly one
+	asset such a line is part of the asset's acquisition cost (§ 255 Abs. 1 HGB) and may take its account."""
+	if _words(params.incidental_terms, False).search(text(line, "item_name")):
+		return True
+	net = decimal_or_none(line.get("line_net_amount"))
+	price = decimal_or_none(line.get("unit_net_price"))
+	return (net if net is not None else price or Decimal(0)) < 0
 
 
 def reverse_charge_cases(region: Region) -> tuple[str, ...]:

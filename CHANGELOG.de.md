@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 2825105a579fd6003ace8aca056a8d411f2b3e850394d159bbc2fdbaca45e532 -->
+<!-- translated from CHANGELOG.md sha256 3991fc632989fc4468f9efb3bbe4f06f4f567045a27405c3e68aff1a5e005132 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,6 +10,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Behoben
 
 - Eine Zeile einer Rechnung, die ihren Betrag mindert, etwa eine Rabattzeile, behält im Entwurf ihr Minuszeichen: Sie ist eine Position zu einem negativen Preis, der einen Form einer negativen Zeile, die ERPNext 16 bucht, und die Zeilen einer Lesung werden mit ihren Vorzeichen addiert. Vorher fiel ihr Vorzeichen weg, die Zeilen der Lesung gingen nicht auf oder der Entwurf trug den Rabatt als Kosten, und es wurde kein Entwurf gemacht. Wo die Einkaufseinstellungen von ERPNext negative Preise für Artikel nicht erlauben, wird die Rechnung nicht gemacht, und die Entscheidung sagt das (`negative_rate_not_allowed`); eine Gutschrift behält ihr Vorzeichen aus ihrer Art, und ein Rabatt des ganzen Belegs bleibt der Rabatt der Rechnung ([Paket Belege](docs/de/documents.md#aktionen)).
+- Versand, Verpackung, eine Abgabe und ein Rabatt der einen Anlage eines Belegs bleiben auf ihrem Anlagekonto, wie Regel 16 des Regelblatts es dem Modell sagt: Auf einem Beleg mit genau einer Anlagezeile ist eine Zeile, die die Antwort kein langlebiges Gut nennt, deren Name solche Kosten nennt oder deren Betrag den Beleg mindert und die das Konto dieser Anlage hat, Teil der Anschaffungskosten (§ 255 Abs. 1 HGB) und kein Widerspruch zur Anlagenregel. Vorher hielt die Anlagenregel sie an, und die Zeile nahm mit einem Zweifel das Standard-Aufwandskonto. Wo zwei Anlagen die Kosten teilen könnten, wird sie wie bisher gehalten. Das Regelblatt sagt das in den Regeln 13 und 16 und steht bei `sheet-2027-01-02-b` ([Paket Belege](docs/de/documents.md#feste-regeln-nach-der-antwort)).
 
 ## [0.13.0] - 2027-01-02
 
