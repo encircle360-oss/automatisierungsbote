@@ -511,6 +511,62 @@ class AfterTheModelTest(TestCase):
 		self.assertEqual(result[0].detail, {"line": "1", "treatment": "fixed_asset_1y"})
 		self.assertEqual(result[1].detail, {"line": "2", "treatment": "expense"})
 
+	def test_the_incidental_costs_and_price_reductions_of_the_one_asset_follow_its_account(self):
+		shipping, promotion = line("Versandkosten", net="4.90"), line("Aktionsrabatt", net="-4.90")
+		value = reading(lines=[line("Notebook 14 inch", net="1199.00"), shipping, promotion])
+		given = answer(
+			"domestic",
+			l1={"account": "0420", "asset": "no"},
+			l2={"account": "0420", "asset": "no"},
+			l3={"account": "0420", "asset": "no"},
+		)
+		self.assertEqual(self.check(value, given), ())
+		elsewhere = answer(
+			"domestic",
+			l1={"account": "0420", "asset": "no"},
+			l2={"account": "0400", "asset": "no"},
+			l3={"account": "0420", "asset": "no"},
+		)
+		self.assertEqual(
+			[(item.code, item.detail["line"]) for item in self.check(value, elsewhere)],
+			[(Code.ASSET_RULE_CONTRADICTED, "2")],
+		)
+
+	def test_incidental_costs_shared_by_two_assets_are_held(self):
+		value = reading(
+			lines=[
+				line("Notebook 14 inch", net="1199.00"),
+				line("Monitor 27 inch", net="349.00"),
+				line("Shipping", net="9.90"),
+			]
+		)
+		given = answer(
+			"domestic",
+			l1={"account": "0420", "asset": "no"},
+			l2={"account": "0420", "asset": "no"},
+			l3={"account": "0420", "asset": "no"},
+		)
+		self.assertEqual(
+			[(item.code, item.detail["line"]) for item in self.check(value, given)],
+			[(Code.ASSET_RULE_CONTRADICTED, "3")],
+		)
+
+	def test_shipping_without_an_asset_is_an_expense_and_a_good_is_no_incidental_cost(self):
+		value = reading(lines=[line("Copy paper", net="40.00"), line("Shipping", net="4.90")])
+		expense = answer(
+			"domestic", l1={"account": "4930", "asset": "no"}, l2={"account": "4930", "asset": "no"}
+		)
+		self.assertEqual(self.check(value, expense), ())
+		asset = answer(
+			"domestic", l1={"account": "4930", "asset": "no"}, l2={"account": "0420", "asset": "no"}
+		)
+		self.assertEqual(codes(self.check(value, asset)), [Code.ASSET_RULE_CONTRADICTED])
+		cable = reading(lines=[line("Notebook 14 inch", net="1199.00"), line("USB-Kabel", net="20.00")])
+		given = answer(
+			"domestic", l1={"account": "0420", "asset": "no"}, l2={"account": "0420", "asset": "no"}
+		)
+		self.assertEqual(codes(self.check(cable, given)), [Code.ASSET_RULE_CONTRADICTED])
+
 	def test_a_durable_good_above_the_limit_needs_an_asset_account(self):
 		value = reading(lines=[line("Conference table", net="1500.00"), line("Chair", net="300.00")])
 		ok = answer(

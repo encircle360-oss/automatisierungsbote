@@ -220,6 +220,29 @@ class InvoiceTest(TestCase):
 		self.assertEqual((item["price_list_rate"], item["discount_amount"]), (None, None))
 		self.assertEqual(item["description"], "quantity and price as printed: -2 C62 x 5.00, allowance 1.00")
 
+	def test_a_device_with_shipping_and_a_promotion_is_drafted_on_the_asset_account_with_every_line(self):
+		value = printed(
+			[
+				line("Notebook 14 inch", net="1199.00"),
+				line("Shipping", net="4.90"),
+				line("Promotion", net="-4.90", unit_price="-4.90"),
+			],
+			"1199.00",
+			"227.81",
+			"1426.81",
+		)
+		found, preview = made(value, answer=accounts("0420", "0420", "0420"))
+		self.assertEqual((found["assignment_state"], found["assignment_reason"]), ("assigned", None))
+		self.assertEqual(preview["blockers"], [])
+		self.assertEqual(
+			[(item["amount"], item["expense_account"]) for item in preview["items"]],
+			[
+				("1199.00", "0420 - Office equipment - MH"),
+				("4.90", "0420 - Office equipment - MH"),
+				("-4.90", "0420 - Office equipment - MH"),
+			],
+		)
+
 	def test_a_credit_note_keeps_its_sign_from_its_type_whatever_its_lines_print(self):
 		value = printed(
 			[line("Device", net="100.00"), line("Promotion", net="-4.19", unit_price="-4.19")],
