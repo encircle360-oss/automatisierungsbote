@@ -9,7 +9,7 @@ import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 from automatisierungsbote.core.lifecycle import ENGINE
-from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, record
+from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, plans, record
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.helpers import make_user, site_guard
 from automatisierungsbote.tests.test_accounting_site import (
@@ -335,6 +335,37 @@ class DocumentsActions:
 			},
 		)
 		self.assertEqual((float(invoice.total_taxes_and_charges), float(invoice.grand_total)), (0.0, 10.0))
+
+	def test_a_negative_line_posts_where_the_buying_settings_allow_negative_rates_and_is_refused_where_not(
+		self,
+	):
+		file = make_file()
+		preview = self.preview(file)
+		promotion = {
+			**preview["items"][0],
+			"item_name": "Promotion",
+			"description": "Promotion",
+			"price_list_rate": None,
+			"rate": "-4.19",
+			"amount": "-4.19",
+		}
+		totals = {"net": "95.81", "vat": "18.20", "gross": "114.01"}
+		rows = [{**preview["tax_rows"][0], "tax_amount": "18.20"}]
+		negative = preview | {
+			"items": [preview["items"][0], promotion],
+			"tax_rows": rows,
+			"totals": totals,
+			"expected": totals,
+		}
+		frappe.db.set_single_value("Buying Settings", "allow_negative_rates_for_items", 0)
+		self.assertEqual(actions_site.erpnext_values(negative).get("refused"), plans.NEGATIVE_RATE)
+		frappe.db.set_single_value("Buying Settings", "allow_negative_rates_for_items", 1)
+		worked = actions_site.erpnext_values(negative)
+		self.assertEqual((worked["net"], worked["vat"], worked["gross"]), ("95.81", "18.20", "114.01"))
+		reference = actions_site.submit(actions_site.prepare(negative, None))
+		invoice = frappe.get_doc(INVOICE, reference["name"])
+		self.assertEqual((invoice.docstatus, float(invoice.grand_total)), (1, 114.01))
+		self.assertEqual([float(item.rate) for item in invoice.items], [100.0, -4.19])
 
 	def test_a_document_without_tax_needs_no_template_and_gets_none(self):
 		file = make_file()

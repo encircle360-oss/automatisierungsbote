@@ -189,6 +189,53 @@ class InvoiceTest(TestCase):
 		self.assertEqual(preview["expected"], preview["totals"])
 		self.assertIsNone(preview["discount_amount"])
 
+	def test_a_discount_line_of_an_invoice_stays_negative_as_a_negative_rate(self):
+		for printed_as in ("price", "quantity"):
+			with self.subTest(printed_as=printed_as):
+				discount = line("Promotion", net="-4.19", quantity="1", unit_price="-4.19")
+				if printed_as == "quantity":
+					discount.update(quantity="-1", unit_net_price="4.19")
+				value = printed(
+					[line("Device", net="100.00"), line("Shipping", net="5.00"), discount],
+					"100.81",
+					"19.15",
+					"119.96",
+				)
+				preview = made(value, answer=accounts("4930", "4930", "4930"))[1]
+				self.assertEqual(preview["blockers"], [])
+				self.assertEqual(
+					[(item["qty"], item["rate"], item["amount"]) for item in preview["items"]],
+					[("1", "100.00", "100.00"), ("1", "5.00", "5.00"), ("1", "-4.19", "-4.19")],
+				)
+				self.assertEqual(preview["items"][2]["price_list_rate"], None)
+
+	def test_a_credit_note_keeps_its_sign_from_its_type_whatever_its_lines_print(self):
+		value = printed(
+			[line("Device", net="100.00"), line("Promotion", net="-4.19", unit_price="-4.19")],
+			"95.81",
+			"18.20",
+			"114.01",
+		)
+		value["document"]["type"] = "credit_note"
+		preview = made(value, answer=accounts("4930", "4930"))[1]
+		self.assertEqual(preview["is_return"], 1)
+		self.assertEqual([(item["qty"], item["amount"]) for item in preview["items"]], [("-1", "-95.81")])
+		self.assertEqual(preview["lines_from"], "tax_rates")
+
+	def test_a_negative_line_erpnext_refuses_keeps_the_invoice_from_being_made_with_the_reason(self):
+		value = printed(
+			[line("Device", net="100.00"), line("Promotion", net="-4.19", unit_price="-4.19")],
+			"95.81",
+			"18.20",
+			"114.01",
+		)
+		found, _preview = made(value, answer=accounts("4930", "4930"))
+		refused = json.dumps({"error": "negative rates are not allowed", "refused": plans.NEGATIVE_RATE})
+		preview = plans.invoice({**found, "tax_computed": refused}, {})
+		self.assertIn(plans.NEGATIVE_RATE, preview["blockers"])
+		self.assertNotIn("computed_error", preview)
+		self.assertIn(plans.NEGATIVE_RATE, views.BLOCKERS)
+
 	def test_a_discount_of_the_document_is_the_discount_of_the_invoice(self):
 		value = document()
 		value["totals"].update(allowances="10.00", total_net="90.00", total_vat="17.10", total_gross="107.10")
