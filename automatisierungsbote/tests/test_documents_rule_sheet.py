@@ -107,3 +107,8 @@ class BlockTest(TestCase):
 		self.assertEqual(block.piece({"rule_sheet": rule_sheet.RULE_SHEET}), rule_sheet.RULE_SHEET.strip())
 		self.assertIsNone(block.piece({}))
 		self.assertIsNone(block.piece({"rule_sheet": "  "}))
+
+
+class TextVersionTest(TestCase):
+	def test_the_question_names_the_version_of_the_sheet_as_the_version_of_its_text(self):
+		self.assertEqual(line_accounts.TEMPLATE.text_version, rule_sheet.SHEET_VERSION)

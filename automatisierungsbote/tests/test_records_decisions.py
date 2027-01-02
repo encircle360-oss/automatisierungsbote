@@ -240,6 +240,35 @@ class FollowUpVersionTest(TestCase):
 				record = shadow_record(self.ROW | read, checks_passed=True, timezone="UTC")
 				self.assertEqual((record.subject.follow_up_version, record.checks_passed), (2, True))
 
+	def test_the_text_version_of_the_follow_up_is_part_of_the_subject(self):
+		for read, expected in (
+			(
+				{
+					"canonical_json": json.dumps(
+						{"model_call": {"then": {"template_version": 2, "text_version": "s-2"}}}
+					)
+				},
+				"s-2",
+			),
+			({"canonical_json": json.dumps({"model_call": {"then": {"template_version": 2}}})}, ""),
+			(
+				{
+					"follow_up_valid": 1,
+					"follow_up_then": 1,
+					"follow_up_version": "2",
+					"follow_up_text": "s-2",
+				},
+				"s-2",
+			),
+			(
+				{"follow_up_valid": 1, "follow_up_then": 1, "follow_up_version": "2", "follow_up_text": None},
+				"",
+			),
+		):
+			with self.subTest(read=read):
+				record = shadow_record(self.ROW | read, checks_passed=True, timezone="UTC")
+				self.assertEqual(record.subject.follow_up_text, expected)
+
 	def test_a_readable_form_without_a_follow_up_names_none_and_counts(self):
 		for read in (
 			{"canonical_json": json.dumps({"model_call": {"template": "x"}})},

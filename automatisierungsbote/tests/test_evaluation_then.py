@@ -703,6 +703,15 @@ class WithoutResultTest(TestCase):
 		self.assertEqual({reading.reused for reading in (*call.readings, *call.then.readings)}, {True})
 
 
+class TextVersionTest(TestCase):
+	def test_the_follow_up_call_records_the_text_version_of_its_template_and_only_where_it_has_one(self):
+		registry = chain_registry(second=follow(text_version="sheet-b"))
+		then = asking(Script(FIRST, SUPPLIER, YES), registry=registry).model_call.then
+		self.assertEqual((then.text_version, then.content()["text_version"]), ("sheet-b", "sheet-b"))
+		plain = asking(Script(FIRST, SUPPLIER, YES)).model_call.then
+		self.assertNotIn("text_version", plain.content())
+
+
 class SkippedTest(TestCase):
 	"""A first question that its template says is not asked for the facts of a case: the stage receives no reading, the
 	follow-up is asked as before, and the decision records the follow-up only."""
