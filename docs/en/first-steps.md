@@ -15,7 +15,7 @@ In the Bank Posting Settings, **Load Starter Rules** loads one rule for each cas
 
 ## 3. Review and release in shadow
 
-Open each draft under Rules: its conditions, its parameters such as the phrases and the largest fee, and the remark of its voucher; **Edit Parameters** edits them with a field for each. Change what does not fit the bank of the company, discard what is not wanted, and release the rest (Submit). The bank fee rule also takes the bank's closing of the account (Abschluss) as a fee: check in the bank's statements of the closing that they hold no debit interest before you release it ([Starter rules](accounting.md#starter-rules)). A released rule in the mode Shadow decides every row it matches and posts nothing.
+Open each draft under Automation Rules: its conditions, its parameters such as the phrases and the largest fee, and the remark of its voucher; **Edit Parameters** edits them with a field for each. Change what does not fit the bank of the company, discard what is not wanted, and release the rest (Submit). The bank fee rule also takes the bank's closing of the account (Abschluss) as a fee: check in the bank's statements of the closing that they hold no debit interest before you release it ([Starter rules](accounting.md#starter-rules)). A released rule in the mode Shadow decides every row it matches and posts nothing.
 
 ## 4. Compare
 

@@ -177,9 +177,10 @@ Rule Mode,Regelmodus
 Rule State,Regelzustand
 Rule mode changed from {0} to {1}: {2},Regelmodus geändert von {0} zu {1}: {2}
 Rule state changed from {0} to {1}: {2},Regelzustand geändert von {0} zu {1}: {2}
-Rules,Regeln
+Automation Rules,Regeln
+Automation Decisions,Entscheidungen
+Automation Settings,Einstellungen
 Second Value,Zweiter Wert
-Settings,Einstellungen
 Shadow,Schatten
 Suspend,Aussetzen
 Suspended,Suspendiert

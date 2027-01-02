@@ -1,4 +1,4 @@
-<!-- translated from docs/en/first-steps.md sha256 75359c3b53718303e879626521fc47c7f9d19119287b6db694b4651a71568e1b -->
+<!-- translated from docs/en/first-steps.md sha256 4d4700c2e2b04238f8b7c175f86f05559af4fe997368e50a4375530ccb8b68f8 -->
 # Erste Schritte für die Buchhaltung
 
 [English](../en/first-steps.md)
