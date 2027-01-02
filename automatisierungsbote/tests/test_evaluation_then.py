@@ -583,6 +583,52 @@ class ShadowTest(TestCase):
 		self.assertEqual(result.shadows[0].facts["second"], "yes")
 
 
+class WithoutResultTest(TestCase):
+	"""A case no rule of the modes a person sees has a result for is decided again by the rules in Shadow and the rules
+	without a model step; the requests the first evaluation sent are the decision's and count once, as sent."""
+
+	def decide(self, quiet_step, previous=None):
+		from automatisierungsbote.core.lifecycle import Mode
+
+		script = Script(FIRST, SUPPLIER, YES)
+		registry = chain_registry()
+		case = Case(
+			subject=SUBJECT,
+			generation=1,
+			triggers=(registry.trigger(TRIGGER),),
+			document=Document(),
+			automatic_allowed=True,
+			model=FIRST,
+			ask=script,
+			model_steps_allowed=True,
+			previous=previous,
+		)
+		never = (Row(OK, "equals", False),)
+		proposal = released(rule("bank.chain", rows=never, model_step=STEP), Mode.PROPOSAL)
+		quiet = released(
+			rule("bank.quiet", rows=never, model_step=STEP) if quiet_step else rule("bank.fixed"), Mode.SHADOW
+		)
+		return evaluate_case(case, registry, [proposal, quiet]), script
+
+	def test_the_readings_of_a_case_without_a_result_count_as_sent_once(self):
+		for name, quiet_step in (("shadow rule asks too", STEP), ("shadow rule asks nothing", None)):
+			with self.subTest(name):
+				evaluated, script = self.decide(quiet_step)
+				self.assertEqual(evaluated.decision.outcome == Outcome.NONE, quiet_step is not None)
+				self.assertEqual(len(script.questions), 2)
+				call = evaluated.decision.model_call
+				self.assertIsNotNone(call)
+				readings = (*call.readings, *call.then.readings)
+				self.assertEqual([reading.reused for reading in readings], [False, False])
+
+	def test_readings_of_an_earlier_decision_stay_read_again(self):
+		first, _script = self.decide(STEP)
+		again, script = self.decide(STEP, previous=StoredCall.of(first.decision.model_call))
+		self.assertEqual(script.questions, [])
+		call = again.decision.model_call
+		self.assertEqual({reading.reused for reading in (*call.readings, *call.then.readings)}, {True})
+
+
 class SkippedTest(TestCase):
 	"""A first question that its template says is not asked for the facts of a case: the stage receives no reading, the
 	follow-up is asked as before, and the decision records the follow-up only."""
