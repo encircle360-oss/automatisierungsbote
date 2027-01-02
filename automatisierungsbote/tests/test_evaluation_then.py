@@ -630,6 +630,67 @@ class WithoutResultTest(TestCase):
 		self.assertIsNone(_as_sent(other, asked).then)
 		self.assertIs(_as_sent(other, None), other)
 
+	def sent(self, evaluated):
+		call = evaluated.decision.model_call
+		readings = [*call.readings, *(call.then.readings if call.then else ()), *call.sent_before]
+		return [reading for reading in readings if not reading.reused]
+
+	def shadow_of(self, quiet, script, registry, previous=None):
+		from automatisierungsbote.core.lifecycle import Mode
+
+		case = Case(
+			subject=SUBJECT,
+			generation=1,
+			triggers=(registry.trigger(TRIGGER),),
+			document=Document(),
+			automatic_allowed=True,
+			model=FIRST,
+			ask=script,
+			model_steps_allowed=True,
+			previous=previous,
+		)
+		never = (Row(OK, "equals", False),)
+		proposal = released(rule("bank.chain", rows=never, model_step=STEP), Mode.PROPOSAL)
+		return evaluate_case(case, registry, [proposal, released(quiet, Mode.SHADOW)])
+
+	def test_the_requests_of_a_shadow_rule_with_another_template_count_beside_the_first_ones(self):
+		registry = chain_registry()
+		registry.declare(
+			PromptTemplate("party.other", 1, (PARTY,), render, answer=Classification(("supplier", "other"))),
+			pack="test",
+		)
+		script = Script(FIRST, SUPPLIER, YES, SUPPLIER)
+		never = (Row(OK, "equals", False),)
+		quiet = rule("bank.quiet", rows=never, model_step=ModelStep("party.other", 1, "other"))
+		evaluated = self.shadow_of(quiet, script, registry)
+		self.assertEqual(len(script.questions), 3)
+		self.assertEqual(len(self.sent(evaluated)), 3)
+		self.assertEqual(evaluated.decision.model_call.template, "party.other")
+
+	def test_an_answer_asked_again_counts_as_the_two_requests_it_took(self):
+		script = Script(FIRST, "not json", SUPPLIER, YES)
+		never = (Row(OK, "equals", False),)
+		evaluated = self.shadow_of(rule("bank.quiet", rows=never, model_step=STEP), script, chain_registry())
+		self.assertEqual(len(script.questions), 3)
+		self.assertEqual(len(self.sent(evaluated)), 3)
+
+	def test_a_failed_request_and_the_one_that_asked_again_both_count(self):
+		script = Script(FIRST, ("", "model_no_answer"), SUPPLIER, YES)
+		never = (Row(OK, "equals", False),)
+		evaluated = self.shadow_of(rule("bank.quiet", rows=never, model_step=STEP), script, chain_registry())
+		self.assertEqual(len(self.sent(evaluated)), len(script.questions))
+
+	def test_evaluating_again_counts_nothing_twice(self):
+		script = Script(FIRST, "not json", SUPPLIER, YES)
+		never = (Row(OK, "equals", False),)
+		quiet = rule("bank.quiet", rows=never, model_step=STEP)
+		first = self.shadow_of(quiet, script, chain_registry())
+		again_script = Script(FIRST)
+		again = self.shadow_of(
+			quiet, again_script, chain_registry(), previous=StoredCall.of(first.decision.model_call)
+		)
+		self.assertEqual((again_script.questions, self.sent(again)), ([], []))
+
 	def test_readings_of_an_earlier_decision_stay_read_again(self):
 		first, _script = self.decide(STEP)
 		again, script = self.decide(STEP, previous=StoredCall.of(first.decision.model_call))
