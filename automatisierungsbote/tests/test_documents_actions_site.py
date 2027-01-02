@@ -563,6 +563,56 @@ class DocumentsActions:
 			frappe.db.exists(FILE, {"file_name": record.FILE_NAME, "attached_to_name": reference["name"]})
 		)
 
+	def test_the_records_of_two_drafts_go_with_them_whatever_name_the_site_gives_them(self):
+		drafts = [
+			actions_site.prepare(
+				self.preview(make_file(), record=json.dumps({"format": 1, "state": state})), None
+			)
+			for state in ("settled", "settled_without_lines")
+		]
+		names = {
+			frappe.db.get_value(
+				FILE, {"attached_to_name": draft["name"], "file_url": ["like", "%.json"]}, "file_name"
+			)
+			for draft in drafts
+		}
+		self.assertEqual(len(names), 2, names)
+		actions_site.discard(drafts[0], "The proposal was rejected.")
+		frappe.db.set_value(
+			INVOICE, drafts[1]["name"], "automation_decision", "AUTO-DEC-0002", update_modified=False
+		)
+		frappe.delete_doc(INVOICE, drafts[1]["name"])
+		for name in names:
+			with self.subTest(record=name):
+				self.assertFalse(frappe.db.exists(FILE, {"file_name": name}))
+
+	def test_a_document_attached_to_an_invoice_that_holds_a_record_under_another_name_adds_no_second_one(
+		self,
+	):
+		first = actions_site.prepare(
+			self.preview(make_file(), record=json.dumps({"format": 1, "state": "a"})), None
+		)
+		second = actions_site.prepare(
+			self.preview(make_file(), record=json.dumps({"format": 1, "state": "b"})), None
+		)
+		held = frappe.db.get_value(
+			FILE, {"attached_to_name": second["name"], "file_url": ["like", "%.json"]}, "file_name"
+		)
+		self.assertNotEqual(held, record.FILE_NAME)
+		actions_site.attach_to_invoice(
+			{
+				"kind": "duplicate",
+				"target": second["name"],
+				"files": [{"file": make_file("kopie.pdf"), "name": "kopie.pdf"}],
+				"record": json.dumps({"format": 1, "state": "c"}),
+			}
+		)
+		records = frappe.get_all(
+			FILE, filters={"attached_to_name": second["name"], "file_url": ["like", "%.json"]}, pluck="name"
+		)
+		self.assertEqual(len(records), 1)
+		self.assertTrue(frappe.db.exists(INVOICE, first["name"]))
+
 	def test_the_acting_user_with_the_roles_the_guide_names_discards_the_draft_it_made(self):
 		acting = make_user(GUIDE_USER, [ENGINE, "Accounts User"])
 		file = make_file()
