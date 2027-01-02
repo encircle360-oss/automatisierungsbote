@@ -14,6 +14,13 @@ from automatisierungsbote.packs.documents.consensus import Consensus, Observatio
 FORMAT = 1
 """The version of the layout of a record; a change of a key or its meaning is a new one."""
 FILE_NAME = "document-record.json"
+FILE_STEM, FILE_SUFFIX = "document-record", ".json"
+
+
+def named_like_record(file_name: str) -> bool:
+	"""Whether a file name is the name of a record, also where the site added a key of its own before the suffix because
+	a file of that name already existed."""
+	return file_name.startswith(FILE_STEM) and file_name.endswith(FILE_SUFFIX)
 
 
 def _reading(note: ReadingNote) -> dict[str, object]:

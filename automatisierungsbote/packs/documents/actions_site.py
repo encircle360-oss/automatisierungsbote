@@ -246,6 +246,34 @@ def _is_queue_copy(file: str) -> bool:
 	)
 
 
+def _is_record(file: str) -> bool:
+	"""Whether a File is the record of a document the pack attached: a private file named like a record, which the
+	site may have given a key of its own (`document-record<key>.json`), whose content is a record of this layout."""
+	import frappe
+
+	row = frappe.db.get_value(FILE, file, ["file_name", "is_private"], as_dict=True)
+	if not row or not row.is_private or not record.named_like_record(str(row.file_name or "")):
+		return False
+	try:
+		record.load(frappe.get_doc(FILE, file).get_content())
+	except Exception:
+		return False
+	return True
+
+
+def _records_of(doctype: str, name: str) -> list[str]:
+	"""The records of documents attached to a document."""
+	import frappe
+
+	return [
+		file
+		for file in frappe.get_all(
+			FILE, filters={"attached_to_doctype": doctype, "attached_to_name": name}, pluck="name"
+		)
+		if _is_record(file)
+	]
+
+
 def _attach(preview: Mapping[str, Any], target: str, doctype: str = INVOICE) -> list[str]:
 	"""Attaches the files of the bundle and the record of the document to a document; returns the names of the files
 	of the bundle it attached, so that a discard can give them back."""
@@ -264,9 +292,7 @@ def _attach(preview: Mapping[str, Any], target: str, doctype: str = INVOICE) -> 
 			update_modified=False,
 		)
 		names.append(item["file"])
-	if preview.get("record") and not frappe.db.exists(
-		FILE, {"attached_to_doctype": doctype, "attached_to_name": target, "file_name": record.FILE_NAME}
-	):
+	if preview.get("record") and not _records_of(doctype, target):
 		frappe.get_doc(
 			{
 				"doctype": FILE,
@@ -372,7 +398,7 @@ def discard(reference: Mapping[str, str], reason: str) -> None:
 	for name in frappe.get_all(
 		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": reference["name"]}, pluck="name"
 	):
-		if frappe.db.get_value(FILE, name, "file_name") == record.FILE_NAME or _is_queue_copy(name):
+		if _is_record(name) or _is_queue_copy(name):
 			frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
 		else:
 			frappe.db.set_value(
@@ -466,9 +492,7 @@ def _copy_to(preview: Mapping[str, Any], target: str) -> list[dict[str, Any]]:
 			}
 		)
 		frappe.delete_doc(FILE, original.name, ignore_permissions=True, force=True)
-	if preview.get("record") and not frappe.db.exists(
-		FILE, {"attached_to_doctype": INVOICE, "attached_to_name": target, "file_name": record.FILE_NAME}
-	):
+	if preview.get("record") and not _records_of(INVOICE, target):
 		kept = frappe.get_doc(
 			{
 				"doctype": FILE,
@@ -645,7 +669,7 @@ def release_files(document: Any, method: str | None = None) -> None:
 	for name in frappe.get_all(
 		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": document.name}, pluck="name"
 	):
-		if frappe.db.get_value(FILE, name, "file_name") == record.FILE_NAME:
+		if _is_record(name):
 			continue
 		if _is_queue_copy(name):
 			_note_deleted(name, document.name)
