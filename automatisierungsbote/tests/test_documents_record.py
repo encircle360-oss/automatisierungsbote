@@ -152,3 +152,15 @@ class FactsTest(TestCase):
 		self.assertIsNone(blank["document_date"])
 		self.assertIsNone(blank["total_gross"])
 		self.assertIsNone(blank["document_number"])
+
+
+class RecordFileNameTest(TestCase):
+	def test_a_file_is_named_like_a_record_where_the_site_added_a_key_to_its_name(self):
+		for name, expected in (
+			(record.FILE_NAME, True),
+			("document-record1a2b3c.json", True),
+			("document-record.pdf", False),
+			("other-record.json", False),
+		):
+			with self.subTest(name=name):
+				self.assertIs(record.named_like_record(name), expected)

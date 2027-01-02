@@ -852,7 +852,8 @@
 				"then": null,
 				"skip": null,
 				"optional": null,
-				"company_facts": []
+				"company_facts": [],
+				"text_version": "sheet-2027-01-02-c"
 			}
 		},
 		{
@@ -3182,7 +3183,8 @@
 				"optional": "einvoice_cross_checked",
 				"company_facts": [
 					"company_master_data"
-				]
+				],
+				"text_version": ""
 			}
 		},
 		{

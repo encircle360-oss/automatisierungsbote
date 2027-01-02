@@ -7,8 +7,8 @@ from unittest import TestCase
 from automatisierungsbote.core import context
 from automatisierungsbote.packs.documents import line_accounts, rule_sheet
 
-PINNED_VERSION = "sheet-2027-01-02-a"
-PINNED_SHA256 = "2631933485aeb6b511f90f2038b476e495d6cd2d944bf53d2a3a5fad44f697da"
+PINNED_VERSION = "sheet-2027-01-02-c"
+PINNED_SHA256 = "080c43388e84446192af37f4f5d12f70bada3d229152e0f15c25bb058e110a30"
 """The text of the sheet is pinned with its version: a change of a word changes the hash, and the hash changes only
 together with the version."""
 
@@ -107,3 +107,8 @@ class BlockTest(TestCase):
 		self.assertEqual(block.piece({"rule_sheet": rule_sheet.RULE_SHEET}), rule_sheet.RULE_SHEET.strip())
 		self.assertIsNone(block.piece({}))
 		self.assertIsNone(block.piece({"rule_sheet": "  "}))
+
+
+class TextVersionTest(TestCase):
+	def test_the_question_names_the_version_of_the_sheet_as_the_version_of_its_text(self):
+		self.assertEqual(line_accounts.TEMPLATE.text_version, rule_sheet.SHEET_VERSION)

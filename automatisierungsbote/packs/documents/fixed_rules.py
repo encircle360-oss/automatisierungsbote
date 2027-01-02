@@ -35,7 +35,7 @@ The rules and what they rest on:
   price per piece of 800 EUR and an expense up to it (§ 6 Abs. 2 EStG)."""
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
@@ -143,6 +143,24 @@ RENTAL_TERMS = (
 )
 """What marks a rented server or a billing period (the same), in the name and in the description of a line."""
 INSURANCE_TAX_TERMS = (r"versicherungs?steuer", r"insurance (?:premium )?tax")
+COST_TERMS = (
+	r"versand\w*",
+	r"fracht\w*",
+	r"porto",
+	r"verpackung\w*",
+	r"lieferkosten",
+	r"shipping",
+	r"freight",
+	r"postage",
+	r"packing",
+	r"packaging",
+	r"urheberrechtsabgabe",
+	r"copyright levy",
+)
+"""What names a cost that comes with the purchase of a good (regular expressions, matched as whole words of the name of a
+line, without regard to case)."""
+REDUCTION_TERMS = (r"\w*rabatt", r"\w*nachlass", r"skonto", r"discount", r"price reduction")
+"""What names a reduction of the price of a good (the same). A voucher, a trade-in or a credit is no price reduction."""
 REVERSE_CHARGE_TERMS = (
 	r"13b",
 	r"steuerschuldnerschaft des leistungsempf(?:ä|ae)ngers",
@@ -267,6 +285,8 @@ class Parameters:
 	rental_terms: tuple[str, ...] = RENTAL_TERMS
 	insurance_tax_terms: tuple[str, ...] = INSURANCE_TAX_TERMS
 	reverse_charge_terms: tuple[str, ...] = REVERSE_CHARGE_TERMS
+	cost_terms: tuple[str, ...] = COST_TERMS
+	reduction_terms: tuple[str, ...] = REDUCTION_TERMS
 	domestic_vat_id_pattern: str = DOMESTIC_VAT_ID_PATTERN
 	domestic_tax_number_pattern: str = DOMESTIC_TAX_NUMBER_PATTERN
 	asset_account: Callable[[str], bool] = is_asset_account
@@ -538,7 +558,12 @@ def net_per_piece(line: Mapping[str, object]) -> Decimal | None:
 
 
 def asset_treatment(
-	line: Mapping[str, object], durable: str, hardware: bool, params: Parameters = DEFAULTS
+	line: Mapping[str, object],
+	durable: str,
+	hardware: bool,
+	params: Parameters = DEFAULTS,
+	costs: Mapping[int, Decimal | None] | None = None,
+	number: int = 0,
 ) -> Treatment:
 	"""How a line is carried. A device is a fixed asset of one year; any other line is an asset above the limit of the
 	net price per piece if the model says it is a durable good (`yes`), an expense up to it, and an expense if the model
@@ -549,7 +574,7 @@ def asset_treatment(
 		return Treatment.EXPENSE
 	if durable != "yes":
 		return Treatment.UNDECIDED
-	price = net_per_piece(line)
+	price = costs[number] if costs and number in costs else net_per_piece(line)
 	if price is None:
 		return Treatment.VALUE_UNKNOWN
 	return Treatment.ASSET if price > params.low_value_limit else Treatment.EXPENSE
@@ -664,19 +689,107 @@ def check_answer(
 		violations.append(hold(Code.FOREIGN_GOODS_DOMESTIC_VAT, answered=tax_case, origin=rules.seat_region))
 	answered = answer.get("lines")
 	answered = answered if isinstance(answered, Mapping) else {}
-	for number, line in enumerate(rows(reading, "lines"), 1):
+	judged: list[tuple[int, Mapping[str, object], str, str, Treatment]] = []
+	lines = rows(reading, "lines")
+	costs = piece_costs(
+		lines,
+		{int(key): text(value, "asset") for key, value in answered.items() if isinstance(value, Mapping)},
+		rules.hardware,
+		params,
+	)
+	for number, line in enumerate(lines, 1):
 		given = answered.get(number)
 		given = given if isinstance(given, Mapping) else {}
 		account = text(given, "account")
-		if not account:
-			continue
-		durable = text(given, "asset")
-		treatment = asset_treatment(line, durable, number in rules.hardware, params)
+		if account:
+			durable = text(given, "asset")
+			judged.append(
+				(
+					number,
+					line,
+					account,
+					durable,
+					asset_treatment(line, durable, number in rules.hardware, params, costs, number),
+				)
+			)
+	assets = [
+		account
+		for _number, _line, account, _durable, treatment in judged
+		if treatment in ASSET_TREATMENTS and params.asset_account(account)
+	]
+	for number, line, account, durable, treatment in judged:
 		if treatment is Treatment.VALUE_UNKNOWN:
 			violations.append(hold(Code.ASSET_VALUE_UNKNOWN, line=number))
-		elif params.asset_account(account) is not (treatment in (Treatment.FIXED_ASSET_1Y, Treatment.ASSET)):
+		elif params.asset_account(account) is not (treatment in ASSET_TREATMENTS) and not (
+			assets == [account] and durable == "no" and is_incidental(line, params)
+		):
 			violations.append(hold(Code.ASSET_RULE_CONTRADICTED, line=number, treatment=treatment.value))
 	return tuple(violations)
+
+
+ASSET_TREATMENTS = (Treatment.FIXED_ASSET_1Y, Treatment.ASSET)
+
+
+def _signed_net(line: Mapping[str, object]) -> Decimal | None:
+	"""The net amount of a line with its sign: as printed, else its quantity (one without one) times its net price."""
+	net = decimal_or_none(line.get("line_net_amount"))
+	if net is not None:
+		return net
+	price = decimal_or_none(line.get("unit_net_price"))
+	return None if price is None else price * (decimal_or_none(line.get("quantity")) or Decimal(1))
+
+
+def is_incidental(line: Mapping[str, object], params: Parameters = DEFAULTS) -> bool:
+	"""Whether a line is a cost that comes with the purchase of a good or a reduction of its price, part of the
+	acquisition cost of the good (§ 255 Abs. 1 HGB): its name names such a cost, in whole words, and it adds to the
+	document, or its name names a reduction and it reduces the document. A line that reduces the document without a word
+	for a reduction, such as a trade-in, and a voucher are none."""
+	name = text(line, "item_name")
+	net = _signed_net(line)
+	if net is None:
+		return False
+	if net < 0:
+		return bool(_words(params.reduction_terms, True).search(name))
+	return bool(_words(params.cost_terms, True).search(name))
+
+
+def piece_costs(
+	lines: Sequence[Mapping[str, object]],
+	durable: Mapping[int, str],
+	hardware: Collection[int],
+	params: Parameters = DEFAULTS,
+) -> dict[int, Decimal | None]:
+	"""The acquisition cost per piece that the limits compare, for the lines (counted from 1) the answer calls durable
+	goods (`durable`, "yes") where the incidental costs and reductions of the document bear on it: where the good is the
+	one asset line of the document and of quantity one, its net price plus the incidental costs less the reductions; where
+	they cannot be given to one good safely, None (the value is not known) if adding all of them would change how a
+	limit books it, and nothing otherwise, so that its own price stands."""
+	extra = sum(
+		(_signed_net(line) or Decimal(0) for line in lines if is_incidental(line, params)), Decimal(0)
+	)
+	goods = [
+		number
+		for number, line in enumerate(lines, 1)
+		if durable.get(number) == "yes" and number not in hardware and not is_incidental(line, params)
+	]
+	if not extra or not goods:
+		return {}
+	found: dict[int, Decimal | None] = {}
+	for number in goods:
+		line = lines[number - 1]
+		price = net_per_piece(line)
+		if price is None:
+			continue
+		quantity = abs(decimal_or_none(line.get("quantity")) or Decimal(1))
+		if len(goods) + len(hardware) == 1 and quantity == 1:
+			found[number] = price + extra
+		elif _limit_side(price, params) != _limit_side(price + extra, params):
+			found[number] = None
+	return found
+
+
+def _limit_side(price: Decimal, params: Parameters) -> tuple[bool, bool]:
+	return price > params.low_value_limit, price > params.record_free_limit
 
 
 def reverse_charge_cases(region: Region) -> tuple[str, ...]:

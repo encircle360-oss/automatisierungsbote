@@ -652,6 +652,18 @@ def _used(day, readings, then=(), key="documents.invoice.ex", version=1):
 
 
 class ModelUseTest(TestCase):
+	def test_the_requests_sent_before_the_call_of_a_decision_count_once(self):
+		from automatisierungsbote.records.reports import model_use
+
+		decision = _used(1, [_reading("A", 1000, 10, 1)])
+		content = json.loads(decision["canonical_json"])
+		content["model_call"]["sent_before"] = [
+			_reading("A", 2000, 20, 2),
+			_reading("A", 3000, 30, 3, reused=True),
+		]
+		(row,) = model_use([decision | {"canonical_json": json.dumps(content)}])
+		self.assertEqual((row["decisions"], row["requests"], row["tokens_in"]), (1, 2, 30))
+
 	def test_requests_tokens_and_seconds_are_summed_per_day_rule_and_model(self):
 		from automatisierungsbote.records.reports import model_use
 

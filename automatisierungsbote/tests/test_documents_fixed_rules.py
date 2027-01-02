@@ -511,6 +511,154 @@ class AfterTheModelTest(TestCase):
 		self.assertEqual(result[0].detail, {"line": "1", "treatment": "fixed_asset_1y"})
 		self.assertEqual(result[1].detail, {"line": "2", "treatment": "expense"})
 
+	def test_the_incidental_costs_and_price_reductions_of_the_one_asset_follow_its_account(self):
+		shipping, promotion = line("Versandkosten", net="4.90"), line("Aktionsrabatt", net="-4.90")
+		value = reading(lines=[line("Notebook 14 inch", net="1199.00"), shipping, promotion])
+		given = answer(
+			"domestic",
+			l1={"account": "0420", "asset": "no"},
+			l2={"account": "0420", "asset": "no"},
+			l3={"account": "0420", "asset": "no"},
+		)
+		self.assertEqual(self.check(value, given), ())
+		elsewhere = answer(
+			"domestic",
+			l1={"account": "0420", "asset": "no"},
+			l2={"account": "0400", "asset": "no"},
+			l3={"account": "0420", "asset": "no"},
+		)
+		self.assertEqual(
+			[(item.code, item.detail["line"]) for item in self.check(value, elsewhere)],
+			[(Code.ASSET_RULE_CONTRADICTED, "2")],
+		)
+
+	def test_incidental_costs_shared_by_two_assets_are_held(self):
+		value = reading(
+			lines=[
+				line("Notebook 14 inch", net="1199.00"),
+				line("Monitor 27 inch", net="349.00"),
+				line("Shipping", net="9.90"),
+			]
+		)
+		given = answer(
+			"domestic",
+			l1={"account": "0420", "asset": "no"},
+			l2={"account": "0420", "asset": "no"},
+			l3={"account": "0420", "asset": "no"},
+		)
+		self.assertEqual(
+			[(item.code, item.detail["line"]) for item in self.check(value, given)],
+			[(Code.ASSET_RULE_CONTRADICTED, "3")],
+		)
+
+	def test_shipping_without_an_asset_is_an_expense_and_a_good_is_no_incidental_cost(self):
+		value = reading(lines=[line("Copy paper", net="40.00"), line("Shipping", net="4.90")])
+		expense = answer(
+			"domestic", l1={"account": "4930", "asset": "no"}, l2={"account": "4930", "asset": "no"}
+		)
+		self.assertEqual(self.check(value, expense), ())
+		asset = answer(
+			"domestic", l1={"account": "4930", "asset": "no"}, l2={"account": "0420", "asset": "no"}
+		)
+		self.assertEqual(codes(self.check(value, asset)), [Code.ASSET_RULE_CONTRADICTED])
+		cable = reading(lines=[line("Notebook 14 inch", net="1199.00"), line("USB-Kabel", net="20.00")])
+		given = answer(
+			"domestic", l1={"account": "0420", "asset": "no"}, l2={"account": "0420", "asset": "no"}
+		)
+		self.assertEqual(codes(self.check(cable, given)), [Code.ASSET_RULE_CONTRADICTED])
+
+	def test_only_a_named_cost_or_a_named_reduction_follows_the_asset(self):
+		device = line("Notebook 14 inch", net="1199.00")
+		for name, other, expected in (
+			("shipping", line("Shipping", net="4.90"), []),
+			("discount", line("Rabatt", net="-20.00"), []),
+			("trade-in", line("Trade-in of the old device", net="-150.00"), [Code.ASSET_RULE_CONTRADICTED]),
+			("licence", line("Office licence (promotion)", net="99.00"), [Code.ASSET_RULE_CONTRADICTED]),
+			("warranty", line("Extended warranty 3 years", net="129.00"), [Code.ASSET_RULE_CONTRADICTED]),
+			("voucher", line("Gutschein", net="-10.00"), [Code.ASSET_RULE_CONTRADICTED]),
+			("positive discount", line("Rabatt", net="20.00"), [Code.ASSET_RULE_CONTRADICTED]),
+			("part of a word", line("Shippingbox organiser", net="19.00"), [Code.ASSET_RULE_CONTRADICTED]),
+		):
+			with self.subTest(name):
+				value = reading(lines=[device, other])
+				given = answer(
+					"domestic", l1={"account": "0420", "asset": "no"}, l2={"account": "0420", "asset": "no"}
+				)
+				self.assertEqual(codes(self.check(value, given)), expected)
+
+	def test_the_limit_applies_to_the_price_with_the_incidental_costs_less_the_reductions(self):
+		for name, lines, chair in (
+			(
+				"a reduction brings it below",
+				[line("Office chair", net="805.00"), line("Rabatt", net="-10.00")],
+				"4855",
+			),
+			(
+				"shipping lifts it above",
+				[line("Office chair", net="790.00"), line("Versandkosten", net="15.00")],
+				"0400",
+			),
+			(
+				"far from the limit",
+				[line("Office chair", net="500.00"), line("Versandkosten", net="15.00")],
+				"4855",
+			),
+		):
+			with self.subTest(name):
+				value = reading(lines=lines)
+				expense = "4855" if chair == "4855" else "0400"
+				given = answer(
+					"domestic",
+					l1={"account": chair, "asset": "yes"},
+					l2={"account": expense, "asset": "no"},
+				)
+				self.assertEqual(self.check(value, given), ())
+				wrong = "0400" if chair == "4855" else "4855"
+				given["lines"][1]["account"] = wrong
+				self.assertEqual(codes(self.check(value, given))[0], Code.ASSET_RULE_CONTRADICTED)
+
+	def test_costs_that_cannot_be_given_to_one_good_hold_it_only_where_they_would_change_its_treatment(self):
+		near = reading(
+			lines=[
+				line("Office chair", net="790.00"),
+				line("Desk lamp", net="120.00"),
+				line("Shipping", net="15.00"),
+			]
+		)
+		given = answer(
+			"domestic",
+			l1={"account": "4855", "asset": "yes"},
+			l2={"account": "4855", "asset": "yes"},
+			l3={"account": "4855", "asset": "no"},
+		)
+		self.assertEqual(
+			[(item.code, item.detail["line"]) for item in self.check(near, given)],
+			[(Code.ASSET_VALUE_UNKNOWN, "1")],
+		)
+		far = reading(
+			lines=[
+				line("Office chair", net="500.00"),
+				line("Desk lamp", net="120.00"),
+				line("Shipping", net="15.00"),
+			]
+		)
+		self.assertEqual(self.check(far, given), ())
+		unpriced = reading(lines=[line("Office chair", net="", unit_price=""), line("Shipping", net="15.00")])
+		pair = answer(
+			"domestic", l1={"account": "4855", "asset": "yes"}, l2={"account": "4855", "asset": "no"}
+		)
+		self.assertEqual(codes(self.check(unpriced, pair)), [Code.ASSET_VALUE_UNKNOWN])
+		two = reading(
+			lines=[
+				line("Office chair", net="790.00", quantity="2", unit_price="395.00"),
+				line("Shipping", net="15.00"),
+			]
+		)
+		pair = answer(
+			"domestic", l1={"account": "4855", "asset": "yes"}, l2={"account": "4855", "asset": "no"}
+		)
+		self.assertEqual(self.check(two, pair), ())
+
 	def test_a_durable_good_above_the_limit_needs_an_asset_account(self):
 		value = reading(lines=[line("Conference table", net="1500.00"), line("Chair", net="300.00")])
 		ok = answer(

@@ -35,7 +35,8 @@ class GateInputError(ValueError):
 @dataclass(frozen=True)
 class GateSubject:
 	"""What a count belongs to: the rule key and hash, and for a model step the template, its version and the model,
-	and the version of the follow-up of the template where it has one (`follow_up_version`). The key is given by name,
+	and the version of the follow-up of the template where it has one (`follow_up_version`) with the version of the text it
+	sends beside its own version, such as a rule sheet (`follow_up_text`, empty for none). The key is given by name,
 	`rule_key=...`. A record of a decision whose follow-up was not asked, such as a document filed away, names no
 	version of the follow-up and counts for any (`same_subject`)."""
 
@@ -45,6 +46,7 @@ class GateSubject:
 	model: str | None = None
 	rule_key: str = field(kw_only=True)
 	follow_up_version: int | None = field(default=None, kw_only=True)
+	follow_up_text: str = field(default="", kw_only=True)
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.rule_hash, str) or len(self.rule_hash) != 64:
@@ -68,6 +70,8 @@ class GateSubject:
 			self.template is None or isinstance(follow, bool) or not isinstance(follow, int) or follow < 1
 		):
 			raise GateInputError("the version of a follow-up is a number from 1, and only of a model step")
+		if not isinstance(self.follow_up_text, str):
+			raise GateInputError("the text version of a follow-up is text")
 
 	@property
 	def has_model_step(self) -> bool:
@@ -127,7 +131,9 @@ def same_subject(recorded: GateSubject, judged: GateSubject) -> bool:
 	"""Whether a record counts for the subject judged: the same subject, where a record without a version of the
 	follow-up, because its follow-up was not asked, stands for every version of it."""
 	if recorded.follow_up_version is None:
-		recorded = replace(recorded, follow_up_version=judged.follow_up_version)
+		recorded = replace(
+			recorded, follow_up_version=judged.follow_up_version, follow_up_text=judged.follow_up_text
+		)
 	return recorded == judged
 
 

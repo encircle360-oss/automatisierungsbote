@@ -210,7 +210,7 @@ class WriterTest(DecisionTestCase):
 		if frappe.db.db_type == "postgres":
 			self.skipTest("the database reads the form only on MariaDB")
 		wrapped = re.findall(r"JSON_(?:VALID|EXISTS|VALUE)\(`canonical_json`", sql)
-		self.assertEqual((len(wrapped), sql.count("canonical_json")), (3, 3))
+		self.assertEqual((len(wrapped), sql.count("canonical_json")), (4, 4))
 
 	def test_the_version_of_the_follow_up_is_read_by_the_database_and_an_unreadable_form_is_no_evidence(self):
 		frappe.db.savepoint("follow_up")
@@ -230,6 +230,10 @@ class WriterTest(DecisionTestCase):
 		)
 		for form, expected in (
 			(json.dumps({"model_call": {"then": {"template_version": 2}}}), (2, True)),
+			(
+				json.dumps({"model_call": {"then": {"template_version": 2, "text_version": "sheet-b"}}}),
+				(2, True),
+			),
 			(json.dumps({"model_call": {"template": "documents.structure"}}), (None, True)),
 			('{"model_call": {"then": ', (None, False)),
 		):
@@ -250,12 +254,14 @@ class WriterTest(DecisionTestCase):
 		doc = SimpleNamespace(name=f"RULE-{frappe.generate_hash(length=8)}", content_hash="b" * 64)
 		asked = []
 
-		def subject(version):
-			return GateSubject("b" * 64, "t.x", 1, "m", rule_key="t.x", follow_up_version=version)
+		def subject(version, text):
+			return GateSubject(
+				"b" * 64, "t.x", 1, "m", rule_key="t.x", follow_up_version=version, follow_up_text=text
+			)
 
-		for version in (1, 2, 2):
+		for version, text in ((1, ""), (2, ""), (2, ""), (2, "sheet-b")):
 			with (
-				mock.patch.object(rules, "gate_subject", return_value=subject(version)),
+				mock.patch.object(rules, "gate_subject", return_value=subject(version, text)),
 				mock.patch.object(
 					rules,
 					"gate_verdict",
@@ -265,9 +271,11 @@ class WriterTest(DecisionTestCase):
 				self.assertTrue(engine._proven(doc))
 			self.addCleanup(
 				frappe.cache.delete_value,
-				engine.GATE_KEY.format(rule=doc.name, hash=doc.content_hash, models="m", follow_up=version),
+				engine.GATE_KEY.format(
+					rule=doc.name, hash=doc.content_hash, models="m", follow_up=version, text=text
+				),
 			)
-		self.assertEqual(len(asked), 2)
+		self.assertEqual(len(asked), 3)
 
 	def test_the_subject_of_the_gate_names_the_version_of_the_follow_up_the_registry_holds(self):
 		from automatisierungsbote.packs import documents

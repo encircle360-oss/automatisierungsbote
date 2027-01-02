@@ -215,8 +215,8 @@ class WorkspaceMenuTest(TestCase):
 			],
 			[
 				("number_card", OPEN_PROPOSALS, 4),
-				("shortcut", "Decisions", 4),
-				("shortcut", "Rules", 4),
+				("shortcut", "Automation Decisions", 4),
+				("shortcut", "Automation Rules", 4),
 				("card", SETUP, 6),
 				("card", REPORTS, 6),
 				("spacer", None, 12),
@@ -354,3 +354,36 @@ class WorkspaceMenuTest(TestCase):
 		self.assertIn(
 			("card", REPORTS), [(block["type"], block["data"].get("card_name")) for block in blocks]
 		)
+
+
+GENERIC_WORDS = frozenset(
+	{"Rules", "Decisions", "Settings", "Reports", "Setup", "Lists", "Records", "Documents"}
+)
+"""Single words another app could translate for its own lists: the desk translates a label for the whole site."""
+
+
+class LabelTest(TestCase):
+	"""Every label of the workspace and the sidebar has its German row in the app's own file, and a link to a list or a
+	report of the app never carries a word another app could claim."""
+
+	def labels(self):
+		workspace, sidebar = read_json(WORKSPACE), read_json(SIDEBAR)
+		found = [(item["label"], item.get("type"), item.get("link_to")) for item in sidebar["items"]]
+		found += [(item["label"], item.get("type"), item.get("link_to")) for item in workspace["links"]]
+		found += [(item["label"], "Shortcut", item.get("link_to")) for item in workspace["shortcuts"]]
+		return found
+
+	def test_every_label_has_a_german_row(self):
+		with TRANSLATIONS.open(encoding="utf-8") as handle:
+			translated = {row[0] for row in csv.reader(handle) if row}
+		for label, _kind, _target in self.labels():
+			if "Automatisierungsbote" in label:
+				continue
+			with self.subTest(label=label):
+				self.assertIn(label, translated)
+
+	def test_no_link_to_a_list_or_report_of_the_app_carries_a_generic_word(self):
+		for label, kind, target in self.labels():
+			if kind in ("Link", "Shortcut") and target:
+				with self.subTest(label=label):
+					self.assertNotIn(label, GENERIC_WORDS)

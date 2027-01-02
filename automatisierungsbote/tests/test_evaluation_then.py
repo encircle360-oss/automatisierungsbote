@@ -583,6 +583,135 @@ class ShadowTest(TestCase):
 		self.assertEqual(result.shadows[0].facts["second"], "yes")
 
 
+class WithoutResultTest(TestCase):
+	"""A case no rule of the modes a person sees has a result for is decided again by the rules in Shadow and the rules
+	without a model step; the requests the first evaluation sent are the decision's and count once, as sent."""
+
+	def decide(self, quiet_step, previous=None):
+		from automatisierungsbote.core.lifecycle import Mode
+
+		script = Script(FIRST, SUPPLIER, YES)
+		registry = chain_registry()
+		case = Case(
+			subject=SUBJECT,
+			generation=1,
+			triggers=(registry.trigger(TRIGGER),),
+			document=Document(),
+			automatic_allowed=True,
+			model=FIRST,
+			ask=script,
+			model_steps_allowed=True,
+			previous=previous,
+		)
+		never = (Row(OK, "equals", False),)
+		proposal = released(rule("bank.chain", rows=never, model_step=STEP), Mode.PROPOSAL)
+		quiet = released(
+			rule("bank.quiet", rows=never, model_step=STEP) if quiet_step else rule("bank.fixed"), Mode.SHADOW
+		)
+		return evaluate_case(case, registry, [proposal, quiet]), script
+
+	def test_the_readings_of_a_case_without_a_result_count_as_sent_once(self):
+		for name, quiet_step in (("shadow rule asks too", STEP), ("shadow rule asks nothing", None)):
+			with self.subTest(name):
+				evaluated, script = self.decide(quiet_step)
+				self.assertEqual(evaluated.decision.outcome == Outcome.NONE, quiet_step is not None)
+				self.assertEqual(len(script.questions), 2)
+				call = evaluated.decision.model_call
+				self.assertIsNotNone(call)
+				readings = (*call.readings, *call.then.readings)
+				self.assertEqual([reading.reused for reading in readings], [False, False])
+
+	def test_a_call_of_another_template_keeps_its_own_follow_up(self):
+		from automatisierungsbote.core.evaluation import _as_sent
+
+		first, _script = self.decide(STEP)
+		asked = first.decision.model_call
+		other = replace(asked, template="party.other", then=None)
+		self.assertIsNone(_as_sent(other, asked).then)
+		self.assertIs(_as_sent(other, None), other)
+
+	def sent(self, evaluated):
+		"""The requests the decision of the case and the shadow decisions beside it record as sent."""
+		readings = []
+		for decision in (evaluated.decision, *evaluated.shadows):
+			call = decision.model_call
+			if call is not None:
+				readings += [*call.readings, *(call.then.readings if call.then else ()), *call.sent_before]
+		return [reading for reading in readings if not reading.reused]
+
+	def shadow_of(self, quiet, script, registry, previous=None):
+		from automatisierungsbote.core.lifecycle import Mode
+
+		case = Case(
+			subject=SUBJECT,
+			generation=1,
+			triggers=(registry.trigger(TRIGGER),),
+			document=Document(),
+			automatic_allowed=True,
+			model=FIRST,
+			ask=script,
+			model_steps_allowed=True,
+			previous=previous,
+		)
+		never = (Row(OK, "equals", False),)
+		proposal = released(rule("bank.chain", rows=never, model_step=STEP), Mode.PROPOSAL)
+		return evaluate_case(case, registry, [proposal, released(quiet, Mode.SHADOW)])
+
+	def test_the_requests_of_a_shadow_rule_with_another_template_count_beside_the_first_ones(self):
+		registry = chain_registry()
+		registry.declare(
+			PromptTemplate("party.other", 1, (PARTY,), render, answer=Classification(("supplier", "other"))),
+			pack="test",
+		)
+		script = Script(FIRST, SUPPLIER, YES, SUPPLIER)
+		other = (Row("other", "equals", "other"),)
+		quiet = rule("bank.quiet", rows=other, model_step=ModelStep("party.other", 1, "other"))
+		evaluated = self.shadow_of(quiet, script, registry)
+		self.assertEqual(len(script.questions), 3)
+		self.assertEqual(len(self.sent(evaluated)), 3)
+		self.assertEqual(evaluated.decision.model_call.template, "party.other")
+
+	def test_an_answer_asked_again_counts_as_the_two_requests_it_took(self):
+		script = Script(FIRST, "not json", SUPPLIER, YES)
+		never = (Row(OK, "equals", False),)
+		evaluated = self.shadow_of(rule("bank.quiet", rows=never, model_step=STEP), script, chain_registry())
+		self.assertEqual(len(script.questions), 3)
+		self.assertEqual(len(self.sent(evaluated)), 3)
+
+	def test_a_failed_request_and_the_one_that_asked_again_both_count(self):
+		script = Script(FIRST, ("", "model_no_answer"), SUPPLIER, YES)
+		never = (Row(OK, "equals", False),)
+		evaluated = self.shadow_of(rule("bank.quiet", rows=never, model_step=STEP), script, chain_registry())
+		self.assertEqual(len(self.sent(evaluated)), len(script.questions))
+
+	def test_evaluating_again_counts_nothing_twice(self):
+		script = Script(FIRST, "not json", SUPPLIER, YES)
+		never = (Row(OK, "equals", False),)
+		quiet = rule("bank.quiet", rows=never, model_step=STEP)
+		first = self.shadow_of(quiet, script, chain_registry())
+		again_script = Script(FIRST)
+		again = self.shadow_of(
+			quiet, again_script, chain_registry(), previous=StoredCall.of(first.decision.model_call)
+		)
+		self.assertEqual((again_script.questions, self.sent(again)), ([], []))
+
+	def test_readings_of_an_earlier_decision_stay_read_again(self):
+		first, _script = self.decide(STEP)
+		again, script = self.decide(STEP, previous=StoredCall.of(first.decision.model_call))
+		self.assertEqual(script.questions, [])
+		call = again.decision.model_call
+		self.assertEqual({reading.reused for reading in (*call.readings, *call.then.readings)}, {True})
+
+
+class TextVersionTest(TestCase):
+	def test_the_follow_up_call_records_the_text_version_of_its_template_and_only_where_it_has_one(self):
+		registry = chain_registry(second=follow(text_version="sheet-b"))
+		then = asking(Script(FIRST, SUPPLIER, YES), registry=registry).model_call.then
+		self.assertEqual((then.text_version, then.content()["text_version"]), ("sheet-b", "sheet-b"))
+		plain = asking(Script(FIRST, SUPPLIER, YES)).model_call.then
+		self.assertNotIn("text_version", plain.content())
+
+
 class SkippedTest(TestCase):
 	"""A first question that its template says is not asked for the facts of a case: the stage receives no reading, the
 	follow-up is asked as before, and the decision records the follow-up only."""
@@ -638,6 +767,11 @@ class SkippedTest(TestCase):
 			lead(company_facts=("not.sent",))
 		with self.assertRaises(InvalidEntry):
 			lead(company_facts=PARTY)
+
+	def test_the_text_version_of_a_template_is_a_plain_text(self):
+		for wrong in (2, " sheet", "sheet "):
+			with self.subTest(text_version=wrong), self.assertRaises(InvalidEntry):
+				follow(text_version=wrong)
 
 	def test_a_template_is_skipped_only_where_a_follow_up_stands_in_its_place(self):
 		with self.assertRaises(InvalidEntry):

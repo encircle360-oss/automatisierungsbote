@@ -9,7 +9,7 @@ import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 from automatisierungsbote.core.lifecycle import ENGINE
-from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, record
+from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, plans, record
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.helpers import make_user, site_guard
 from automatisierungsbote.tests.test_accounting_site import (
@@ -336,6 +336,37 @@ class DocumentsActions:
 		)
 		self.assertEqual((float(invoice.total_taxes_and_charges), float(invoice.grand_total)), (0.0, 10.0))
 
+	def test_a_negative_line_posts_where_the_buying_settings_allow_negative_rates_and_is_refused_where_not(
+		self,
+	):
+		file = make_file()
+		preview = self.preview(file)
+		promotion = {
+			**preview["items"][0],
+			"item_name": "Promotion",
+			"description": "Promotion",
+			"price_list_rate": None,
+			"rate": "-4.19",
+			"amount": "-4.19",
+		}
+		totals = {"net": "95.81", "vat": "18.20", "gross": "114.01"}
+		rows = [{**preview["tax_rows"][0], "tax_amount": "18.20"}]
+		negative = preview | {
+			"items": [preview["items"][0], promotion],
+			"tax_rows": rows,
+			"totals": totals,
+			"expected": totals,
+		}
+		frappe.db.set_single_value("Buying Settings", "allow_negative_rates_for_items", 0)
+		self.assertEqual(actions_site.erpnext_values(negative).get("refused"), plans.NEGATIVE_RATE)
+		frappe.db.set_single_value("Buying Settings", "allow_negative_rates_for_items", 1)
+		worked = actions_site.erpnext_values(negative)
+		self.assertEqual((worked["net"], worked["vat"], worked["gross"]), ("95.81", "18.20", "114.01"))
+		reference = actions_site.submit(actions_site.prepare(negative, None))
+		invoice = frappe.get_doc(INVOICE, reference["name"])
+		self.assertEqual((invoice.docstatus, float(invoice.grand_total)), (1, 114.01))
+		self.assertEqual([float(item.rate) for item in invoice.items], [100.0, -4.19])
+
 	def test_a_document_without_tax_needs_no_template_and_gets_none(self):
 		file = make_file()
 		totals = {"net": "100.00", "vat": "0.00", "gross": "100.00"}
@@ -531,6 +562,75 @@ class DocumentsActions:
 		self.assertFalse(
 			frappe.db.exists(FILE, {"file_name": record.FILE_NAME, "attached_to_name": reference["name"]})
 		)
+
+	def test_a_file_named_like_a_record_that_cannot_be_read_goes_with_the_draft_too(self):
+		draft = actions_site.prepare(self.preview(make_file()), None)
+		damaged = (
+			frappe.get_doc(
+				{
+					"doctype": FILE,
+					"file_name": "document-record.json",
+					"content": b"not a record",
+					"is_private": 1,
+					"attached_to_doctype": INVOICE,
+					"attached_to_name": draft["name"],
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+		actions_site.discard(draft, "The proposal was rejected.")
+		self.assertFalse(frappe.db.exists(FILE, damaged))
+
+	def test_the_records_of_two_drafts_go_with_them_whatever_name_the_site_gives_them(self):
+		drafts = [
+			actions_site.prepare(
+				self.preview(make_file(), record=json.dumps({"format": 1, "state": state})), None
+			)
+			for state in ("settled", "settled_without_lines")
+		]
+		names = {
+			frappe.db.get_value(
+				FILE, {"attached_to_name": draft["name"], "file_url": ["like", "%.json"]}, "file_name"
+			)
+			for draft in drafts
+		}
+		self.assertEqual(len(names), 2, names)
+		actions_site.discard(drafts[0], "The proposal was rejected.")
+		frappe.db.set_value(
+			INVOICE, drafts[1]["name"], "automation_decision", "AUTO-DEC-0002", update_modified=False
+		)
+		frappe.delete_doc(INVOICE, drafts[1]["name"])
+		for name in names:
+			with self.subTest(record=name):
+				self.assertFalse(frappe.db.exists(FILE, {"file_name": name}))
+
+	def test_a_document_attached_to_an_invoice_that_holds_a_record_under_another_name_adds_no_second_one(
+		self,
+	):
+		first = actions_site.prepare(
+			self.preview(make_file(), record=json.dumps({"format": 1, "state": "a"})), None
+		)
+		second = actions_site.prepare(
+			self.preview(make_file(), record=json.dumps({"format": 1, "state": "b"})), None
+		)
+		held = frappe.db.get_value(
+			FILE, {"attached_to_name": second["name"], "file_url": ["like", "%.json"]}, "file_name"
+		)
+		self.assertNotEqual(held, record.FILE_NAME)
+		actions_site.attach_to_invoice(
+			{
+				"kind": "duplicate",
+				"target": second["name"],
+				"files": [{"file": make_file("kopie.pdf"), "name": "kopie.pdf"}],
+				"record": json.dumps({"format": 1, "state": "c"}),
+			}
+		)
+		records = frappe.get_all(
+			FILE, filters={"attached_to_name": second["name"], "file_url": ["like", "%.json"]}, pluck="name"
+		)
+		self.assertEqual(len(records), 1)
+		self.assertTrue(frappe.db.exists(INVOICE, first["name"]))
 
 	def test_the_acting_user_with_the_roles_the_guide_names_discards_the_draft_it_made(self):
 		acting = make_user(GUIDE_USER, [ENGINE, "Accounts User"])

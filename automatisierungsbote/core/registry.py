@@ -938,6 +938,9 @@ class PromptTemplate:
 	skip: Callable[[Facts], bool] | None = None
 	optional: Callable[[Facts], bool] | None = None
 	company_facts: tuple[str, ...] = ()
+	text_version: str = ""
+	"""The version of a text the template sends that its own version does not count, such as a guidance sheet a block
+	of the pack holds; the call records it, and the hit-rate gate counts per it for a follow-up."""
 
 	@property
 	def takes_setup(self) -> bool:
@@ -1024,6 +1027,8 @@ class PromptTemplate:
 		object.__setattr__(self, "company_facts", _names(owner, "company facts", self.company_facts))
 		if not set(self.company_facts) <= set(self.facts):
 			raise InvalidEntry(f"the company facts of {owner} are not all facts it sends")
+		if not isinstance(self.text_version, str) or self.text_version != self.text_version.strip():
+			raise InvalidEntry(f"the text version of {owner} is not a plain text")
 		if self.skip is not None:
 			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "skip test", self.skip)
 			if self.then is None:

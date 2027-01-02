@@ -200,6 +200,23 @@ class FollowUpTest(TestCase):
 		verdict = hit_rate_gate(self.NEW, mixed)
 		self.assertEqual((len(doubtful), verdict.counted, codes(verdict)), (30, 31, ["too_few_decisions"]))
 
+	def test_evidence_of_another_text_of_the_follow_up_does_not_count(self):
+		new = GateSubject(
+			"a" * 64,
+			"account_choice",
+			2,
+			"local-model",
+			rule_key="bank.fees",
+			follow_up_version=2,
+			follow_up_text="sheet-b",
+		)
+		verdict = hit_rate_gate(new, records(self.NEW, 100))
+		self.assertEqual((verdict.counted, verdict.ignored), (0, 100))
+		self.assertTrue(hit_rate_gate(new, records(new, 100)).passed)
+		self.assertTrue(hit_rate_gate(new, records(MODEL, 100)).passed)
+		with self.assertRaises(GateInputError):
+			GateSubject("a" * 64, "account_choice", 2, "m", rule_key="bank.fees", follow_up_text=3)
+
 	def test_the_version_of_a_follow_up_is_a_number_of_a_model_step(self):
 		for value in (0, True, "2", 1.0):
 			with self.subTest(value=value), self.assertRaises(GateInputError):

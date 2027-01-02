@@ -177,9 +177,10 @@ Rule Mode,Regelmodus
 Rule State,Regelzustand
 Rule mode changed from {0} to {1}: {2},Regelmodus geändert von {0} zu {1}: {2}
 Rule state changed from {0} to {1}: {2},Regelzustand geändert von {0} zu {1}: {2}
-Rules,Regeln
+Automation Rules,Regeln
+Automation Decisions,Entscheidungen
+Automation Settings,Einstellungen
 Second Value,Zweiter Wert
-Settings,Einstellungen
 Shadow,Schatten
 Suspend,Aussetzen
 Suspended,Suspendiert
@@ -1601,6 +1602,7 @@ the document has no lines to book,der Beleg hat keine Zeilen zu buchen
 the question of the account of each line has no settled answer; the reasons of the decision say why,"die Frage nach dem Konto jeder Zeile hat keine gesicherte Antwort; die Gründe der Entscheidung sagen, warum"
 the items of a tax rate do not add up to what the document taxes at it,"die Positionen eines Steuersatzes ergeben nicht, was der Beleg zu ihm besteuert"
 a line prints neither a net amount nor a net price,eine Position nennt weder einen Nettobetrag noch einen Nettopreis
+"a line reduces the amount of the invoice, which ERPNext posts only where the Buying Settings allow negative rates for items: that option (Buying Settings, Allow Negative rates for Items) holds for the whole site and can be changed by a System Manager or a Purchase Manager; turn it on, then evaluate the document again, or book the invoice by hand","eine Zeile mindert den Betrag der Rechnung, was ERPNext nur bucht, wo die Einkaufseinstellungen negative Preise für Artikel erlauben: Diese Option (Einkaufseinstellungen, Allow Negative rates for Items) gilt für die ganze Site und kann von einem System Manager oder einem Purchase Manager geändert werden; schalten Sie sie ein und lassen Sie den Beleg neu bewerten, oder buchen Sie die Rechnung von Hand"
 the record of the document is missing,der Datensatz des Belegs fehlt
 "the tax case proposed at the invoice {number} of {supplier}, which a credit note of the tax alone names","der Steuerfall, vorgeschlagen an der Rechnung {number} von {supplier}, die eine reine Steuer-Gutschrift nennt"
 Follow-up Question,Folgefrage
