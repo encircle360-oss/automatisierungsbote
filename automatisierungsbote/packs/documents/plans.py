@@ -12,7 +12,8 @@ only), and the readings do not compare the unit a line prints. A line that print
 no net amount comes to its quantity times its net price, less its allowance and plus its charge; an item never carries an
 amount the document does not support. A line without a rate of its own on a document that prints exactly one VAT row
 takes the rate of that row (`rate_sources`, source `vat_breakdown`). A credit note is a return: its quantities are
-negative and its prices positive, the sign comes from the type of the document and never from what is printed. A
+negative and its prices positive, the sign comes from the type of the document and never from what is printed. A line
+of an invoice that reduces its amount, such as a discount, keeps its minus sign as a negative rate. A
 document settled without lines has one item per tax rate and account, and a note that says the lines were not taken
 over.
 
