@@ -243,6 +243,22 @@ class InvoiceTest(TestCase):
 			],
 		)
 
+	def test_a_good_a_reduction_brings_below_the_limit_is_booked_as_an_expense(self):
+		value = printed(
+			[line("Office chair", net="805.00"), line("Rabatt", net="-10.00", unit_price="-10.00")],
+			"795.00",
+			"151.05",
+			"946.05",
+		)
+		answer = accounts("4930", "4930")
+		answer["assignment.lines"][0]["asset"] = "yes"
+		found, preview = made(value, answer=answer)
+		self.assertEqual((found["assignment_state"], found["assignment_reason"]), ("assigned", None))
+		self.assertEqual(
+			[line["treatment"] for line in json.loads(found["booked_lines"])], ["expense", "expense"]
+		)
+		self.assertEqual(preview["blockers"], [])
+
 	def test_a_credit_note_keeps_its_sign_from_its_type_whatever_its_lines_print(self):
 		value = printed(
 			[line("Device", net="100.00"), line("Promotion", net="-4.19", unit_price="-4.19")],
