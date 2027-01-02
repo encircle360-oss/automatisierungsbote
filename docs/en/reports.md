@@ -130,7 +130,7 @@ The sheet holds, in the language of the reader:
 | Column | Definition |
 |---|---|
 | Decisions | the decisions of the day and rule version that asked the model |
-| Requests | the readings asked of the model, of the model step and of the question that follows it; a reading read again from an earlier call asked nothing and is not counted |
+| Requests | the readings asked of the model, of the model step and of the question that follows it; a reading read again from an earlier decision asked nothing and is not counted. A case no rule of the modes a person sees decides is evaluated a second time at once by the rules in Shadow and those without a model step; the requests the first evaluation sent belong to the decision that is recorded and count there once |
 | Requests Without Tokens | the requests whose provider reported no tokens |
 | Failed Requests (`requests_failed`) | the requests that gave no valid answer, whether or not the case needed the answer |
 | Tokens In, Tokens Out | the tokens of the requests and of the answers as the providers reported them, added up; empty where none reported any, never estimated |

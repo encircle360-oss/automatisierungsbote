@@ -1065,8 +1065,30 @@ def evaluate_case(
 			for item in rules
 			if item.mode == Mode.SHADOW or item.rule is None or item.rule.model_step is None
 		]
-		return _evaluate(later, registry, deciding, guard, collected)
+		decided = _evaluate(later, registry, deciding, guard, collected)
+		call = _as_sent(decided.decision.model_call, asked)
+		return replace(decided, decision=replace(decided.decision, model_call=call))
 	return replace(visible, shadows=_measured(later, registry, others, shadow, guard, collected))
+
+
+def _as_sent(call: ModelCall | None, asked: ModelCall | None) -> ModelCall | None:
+	"""The call of the decision of a case that was evaluated twice at once, where the first evaluation is let go: the
+	requests it sent are the decision's. A reading the second read again from that call is the reading the first sent,
+	with its tokens, and a call, or the follow-up of a call, the second did not make is the one the first made; a
+	reading of an earlier decision stays read again."""
+	if asked is None:
+		return call
+	if call is None:
+		return asked
+	sent = {(item.name, item.model, item.raw_answer): item for item in asked.readings if not item.reused}
+	readings = tuple(
+		sent.get((item.name, item.model, item.raw_answer), item) if item.reused else item
+		for item in call.readings
+	)
+	then = call.then
+	if call.template == asked.template:
+		then = _as_sent(call.then, asked.then)
+	return replace(call, readings=readings, then=then)
 
 
 def _measured(

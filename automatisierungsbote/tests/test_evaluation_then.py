@@ -621,6 +621,15 @@ class WithoutResultTest(TestCase):
 				readings = (*call.readings, *call.then.readings)
 				self.assertEqual([reading.reused for reading in readings], [False, False])
 
+	def test_a_call_of_another_template_keeps_its_own_follow_up(self):
+		from automatisierungsbote.core.evaluation import _as_sent
+
+		first, _script = self.decide(STEP)
+		asked = first.decision.model_call
+		other = replace(asked, template="party.other", then=None)
+		self.assertIsNone(_as_sent(other, asked).then)
+		self.assertIs(_as_sent(other, None), other)
+
 	def test_readings_of_an_earlier_decision_stay_read_again(self):
 		first, _script = self.decide(STEP)
 		again, script = self.decide(STEP, previous=StoredCall.of(first.decision.model_call))
