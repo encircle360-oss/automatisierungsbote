@@ -183,6 +183,39 @@ class TestSums(TestCase):
 		self.assertTrue(run(reading).usable)
 
 
+class TestLineSigns(TestCase):
+	"""The lines add up with their signs where the type of the document gives the sign; only a type that gives none is
+	compared without sign."""
+
+	def inverted(self, kind, lines="-", totals=""):
+		reading = changed(
+			document__type=kind,
+			totals__sum_of_line_net=f"{totals}150.00",
+			totals__total_net=f"{totals}150.00",
+			totals__total_vat=f"{totals}28.50",
+			totals__total_gross=f"{totals}178.50",
+			totals__prepaid="",
+			totals__amount_due=f"{totals}178.50",
+		)
+		reading["vat_breakdown"][0].update(taxable_amount=f"{totals}150.00", tax_amount=f"{totals}28.50")
+		for line in reading["lines"]:
+			line["line_net_amount"] = lines + line["line_net_amount"]
+		return run(reading).result("lines_sum_eq_total_net").status
+
+	def test_an_invoice_whose_lines_are_printed_negative_does_not_add_up(self):
+		self.assertEqual(self.inverted("invoice"), Status.FAILED)
+		self.assertEqual(self.inverted("invoice", totals="-"), Status.FAILED)
+		self.assertEqual(self.inverted("invoice", lines=""), Status.OK)
+
+	def test_a_credit_note_adds_up_where_its_lines_and_totals_share_their_sign(self):
+		self.assertEqual(self.inverted("credit_note", totals="-"), Status.OK)
+		self.assertEqual(self.inverted("credit_note", lines=""), Status.OK)
+		self.assertEqual(self.inverted("credit_note"), Status.FAILED)
+
+	def test_a_type_without_a_sign_is_compared_without_sign(self):
+		self.assertEqual(self.inverted("other"), Status.OK)
+
+
 class TestVat(TestCase):
 	def test_base_times_rate_is_the_tax_of_a_row(self):
 		reading = changed()

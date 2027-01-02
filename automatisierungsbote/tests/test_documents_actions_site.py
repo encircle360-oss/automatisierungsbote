@@ -563,6 +563,25 @@ class DocumentsActions:
 			frappe.db.exists(FILE, {"file_name": record.FILE_NAME, "attached_to_name": reference["name"]})
 		)
 
+	def test_a_file_named_like_a_record_that_cannot_be_read_goes_with_the_draft_too(self):
+		draft = actions_site.prepare(self.preview(make_file()), None)
+		damaged = (
+			frappe.get_doc(
+				{
+					"doctype": FILE,
+					"file_name": "document-record.json",
+					"content": b"not a record",
+					"is_private": 1,
+					"attached_to_doctype": INVOICE,
+					"attached_to_name": draft["name"],
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+		actions_site.discard(draft, "The proposal was rejected.")
+		self.assertFalse(frappe.db.exists(FILE, damaged))
+
 	def test_the_records_of_two_drafts_go_with_them_whatever_name_the_site_gives_them(self):
 		drafts = [
 			actions_site.prepare(
