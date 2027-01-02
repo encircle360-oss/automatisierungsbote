@@ -631,8 +631,12 @@ class WithoutResultTest(TestCase):
 		self.assertIs(_as_sent(other, None), other)
 
 	def sent(self, evaluated):
-		call = evaluated.decision.model_call
-		readings = [*call.readings, *(call.then.readings if call.then else ()), *call.sent_before]
+		"""The requests the decision of the case and the shadow decisions beside it record as sent."""
+		readings = []
+		for decision in (evaluated.decision, *evaluated.shadows):
+			call = decision.model_call
+			if call is not None:
+				readings += [*call.readings, *(call.then.readings if call.then else ()), *call.sent_before]
 		return [reading for reading in readings if not reading.reused]
 
 	def shadow_of(self, quiet, script, registry, previous=None):
@@ -660,8 +664,8 @@ class WithoutResultTest(TestCase):
 			pack="test",
 		)
 		script = Script(FIRST, SUPPLIER, YES, SUPPLIER)
-		never = (Row(OK, "equals", False),)
-		quiet = rule("bank.quiet", rows=never, model_step=ModelStep("party.other", 1, "other"))
+		other = (Row("other", "equals", "other"),)
+		quiet = rule("bank.quiet", rows=other, model_step=ModelStep("party.other", 1, "other"))
 		evaluated = self.shadow_of(quiet, script, registry)
 		self.assertEqual(len(script.questions), 3)
 		self.assertEqual(len(self.sent(evaluated)), 3)

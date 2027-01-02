@@ -605,14 +605,19 @@ def register(
 
 
 def _calls(content: object) -> list[Mapping[str, object]]:
-	"""The readings a decision asked of a model, of its model step and of the question that follows it."""
+	"""The readings a decision asked of a model, of its model step and of the question that follows it, and the requests
+	an evaluation of the same case sent a moment before (`sent_before`)."""
 	if not isinstance(content, Mapping) or not isinstance(content.get("model_call"), Mapping):
 		return []
 	call = content["model_call"]
 	follow = call.get("then") if isinstance(call.get("then"), Mapping) else {}  # type: ignore[union-attr]
 	return [
 		item
-		for item in [*(call.get("readings") or []), *(follow.get("readings") or [])]  # type: ignore[union-attr]
+		for item in [
+			*(call.get("readings") or []),  # type: ignore[union-attr]
+			*(follow.get("readings") or []),  # type: ignore[union-attr]
+			*(call.get("sent_before") or []),  # type: ignore[union-attr]
+		]
 		if isinstance(item, Mapping) and not item.get("reused")
 	]
 

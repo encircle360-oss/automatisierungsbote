@@ -163,6 +163,9 @@ class ModelCall:
 	answer_facts: Mapping[str, object] = field(default_factory=dict, repr=False)
 	readings: tuple[ReadingRecord, ...] = field(default=(), repr=False)
 	then: ModelCall | None = field(default=None, repr=False)
+	sent_before: tuple[ReadingRecord, ...] = field(default=(), repr=False)
+	"""The requests an evaluation of the same case sent a moment before and let go, which this call did not read again:
+	they were sent and count, but nothing of the decision rests on them."""
 
 	def __post_init__(self) -> None:
 		if not is_name(self.template) or not _count(self.template_version, 1) or not _text(self.model):
@@ -181,6 +184,10 @@ class ModelCall:
 		if not all(isinstance(item, ReadingRecord) for item in readings):
 			raise InvalidDecision("the readings of a model call are readings")
 		object.__setattr__(self, "readings", readings)
+		sent = tuple(self.sent_before) if isinstance(self.sent_before, list | tuple) else None
+		if sent is None or not all(isinstance(item, ReadingRecord) for item in sent):
+			raise InvalidDecision("the requests sent before a model call are readings")
+		object.__setattr__(self, "sent_before", sent)
 		if self.then is not None and (not isinstance(self.then, ModelCall) or self.then.then is not None):
 			raise InvalidDecision(
 				"the follow-up of a model call is a model call without a follow-up of its own"
@@ -203,6 +210,8 @@ class ModelCall:
 		}
 		if self.then is not None:
 			found["then"] = self.then.content()
+		if self.sent_before:
+			found["sent_before"] = [reading.content() for reading in self.sent_before]
 		return found
 
 

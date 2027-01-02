@@ -406,6 +406,17 @@ class StoredCallTest(TestCase):
 	def stored(self, call):
 		return StoredCall.from_json(decision(model_call=call).canonical_json())
 
+	def test_the_requests_sent_before_a_call_are_written_only_where_there_are_some_and_never_read_again(self):
+		bare = json.loads(decision(model_call=self.call()).canonical_json())["model_call"]
+		self.assertNotIn("sent_before", bare)
+		call = self.call(readings=(READING,), sent_before=[READING_CUT])
+		written = json.loads(decision(model_call=call).canonical_json())["model_call"]
+		self.assertEqual(len(written["sent_before"]), 1)
+		self.assertEqual(self.stored(call).readings, (READING,))
+		for wrong in ("x", [object()]):
+			with self.subTest(sent_before=wrong), self.assertRaises(InvalidDecision):
+				self.call(sent_before=wrong)
+
 	def test_the_readings_and_the_facts_sent_of_a_stored_decision_are_read_back_as_they_were_written(self):
 		call = self.call(readings=(READING, READING_CUT))
 		found = self.stored(call)

@@ -1068,27 +1068,54 @@ def evaluate_case(
 		decided = _evaluate(later, registry, deciding, guard, collected)
 		call = _as_sent(decided.decision.model_call, asked)
 		return replace(decided, decision=replace(decided.decision, model_call=call))
-	return replace(visible, shadows=_measured(later, registry, others, shadow, guard, collected))
+	shadows, lost = _measured(later, registry, others, shadow, guard, collected)
+	return replace(visible, decision=_with_sent(visible.decision, lost), shadows=shadows)
+
+
+def _sent_by(call: ModelCall) -> list[ReadingRecord]:
+	"""The requests a call sent: its readings, those of its follow-up and those sent before it, none read again."""
+	readings = (*call.readings, *(call.then.readings if call.then else ()), *call.sent_before)
+	return [item for item in readings if not item.reused]
+
+
+def _with_sent(decision: Decision, lost: Sequence[ModelCall]) -> Decision:
+	"""The decision of a case with the requests the rules in Shadow sent and left no decision of their own to record: they
+	are kept as sent before its call, or where it made none, the first of those calls is its call."""
+	if not lost:
+		return decision
+	call = decision.model_call or lost[0]
+	rest = lost if decision.model_call is not None else lost[1:]
+	extra = [item for each in rest for item in _sent_by(each)]
+	return replace(decision, model_call=replace(call, sent_before=(*call.sent_before, *extra)))
 
 
 def _as_sent(call: ModelCall | None, asked: ModelCall | None) -> ModelCall | None:
-	"""The call of the decision of a case that was evaluated twice at once, where the first evaluation is let go: the
-	requests it sent are the decision's. A reading the second read again from that call is the reading the first sent,
-	with its tokens, and a call, or the follow-up of a call, the second did not make is the one the first made; a
-	reading of an earlier decision stays read again."""
+	"""The call of the decision of a case that was evaluated twice at once, where the first evaluation is let go: every
+	request the first sent is the decision's. A reading the second read again from that call is the reading the first
+	sent, with its tokens; every other request the first sent, such as one of another template, an answer asked again or
+	a request that failed, is kept as sent before the call (`ModelCall.sent_before`). A reading of an earlier decision
+	stays read again."""
 	if asked is None:
 		return call
 	if call is None:
 		return asked
-	sent = {(item.name, item.model, item.raw_answer): item for item in asked.readings if not item.reused}
-	readings = tuple(
-		sent.get((item.name, item.model, item.raw_answer), item) if item.reused else item
-		for item in call.readings
+	pool = [
+		item for item in (*asked.readings, *(asked.then.readings if asked.then else ())) if not item.reused
+	]
+
+	def sent(item: ReadingRecord) -> ReadingRecord:
+		if not item.reused:
+			return item
+		for index, earlier in enumerate(pool):
+			if (earlier.name, earlier.model, earlier.raw_answer) == (item.name, item.model, item.raw_answer):
+				return pool.pop(index)
+		return item
+
+	readings = tuple(sent(item) for item in call.readings)
+	then = (
+		replace(call.then, readings=tuple(sent(item) for item in call.then.readings)) if call.then else None
 	)
-	then = call.then
-	if call.template == asked.template:
-		then = _as_sent(call.then, asked.then)
-	return replace(call, readings=readings, then=then)
+	return replace(call, readings=readings, then=then, sent_before=(*call.sent_before, *pool))
 
 
 def _measured(
@@ -1098,14 +1125,15 @@ def _measured(
 	shadow: Sequence[ReleasedRule],
 	guard: Guard,
 	collected: Collected,
-) -> tuple[Decision, ...]:
+) -> tuple[tuple[Decision, ...], tuple[ModelCall, ...]]:
 	"""The result of each rule in the mode Shadow for a case another rule has decided, in the order of the rules, as
-	a decision of mode Shadow that names the rule. A rule is evaluated as it would be where it decides: a rule that
+	a decision of mode Shadow that names the rule, and the calls of those that left none but sent requests. A rule is evaluated as it would be where it decides: a rule that
 	only fills what no other rule takes (a fallback) and a cross-check, with the rules of the other modes, so that
 	they yield and are asked as they would be; any other rule on its own. A model step is asked once for all of them
 	where they share it: the answer of the one is used again by the next. A rule without a result for the case, one
 	that does not match, leaves none."""
 	found: list[Decision] = []
+	lost: list[ModelCall] = []
 	call = case.previous
 	for released in sorted(shadow, key=lambda item: (item.ref.key, item.ref.version)):
 		rule = released.rule
@@ -1125,7 +1153,9 @@ def _measured(
 		result = _shadow_result(released, decision)
 		if result is not None:
 			found.append(result)
-	return tuple(found)
+		elif decision.model_call is not None and _sent_by(decision.model_call):
+			lost.append(decision.model_call)
+	return tuple(found), tuple(lost)
 
 
 def _shadow_result(released: ReleasedRule, decision: Decision) -> Decision | None:

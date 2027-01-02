@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 947887c9582dfb62a69af38a2031e4a013cf38a020263a6aa7509fc1bf813aa9 -->
+<!-- translated from docs/en/reports.md sha256 6914b4f1b00e0d8f795b2b18e2e77d35abf05fc617da18533d05902ae2a97ecb -->
 # Auswertungen
 
 [English](../en/reports.md)
@@ -131,7 +131,7 @@ Das Blatt enthält, in der Sprache des Lesers:
 | Spalte | Definition |
 |---|---|
 | Entscheidungen | die Entscheidungen des Tages und der Regelversion, die das Modell gefragt haben |
-| Anfragen | die Lesungen, die das Modell gefragt wurde, im Modellschritt und in der Frage, die ihm folgt; eine Lesung, die aus einer früheren Entscheidung wieder gelesen wurde, hat nichts gefragt und zählt nicht. Ein Fall, den keine Regel der Modi entscheidet, die eine Person sieht, wird sofort ein zweites Mal von den Regeln im Schatten und denen ohne Modellschritt bewertet; die Anfragen, die die erste Bewertung gesendet hat, gehören zu der Entscheidung, die festgehalten wird, und zählen dort einmal |
+| Anfragen | die Lesungen, die das Modell gefragt wurde, im Modellschritt und in der Frage, die ihm folgt; eine Lesung, die aus einer früheren Entscheidung wieder gelesen wurde, hat nichts gefragt und zählt nicht. Ein Fall, den keine Regel der Modi entscheidet, die eine Person sieht, wird sofort ein zweites Mal von den Regeln im Schatten und denen ohne Modellschritt bewertet; die Anfragen, die die erste Bewertung gesendet hat, und die von Regeln im Schatten, die keine eigene Entscheidung hinterlassen, gehören zu der Entscheidung, die festgehalten wird (`sent_before`, wo sie keine Lesung ihres Aufrufs sind), und zählen dort einmal |
 | Anfragen ohne Tokens | die Anfragen, deren Anbieter keine Tokens meldete |
 | Gescheiterte Anfragen (`requests_failed`) | die Anfragen, die keine gültige Antwort gaben, ob der Fall die Antwort brauchte oder nicht |
 | Tokens der Anfrage, Tokens der Antwort | die Tokens der Anfragen und der Antworten, wie die Anbieter sie meldeten, addiert; leer, wo keiner welche meldete, nie geschätzt |
