@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
-from automatisierungsbote.packs.documents import fixed_rules, schema
+from automatisierungsbote.packs.documents import credit_notes, fixed_rules, schema
 from automatisierungsbote.packs.documents.schema import Kind
 
 
@@ -256,11 +256,22 @@ class _Reading:
 		found = amount(values[key])
 		return abs(found) if found is not None else None
 
-	def line_nets(self) -> Decimal | None:
-		"""The sum of the net amounts of the lines with their signs, without the sign of the sum: a discount line of an
-		invoice reduces it, and a credit note that prints every line negative sums to its net total."""
+	def line_nets(self, total: str = "total_net") -> Decimal | None:
+		"""The sum of the net amounts of the lines with their signs, as the total `total` it is compared with is held
+		(without sign). A discount line of an invoice reduces it. Where the type of the document gives the sign, the sign
+		counts: the lines of an invoice or a receipt add up to a positive sum, and those of a credit note to a sum of the
+		sign it prints its total with, whichever way it prints them; a reading whose lines are all printed the other way
+		does not add up. Only a type that gives no sign is compared without sign."""
 		nets = [amount(line["line_net_amount"]) for line in self.lines]
-		return abs(sum(nets, Decimal(0))) if nets and all(net is not None for net in nets) else None  # type: ignore[arg-type]
+		if not nets or any(net is None for net in nets):
+			return None
+		found = sum(nets, Decimal(0))  # type: ignore[arg-type]
+		sign = credit_notes.document_sign(str(self.data["document"].get("type") or ""))  # type: ignore[attr-defined]
+		if sign is None:
+			return abs(found)
+		if sign < 0 and (amount(self.data["totals"][total]) or Decimal(0)) < 0:  # type: ignore[index]
+			return -found
+		return found
 
 	def row_sum(self, key: str) -> Decimal | None:
 		values = [self.number(row, key) for row in self.rows]
@@ -327,7 +338,9 @@ def _amounts_numeric(reading: _Reading) -> CheckResult:
 
 
 def _lines_sum_eq_sum_of_line_net(reading: _Reading) -> CheckResult:
-	holds = reading.near(reading.line_nets(), reading.totals["sum_of_line_net"], reading.line_tolerance)
+	holds = reading.near(
+		reading.line_nets("sum_of_line_net"), reading.totals["sum_of_line_net"], reading.line_tolerance
+	)
 	return _result("lines_sum_eq_sum_of_line_net", holds, ("totals.sum_of_line_net",))
 
 

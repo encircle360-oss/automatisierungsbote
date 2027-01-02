@@ -247,18 +247,13 @@ def _is_queue_copy(file: str) -> bool:
 
 
 def _is_record(file: str) -> bool:
-	"""Whether a File is the record of a document the pack attached: a private file named like a record, which the
-	site may have given a key of its own (`document-record<key>.json`), whose content is a record of this layout."""
+	"""Whether a File is the record of a document the pack attached: a private file named like a record, which the site
+	may have given a key of its own (`document-record<key>.json`). Its content is not asked: a record that can no longer
+	be read is still the record, goes with a discarded draft and stays with a submitted invoice."""
 	import frappe
 
 	row = frappe.db.get_value(FILE, file, ["file_name", "is_private"], as_dict=True)
-	if not row or not row.is_private or not record.named_like_record(str(row.file_name or "")):
-		return False
-	try:
-		record.load(frappe.get_doc(FILE, file).get_content())
-	except Exception:
-		return False
-	return True
+	return bool(row) and bool(row.is_private) and record.named_like_record(str(row.file_name or ""))
 
 
 def _records_of(doctype: str, name: str) -> list[str]:
